@@ -139,3 +139,32 @@ def normalized_log_ratio_bound(model: ClassifiedLognormalPosterior, proposal: Ex
         msg = "normalized ratio bound is not finite"
         raise RatioEnvelopeError(msg)
     return bound
+
+
+def normalized_log_ratio_from_normalizer(
+    model: ClassifiedLognormalPosterior, proposal: ExplicitNormalProposal, normalizer_lower: Decimal
+) -> float:
+    """Use a lower enclosure of the same estimated-scale tilted normalizer.
+
+    Internal reference adapter only: the supplied lower bound must have been
+    independently established for this model's W and tilted Gaussian. The
+    caller retains that complete identity. This is not a sampled normalizer.
+    """
+    if model.fixed_log_sd is not None or model.coordinates != proposal.coordinates:
+        msg = "estimated-scale ratio reference and proposal must identify the same free coordinates"
+        raise RatioEnvelopeError(msg)
+    if not normalizer_lower.is_finite() or not 0 < normalizer_lower <= 1:
+        msg = "positive tilted normalizer lower bound unresolved"
+        raise RatioEnvelopeError(msg)
+    _, determinant_ratio, quadratic = _gaussian_ratio(model, proposal)
+    try:
+        with localcontext(Context(prec=64, rounding=ROUND_CEILING)):
+            gaussian = (_log_bounds(_upper(determinant_ratio))[1] + _upper(quadratic)) / 2
+            bound = nextafter(float(gaussian - _log_bounds(normalizer_lower)[0]), inf)
+    except ArithmeticError as exc:
+        msg = "normalized ratio bound is not numerically resolved"
+        raise RatioEnvelopeError(msg) from exc
+    if not isfinite(bound):
+        msg = "normalized ratio bound is not finite"
+        raise RatioEnvelopeError(msg)
+    return bound
