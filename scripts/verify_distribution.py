@@ -39,6 +39,10 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/methods/frequency-plots.md", "ffa_methods/resources/methods/frequency-plots.md"),
     ("docs/methods/manual.html", "ffa_methods/resources/methods/manual.html"),
     ("docs/examples/bayesian-shape-settings.json", "ffa_methods/resources/examples/bayesian-shape-settings.json"),
+    ("docs/examples/bayesian-additional-ams.csv", "ffa_methods/resources/examples/bayesian-additional-ams.csv"),
+    ("docs/examples/bayesian-gumbel-settings.json", "ffa_methods/resources/examples/bayesian-gumbel-settings.json"),
+    ("docs/examples/bayesian-gp-settings.json", "ffa_methods/resources/examples/bayesian-gp-settings.json"),
+    ("docs/wp06-additional-family-posterior.md", "ffa_methods/resources/wp06-additional-family-posterior.md"),
     ("docs/examples/bayesian-gev-plot.json", "ffa_methods/resources/examples/bayesian-gev-plot.json"),
     ("docs/examples/bayesian-lp3-plot.json", "ffa_methods/resources/examples/bayesian-lp3-plot.json"),
 )

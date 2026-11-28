@@ -1,0 +1,8 @@
+Year,Kind,Value,Lower,Upper
+2000,exact,3.2,,
+2001,exact,3.2,,
+2002,left_censored,,,3.8
+2003,right_censored,,2.8,
+2004,interval_censored,,2.7,4.1
+2005,missing,,,
+2006,excluded,0,,
