@@ -14,13 +14,13 @@ jobs:
       - name: Checkout exact reporting candidate
         uses: actions/checkout@v6
         with:
-          ref: ee2b73b9ca5d21861281c167daa2efd2214152e8
+          ref: e4efd7f866cb2e8ea18dd1c22531e8b4f489d898
           fetch-depth: 0
           lfs: false
           persist-credentials: false
       - name: Verify production head and patch
         run: |
-          test "$(git rev-parse HEAD)" = "ee2b73b9ca5d21861281c167daa2efd2214152e8"
+          test "$(git rev-parse HEAD)" = "e4efd7f866cb2e8ea18dd1c22531e8b4f489d898"
           git diff --check c8bbc7ee49d0d12f91ac020956778f62fb36998b HEAD
       - name: Set up Python
         uses: actions/setup-python@v6
