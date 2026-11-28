@@ -694,6 +694,7 @@
         "Independent rank and plot-coordinate checks",
         "Identical quantile values and source hashes across the numerical and plotted runs, including three probabilities spanning the estimated-scale mean divergence",
         "Reject unresolved exposure and unsupported estimands",
+        "Single-threshold historical positions verified independently on declared period, observation and group contracts; installed historical reporting pending",
         "Installed offline report and guidance checks"
       ]
     },

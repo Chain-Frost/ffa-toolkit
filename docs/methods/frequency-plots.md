@@ -257,3 +257,5 @@ in the numerical report and refuse the frequency plot. Ties within a measured st
 documented ascending-year presentation order. An exact value equal to the perception threshold needs an
 explicit detection convention. Multiple thresholds, missing years, counts without measured exceedance
 magnitudes and intervals crossing a threshold require separate admission.
+
+The internal single-threshold calculation accepts the existing ExposurePeriod, Observation and CensorGroup records. It retains each measured row and its stratum rank. Its exact-rational regression covers both explicit yearly non-exceedances and the equivalent fully accounted group. The fit CLI still needs #9 to supply these contracts alongside a matching numerical fit.
