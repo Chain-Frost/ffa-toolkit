@@ -3,10 +3,11 @@
 from dataclasses import replace
 from decimal import Decimal
 from hashlib import sha256
+from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.censored_reference import CensoredReferenceError
+from ffa_methods.censored_reference import CensoredReferenceError, ReferenceBounds
 from ffa_methods.contracts import (
     AnnualObservation,
     EvidenceStatus,
@@ -206,3 +207,81 @@ def test_estimated_reference_preserves_identity_and_refuses_narrow_proposal() ->
         bound_estimated_scale_reference(
             model=model, proposal=wrong, controls=controls, requests=(request,), maximum_log_ratio=10.0
         )
+
+
+def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -> None:
+    model, proposal, provenance, plan = _inputs()
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    # Larger fixed reference extent resolves omitted exponential-moment
+    # tails; retain the 40 draws and the existing three scheduled seeds.
+    plan = replace(
+        plan,
+        estimated_scale_reference_controls=replace(
+            controls, extent=6, maximum_cells=2304, maximum_cell_terms=15000
+        ),
+    )
+    requests = (
+        PrecisionRequest(
+            meaning=ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS, non_exceedance=0.2, absolute_tolerance=0.12
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS, non_exceedance=0.9, absolute_tolerance=1.2
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+            non_exceedance=0.2,
+            log_moment="mean",
+            absolute_tolerance=0.1,
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+            non_exceedance=0.9,
+            log_moment="mean",
+            absolute_tolerance=0.1,
+        ),
+    )
+    evaluations, critical = plan.preflight(requests)
+    assert evaluations == 5220
+    assert critical == -NormalDist().inv_cdf(plan.alpha / 24)
+    with pytest.raises(ValueError, match="scalar|evaluations exceed"):
+        replace(plan, maximum_scalar_evaluations=evaluations - 1).preflight(requests)
+    audit = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == audit.attempted_count == len(plan.seeds)
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 4
+    bound = audit.estimated_scale_reference
+    assert bound is not None
+    assert bound.ratio_eligible
+    assert {item.request.kind for item in bound.reference.values} == {
+        EstimatedScaleKind.MEAN_MU,
+        EstimatedScaleKind.MEAN_ETA,
+        EstimatedScaleKind.EXP_ETA,
+    }
+    # Exact conditional symmetry gives E[eta]=0 and
+    # E[exp(eta)]=exp(Var(eta)/2); independent eta quadrature gives E[mu].
+    # These values distinguish the two different design estimands.
+    expected = (
+        Decimal("0.861692536829469"),
+        Decimal("7.19944865525673"),
+        Decimal("-0.065539404233137"),
+        Decimal("0.858338445099249"),
+    )
+    for attempt in audit.attempts:
+        for index, output in enumerate(attempt.outputs):
+            reference = output.reference_interval
+            assert reference is not None
+            assert reference.contains(expected[index])
+            assert output.window is not None
+            assert output.estimate is not None
+            if attempt.seed != plan.primary.random_seed:
+                assert len(output.scalar_checks) == (2 if index < 2 else 1)
+                assert output.integration_interval is not None
+                assert output.window.contains(output.integration_interval.lower)
+                assert output.window.contains(output.integration_interval.upper)
+                for check in output.scalar_checks:
+                    assert check.interval is not None
+                    assert isinstance(check.reference, ReferenceBounds)
+                    assert Decimal(check.interval.lower) <= check.reference.lower
+                    assert check.reference.upper <= Decimal(check.interval.upper)

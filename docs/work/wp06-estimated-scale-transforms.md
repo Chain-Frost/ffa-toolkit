@@ -2,8 +2,8 @@
 
 This independent follow-up is stacked on PR #41 at
 `8c56fa19aa84d674a4c0615790de2b37be8c7da6`.
-It provides outward-rounded reference primitives, not new production
-precision admission. It does not modify the in-flight base validation,
+It provides outward-rounded reference primitives and a candidate opt-in
+internal audit; no new installed production precision admission. It does not modify the in-flight base validation,
 the sampler, existing acceptance thresholds, or the installed schema.
 
 ## Bounded inverse Normal
@@ -93,3 +93,46 @@ unrepresentable contributions. Explicitly budget deterministic
 inverse calls and preserve the existing sample/replicate budget.
 No new pass, settings field, production default, native
 qualification, merge or release is authorized by this component.
+
+
+## Opt-in audit implementation
+
+The #41 opt-in control now selects the transformed routes as well as
+the existing scalar outputs. For a quantile at expected source
+coordinates, reserve both MEAN_MU and MEAN_ETA enclosures. Each
+independent audit retains two scalar checks (location followed by
+log-SD) and must contain each full reference enclosure in its
+corresponding integration interval. Transform that entire rectangle,
+with exact binary64 endpoint conversion into Decimal followed by
+outward binary64 discharge conversion. The transformed interval and
+replicate estimate must lie in the primary discharge window.
+No assumption of independent posterior coordinates is made.
+
+For a log10 design mean, reserve MEAN_MU and EXP_ETA, then transform
+the complete references into one log-mean enclosure. The sample
+evaluates the log-space integrand directly and audits that scalar.
+Scale-dependent underflow or overflow is refused rather than turned
+into a zero contribution. The upper raw design mean stays undefined;
+log10 SD and general predictive/posterior inverse endpoints remain
+unadmitted.
+
+The preflight retains the prior counts for all existing outputs. The
+opt-in expected-coordinate quantile reserves eight evaluations per
+draw and 260 fixed evaluations per stream (at most two certified
+inverse Normal/transform calls), and four one-sided bounds per
+audit stream. The log mean reserves four evaluations per draw,
+130 fixed evaluations per stream, and two one-sided bounds per
+audit stream. Deduplicate deterministic cell requests, not
+stochastic error allocations. Cell and term limits are unchanged.
+
+The candidate integration regression uses the original small
+single-left-censor model, 40 draws on seeds 51/52/53, and a
+predeclared extent-six 2304-cell deterministic partition, with
+explicit tolerances for this synthetic check. It requires both
+negative and positive design-score transformations and both log
+means, whole reference containment, independent joint scalar checks,
+and budget refusal below the reserved 5220 scalar evaluations.
+It has not yet been executed against the repository. The
+standalone numerical calculation checks the planned reference and
+replicate intervals; no repository test success or full acceptance
+is implied. Installed reporting still refuses this internal route.
