@@ -62,8 +62,8 @@ Without the flag, previous outputs and schemas remain unchanged.
 
 ## Admission and limitations
 
-The existing explicit deterministic ordinary and fixed-H GEV schemas, and the explicit
-lognormal Bayesian Year,AMS schema, require complete, consecutive, positive exact systematic annual maxima. The caller's classification,
+The admitted deterministic and Bayesian Year,AMS schemas require complete,
+consecutive, positive exact systematic annual maxima. The caller's classification,
 year definition and unit remain assertions. The plot refuses unresolved gaps rather than treating
 them as measured exposure or non-exceedances. Existing unplotted fits are not restricted further.
 No missing, zero, historical, grouped, censored, rating-error or POT plot is admitted here.
@@ -135,6 +135,55 @@ has a finite mean at 0.2 and a divergent raw mean at 0.9. Each retains two poste
 limits and a predictive quantile at both probabilities. The fit supplies the omission decision.
 Precision is unassessed. See the bounded-shape method for the independent 3D integrals.
 Fixed-shape GEV and LP3 bindings require a separate installed fitter before plotting admission.
+
+## Gumbel and fixed-location, fixed-shape GP Bayesian examples
+
+The additional schema `ffa-gumbel-gp-bayesian/1` admits plots for exact positive,
+consecutive annual maxima and requested design quantiles. It preserves Gumbel's estimated
+location/log-scale and GP's fixed location and EVT shape; the GP model is fitted to annual
+maxima, not peaks over threshold (POT). All plotted numerical precision states must be
+`not_assessed`. Gumbel raw signed quantiles and interval endpoints remain visible;
+undefined log10 moments are not fabricated. Probability-at-flow-only and classified or
+historical records remain outside plotting admission. See the
+[additional-family method](../wp06-additional-family-posterior.md) for the independent
+inference references.
+
+The following installed-wheel example derives separate exact-record settings from the
+packaged classified inference examples without altering the original files. Its small
+72-draw settings match the existing presentation-only report regression; they are
+illustrative and not scientific precision or engineering acceptance criteria. The two
+requested probabilities give four central estimands and two actual pointwise posterior
+quantile endpoints each. The tied measured years remain distinct.
+
+~~~python
+import json
+import subprocess
+import sys
+import tempfile
+from importlib.resources import files
+from pathlib import Path
+
+root = Path(tempfile.mkdtemp(prefix="ffa-additional-", dir=Path.cwd()))
+resources = files("ffa_methods").joinpath("resources", "examples")
+ams = root / "annual.csv"
+ams.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
+for kind in ("gumbel", "gp"):
+    settings = json.loads(resources.joinpath(f"bayesian-{kind}-settings.json").read_bytes())
+    settings.update(source_format="year_ams_csv", source="synthetic exact annual maxima for presentation only")
+    settings["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
+    settings["outputs"]["non_exceedance_probabilities"] = [0.2, 0.9]
+    config = root / f"{kind}.json"
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    subprocess.run(
+        [
+            sys.executable, "-m", "ffa_methods", "fit", "--ams", ams.name,
+            "--settings", config.name, "--output", kind, "--frequency-report",
+        ],
+        cwd=root,
+        check=True,
+    )
+print(root)
+~~~
 
 ## Selected-H and completed parametric-bootstrap plots
 

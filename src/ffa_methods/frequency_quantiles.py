@@ -11,7 +11,8 @@ from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 
 BAYESIAN_PLOT_SCHEMA = "ffa-lognormal-bayesian/1"
 BOUNDED_SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
-BAYESIAN_PLOT_SCHEMAS = (BAYESIAN_PLOT_SCHEMA, BOUNDED_SHAPE_SCHEMA)
+ADDITIONAL_PLOT_SCHEMA = "ffa-gumbel-gp-bayesian/1"
+BAYESIAN_PLOT_SCHEMAS = (BAYESIAN_PLOT_SCHEMA, BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA)
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
 POSTERIOR_LIMIT = ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT
 POSTERIOR_CONSTRUCTION = "WP06 left-continuous weighted empirical inverse CDF; Flike interpolation unverified"
@@ -47,14 +48,14 @@ class QuantilePlotRow:
 
 
 def _posterior_requests(settings: Mapping[str, object]) -> tuple[tuple[float, ...], float]:
-    if settings.get("schema_version") == BOUNDED_SHAPE_SCHEMA:
+    if settings.get("schema_version") in (BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA):
         raw = settings.get("outputs")
         if not isinstance(raw, str):
-            msg = "bounded-shape report requires its recorded outputs"
+            msg = "family Bayesian report requires its recorded outputs"
             raise TypeError(msg)
         outputs: object = json.loads(raw)
         if not isinstance(outputs, dict):
-            msg = "bounded-shape output settings must be an object"
+            msg = "family Bayesian output settings must be an object"
             raise TypeError(msg)
         config = cast(dict[str, object], outputs)
         data = config.get("non_exceedance_probabilities")
@@ -186,6 +187,8 @@ def bayesian_quantile_rows(
             (BAYESIAN_PLOT_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
             (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
+            (ADDITIONAL_PLOT_SCHEMA, "gumbel_bayesian", "gumbel-fixed-location-gp-posterior/1"),
+            (ADDITIONAL_PLOT_SCHEMA, "gp_annual_maxima_bayesian", "gumbel-fixed-location-gp-posterior/1"),
         )
         or settings.get("source_format") != "year_ams_csv"
         or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE
@@ -205,6 +208,9 @@ def bayesian_quantile_rows(
             msg = "unsupported Bayesian plot estimand"
             raise ValueError(msg)
         row = _plot_row(point, record, index, unit, requested)
+        if settings.get("schema_version") == ADDITIONAL_PLOT_SCHEMA and row.precision_state != "not_assessed":
+            msg = "Gumbel/GP plot precision must remain unassessed"
+            raise ValueError(msg)
         groups[row.f].append(row)
     for f, rows in groups.items():
         _check_group(tuple(rows), f=f, mass=mass, mean_defined=f not in result.undefined_quantile_means_at)
