@@ -1218,7 +1218,8 @@ def _select_reference(
         controls is not None
         and model.fixed_log_sd is not None
         and any(
-            row.kind in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            row.kind
+            in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
             for row in model.series.annual
         )
     ):

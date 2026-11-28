@@ -386,9 +386,7 @@ def estimated_scale_reference(
         panels = _panels(a, controls)
         interior, totals, complements, reasons = _accumulate(a, base, requests, panels)
         # Two independent standard coordinates; union bound, no correlation assumption on mu/eta.
-        omitted = ReferenceBounds(
-            Decimal(0), min(Decimal(1), a.mul(_point(4), a.sf(_point(controls.extent))).upper)
-        )
+        omitted = ReferenceBounds(Decimal(0), min(Decimal(1), a.mul(_point(4), a.sf(_point(controls.extent))).upper))
         normalizer = _probability(a.add(interior, omitted))
     except DecimalException as exc:
         msg = "estimated-scale partition or base is not representable"
