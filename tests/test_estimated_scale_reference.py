@@ -7,6 +7,7 @@ from math import exp
 import pytest
 
 from ffa_methods.censored_reference import CensoredReferenceError, CensorEvent, ReferenceBounds
+from ffa_methods.estimated_scale_log_moments import centered_log10_sd_reference
 from ffa_methods.estimated_scale_reference import (
     EstimatedScaleControls,
     EstimatedScaleInputs,
@@ -169,3 +170,40 @@ def test_reciprocal_probability_reference_uses_entire_positive_interval() -> Non
     assert reference.lower < reference.upper
     with pytest.raises(CensoredReferenceError, match="positive expected-probability"):
         reciprocal_probability_reference(ReferenceBounds(Decimal(0), Decimal("0.1")))
+
+
+def test_centered_log_moments_against_independent_correlated_quadrature() -> None:
+    # Independent tensor Gauss-Legendre integration with a correlated
+    # tilted prior and all three censor types. See the method note.
+    cases = (
+        (0.2, -0.75, "-0.08676319610789612", "0.09070527330793815", "0.1252526827993452"),
+        (0.5, 0.0, "-0.008276123837132741", "0.0928259626422732", "0.13226920854279844"),
+        (0.9, 1.25, "0.003275821560730456", "0.14191413683699272", "0.16359902868092452"),
+    )
+    requests = tuple(
+        EstimatedScaleRequest(kind=kind, argument=center, non_exceedance=p)
+        for p, center, *_ in cases
+        for kind in (EstimatedScaleKind.CENTERED_LOG_MEAN, EstimatedScaleKind.CENTERED_LOG_SECOND)
+    )
+    controls = EstimatedScaleControls(extent=6, dyadic_level=2, maximum_cells=2304, maximum_cell_terms=28635)
+    result = estimated_scale_reference(_mixed(), controls, requests)
+    assert result.normalizer.contains(Decimal("0.04558181890491387"))
+    assert result.reserved_cell_terms == 28635
+    for i, (_, _, first, second, sd) in enumerate(cases):
+        a, b = (item.bounds for item in result.values[2 * i : 2 * i + 2])
+        assert a is not None
+        assert b is not None
+        assert a.contains(Decimal(first))
+        assert b.contains(Decimal(second))
+        assert centered_log10_sd_reference(a, b).contains(Decimal(sd))
+    with pytest.raises(CensoredReferenceError, match="cell-term budget"):
+        estimated_scale_reference(_mixed(), replace(controls, maximum_cell_terms=28634), requests)
+
+
+def test_centered_log_reference_request_validation() -> None:
+    kind = EstimatedScaleKind.CENTERED_LOG_SECOND
+    for center, probability in ((None, 0.9), (0.0, None), (float("inf"), 0.9), (0.0, 1.0), (0.0, 0.0)):
+        with pytest.raises(CensoredReferenceError, match="centered log moment requires"):
+            EstimatedScaleRequest(kind=kind, argument=center, non_exceedance=probability)
+    with pytest.raises(CensoredReferenceError, match="only centered log moments"):
+        EstimatedScaleRequest(kind=EstimatedScaleKind.MEAN_MU, non_exceedance=0.9)
