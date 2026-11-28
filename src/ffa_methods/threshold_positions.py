@@ -63,11 +63,17 @@ def single_threshold_positions(
         (above if value > threshold else below).append((value, observation))
 
     p = Fraction(len(above), len(audit.covered_years))
+    return (*_stratum_positions(above, p, above=True), *_stratum_positions(below, p, above=False))
+
+
+def _stratum_positions(
+    peaks: list[tuple[Decimal, Observation]], threshold_aep: Fraction, *, above: bool
+) -> tuple[ThresholdPosition, ...]:
+    offset, mass = (Fraction(0), threshold_aep) if above else (threshold_aep, 1 - threshold_aep)
+    ordered = sorted(peaks, key=lambda item: (item[0].copy_negate(), item[1].year))
     positions: list[ThresholdPosition] = []
-    for is_above, stratum, offset, mass in ((True, above, Fraction(0), p), (False, below, p, 1 - p)):
-        ordered = sorted(stratum, key=lambda item: (item[0].copy_negate(), item[1].year))
-        for rank, (_, observation) in enumerate(ordered, start=1):
-            # Cunnane's (rank - 2/5) / (count + 1/5), in exact arithmetic.
-            conditional = Fraction(5 * rank - 2, 5 * len(ordered) + 1)
-            positions.append(ThresholdPosition(observation, is_above, rank, offset + mass * conditional))
+    for rank, (_, observation) in enumerate(ordered, start=1):
+        # Cunnane's (rank - 2/5) / (count + 1/5), in exact arithmetic.
+        conditional = Fraction(5 * rank - 2, 5 * len(ordered) + 1)
+        positions.append(ThresholdPosition(observation, above, rank, offset + mass * conditional))
     return tuple(positions)
