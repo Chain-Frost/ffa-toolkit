@@ -193,8 +193,8 @@ def test_gp_support_density_and_inverse(shape: float) -> None:
             bounded.logsf(nextafter(5.0, 1.0))
     if shape == 0:
         # Survival underflows in probability space but log censor mass is finite.
-        assert kernel.logsf(2001.0) == pytest.approx(-1000.0)
-        assert kernel.logcdf(101.0) == pytest.approx(log1p(-exp(-50.0)), rel=1e-12, abs=0.0)
+        assert isclose(kernel.logsf(2001.0), -1000.0, rel_tol=1e-6, abs_tol=1e-12)
+        assert isclose(kernel.logcdf(101.0), log1p(-exp(-50.0)), rel_tol=1e-12, abs_tol=0.0)
         with pytest.raises(PosteriorBindingError, match="probability"):
             kernel.sf(2001.0)
 
