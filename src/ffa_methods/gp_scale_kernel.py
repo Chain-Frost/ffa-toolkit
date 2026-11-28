@@ -85,7 +85,9 @@ class FixedLocationGPKernel:
 
     def logcdf(self, discharge: float) -> float:
         survival = self.logsf(discharge)
-        return log(-expm1(survival)) if survival < 0 else -inf
+        if survival == 0:
+            return -inf
+        return log1p(-exp(survival)) if survival < -log(2.0) else log(-expm1(survival))
 
     @staticmethod
     def _probability(value: float) -> float:

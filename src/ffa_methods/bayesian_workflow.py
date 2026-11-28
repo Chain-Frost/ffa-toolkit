@@ -742,18 +742,28 @@ def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditional
 def _additional_probabilities(
     model: ClassifiedAdditionalPosterior, outputs: OutputSettings, particles: ImportanceParticles
 ) -> tuple[ProbabilityOutputs, ...]:
-    result = tuple(
-        probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass)
-        for q in outputs.discharges
-    )
-    for q, item in zip(outputs.discharges, result, strict=True):
+    result: list[ProbabilityOutputs] = []
+    for q in outputs.discharges:
         if model.fixed_location is not None and q <= model.fixed_location:
-            # Structurally F=0, S=1 below/on the fixed GP lower endpoint.
+            # Exact support identity, not a rounded sum of normalized weights.
+            result.append(
+                ProbabilityOutputs(
+                    discharge=q,
+                    expected_non_exceedance=0.0,
+                    expected_aep=1.0,
+                    return_period=1.0,
+                    return_period_limits=(1.0, 1.0),
+                    interval_mass=outputs.interval_mass,
+                    zero_survival_weight=0.0,
+                )
+            )
             continue
+        item = probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass)
         if item.expected_aep == 0.0 or item.expected_non_exceedance == 0.0:
             msg = "sampled mixture cannot resolve a mathematically positive expected tail"
             raise ValueError(msg)
-    return result
+        result.append(item)
+    return tuple(result)
 
 
 def _calculate_additional(

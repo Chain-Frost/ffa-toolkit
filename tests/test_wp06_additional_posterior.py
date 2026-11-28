@@ -24,7 +24,12 @@ from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBind
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.reporting import report_document
 
-CASES = [(PosteriorFamily.GUMBEL, None), *((PosteriorFamily.GP, xi) for xi in (0.2, 0.0, -0.2))]
+CASES: tuple[tuple[PosteriorFamily, float | None], ...] = (
+    (PosteriorFamily.GUMBEL, None),
+    (PosteriorFamily.GP, 0.2),
+    (PosteriorFamily.GP, 0.0),
+    (PosteriorFamily.GP, -0.2),
+)
 SAMPLING = ExplicitSamplingControls(
     draw_count=1600, random_seed=87, minimum_effective_size=300, maximum_single_weight=0.03
 )
@@ -79,9 +84,7 @@ def _model(family: PosteriorFamily, shape: float | None) -> ClassifiedAdditional
     )
 
 
-def _law(
-    family: PosteriorFamily, shape: float | None, mu: float, eta: float, q: float
-) -> tuple[float, float, float]:
+def _law(family: PosteriorFamily, shape: float | None, mu: float, eta: float, q: float) -> tuple[float, float, float]:
     """Direct independent CDF, survival and raw density from the defining laws."""
     z = (q - mu) / exp(eta)
     if family == PosteriorFamily.GUMBEL:
@@ -192,6 +195,7 @@ def test_gp_support_density_and_inverse(shape: float) -> None:
     if shape == 0:
         # Survival underflows in probability space but log censor mass is finite.
         assert kernel.logsf(2001.0) == pytest.approx(-1000.0)
+        assert kernel.logcdf(101.0) == pytest.approx(log1p(-exp(-50.0)), rel=1e-12, abs=0.0)
         with pytest.raises(PosteriorBindingError, match="probability"):
             kernel.sf(2001.0)
 
