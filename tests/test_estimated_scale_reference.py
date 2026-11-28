@@ -87,8 +87,8 @@ def test_correlated_mixed_reference_and_refinement() -> None:
         assert c.bounds.lower <= f.bounds.lower <= f.bounds.upper <= c.bounds.upper
     with localcontext() as ctx:
         ctx.prec = 100
-        assert fine.tilted_mean[0].contains(-Decimal(0.02) * 2)
-        assert fine.tilted_mean[1].contains(-Decimal(0.0144) * 2)
+        assert fine.tilted_mean[0].contains(-Decimal(inputs.prior_covariance[0][1]) * 2)
+        assert fine.tilted_mean[1].contains(-Decimal(inputs.prior_covariance[1][1]) * 2)
     # Independent binary64 cell-range calculation in the method note:
     # the old ratio interval was approximately [0.1944, 0.6646], while
     # using both integrals gives approximately [0.2266, 0.5180].
