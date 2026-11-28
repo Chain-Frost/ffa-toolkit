@@ -19,9 +19,7 @@ from ffa_methods.estimated_scale_reference import (
 
 
 def _controls(level: int = 0, extent: int = 4) -> EstimatedScaleControls:
-    return EstimatedScaleControls(
-        extent=extent, dyadic_level=level, maximum_cells=2000, maximum_cell_terms=50000
-    )
+    return EstimatedScaleControls(extent=extent, dyadic_level=level, maximum_cells=2000, maximum_cell_terms=50000)
 
 
 def _mixed() -> EstimatedScaleInputs:
@@ -56,7 +54,7 @@ def _requests() -> tuple[EstimatedScaleRequest, ...]:
 def _check(result: EstimatedScaleReference, expected: tuple[float, ...]) -> None:
     for item, reference in zip(result.values, expected, strict=True):
         assert item.bounds is not None, item.reason
-        assert item.bounds.contains(Decimal.from_float(reference)), (item, reference)
+        assert item.bounds.contains(Decimal(reference)), (item, reference)
 
 
 def test_correlated_mixed_reference_and_refinement() -> None:
@@ -84,18 +82,20 @@ def test_correlated_mixed_reference_and_refinement() -> None:
     _check(fine, expected)
     assert coarse.normalizer.lower < fine.normalizer.lower < fine.normalizer.upper < coarse.normalizer.upper
     for c, f in zip(coarse.values, fine.values, strict=True):
-        assert c.bounds is not None and f.bounds is not None
+        assert c.bounds is not None
+        assert f.bounds is not None
         assert c.bounds.lower <= f.bounds.lower <= f.bounds.upper <= c.bounds.upper
     with localcontext() as ctx:
         ctx.prec = 100
-        assert fine.tilted_mean[0].contains(-Decimal.from_float(0.02) * 2)
-        assert fine.tilted_mean[1].contains(-Decimal.from_float(0.0144) * 2)
+        assert fine.tilted_mean[0].contains(-Decimal(0.02) * 2)
+        assert fine.tilted_mean[1].contains(-Decimal(0.0144) * 2)
     # Independent binary64 cell-range calculation in the method note:
     # the old ratio interval was approximately [0.1944, 0.6646], while
     # using both integrals gives approximately [0.2266, 0.5180].
     aep = fine.values[7].bounds
     cdf = fine.values[6].bounds
-    assert aep is not None and cdf is not None
+    assert aep is not None
+    assert cdf is not None
     assert Decimal("0.22") < aep.lower <= aep.upper < Decimal("0.53")
     assert aep.lower + cdf.lower <= 1 <= aep.upper + cdf.upper
     assert fine.reserved_cell_terms == 20696 <= fine.controls.maximum_cell_terms
@@ -155,7 +155,8 @@ def test_exact_only_unit_rescaling_and_rare_aep() -> None:
     assert request.argument is not None
     scaled_result = estimated_scale_reference(scaled, _controls(1), (replace(request, argument=2 * request.argument),))
     assert result.normalizer.lower > 0
-    assert result.values[0].bounds is not None and scaled_result.values[0].bounds is not None
+    assert result.values[0].bounds is not None
+    assert scaled_result.values[0].bounds is not None
     assert result.values[0].bounds.lower > 0
     assert result.values[0].bounds.lower <= scaled_result.values[0].bounds.upper
     assert scaled_result.values[0].bounds.lower <= result.values[0].bounds.upper
@@ -164,7 +165,7 @@ def test_exact_only_unit_rescaling_and_rare_aep() -> None:
 def test_reciprocal_probability_reference_uses_entire_positive_interval() -> None:
     reference = reciprocal_probability_reference(ReferenceBounds(Decimal("0.2"), Decimal("0.4")))
     assert reference.contains(Decimal("2.5"))
-    assert reference.contains(Decimal("5"))
+    assert reference.contains(Decimal(5))
     assert reference.lower < reference.upper
     with pytest.raises(CensoredReferenceError, match="positive expected-probability"):
         reciprocal_probability_reference(ReferenceBounds(Decimal(0), Decimal("0.1")))

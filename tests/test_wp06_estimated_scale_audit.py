@@ -121,12 +121,15 @@ def test_estimated_scale_explicit_route_keeps_full_reference_and_schedule() -> N
         model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
     )
     bound = audit.estimated_scale_reference
-    assert bound is not None and bound.ratio_eligible
-    assert bound.model is model and bound.proposal is proposal
+    assert bound is not None
+    assert bound.ratio_eligible
+    assert bound.model is model
+    assert bound.proposal is proposal
     assert not bound.reference.inputs.exact_flows
     assert len(bound.reference.inputs.censor_events) == 1
     assert bound.reference.normalizer.contains(Decimal("0.5"))
-    assert bound.log_ratio_upper is not None and 0.69 < bound.log_ratio_upper < 1.0
+    assert bound.log_ratio_upper is not None
+    assert 0.69 < bound.log_ratio_upper < 1.0
     assert audit.completed_count == audit.attempted_count == len(plan.seeds)
     assert tuple(attempt.seed for attempt in audit.attempts) == plan.seeds
     assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 4 + (
@@ -146,9 +149,11 @@ def test_estimated_scale_explicit_route_keeps_full_reference_and_schedule() -> N
         for index in range(4):
             output = attempt.outputs[index]
             reference = output.reference_interval
-            assert reference is not None and output.reference is None
+            assert reference is not None
+            assert output.reference is None
             assert reference.contains(expected[index])
-            assert output.estimate is not None and output.window is not None
+            assert output.estimate is not None
+            assert output.window is not None
             if attempt.seed != plan.primary.random_seed:
                 (check,) = output.scalar_checks
                 assert check.reference is not None
@@ -195,8 +200,10 @@ def test_estimated_reference_preserves_identity_and_refuses_narrow_proposal() ->
     reference = bound_estimated_scale_reference(
         model=model, proposal=narrow, controls=controls, requests=(request,), maximum_log_ratio=10.0
     )
-    assert not reference.ratio_eligible and reference.log_ratio_upper is None
-    assert reference.model is model and reference.proposal is narrow
+    assert not reference.ratio_eligible
+    assert reference.log_ratio_upper is None
+    assert reference.model is model
+    assert reference.proposal is narrow
     assert reference.reference.normalizer.contains(Decimal("0.5"))
     wrong = replace(proposal, coordinates=("wrong.mu", "wrong.eta"))
     with pytest.raises(CensoredReferenceError, match="coordinates"):
