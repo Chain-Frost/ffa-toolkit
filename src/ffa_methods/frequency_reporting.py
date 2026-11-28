@@ -397,6 +397,8 @@ def _bayesian_legend(rows: tuple[QuantilePlotRow, ...]) -> list[str]:
                     f'<text x="570" y="{y + 4}">{label}</text>',
                 )
             )
+    if any(row.point.value < 0 for row in rows):
+        lines.append('<text x="110" y="579">Negative model discharges are nonphysical.</text>')
     requested = {row.f for row in rows}
     mean_probabilities = {row.f for row in rows if row.point.meaning == ResultMeaning.POSTERIOR_MEAN_QUANTILE}
     if mean_probabilities == requested:
