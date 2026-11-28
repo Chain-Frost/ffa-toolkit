@@ -154,7 +154,7 @@ def _axis_svg(scale: PlotScale, unit: str) -> list[str]:
         (
             f'<path d="M{_LEFT} {_TOP} V{_BOTTOM} H{_RIGHT}" fill="none" stroke="#202c39"/>',
             '<text x="535" y="500" text-anchor="middle">Annual exceedance probability (AEP, log scale)</text>',
-            f'<text x="12" y="250" text-anchor="middle" transform="rotate(-90 12 250)">Discharge ({escape(unit)})</text>',
+            f'<text x="17" y="250" text-anchor="middle" transform="rotate(-90 17 250)">Discharge ({escape(unit)})</text>',
         )
     )
     return lines
