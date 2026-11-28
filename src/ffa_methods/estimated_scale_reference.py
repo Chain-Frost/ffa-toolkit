@@ -405,4 +405,8 @@ def reciprocal_probability_reference(probability: ReferenceBounds) -> ReferenceB
     if probability.lower <= 0 or probability.upper > 1:
         msg = "positive expected-probability reference enclosure unresolved"
         raise CensoredReferenceError(msg)
-    return _Arithmetic().div(_ONE, probability)
+    try:
+        return _Arithmetic().div(_ONE, probability)
+    except DecimalException as exc:
+        msg = "reciprocal probability reference enclosure unresolved"
+        raise CensoredReferenceError(msg) from exc

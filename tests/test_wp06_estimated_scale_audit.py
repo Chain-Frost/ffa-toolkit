@@ -126,21 +126,33 @@ def test_estimated_scale_explicit_route_keeps_full_reference_and_schedule() -> N
     assert bound.log_ratio_upper is not None and 0.69 < bound.log_ratio_upper < 1.0
     assert audit.completed_count == audit.attempted_count == len(plan.seeds)
     assert tuple(attempt.seed for attempt in audit.attempts) == plan.seeds
-    assert audit.states[-2:] == (PrecisionState.UNDEFINED, PrecisionState.INDETERMINATE)
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 4 + (
+        PrecisionState.UNDEFINED,
+        PrecisionState.INDETERMINATE,
+    )
+    # Conditional Normal integration gives E(mu | left censor) and
+    # E(F | left censor) via the bivariate Normal orthant formula.
+    # Independent eta quadrature provides these numerical cross-checks.
+    expected = (
+        Decimal("-0.0007803205570087061"),
+        Decimal("0.5003129746914993"),
+        Decimal("0.49968702530850073"),
+        Decimal("2.001252682882074"),
+    )
     for attempt in audit.attempts:
         for index in range(4):
             output = attempt.outputs[index]
             reference = output.reference_interval
             assert reference is not None and output.reference is None
+            assert reference.contains(expected[index])
             assert output.estimate is not None and output.window is not None
             if attempt.seed != plan.primary.random_seed:
                 (check,) = output.scalar_checks
                 assert check.reference is not None
                 assert check.interval is not None
-                if output.state == PrecisionState.CONDITIONAL_PASS:
-                    assert output.integration_interval is not None
-                    assert output.window.contains(output.integration_interval.lower)
-                    assert output.window.contains(output.integration_interval.upper)
+                assert output.integration_interval is not None
+                assert output.window.contains(output.integration_interval.lower)
+                assert output.window.contains(output.integration_interval.upper)
     # Tight window must not be accepted merely because a reference midpoint
     # appears close. No new output may claim a divergent finite mean.
     narrow = replace(requests[2], absolute_tolerance=1e-12)

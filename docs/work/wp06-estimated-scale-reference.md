@@ -139,16 +139,15 @@ original candidate before this change.
 Review the finite-cell and tail argument independently; run the committed
 tests with the repository's actual interval arithmetic and all pinned
 quality tools. Assess tighter partitions or analytic conditioning without
-silently changing a fixed budget. Add typed model/proposal identity
-binding and reuse the accepted ratio envelope and moment eligibility
-before integrating any additional runtime pass. General inverse endpoints
-for design quantiles, two-coordinate transforms and installed precision
-settings remain open. In particular do not evaluate a divergent upper
-design mean merely because the finite box has finite values.
+silently changing a fixed budget. The typed model/proposal binding, ratio
+enclosure and opt-in scalar route below are candidates pending acceptance.
+General inverse endpoints for design quantiles, two-coordinate transforms
+and installed precision settings remain open. In particular do not evaluate
+a divergent upper design mean merely because the finite box has finite values.
 
-The shared method registry is deliberately unchanged during concurrent
-integration #40; update it with the reviewed implementation and limits
-before marking the PR ready. Keep #5 open; no merge, native qualification,
+The branch has been composed with accepted main at
+8dffc5b5c770ec59b3e797bbc2a69e1a6e6dfd49 and the method registry now records
+the candidate. Keep #5 open; no merge, native qualification,
 publication, or release is authorized.
 
 
@@ -189,3 +188,32 @@ fixed resource reservation refusal, narrow proposal refusal and mixed
 supported/unsupported outputs. Full repository execution and independent
 review of this new audit path are pending. This route is internal only;
 the installed settings and reports must not implicitly claim it.
+
+
+### Independent scalar-audit regression calculation
+
+For the declared single-left-censor case the untruncated normalizer is
+1/2 by symmetry of the location prior conditional on each eta (the
+posterior itself is not reflection symmetric). Given eta, let
+v=Var(mu) and s=exp(eta). Integrating the conditional Normal density
+gives E_prior[mu F | eta] = -v / sqrt(2*pi*(v+s^2)).
+The bivariate Normal orthant identity gives
+E_prior[F^2 | eta] = 1/4 + asin(v/(v+s^2))/(2*pi).
+Integrating both over the eta prior and normalizing yields E(mu)
+=-0.0007803205570087061, E(F)=0.5003129746914993,
+direct E(AEP)=0.49968702530850073 and reciprocal expected AEP
+=2.001252682882074. An independent local SciPy 1D quadrature and
+binary64 cell-range calculation enclosed all four. Using separately
+computed actual Python Random Gaussian streams at the declared
+40 draws and seeds 51/52/53, all four quantities met the proposed
+primary window, whole reference containment, stochastic interval
+and replicate checks. This verifies the planned synthetic test
+numerically; the repository sampler regression itself still awaits
+execution. The test now requires all four conditional passes, and
+checks the independent reference values rather than allowing vacuous
+success. The earlier large mixed-censor example still requires much
+tighter enclosures for practical budgets.
+
+Existing report JSON omits the new unset internal plan field and
+explicitly refuses serialization when the experimental controls are
+enabled. No new CLI option or silent change to default report content.

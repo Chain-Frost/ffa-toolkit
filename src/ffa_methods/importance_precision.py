@@ -165,6 +165,9 @@ class PrecisionPlan:
     estimated_scale_reference_controls: EstimatedScaleControls | None = None
 
     def __post_init__(self) -> None:
+        if self.censored_reference_controls is not None and self.estimated_scale_reference_controls is not None:
+            msg = "choose exactly one deterministic reference route"
+            raise ValueError(msg)
         if (
             len(self.audit_seeds) < 2
             or len(set(self.seeds)) != len(self.seeds)
@@ -904,6 +907,64 @@ def _reciprocal_integration_interval(interval: Bounds) -> Bounds:
     return Bounds(lower, upper)
 
 
+def _bounded_scalar_value(
+    request: PrecisionRequest, admission: BoundFixedScaleReference | BoundEstimatedScaleReference
+) -> EstimatedScaleValue | ReferenceValue | None:
+    if isinstance(admission, BoundEstimatedScaleReference):
+        estimated_identity = _estimated_scalar_request(request)
+        return next((item for item in admission.reference.values if item.request == estimated_identity), None)
+    fixed_identity = _censored_scalar_request(request)
+    return next((item for item in admission.reference.values if item.request == fixed_identity), None)
+
+
+def _bounded_replicate(
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    sample: SampleOutput,
+    scalar_reference: ReferenceBounds,
+    reference: ReferenceBounds,
+    window: Bounds,
+    plan: PrecisionPlan,
+    critical: float,
+) -> OutputCheck:
+    check = _scalar_check(particles, sample.values, scalar_reference, plan, critical)
+    interval = check.interval
+    reason = check.reason
+    state = PrecisionState.INDETERMINATE
+    if interval is not None:
+        state = _reference_containment(interval, scalar_reference)
+        if state == PrecisionState.INDETERMINATE:
+            reason = "reference enclosure straddles the stochastic interval"
+        if request.meaning == _PERIOD:
+            try:
+                interval = _reciprocal_integration_interval(interval)
+            except PrecisionUnavailableError as exc:
+                return OutputCheck(
+                    request,
+                    PrecisionState.INDETERMINATE,
+                    sample.estimate,
+                    None,
+                    window,
+                    (check,),
+                    reason=str(exc),
+                    reference_interval=reference,
+                )
+        if not (window.contains(interval.lower) and window.contains(interval.upper) and window.contains(sample.estimate)):
+            state = PrecisionState.CRITERIA_NOT_MET
+            reason = None
+    return OutputCheck(
+        request,
+        state,
+        sample.estimate,
+        None,
+        window,
+        (check,),
+        reason=reason,
+        integration_interval=interval,
+        reference_interval=reference,
+    )
+
+
 def _audit_censored_scalar(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
@@ -915,16 +976,14 @@ def _audit_censored_scalar(
     *,
     is_primary: bool,
 ) -> OutputCheck:
-    value: EstimatedScaleValue | ReferenceValue | None
-    if isinstance(admission, BoundEstimatedScaleReference):
-        estimated_identity = _estimated_scalar_request(request)
-        value = next((item for item in admission.reference.values if item.request == estimated_identity), None)
-    else:
-        fixed_identity = _censored_scalar_request(request)
-        value = next((item for item in admission.reference.values if item.request == fixed_identity), None)
+    value = _bounded_scalar_value(request, admission)
     if value is None or value.bounds is None:
-        reason = value.reason if value is not None and value.reason else "independent scalar reference is not admitted"
-        return _unavailable(request, model, reason)
+        unsupported = (
+            "censored precision route is not admitted"
+            if isinstance(admission, BoundFixedScaleReference)
+            else "independent scalar reference is not admitted"
+        )
+        return _unavailable(request, model, value.reason if value is not None and value.reason else unsupported)
     scalar_reference = value.bounds
     reference: ReferenceBounds | None = scalar_reference if request.meaning != _PERIOD else None
     estimate: float | None = None
@@ -952,42 +1011,7 @@ def _audit_censored_scalar(
                 reason="primary precision window unavailable",
                 reference_interval=reference,
             )
-        check = _scalar_check(particles, sample.values, scalar_reference, plan, critical)
-        interval = check.interval
-        reason = check.reason
-        state = PrecisionState.INDETERMINATE
-        if interval is not None:
-            state = _reference_containment(interval, scalar_reference)
-            if state == PrecisionState.INDETERMINATE:
-                reason = "reference enclosure straddles the stochastic interval"
-            if request.meaning == _PERIOD:
-                try:
-                    interval = _reciprocal_integration_interval(interval)
-                except PrecisionUnavailableError as exc:
-                    return OutputCheck(
-                        request,
-                        PrecisionState.INDETERMINATE,
-                        estimate,
-                        None,
-                        window,
-                        (check,),
-                        reason=str(exc),
-                        reference_interval=reference,
-                    )
-            if not (window.contains(interval.lower) and window.contains(interval.upper) and window.contains(estimate)):
-                state = PrecisionState.CRITERIA_NOT_MET
-                reason = None
-        return OutputCheck(
-            request,
-            state,
-            estimate,
-            None,
-            window,
-            (check,),
-            reason=reason,
-            integration_interval=interval,
-            reference_interval=reference,
-        )
+        return _bounded_replicate(particles, request, sample, scalar_reference, reference, window, plan, critical)
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state = PrecisionState.INDETERMINATE
         reason = str(exc)
@@ -1248,6 +1272,21 @@ def audit_lognormal_precision(
     )
 
 
+def _failed_output(
+    model: ClassifiedLognormalPosterior,
+    request: PrecisionRequest,
+    admission: NormalAdmission | ReflectionAdmission | BoundFixedScaleReference | BoundEstimatedScaleReference,
+    reason: str,
+) -> OutputCheck:
+    if isinstance(admission, BoundFixedScaleReference) and _censored_scalar_request(request) is None:
+        return _unavailable(request, model, "censored precision route is not admitted")
+    if isinstance(admission, BoundEstimatedScaleReference) and _estimated_scalar_request(request) is None:
+        return _unavailable(request, model, "independent scalar reference is not admitted")
+    if model.fixed_log_sd is None and request.meaning == _MEAN and _level(request.non_exceedance) > 0.5:
+        return _unavailable(request, model, reason)
+    return OutputCheck(request, PrecisionState.EXECUTION_FAILED, None, None, None, reason=reason)
+
+
 def _run_attempts(
     model: ClassifiedLognormalPosterior,
     proposal: ExplicitNormalProposal,
@@ -1266,17 +1305,7 @@ def _run_attempts(
                 proposal=proposal, target=target, controls=controls, provenance=provenance
             )
         except (ArithmeticError, ValueError) as exc:
-            failed = tuple(
-                _unavailable(request, model, "independent scalar reference is not admitted")
-                if (
-                    isinstance(admission, BoundFixedScaleReference) and _censored_scalar_request(request) is None
-                    or isinstance(admission, BoundEstimatedScaleReference) and _estimated_scalar_request(request) is None
-                )
-                else _unavailable(request, model, str(exc))
-                if model.fixed_log_sd is None and request.meaning == _MEAN and _level(request.non_exceedance) > 0.5
-                else OutputCheck(request, PrecisionState.EXECUTION_FAILED, None, None, None, reason=str(exc))
-                for request in requests
-            )
+            failed = tuple(_failed_output(model, request, admission, str(exc)) for request in requests)
             attempts.append(Attempt(seed, controls.draw_count, None, True, None, None, None, failed, str(exc)))
             continue
         outputs = tuple(

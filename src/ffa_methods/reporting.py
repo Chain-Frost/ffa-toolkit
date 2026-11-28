@@ -433,6 +433,11 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     if audit.provenance != result.provenance:
         msg = "precision audit provenance does not identify the analysis result"
         raise ValueError(msg)
+    if audit.plan.estimated_scale_reference_controls is not None:
+        msg = "estimated-scale deterministic precision reference is internal; installed serialization is not admitted"
+        raise ValueError(msg)
+    plan = asdict(audit.plan)
+    del plan["estimated_scale_reference_controls"]
     return {
         "precision_audit": {
             "scope": "selected_output_fixed_budget_audit",
@@ -440,7 +445,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
             "state": audit.state.value,
             "states": [state.value for state in audit.states],
             "requests": [asdict(request) for request in audit.requests],
-            "plan": asdict(audit.plan),
+            "plan": plan,
             "admission": None if audit.admission is None else asdict(audit.admission),
             "proposal_coordinates": audit.proposal.coordinates,
             "proposal_means": audit.proposal.means,
