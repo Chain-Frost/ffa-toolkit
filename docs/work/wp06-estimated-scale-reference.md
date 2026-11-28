@@ -1,9 +1,9 @@
 # Estimated-scale reference enclosures — issue #5
 
-This candidate adds a deterministic reference component, not a new runtime
-precision admission. It leaves PR #39's exact-record, fixed-scale censor and
-reflection decisions unchanged. No change to the precision dispatcher, CLI,
-random seeds, scientific tolerances, or CI policy.
+This candidate adds a deterministic reference component and an explicit opt-in
+internal scalar audit. It leaves PR #39's exact-record, fixed-scale censor and
+reflection decisions unchanged when the new controls are absent. No CLI,
+random seed, accepted scientific tolerance or CI policy changes.
 
 ## Mathematical construction
 
@@ -150,3 +150,42 @@ The shared method registry is deliberately unchanged during concurrent
 integration #40; update it with the reviewed implementation and limits
 before marking the PR ready. Keep #5 open; no merge, native qualification,
 publication, or release is authorized.
+
+
+## Bound model and opt-in fixed-budget scalar audit
+
+The new adapter binds the complete classified source, supplied two-coordinate
+Gaussian prior and exact proposal to its reference. Missing/excluded records
+remain in source identity but have no likelihood factor. The already reviewed
+Gaussian ratio algebra from the reflection route is reused: for tilted prior
+density f and proposal g, let B enclose log(sup f/g). Then log(sup posterior/g)
+is at most B - ln(Z_lower), using the positive deterministic tilted normalizer
+lower bound, not an estimated normalizer or a rounded midpoint. This is the
+same tilt and W as in the integration; the helper refuses unresolved covariance
+dominance, nonpositive lower normalizer or a cap above the declared ceiling.
+For bounded probability integrands and the location coordinate the posterior
+second moments are finite; a bounded normalized ratio then bounds
+E_g[(p/g)^2 h^2] by exp(cap) E_p[h^2]. This is a sufficient moment condition,
+not a finite-sample error guarantee.
+
+A new optional `PrecisionPlan.estimated_scale_reference_controls` selects this
+route for the estimated-scale model. No existing settings/defaults enable it.
+The implementation maps location mean, expected F, direct AEP, and reciprocal
+expected AEP to deterministic scalar identities. F and AEP use distinct direct
+kernel evaluations. Period is 1/E[S], with a directed Decimal reciprocal of
+the complete reference interval and outward-rounded stochastic interval.
+For every output, the entire reference must fit in the primary tolerance
+window and the scalar reference must fit in each audit's scalar integration
+interval. The whole (possibly transformed) audit interval and replicate
+estimate must fit in the primary window. No precision passes are possible
+from a midpoint alone. Nonpositive reference/stochastic expected AEP refuses
+the reciprocal route. Retain every scheduled attempt, per-side diagnostics
+and complete reference identity; divergent upper means stay undefined.
+Non-opt-in behavior and the fixed-scale reference criteria remain unchanged.
+
+Tests add a small, declared synthetic single-censor schedule with an analytic
+tilted normalizer of 1/2, complete source identity, ratio ceiling rejection,
+fixed resource reservation refusal, narrow proposal refusal and mixed
+supported/unsupported outputs. Full repository execution and independent
+review of this new audit path are pending. This route is internal only;
+the installed settings and reports must not implicitly claim it.

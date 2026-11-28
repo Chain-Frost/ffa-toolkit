@@ -1,0 +1,190 @@
+"""Explicit estimated-scale admission, whole reference containment, and refusal tests."""
+
+from dataclasses import replace
+from decimal import Decimal
+from hashlib import sha256
+
+import pytest
+
+from ffa_methods.censored_reference import CensoredReferenceError
+from ffa_methods.contracts import (
+    AnnualObservation,
+    EvidenceStatus,
+    ExposureKind,
+    ObservationKind,
+    ObservationSeries,
+    ResultMeaning,
+    RunProvenance,
+)
+from ffa_methods.estimated_scale_reference import EstimatedScaleControls, EstimatedScaleKind, EstimatedScaleRequest
+from ffa_methods.importance_estimated_reference import bound_estimated_scale_reference
+from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
+from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
+from ffa_methods.lognormal_posterior import (
+    LOG_SD_COORDINATE,
+    MEAN_COORDINATE,
+    SOURCE_CLASSIFICATION,
+    ClassifiedLognormalPosterior,
+)
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+
+
+def _inputs() -> tuple[ClassifiedLognormalPosterior, ExplicitNormalProposal, RunProvenance, PrecisionPlan]:
+    # Single left-censored record and small, explicit correlated-free scale
+    # variance. The upper bound equals the reference discharge. Symmetry is
+    # deliberately broken by the single censor direction.
+    model = ClassifiedLognormalPosterior(
+        series=ObservationSeries(
+            discharge_unit="m3/s",
+            year_definition="calendar year",
+            annual=(
+                AnnualObservation(
+                    year=2000, kind=ObservationKind.LEFT_CENSORED, exposure=ExposureKind.SYSTEMATIC, upper_bound=2.0
+                ),
+                AnnualObservation(year=2001, kind=ObservationKind.MISSING, exposure=ExposureKind.SYSTEMATIC),
+                AnnualObservation(
+                    year=2002, kind=ObservationKind.EXCLUDED, exposure=ExposureKind.SYSTEMATIC, value=0.0
+                ),
+            ),
+        ),
+        source="original synthetic classified annual maxima",
+        source_sha256=sha256(b"single left-censor estimated-scale synthetic identity").hexdigest(),
+        source_classification=SOURCE_CLASSIFICATION,
+        reference_discharge=2.0,
+        fixed_log_sd=None,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
+            means=(0.0, 0.0),
+            covariance=((0.0009765625, 0.0), (0.0, 0.00390625)),
+            source="explicit independent Gaussian prior",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+    proposal = ExplicitNormalProposal(
+        coordinates=model.coordinates, means=model.prior.means, covariance=model.prior.covariance, source="prior proposal"
+    )
+    provenance = RunProvenance(
+        compatibility_profile="synthetic estimated-scale left censoring",
+        method_id="importance-sampling-reference",
+        method_version="test",
+        package_version="test",
+        evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
+        input_sha256=model.source_sha256,
+    )
+    plan = PrecisionPlan(
+        primary=ExplicitSamplingControls(
+            draw_count=40, random_seed=51, minimum_effective_size=20, maximum_single_weight=0.1
+        ),
+        audit_seeds=(52, 53),
+        maximum_total_draws=120,
+        maximum_scalar_evaluations=1_000_000,
+        alpha=0.001,
+        minimum_side_count=2,
+        minimum_side_ess=2.0,
+        maximum_log_ratio=2.0,
+        criterion_source="small fixed-budget regression of the reference containment and refusal policy",
+        estimated_scale_reference_controls=EstimatedScaleControls(
+            extent=4, dyadic_level=2, maximum_cells=1024, maximum_cell_terms=10000
+        ),
+    )
+    return model, proposal, provenance, plan
+
+
+def _requests() -> tuple[PrecisionRequest, ...]:
+    return (
+        PrecisionRequest(meaning="parameter_mean", absolute_tolerance=0.1),
+        PrecisionRequest(
+            meaning=ResultMeaning.EXPECTED_NON_EXCEEDANCE_PROBABILITY, discharge=2.0, absolute_tolerance=0.1
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY, discharge=2.0, absolute_tolerance=0.1
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP, discharge=2.0, absolute_tolerance=0.5
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.POSTERIOR_MEAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0
+        ),
+    )
+
+
+def test_estimated_scale_explicit_route_keeps_full_reference_and_schedule() -> None:
+    model, proposal, provenance, plan = _inputs()
+    requests = _requests()
+    audit = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    bound = audit.estimated_scale_reference
+    assert bound is not None and bound.ratio_eligible
+    assert bound.model is model and bound.proposal is proposal
+    assert not bound.reference.inputs.exact_flows
+    assert len(bound.reference.inputs.censor_events) == 1
+    assert bound.reference.normalizer.contains(Decimal("0.5"))
+    assert bound.log_ratio_upper is not None and 0.69 < bound.log_ratio_upper < 1.0
+    assert audit.completed_count == audit.attempted_count == len(plan.seeds)
+    assert tuple(attempt.seed for attempt in audit.attempts) == plan.seeds
+    assert audit.states[-2:] == (PrecisionState.UNDEFINED, PrecisionState.INDETERMINATE)
+    for attempt in audit.attempts:
+        for index in range(4):
+            output = attempt.outputs[index]
+            reference = output.reference_interval
+            assert reference is not None and output.reference is None
+            assert output.estimate is not None and output.window is not None
+            if attempt.seed != plan.primary.random_seed:
+                (check,) = output.scalar_checks
+                assert check.reference is not None
+                assert check.interval is not None
+                if output.state == PrecisionState.CONDITIONAL_PASS:
+                    assert output.integration_interval is not None
+                    assert output.window.contains(output.integration_interval.lower)
+                    assert output.window.contains(output.integration_interval.upper)
+    # Tight window must not be accepted merely because a reference midpoint
+    # appears close. No new output may claim a divergent finite mean.
+    narrow = replace(requests[2], absolute_tolerance=1e-12)
+    rejected = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=(narrow, requests[-2])
+    )
+    assert rejected.states[0] != PrecisionState.CONDITIONAL_PASS
+    assert rejected.states[1] == PrecisionState.UNDEFINED
+
+
+def test_estimated_scale_route_is_explicit_and_budgeted() -> None:
+    model, proposal, provenance, plan = _inputs()
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    request = _requests()[2]
+    for variant, reason in (
+        (replace(plan, estimated_scale_reference_controls=None), "independent production reference"),
+        (replace(plan, maximum_log_ratio=0.1), "normalized ratio ceiling exceeded"),
+        (replace(plan, estimated_scale_reference_controls=replace(controls, maximum_cell_terms=1)), "cell-term budget"),
+    ):
+        result = audit_lognormal_precision(
+            model=model, proposal=proposal, provenance=provenance, plan=variant, requests=(request,)
+        )
+        assert result.attempted_count == 0
+        assert result.states == (PrecisionState.INDETERMINATE,)
+        assert tuple(attempt.seed for attempt in result.attempts) == plan.seeds
+        assert all(attempt.reason is not None and reason in attempt.reason for attempt in result.attempts)
+
+
+def test_estimated_reference_preserves_identity_and_refuses_narrow_proposal() -> None:
+    model, proposal, _, plan = _inputs()
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    controls = replace(controls, dyadic_level=0)
+    request = EstimatedScaleRequest(kind=EstimatedScaleKind.EXPECTED_AEP, argument=2.0)
+    narrow = replace(proposal, covariance=((0.00048828125, 0.0), (0.0, 0.001953125)))
+    reference = bound_estimated_scale_reference(
+        model=model, proposal=narrow, controls=controls, requests=(request,), maximum_log_ratio=10.0
+    )
+    assert not reference.ratio_eligible and reference.log_ratio_upper is None
+    assert reference.model is model and reference.proposal is narrow
+    assert reference.reference.normalizer.contains(Decimal("0.5"))
+    wrong = replace(proposal, coordinates=("wrong.mu", "wrong.eta"))
+    with pytest.raises(CensoredReferenceError, match="coordinates"):
+        bound_estimated_scale_reference(
+            model=model, proposal=wrong, controls=controls, requests=(request,), maximum_log_ratio=10.0
+        )

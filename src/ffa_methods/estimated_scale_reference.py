@@ -398,3 +398,11 @@ def estimated_scale_reference(
         for request, total, complement, reason in zip(requests, totals, complements, reasons, strict=True)
     )
     return EstimatedScaleReference(inputs, controls, base.mean, normalizer, omitted, reserved, values)
+
+
+def reciprocal_probability_reference(probability: ReferenceBounds) -> ReferenceBounds:
+    """Enclose the reciprocal of an expected probability, not mean individual periods."""
+    if probability.lower <= 0 or probability.upper > 1:
+        msg = "positive expected-probability reference enclosure unresolved"
+        raise CensoredReferenceError(msg)
+    return _Arithmetic().div(_ONE, probability)

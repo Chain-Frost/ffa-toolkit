@@ -498,3 +498,7 @@ to the normalized ratio bound and the available output-specific references.
 Reflected inverse outputs still need independent endpoint probability bounds.
 The [Bayesian CLI](wp08-bayesian-cli.md) can dispatch the reflection route
 but does not expose the deterministic enclosure controls.
+
+### Estimated-scale scalar follow-up (candidate)
+
+See [the two-dimensional tilted-Gaussian enclosure and opt-in scalar audit](work/wp06-estimated-scale-reference.md). It retains the complete reference intervals and source/proposal identities. The existing routes are unchanged by default; estimated-scale transformed coordinate means, general inverse endpoints, and installed reference controls require further work and acceptance.

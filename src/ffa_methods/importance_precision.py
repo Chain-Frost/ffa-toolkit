@@ -18,9 +18,18 @@ from ffa_methods.censored_reference import (
     ReferenceControls,
     ReferenceKind,
     ReferenceRequest,
+    ReferenceValue,
 )
 from ffa_methods.contracts import EvidenceStatus, ObservationKind, ResultMeaning, RunProvenance
+from ffa_methods.estimated_scale_reference import (
+    EstimatedScaleControls,
+    EstimatedScaleKind,
+    EstimatedScaleRequest,
+    EstimatedScaleValue,
+    reciprocal_probability_reference,
+)
 from ffa_methods.importance_censor_reference import BoundFixedScaleReference, bound_fixed_scale_reference
+from ffa_methods.importance_estimated_reference import BoundEstimatedScaleReference, bound_estimated_scale_reference
 from ffa_methods.importance_ratio_envelope import RatioEnvelopeError, normalized_log_ratio_bound
 from ffa_methods.importance_reflection_reference import (
     has_reflection_symmetry,
@@ -153,6 +162,7 @@ class PrecisionPlan:
     maximum_log_ratio: float
     criterion_source: str
     censored_reference_controls: ReferenceControls | None = None
+    estimated_scale_reference_controls: EstimatedScaleControls | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -774,14 +784,14 @@ def _audit_output(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
     request: PrecisionRequest,
-    admission: NormalAdmission | ReflectionAdmission | BoundFixedScaleReference,
+    admission: NormalAdmission | ReflectionAdmission | BoundFixedScaleReference | BoundEstimatedScaleReference,
     plan: PrecisionPlan,
     critical: float,
     primary: OutputCheck | None,
     *,
     is_primary: bool,
 ) -> OutputCheck:
-    if isinstance(admission, BoundFixedScaleReference):
+    if isinstance(admission, (BoundFixedScaleReference, BoundEstimatedScaleReference)):
         return _audit_censored_scalar(
             model, particles, request, admission, plan, critical, primary, is_primary=is_primary
         )
@@ -862,6 +872,15 @@ def _censored_scalar_request(request: PrecisionRequest) -> ReferenceRequest | No
     return None
 
 
+def _estimated_scalar_request(request: PrecisionRequest) -> EstimatedScaleRequest | None:
+    if request.meaning == "parameter_mean":
+        return EstimatedScaleRequest(kind=EstimatedScaleKind.MEAN_MU)
+    if request.meaning in (_AEP, _CDF, _PERIOD):
+        kind = EstimatedScaleKind.EXPECTED_F if request.meaning == _CDF else EstimatedScaleKind.EXPECTED_AEP
+        return EstimatedScaleRequest(kind=kind, argument=_discharge(request))
+    return None
+
+
 def _reference_containment(window: Bounds, reference: ReferenceBounds) -> PrecisionState:
     # These conversions must bypass ambient FloatOperation traps.
     lower = Decimal.from_float(window.lower)  # noqa: FURB164
@@ -873,26 +892,47 @@ def _reference_containment(window: Bounds, reference: ReferenceBounds) -> Precis
     return PrecisionState.INDETERMINATE
 
 
+def _reciprocal_integration_interval(interval: Bounds) -> Bounds:
+    if interval.lower <= 0 or interval.upper <= 0:
+        msg = "expected-AEP interval is not strictly positive"
+        raise PrecisionUnavailableError(msg)
+    lower = nextafter(1 / min(interval.upper, 1.0), -inf)
+    upper = nextafter(1 / interval.lower, inf)
+    if not isfinite(upper) or lower <= 0 or lower >= upper:
+        msg = "reciprocal integration interval is not resolved"
+        raise PrecisionUnavailableError(msg)
+    return Bounds(lower, upper)
+
+
 def _audit_censored_scalar(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
     request: PrecisionRequest,
-    admission: BoundFixedScaleReference,
+    admission: BoundFixedScaleReference | BoundEstimatedScaleReference,
     plan: PrecisionPlan,
     critical: float,
     primary: OutputCheck | None,
     *,
     is_primary: bool,
 ) -> OutputCheck:
-    identity = _censored_scalar_request(request)
-    value = next((value for value in admission.reference.values if value.request == identity), None)
+    value: EstimatedScaleValue | ReferenceValue | None
+    if isinstance(admission, BoundEstimatedScaleReference):
+        estimated_identity = _estimated_scalar_request(request)
+        value = next((item for item in admission.reference.values if item.request == estimated_identity), None)
+    else:
+        fixed_identity = _censored_scalar_request(request)
+        value = next((item for item in admission.reference.values if item.request == fixed_identity), None)
     if value is None or value.bounds is None:
-        reason = value.reason if value is not None else "censored precision route is not admitted"
-        return OutputCheck(request, PrecisionState.INDETERMINATE, None, None, None, reason=reason)
-    reference = value.bounds
+        reason = value.reason if value is not None and value.reason else "independent scalar reference is not admitted"
+        return _unavailable(request, model, reason)
+    scalar_reference = value.bounds
+    reference: ReferenceBounds | None = scalar_reference if request.meaning != _PERIOD else None
     estimate: float | None = None
     window = primary.window if primary is not None else None
     try:
+        reference = (
+            reciprocal_probability_reference(scalar_reference) if request.meaning == _PERIOD else scalar_reference
+        )
         sample = _sample_output(model, particles, request)
         estimate = sample.estimate
         if is_primary:
@@ -912,14 +952,28 @@ def _audit_censored_scalar(
                 reason="primary precision window unavailable",
                 reference_interval=reference,
             )
-        check = _scalar_check(particles, sample.values, reference, plan, critical)
+        check = _scalar_check(particles, sample.values, scalar_reference, plan, critical)
         interval = check.interval
         reason = check.reason
         state = PrecisionState.INDETERMINATE
         if interval is not None:
-            state = _reference_containment(interval, reference)
+            state = _reference_containment(interval, scalar_reference)
             if state == PrecisionState.INDETERMINATE:
                 reason = "reference enclosure straddles the stochastic interval"
+            if request.meaning == _PERIOD:
+                try:
+                    interval = _reciprocal_integration_interval(interval)
+                except PrecisionUnavailableError as exc:
+                    return OutputCheck(
+                        request,
+                        PrecisionState.INDETERMINATE,
+                        estimate,
+                        None,
+                        window,
+                        (check,),
+                        reason=str(exc),
+                        reference_interval=reference,
+                    )
             if not (window.contains(interval.lower) and window.contains(interval.upper) and window.contains(estimate)):
                 state = PrecisionState.CRITERIA_NOT_MET
                 reason = None
@@ -934,7 +988,7 @@ def _audit_censored_scalar(
             integration_interval=interval,
             reference_interval=reference,
         )
-    except PrecisionUnavailableError as exc:
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state = PrecisionState.INDETERMINATE
         reason = str(exc)
     except (ArithmeticError, ValueError) as exc:
@@ -992,6 +1046,7 @@ class PrecisionAudit:
     critical_value: float
     attempts: tuple[Attempt, ...]
     censored_reference: BoundFixedScaleReference | None = None
+    estimated_scale_reference: BoundEstimatedScaleReference | None = None
 
     @property
     def attempted_count(self) -> int:
@@ -1088,6 +1143,28 @@ def _prepare_censored_reference(
     return bound_fixed_scale_reference(model=model, proposal=proposal, controls=controls, requests=reference_requests)
 
 
+def _prepare_estimated_reference(
+    model: ClassifiedLognormalPosterior,
+    proposal: ExplicitNormalProposal,
+    plan: PrecisionPlan,
+    controls: EstimatedScaleControls,
+    requests: tuple[PrecisionRequest, ...],
+) -> BoundEstimatedScaleReference:
+    reference_requests = tuple(
+        dict.fromkeys(mapped for request in requests if (mapped := _estimated_scalar_request(request)) is not None)
+    )
+    if not reference_requests:
+        msg = "no requested estimated-scale precision route is admitted"
+        raise PrecisionUnavailableError(msg)
+    return bound_estimated_scale_reference(
+        model=model,
+        proposal=proposal,
+        controls=controls,
+        requests=reference_requests,
+        maximum_log_ratio=plan.maximum_log_ratio,
+    )
+
+
 def _unavailable(request: PrecisionRequest, model: ClassifiedLognormalPosterior, reason: str) -> OutputCheck:
     if model.fixed_log_sd is None and request.meaning == _MEAN and _level(request.non_exceedance) > 0.5:
         return OutputCheck(
@@ -1111,8 +1188,8 @@ def audit_lognormal_precision(
 ) -> PrecisionAudit:
     """Execute one fixed primary and every scheduled audit stream; no adaptive stopping.
 
-    Explicit deterministic reference controls select the general fixed-scale censor route.
-    Without those controls, nonconjugate cases require exact reflection. Both routes
+    Explicit deterministic controls select the matching fixed- or estimated-scale route.
+    Without those controls, nonconjugate cases require exact reflection. All routes
     require a normalized ratio ceiling. Conjugate models use the exact-record gate.
     """
     reserved, critical = plan.preflight(requests)
@@ -1125,10 +1202,18 @@ def audit_lognormal_precision(
         raise ValueError(msg)
     admission: NormalAdmission | ReflectionAdmission | None = None
     censored: BoundFixedScaleReference | None = None
+    estimated: BoundEstimatedScaleReference | None = None
     reason: str | None = None
     try:
         controls = plan.censored_reference_controls
-        if (
+        estimated_controls = plan.estimated_scale_reference_controls
+        if estimated_controls is not None:
+            estimated = _prepare_estimated_reference(model, proposal, plan, estimated_controls, requests)
+            if not estimated.ratio_eligible:
+                reason = estimated.ratio_reason or "normalized ratio enclosure unavailable"
+            elif all(value.bounds is None for value in estimated.reference.values):
+                reason = "no requested deterministic reference enclosure resolved"
+        elif (
             controls is not None
             and model.fixed_log_sd is not None
             and any(
@@ -1148,7 +1233,7 @@ def audit_lognormal_precision(
             admission = _admit(model, proposal, plan)
     except (PrecisionUnavailableError, CensoredReferenceError, RatioEnvelopeError, ArithmeticError) as exc:
         reason = str(exc)
-    executable = admission or censored
+    executable = admission or censored or estimated
     if reason is not None or executable is None:
         reason = reason or "precision admission unavailable"
         outputs = tuple(_unavailable(request, model, reason) for request in requests)
@@ -1159,7 +1244,7 @@ def audit_lognormal_precision(
     else:
         attempts = _run_attempts(model, proposal, provenance, plan, requests, executable, critical)
     return PrecisionAudit(
-        model, proposal, provenance, plan, requests, admission, reserved, critical, attempts, censored
+        model, proposal, provenance, plan, requests, admission, reserved, critical, attempts, censored, estimated
     )
 
 
@@ -1169,7 +1254,7 @@ def _run_attempts(
     provenance: RunProvenance,
     plan: PrecisionPlan,
     requests: tuple[PrecisionRequest, ...],
-    admission: NormalAdmission | ReflectionAdmission | BoundFixedScaleReference,
+    admission: NormalAdmission | ReflectionAdmission | BoundFixedScaleReference | BoundEstimatedScaleReference,
     critical: float,
 ) -> tuple[Attempt, ...]:
     attempts: list[Attempt] = []
@@ -1182,8 +1267,11 @@ def _run_attempts(
             )
         except (ArithmeticError, ValueError) as exc:
             failed = tuple(
-                _unavailable(request, model, "censored precision route is not admitted")
-                if isinstance(admission, BoundFixedScaleReference) and _censored_scalar_request(request) is None
+                _unavailable(request, model, "independent scalar reference is not admitted")
+                if (
+                    isinstance(admission, BoundFixedScaleReference) and _censored_scalar_request(request) is None
+                    or isinstance(admission, BoundEstimatedScaleReference) and _estimated_scalar_request(request) is None
+                )
                 else _unavailable(request, model, str(exc))
                 if model.fixed_log_sd is None and request.meaning == _MEAN and _level(request.non_exceedance) > 0.5
                 else OutputCheck(request, PrecisionState.EXECUTION_FAILED, None, None, None, reason=str(exc))
