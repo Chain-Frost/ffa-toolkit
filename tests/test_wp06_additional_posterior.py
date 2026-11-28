@@ -171,7 +171,7 @@ def test_executed_additional_posterior(family: PosteriorFamily, shape: float | N
         assert execute_additional_posterior(model, sampling=SAMPLING) == run
 
 
-@pytest.mark.parametrize("shape", (0.2, 0.0, -0.2))
+@pytest.mark.parametrize("shape", [0.2, 0.0, -0.2])
 def test_gp_support_density_and_inverse(shape: float) -> None:
     model = _model(PosteriorFamily.GP, shape)
     eta = log(2.0)
@@ -223,7 +223,7 @@ def test_additional_rejections() -> None:
         replace(gp, reference_discharge=1.0)
 
 
-@pytest.mark.parametrize("kind", ("gumbel", "gp"))
+@pytest.mark.parametrize("kind", ["gumbel", "gp"])
 def test_additional_report_contract(kind: str) -> None:
     root = Path(__file__).resolve().parents[1] / "docs" / "examples"
     raw = (root / "bayesian-additional-ams.csv").read_bytes()
