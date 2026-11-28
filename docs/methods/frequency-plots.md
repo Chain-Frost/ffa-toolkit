@@ -268,7 +268,7 @@ and complete exact measurements uses the ordinary formula directly.
 threshold for every other year. Issue #9 owns the installed representation of disjoint periods, threshold
 coverage and counted memberships. The current fit CSV has no such declaration. Never infer historical
 exposure from the earliest reported flood or a gap. For an auditable single-threshold calculation, require
-an exhaustive partition of years and measured, orderable exceedances. Keep left bounds as exposure
+an exhaustive partition of years and measured, orderable exceedances. Keep upper bounds on left-censored years as exposure
 evidence. Right bounds and intervals can leave magnitude and rank unresolved. Preserve those bounds
 in the numerical report and refuse the frequency plot. Ties within a measured stratum may retain the
 documented ascending-year presentation order. An exact value equal to the perception threshold needs an
