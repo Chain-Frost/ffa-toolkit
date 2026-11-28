@@ -242,7 +242,7 @@ def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -
     evaluations, critical = plan.preflight(requests)
     assert evaluations == 5220
     assert critical == -NormalDist().inv_cdf(plan.alpha / 24)
-    with pytest.raises(ValueError, match="scalar evaluations exceed"):
+    with pytest.raises(ValueError, match="precision output evaluations exceed the declared budget"):
         replace(plan, maximum_scalar_evaluations=evaluations - 1).preflight(requests)
     audit = audit_lognormal_precision(
         model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests

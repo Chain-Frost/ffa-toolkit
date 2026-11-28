@@ -238,7 +238,9 @@ class PrecisionPlan:
             _request_reservation(item, estimated=self.estimated_scale_reference_controls is not None)
             for item in requests
         )
-        evaluations = self.total_draws * sum(cost[0] for cost in costs) + len(self.seeds) * sum(cost[1] for cost in costs)
+        evaluations = self.total_draws * sum(cost[0] for cost in costs) + len(self.seeds) * sum(
+            cost[1] for cost in costs
+        )
         if evaluations > self.maximum_scalar_evaluations:
             msg = "precision output evaluations exceed the declared budget"
             raise ValueError(msg)
@@ -1215,7 +1217,9 @@ def _audit_estimated_transform(
             window = _window(estimate, request.absolute_tolerance)
             state = _reference_containment(window, reference)
             reason = (
-                "transformed reference straddles the precision window" if state == PrecisionState.INDETERMINATE else None
+                "transformed reference straddles the precision window"
+                if state == PrecisionState.INDETERMINATE
+                else None
             )
             return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
         if window is None:
@@ -1233,7 +1237,14 @@ def _audit_estimated_transform(
                 model, particles, request, sample, references, reference, window, plan, critical
             )
         return _bounded_replicate(
-            particles, request, SampleOutput(estimate, sample.integrands[0]), reference, reference, window, plan, critical
+            particles,
+            request,
+            SampleOutput(estimate, sample.integrands[0]),
+            reference,
+            reference,
+            window,
+            plan,
+            critical,
         )
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state, reason = PrecisionState.INDETERMINATE, str(exc)
