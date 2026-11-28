@@ -7,6 +7,7 @@ not posterior uncertainty, general convergence certification or native defaults.
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
+from fractions import Fraction
 from math import erfc, exp, fsum, hypot, inf, isfinite, log, nextafter, sqrt
 from statistics import NormalDist
 from typing import Literal
@@ -247,6 +248,10 @@ class PrecisionPlan:
         # Keep slots for unsupported and failed outputs; never recycle alpha.
         bounds = len(self.audit_seeds) * sum(cost[2] for cost in costs)
         tail = self.alpha / bounds
+        # The allocated binary64 tail must not exceed the exact share, especially
+        # when subnormal spacing is a substantial fraction of that share.
+        if Fraction(tail) * bounds > Fraction(self.alpha):
+            tail = nextafter(tail, 0.0)
         if not 0 < tail < 0.5:
             msg = "simultaneous one-sided normal critical value is not representable"
             raise ValueError(msg)
