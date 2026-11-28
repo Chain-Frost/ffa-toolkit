@@ -13,8 +13,10 @@ from typing import Self
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.frequency_quantiles import (
     BAYESIAN_PLOT_SCHEMA,
+    BAYESIAN_PLOT_SCHEMAS,
     BAYESIAN_SERIES,
     BOOTSTRAP_LIMIT,
+    BOUNDED_SHAPE_SCHEMA,
     DETERMINISTIC_SCHEMAS,
     POSTERIOR_LIMIT,
     SELECTED_SCHEMA,
@@ -175,6 +177,12 @@ def _fit_label(settings: Mapping[str, object]) -> str:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
         return f"Lognormal Bayesian fit, {scale}"
+    if settings["schema_version"] == BOUNDED_SHAPE_SCHEMA:
+        return (
+            "GEV Bayesian fit, estimated bounded shape"
+            if settings["estimator"] == "gev_bayesian"
+            else "Log-Pearson III Bayesian fit, estimated bounded skew"
+        )
     if settings["schema_version"] == SELECTED_SCHEMA:
         return f"GEV, selected H={settings['lh_shift']} (provisional)"
     if settings["schema_version"] == "ffa-gev-fixed-h/1":
@@ -389,6 +397,8 @@ def _bayesian_legend(rows: tuple[QuantilePlotRow, ...]) -> list[str]:
                     f'<text x="570" y="{y + 4}">{label}</text>',
                 )
             )
+    if any(row.point.value < 0 for row in rows):
+        lines.append('<text x="110" y="579">Negative model discharges are nonphysical.</text>')
     requested = {row.f for row in rows}
     mean_probabilities = {row.f for row in rows if row.point.meaning == ResultMeaning.POSTERIOR_MEAN_QUANTILE}
     if mean_probabilities == requested:
@@ -657,7 +667,7 @@ def _render_extended_frequency(
     year_definition: str,
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> dict[str, str]:
-    if settings.get("schema_version") == BAYESIAN_PLOT_SCHEMA:
+    if settings.get("schema_version") in BAYESIAN_PLOT_SCHEMAS:
         rows = bayesian_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
         description = _bayesian_description(rows)
     else:
@@ -693,7 +703,7 @@ def render_frequency_files(
         msg = "discharge unit contains a character forbidden in SVG XML"
         raise ValueError(msg)
     if (
-        settings.get("schema_version") in (BAYESIAN_PLOT_SCHEMA, SELECTED_SCHEMA)
+        settings.get("schema_version") in (*BAYESIAN_PLOT_SCHEMAS, SELECTED_SCHEMA)
         or settings.get("bootstrap_status") == "completed"
     ):
         return _render_extended_frequency(

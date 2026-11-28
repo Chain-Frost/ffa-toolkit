@@ -119,6 +119,23 @@ The configured AEP precision audit does not qualify those quantile points.
 See `ffa explain quantile-estimands --format markdown` and the installed Bayesian
 workflow guidance for the source method and limitations. Native qualification remains separate.
 
+## Bounded-shape Bayesian examples
+
+For the installed three-coordinate schema, copy `ordinary-ams.csv` (flows 1, 2 and 4)
+and the two settings resources from the wheel. Run in a new directory:
+
+~~~console
+ffa fit --ams ordinary-ams.csv --settings bayesian-gev-plot.json --output gev-shape --frequency-report
+ffa fit --ams ordinary-ams.csv --settings bayesian-lp3-plot.json --output lp3-skew --frequency-report
+~~~
+
+Both examples estimate location, log-scale and bounded shape with the declared correlated prior.
+At F=0.2 and 0.9, the GEV example has both posterior mean design discharges. The LP3 example
+has a finite mean at 0.2 and a divergent raw mean at 0.9. Each retains two posterior quantile
+limits and a predictive quantile at both probabilities. The fit supplies the omission decision.
+Precision is unassessed. See the bounded-shape method for the independent 3D integrals.
+Fixed-shape GEV and LP3 bindings require a separate installed fitter before plotting admission.
+
 ## Selected-H and completed parametric-bootstrap plots
 
 The `ffa-gev-selected-h/1` workflow displays the actual selected fitted quantiles,

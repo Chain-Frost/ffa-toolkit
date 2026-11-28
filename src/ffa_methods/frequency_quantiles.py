@@ -10,6 +10,8 @@ from typing import cast
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning, ResultPoint
 
 BAYESIAN_PLOT_SCHEMA = "ffa-lognormal-bayesian/1"
+BOUNDED_SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
+BAYESIAN_PLOT_SCHEMAS = (BAYESIAN_PLOT_SCHEMA, BOUNDED_SHAPE_SCHEMA)
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
 POSTERIOR_LIMIT = ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT
 POSTERIOR_CONSTRUCTION = "WP06 left-continuous weighted empirical inverse CDF; Flike interpolation unverified"
@@ -44,12 +46,33 @@ class QuantilePlotRow:
         return 1.0 - self.f
 
 
-def _requested_probabilities(settings: Mapping[str, object]) -> tuple[float, ...]:
-    raw = settings.get("non_exceedance_probabilities")
-    if not isinstance(raw, str):
-        msg = "Bayesian frequency reporting requires recorded requested probabilities"
-        raise TypeError(msg)
-    data: object = json.loads(raw)
+def _posterior_requests(settings: Mapping[str, object]) -> tuple[tuple[float, ...], float]:
+    if settings.get("schema_version") == BOUNDED_SHAPE_SCHEMA:
+        raw = settings.get("outputs")
+        if not isinstance(raw, str):
+            msg = "bounded-shape report requires its recorded outputs"
+            raise TypeError(msg)
+        outputs: object = json.loads(raw)
+        if not isinstance(outputs, dict):
+            msg = "bounded-shape output settings must be an object"
+            raise TypeError(msg)
+        config = cast(dict[str, object], outputs)
+        data = config.get("non_exceedance_probabilities")
+        mass = config.get("interval_mass")
+    else:
+        raw = settings.get("non_exceedance_probabilities")
+        if not isinstance(raw, str):
+            msg = "Bayesian frequency reporting requires recorded requested probabilities"
+            raise TypeError(msg)
+        data = cast(object, json.loads(raw))
+        mass = settings.get("interval_mass")
+    if isinstance(mass, bool) or not isinstance(mass, int | float) or not 0.0 < mass < 1.0:
+        msg = "Bayesian frequency plotting requires the recorded central posterior interval mass"
+        raise ValueError(msg)
+    return _ordered_probabilities(data), float(mass)
+
+
+def _ordered_probabilities(data: object) -> tuple[float, ...]:
     if not isinstance(data, list):
         msg = "Bayesian frequency reporting requires recorded requested probabilities"
         raise TypeError(msg)
@@ -156,23 +179,23 @@ def bayesian_quantile_rows(
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> tuple[QuantilePlotRow, ...]:
     """Select only design quantiles and their actual pointwise posterior limits."""
+    identity = (settings.get("schema_version"), settings.get("estimator"), result.provenance.method_version)
     if (
-        settings.get("schema_version") != BAYESIAN_PLOT_SCHEMA
-        or settings.get("estimator") != "lognormal_bayesian"
+        identity
+        not in (
+            (BAYESIAN_PLOT_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
+            (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
+            (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
+        )
         or settings.get("source_format") != "year_ams_csv"
         or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE
         or result.provenance.method_id != "quantile-estimands"
-        or result.provenance.method_version != "explicit-lognormal-bayesian-cli/1"
     ):
         msg = "Bayesian frequency plotting requires the admitted exact systematic Year,AMS workflow"
         raise ValueError(msg)
-    requested = _requested_probabilities(settings)
-    mass = settings.get("interval_mass")
-    if isinstance(mass, bool) or not isinstance(mass, int | float) or not 0.0 < mass < 1.0:
-        msg = "Bayesian frequency plotting requires the recorded central posterior interval mass"
-        raise ValueError(msg)
-    if "fixed_log_sd" not in settings or len(numerical_rows) != len(result.values):
-        msg = "Bayesian frequency plotting requires complete canonical numerical rows and scale configuration"
+    requested, mass = _posterior_requests(settings)
+    if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
+        msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"
         raise ValueError(msg)
     groups: dict[float, list[QuantilePlotRow]] = {f: [] for f in requested}
     for index, (point, record) in enumerate(zip(result.values, numerical_rows, strict=True), start=1):
@@ -183,10 +206,8 @@ def bayesian_quantile_rows(
             raise ValueError(msg)
         row = _plot_row(point, record, index, unit, requested)
         groups[row.f].append(row)
-    fixed = settings["fixed_log_sd"] is not None
     for f, rows in groups.items():
-        # The admitted estimated-log-SD workflow explicitly omits the divergent upper-tail mean.
-        _check_group(tuple(rows), f=f, mass=mass, mean_defined=fixed or f <= 0.5)
+        _check_group(tuple(rows), f=f, mass=mass, mean_defined=f not in result.undefined_quantile_means_at)
     return tuple(row for rows in groups.values() for row in rows)
 
 
