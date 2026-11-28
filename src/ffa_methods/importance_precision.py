@@ -949,7 +949,9 @@ def _bounded_replicate(
                     reason=str(exc),
                     reference_interval=reference,
                 )
-        if not (window.contains(interval.lower) and window.contains(interval.upper) and window.contains(sample.estimate)):
+        if not (
+            window.contains(interval.lower) and window.contains(interval.upper) and window.contains(sample.estimate)
+        ):
             state = PrecisionState.CRITERIA_NOT_MET
             reason = None
     return OutputCheck(
@@ -1202,6 +1204,42 @@ def _unavailable(request: PrecisionRequest, model: ClassifiedLognormalPosterior,
     return OutputCheck(request, PrecisionState.INDETERMINATE, None, None, None, reason=reason)
 
 
+def _select_reference(
+    model: ClassifiedLognormalPosterior,
+    proposal: ExplicitNormalProposal,
+    plan: PrecisionPlan,
+    requests: tuple[PrecisionRequest, ...],
+) -> NormalAdmission | ReflectionAdmission | BoundFixedScaleReference | BoundEstimatedScaleReference:
+    estimated_controls = plan.estimated_scale_reference_controls
+    if estimated_controls is not None:
+        return _prepare_estimated_reference(model, proposal, plan, estimated_controls, requests)
+    controls = plan.censored_reference_controls
+    if (
+        controls is not None
+        and model.fixed_log_sd is not None
+        and any(
+            row.kind in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            for row in model.series.annual
+        )
+    ):
+        return _prepare_censored_reference(model, proposal, plan, controls, requests)
+    if _needs_nonconjugate_admission(model):
+        return _reflection_admit(model, proposal, plan, requests)
+    return _admit(model, proposal, plan)
+
+
+def _reference_problem(reference: BoundFixedScaleReference | BoundEstimatedScaleReference) -> str | None:
+    if isinstance(reference, BoundFixedScaleReference):
+        eligible, reason = reference.reference.ratio_eligible, reference.reference.ratio_reason
+    else:
+        eligible, reason = reference.ratio_eligible, reference.ratio_reason
+    if not eligible:
+        return reason or "normalized ratio enclosure unavailable"
+    if all(value.bounds is None for value in reference.reference.values):
+        return "no requested deterministic reference enclosure resolved"
+    return None
+
+
 def audit_lognormal_precision(
     *,
     model: ClassifiedLognormalPosterior,
@@ -1229,32 +1267,15 @@ def audit_lognormal_precision(
     estimated: BoundEstimatedScaleReference | None = None
     reason: str | None = None
     try:
-        controls = plan.censored_reference_controls
-        estimated_controls = plan.estimated_scale_reference_controls
-        if estimated_controls is not None:
-            estimated = _prepare_estimated_reference(model, proposal, plan, estimated_controls, requests)
-            if not estimated.ratio_eligible:
-                reason = estimated.ratio_reason or "normalized ratio enclosure unavailable"
-            elif all(value.bounds is None for value in estimated.reference.values):
-                reason = "no requested deterministic reference enclosure resolved"
-        elif (
-            controls is not None
-            and model.fixed_log_sd is not None
-            and any(
-                row.kind
-                in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
-                for row in model.series.annual
-            )
-        ):
-            censored = _prepare_censored_reference(model, proposal, plan, controls, requests)
-            if not censored.reference.ratio_eligible:
-                reason = censored.reference.ratio_reason or "normalized ratio enclosure unavailable"
-            elif all(value.bounds is None for value in censored.reference.values):
-                reason = "no requested deterministic reference enclosure resolved"
-        elif _needs_nonconjugate_admission(model):
-            admission = _reflection_admit(model, proposal, plan, requests)
+        selected = _select_reference(model, proposal, plan, requests)
+        if isinstance(selected, BoundFixedScaleReference):
+            censored = selected
+            reason = _reference_problem(censored)
+        elif isinstance(selected, BoundEstimatedScaleReference):
+            estimated = selected
+            reason = _reference_problem(estimated)
         else:
-            admission = _admit(model, proposal, plan)
+            admission = selected
     except (PrecisionUnavailableError, CensoredReferenceError, RatioEnvelopeError, ArithmeticError) as exc:
         reason = str(exc)
     executable = admission or censored or estimated

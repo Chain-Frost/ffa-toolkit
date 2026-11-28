@@ -6,7 +6,7 @@ from math import exp
 
 import pytest
 
-from ffa_methods.censored_reference import CensoredReferenceError, CensorEvent
+from ffa_methods.censored_reference import CensoredReferenceError, CensorEvent, ReferenceBounds
 from ffa_methods.estimated_scale_reference import (
     EstimatedScaleControls,
     EstimatedScaleInputs,
@@ -14,6 +14,7 @@ from ffa_methods.estimated_scale_reference import (
     EstimatedScaleReference,
     EstimatedScaleRequest,
     estimated_scale_reference,
+    reciprocal_probability_reference,
 )
 
 
@@ -158,3 +159,12 @@ def test_exact_only_unit_rescaling_and_rare_aep() -> None:
     assert result.values[0].bounds.lower > 0
     assert result.values[0].bounds.lower <= scaled_result.values[0].bounds.upper
     assert scaled_result.values[0].bounds.lower <= result.values[0].bounds.upper
+
+
+def test_reciprocal_probability_reference_uses_entire_positive_interval() -> None:
+    reference = reciprocal_probability_reference(ReferenceBounds(Decimal("0.2"), Decimal("0.4")))
+    assert reference.contains(Decimal("2.5"))
+    assert reference.contains(Decimal("5"))
+    assert reference.lower < reference.upper
+    with pytest.raises(CensoredReferenceError, match="positive expected-probability"):
+        reciprocal_probability_reference(ReferenceBounds(Decimal(0), Decimal("0.1")))

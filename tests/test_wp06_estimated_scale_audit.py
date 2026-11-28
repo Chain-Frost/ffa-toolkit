@@ -61,7 +61,10 @@ def _inputs() -> tuple[ClassifiedLognormalPosterior, ExplicitNormalProposal, Run
         ),
     )
     proposal = ExplicitNormalProposal(
-        coordinates=model.coordinates, means=model.prior.means, covariance=model.prior.covariance, source="prior proposal"
+        coordinates=model.coordinates,
+        means=model.prior.means,
+        covariance=model.prior.covariance,
+        source="prior proposal",
     )
     provenance = RunProvenance(
         compatibility_profile="synthetic estimated-scale left censoring",
