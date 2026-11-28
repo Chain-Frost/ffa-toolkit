@@ -333,6 +333,32 @@ def _check_classified_plot_request(
         raise RuntimeError(msg)
 
 
+def _check_additional_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the two new packaged schema examples with original source snapshots."""
+    ams = output / "bayesian-additional-ams.csv"
+    # Outward-rounded six reference SEs at the fixed 1600 draws.
+    for kind, reference, tolerance in (("gumbel", 0.29331642628, 0.012244), ("gp", 0.27525059730, 0.006926)):
+        settings = output / f"bayesian-{kind}-settings.json"
+        destination = output / f"bayesian-{kind}-report"
+        args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)]
+        _invoke(args, cwd=output, env=env, expected_code=0)
+        report = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+        rows = {row["meaning"]: row for row in report["results"]}
+        aep = rows["expected_annual_exceedance_probability"]
+        if (
+            report["method_qualification"] != "not_established_by_formatter"
+            or report["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+            or report["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or not isclose(aep["value"], reference, rel_tol=0, abs_tol=tolerance)
+            or aep["precision_state"] != "not_assessed"
+            or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        ):
+            msg = "installed Gumbel/GP posterior reference, source custody or precision state differs"
+            raise RuntimeError(msg)
+        _invoke(args, cwd=output, env=env, expected_code=2)
+
+
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:
     ams = output / "selected-h-ams.csv"
     ams.write_text(
@@ -516,7 +542,8 @@ root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
-             "bayesian-shape-ams.csv", "bayesian-shape-settings.json"):
+             "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
+             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
@@ -550,6 +577,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
+        _check_additional_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )

@@ -11,7 +11,13 @@ from re import fullmatch
 from typing import cast
 
 from ffa_methods import __version__
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_methods.additional_posterior import (
+    GP_COORDINATES,
+    GUMBEL_COORDINATES,
+    ClassifiedAdditionalPosterior,
+    execute_additional_posterior,
+)
+from ffa_methods.bayesian_outputs import ImportanceParticles, ProbabilityOutputs, probability_outputs, quantile_outputs
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     AnalysisResult,
@@ -41,7 +47,8 @@ from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
-BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA)
+ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
+BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA, ADDITIONAL_SCHEMA)
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
 _FIELDS = frozenset(
     {
@@ -148,13 +155,13 @@ def _outputs(raw: object) -> OutputSettings:
     return OutputSettings(probs, flows, mass)
 
 
-def _prior(raw: object, coordinates: tuple[str, ...]) -> JointGaussianPrior:
+def _prior(raw: object, coordinates: tuple[str, ...], *, family_label: str = "lognormal") -> JointGaussianPrior:
     values = _object(raw, frozenset({"mode", "source", "coordinates", "means", "covariance"}), name="prior")
     named = tuple(
         _text(v, name="prior coordinate") for v in _items(values["coordinates"], name="coordinates", maximum=2)
     )
     if values["mode"] != "supplied" or named != coordinates:
-        msg = "prior must be supplied Gaussian in the exact ordered free lognormal coordinates"
+        msg = f"prior must be supplied Gaussian in the exact ordered free {family_label} coordinates"
         raise ValueError(msg)
     covariance = tuple(
         _vector(row, name="prior covariance row")
@@ -413,6 +420,8 @@ def calculate_bayesian(
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
     if values.get("schema_version") == SHAPE_SCHEMA:
         return _calculate_shape(raw_ams, raw_settings, values)
+    if values.get("schema_version") == ADDITIONAL_SCHEMA:
+        return _calculate_additional(raw_ams, raw_settings, values)
     v = _object(values, _FIELDS, name="Bayesian settings")
     if v["schema_version"] != BAYESIAN_SCHEMA or v["estimator"] != "lognormal_bayesian":
         msg = "explicit Bayesian lognormal schema and estimator are required"
@@ -683,6 +692,151 @@ def _calculate_shape(
         "year_definition": model.series.year_definition,
         "discharge_unit": model.series.discharge_unit,
         "reference_discharge": model.reference_discharge,
+        "prior": _json(v["prior"]),
+        "proposal": _json(prop),
+        "sampling": _json(v["sampling"]),
+        "outputs": _json(v["outputs"]),
+        "random_stream": run.particles.random_stream_description,
+        "precision_status": "not_assessed",
+        "source_ams_file": "source-ams.csv",
+        "source_settings_file": "source-settings.json",
+    }
+    return replace(result, diagnostics=tuple(diag)), settings
+
+
+def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditionalPosterior:
+    estimator = _text(v["estimator"], name="estimator")
+    families = {"gumbel_bayesian": PosteriorFamily.GUMBEL, "gp_annual_maxima_bayesian": PosteriorFamily.GP}
+    if estimator not in families:
+        msg = "expected gumbel_bayesian or gp_annual_maxima_bayesian"
+        raise ValueError(msg)
+    family = families[estimator]
+    unit = _text(v["discharge_unit"], name="discharge unit")
+    if unit in {"years", "probability"}:
+        msg = "discharge_unit must name a physical flow unit"
+        raise ValueError(msg)
+    year = _text(v["year_definition"], name="year definition")
+    if v["source_format"] == "classified_systematic_csv":
+        series = ObservationSeries(
+            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
+        )
+    elif v["source_format"] == "year_ams_csv":
+        series = exact_family_series(data, unit, year)
+    else:
+        msg = "unsupported annual-maximum Bayesian source format"
+        raise ValueError(msg)
+    coordinates = GUMBEL_COORDINATES if family == PosteriorFamily.GUMBEL else GP_COORDINATES
+    return ClassifiedAdditionalPosterior(
+        family=family,
+        series=series,
+        source=_text(v["source"], name="source"),
+        source_classification=_text(v["source_classification"], name="source_classification"),
+        source_sha256=sha256(data).hexdigest(),
+        reference_discharge=_optional_number(v["reference_discharge"], name="reference discharge"),
+        fixed_location=_optional_number(v["fixed_location"], name="fixed location"),
+        fixed_shape=_optional_number(v["fixed_shape"], name="fixed EVT shape"),
+        prior=_prior(v["prior"], coordinates, family_label=family.value),
+    )
+
+
+def _additional_probabilities(
+    model: ClassifiedAdditionalPosterior, outputs: OutputSettings, particles: ImportanceParticles
+) -> tuple[ProbabilityOutputs, ...]:
+    result: list[ProbabilityOutputs] = []
+    for q in outputs.discharges:
+        if model.fixed_location is not None and q <= model.fixed_location:
+            # Exact support identity, not a rounded sum of normalized weights.
+            result.append(
+                ProbabilityOutputs(
+                    discharge=q,
+                    expected_non_exceedance=0.0,
+                    expected_aep=1.0,
+                    return_period=1.0,
+                    return_period_limits=(1.0, 1.0),
+                    interval_mass=outputs.interval_mass,
+                    zero_survival_weight=0.0,
+                )
+            )
+            continue
+        item = probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass)
+        if item.expected_aep == 0.0 or item.expected_non_exceedance == 0.0:
+            msg = "sampled mixture cannot resolve a mathematically positive expected tail"
+            raise ValueError(msg)
+        result.append(item)
+    return tuple(result)
+
+
+def _calculate_additional(
+    data: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_location", "fixed_shape"}
+    v = _object(values, fields, name="Gumbel/GP Bayesian settings")
+    model = _additional_model(data, v)
+    prop = _object(v["proposal"], frozenset({"law", "gamma"}), name="additional family proposal")
+    if prop["law"] != "supplied_prior" or _number(prop["gamma"], name="proposal gamma") != 1.0:
+        msg = "this binding requires the explicitly supplied prior proposal with gamma=1"
+        raise ValueError(msg)
+    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+        msg = "Gumbel/GP output precision must be not_assessed"
+        raise ValueError(msg)
+    outputs = _outputs(v["outputs"])
+    run = execute_additional_posterior(
+        model, sampling=_sampling(v["sampling"]), settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    gumbel = model.family == PosteriorFamily.GUMBEL
+    warnings = [
+        "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
+        "The supplied Gaussian prior is the proposal (gamma=1); no native optimized proposal is inferred.",
+    ]
+    if not gumbel:
+        warnings.append(
+            "GP fitted directly to systematic annual maxima; no POT event selection, event rate or annualization."
+        )
+        warnings.append(f"GP location {model.fixed_location} and EVT xi {model.fixed_shape} are fixed assumptions.")
+    result = wp06_output_analysis_result(
+        provenance=run.particles.provenance,
+        parameters=run.moments.parameters,
+        discharge_unit=model.series.discharge_unit,
+        quantiles=tuple(
+            quantile_outputs(
+                run.particles,
+                p,
+                model.kernel,
+                interval_mass=outputs.interval_mass,
+                direct_upper_tail=True,
+                log_undefined_reason="the population assigns positive mass to nonpositive Gumbel design quantiles"
+                if gumbel
+                else None,
+            )
+            for p in outputs.probabilities
+        ),
+        probabilities=_additional_probabilities(model, outputs, run.particles),
+        warnings=warnings,
+    )
+    diag = [
+        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
+        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
+    ]
+    diag.extend(
+        RunDiagnostic(
+            name=f"covariance_{name}_{model.coordinates[j]}",
+            value=run.moments.covariance[i][j],
+            unit="product of named coordinate units",
+        )
+        for i, name in enumerate(model.coordinates)
+        for j in range(i, len(model.coordinates))
+    )
+    settings: dict[str, str | int | float | bool | None] = {
+        "schema_version": ADDITIONAL_SCHEMA,
+        "estimator": _text(v["estimator"], name="estimator"),
+        "source": model.source,
+        "source_format": _text(v["source_format"], name="source format"),
+        "source_classification": model.source_classification,
+        "year_definition": model.series.year_definition,
+        "discharge_unit": model.series.discharge_unit,
+        "reference_discharge": model.reference_discharge,
+        "fixed_location": model.fixed_location,
+        "fixed_shape": model.fixed_shape,
         "prior": _json(v["prior"]),
         "proposal": _json(prop),
         "sampling": _json(v["sampling"]),
