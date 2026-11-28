@@ -39,6 +39,8 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/methods/frequency-plots.md", "ffa_methods/resources/methods/frequency-plots.md"),
     ("docs/methods/manual.html", "ffa_methods/resources/methods/manual.html"),
     ("docs/examples/bayesian-shape-settings.json", "ffa_methods/resources/examples/bayesian-shape-settings.json"),
+    ("docs/examples/bayesian-gev-plot.json", "ffa_methods/resources/examples/bayesian-gev-plot.json"),
+    ("docs/examples/bayesian-lp3-plot.json", "ffa_methods/resources/examples/bayesian-lp3-plot.json"),
 )
 BLOCKED_COMPONENTS = frozenset({"reference", "legacy-candidates", "private-evidence", "local-evidence"})
 BLOCKED_SUFFIXES = (".fld", ".fid", ".7z")

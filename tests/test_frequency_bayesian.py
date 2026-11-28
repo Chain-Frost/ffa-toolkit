@@ -118,3 +118,30 @@ def test_estimated_scale_retains_only_defined_means(tmp_path: Path) -> None:
     assert [float(row["F"]) for row in means] == [0.1, 0.5]
     assert sum(row["meaning"] == POSTERIOR_LIMIT.value for row in rows) == 6
     assert "UNDEFINED posterior mean quantile" in (target / "report.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("family", ["gev", "lp3"])
+def test_bounded_shape_frequency_rows(tmp_path: Path, family: str) -> None:
+    target = tmp_path / "plot"
+    args = [
+        "fit",
+        "--ams",
+        str(EXAMPLES / "ordinary-ams.csv"),
+        "--settings",
+        str(EXAMPLES / f"bayesian-{family}-plot.json"),
+        "--output",
+    ]
+    assert main([*args, str(target), "--frequency-report"]) == 0
+    doc = cast(dict[str, object], json.loads((target / "results.json").read_bytes()))
+    with (target / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = [row for row in csv.DictReader(stream) if row["series"] != "observed"]
+    means = [float(row["F"]) for row in rows if row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE.value]
+    assert means == ([0.2, 0.9] if family == "gev" else [0.2])
+    assert sum(row["meaning"] == POSTERIOR_LIMIT.value for row in rows) == 4
+    canonical = _result_rows(doc)
+    for row in rows:
+        point = canonical[int(row["result_row"]) - 1]
+        assert row["meaning"] == point["meaning"]
+        assert float(row["discharge"]) == point["value"]
+        assert float(row["F"]) == point["input_non_exceedance_probability"]
+        assert row["precision_state"] == point["precision_state"] == "not_assessed"

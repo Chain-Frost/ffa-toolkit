@@ -289,5 +289,6 @@ def wp06_output_analysis_result(
         provenance=provenance,
         parameters=parameters,
         values=tuple(points),
+        undefined_quantile_means_at=tuple(q.non_exceedance for q in quantiles if q.mean_undefined_reason is not None),
         warnings=tuple(notes),
     )
