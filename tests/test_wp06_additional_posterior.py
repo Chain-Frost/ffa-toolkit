@@ -103,9 +103,7 @@ def _quantities(
     family: PosteriorFamily, shape: float | None, theta: tuple[float, ...]
 ) -> tuple[float, tuple[float, ...]]:
     mu, eta = (theta[0], theta[1]) if family == PosteriorFamily.GUMBEL else (1.0, theta[0])
-    exact, left, right, low, high, threshold = (
-        _law(family, shape, mu, eta, q) for q in (3.2, 3.8, 2.8, 2.7, 4.1, 4.0)
-    )
+    exact, left, right, low, high, threshold = (_law(family, shape, mu, eta, q) for q in (3.2, 3.8, 2.8, 2.7, 4.1, 4.0))
     return exact[2] ** 2 * left[0] * right[1] * (high[0] - low[0]), (*theta, threshold[1])
 
 
@@ -131,9 +129,7 @@ def _reference(
                 mass *= step / sqrt(2 * pi)
             cells.append((mass, like, values))
     evidence = fsum(m * like for m, like, _ in cells)
-    means = tuple(
-        fsum(m * like * values[k] for m, like, values in cells) / evidence for k in range(len(cells[0][2]))
-    )
+    means = tuple(fsum(m * like * values[k] for m, like, values in cells) / evidence for k in range(len(cells[0][2])))
     coefficients = tuple(
         fsum(m * (like / evidence) ** 2 * (values[k] - center) ** 2 for m, like, values in cells)
         for k, center in enumerate(means)
@@ -151,12 +147,15 @@ def test_executed_additional_posterior(family: PosteriorFamily, shape: float | N
     refined, rvar = _reference(family, shape, 12, 161)
     run = execute_additional_posterior(model, sampling=SAMPLING)
     particles = run.particles
-    evidence = fsum(
-        exp(like + prior - prop)
-        for like, prior, prop in zip(
-            particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True
+    evidence = (
+        fsum(
+            exp(like + prior - prop)
+            for like, prior, prop in zip(
+                particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True
+            )
         )
-    ) / SAMPLING.draw_count
+        / SAMPLING.draw_count
+    )
     output = probability_outputs(particles, 4.0, model.kernel, interval_mass=0.9)
     observed = (evidence, *(v.mean for v in run.moments.parameters), output.expected_aep)
     for low, high, lv, hv, actual in zip(coarse, refined, cvar, rvar, observed, strict=True):
