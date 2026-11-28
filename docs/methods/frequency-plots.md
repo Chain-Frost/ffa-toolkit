@@ -226,8 +226,8 @@ See the GEV method page and the separate bootstrap evidence for the numerical ba
 
 ## Historical exposure and censored observations
 
-ARR Book 3 ?2.6.2 directs the analyst to Stedinger, Vogel and Foufoula-Georgiou (1993).
-We inspected ?18.6.3, equations 18.6.11?12, and cross-checked the construction in USGS Bulletin 17C,
+ARR Book 3 section 2.6.2 directs the analyst to Stedinger, Vogel and Foufoula-Georgiou (1993).
+We inspected section 18.6.3, equations 18.6.11 and 18.6.12, and cross-checked the construction in USGS Bulletin 17C,
 Appendix 5. The two Hirsch (1987) articles were accessible at abstract level. This specification uses the
 full handbook equations. [Author-hosted chapter](https://sites.tufts.edu/richardvogel/files/2019/04/frequencyAnalysis.pdf)
 and [USGS Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf).
