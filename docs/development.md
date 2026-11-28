@@ -7,7 +7,7 @@ an issue is active merely because it is listed. The package/import names remain 
 The installed deterministic paths include fixed-H GEV L/LH with exact fitted-support reporting and
 ordinary L-moment Gumbel, lognormal, LP3 and explicit fixed/free-location GP fits. The CLI also
 supports provisional selected-H GEV, explicit parametric bootstrap, the classified lognormal Bayesian
-workflow, and optional static frequency reports for fixed-H and ordinary L-moment point fits.
+workflow, and optional static frequency reports for consecutive exact positive annual maxima. Reports cover ordinary and fixed/selected-H point fits, completed bootstrap sampling intervals, and both lognormal posterior scale configurations.
 
 ## Remaining software requirements
 
