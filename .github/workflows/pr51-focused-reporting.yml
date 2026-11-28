@@ -1,0 +1,40 @@
+# Validation-only branch; do not merge. Verify the exact draft candidate.
+name: PR 51 focused reporting qualification
+on:
+  push:
+    branches: [validation/issue-7-pr51-focused]
+permissions:
+  contents: read
+jobs:
+  focused:
+    name: Focused reporting (Ubuntu, Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact reporting candidate
+        uses: actions/checkout@v6
+        with:
+          ref: ee2b73b9ca5d21861281c167daa2efd2214152e8
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Verify production head and patch
+        run: |
+          test "$(git rev-parse HEAD)" = "ee2b73b9ca5d21861281c167daa2efd2214152e8"
+          git diff --check c8bbc7ee49d0d12f91ac020956778f62fb36998b HEAD
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install development requirements
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: python -m ruff check .
+      - name: Ruff formatting
+        run: python -m ruff format --check .
+      - name: Strict Pyright
+        run: python -m pyright
+      - name: Focused fitter-to-report tests
+        run: python -m pytest tests/test_frequency_bayesian.py tests/test_frequency_reporting.py tests/test_wp06_additional_posterior.py -q
