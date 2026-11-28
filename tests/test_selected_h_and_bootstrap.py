@@ -265,7 +265,13 @@ def test_cli_candidate_and_bootstrap_reports(tmp_path: Path, schema: str, cutoff
             assert isinstance(measured, float)
             assert isclose(measured, expected, abs_tol=1e-9, rel_tol=0)
 
-    if cutoff != 1e-6:
+    if cutoff == 1e-6:
+        rejected = tmp_path / "no-selected-plot"
+        with pytest.raises(SystemExit) as exc:
+            main([*args[:-1], str(rejected), "--frequency-report"])
+        assert exc.value.code == 2
+        assert not rejected.exists()
+    else:
         with (target / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
             plotted = [row for row in csv.DictReader(stream) if row["series"] != "observed"]
         assert len(plotted) == len(values)

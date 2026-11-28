@@ -105,7 +105,9 @@ as for the deterministic examples):
 ~~~console
 ffa fit --ams bayesian-fixed-ams.csv --settings bayesian-fixed-settings.json --output bayesian-plot --frequency-report
 ~~~
-For its three log flows 1,2,3, normal prior N(0,1) and known log SD 0 (SD=1),
+The bundled estimated-scale example uses the same three observations and the joint prior and sampler controls from the censored example. Run it with `--settings bayesian-estimated-settings.json --output estimated-plot`. Compare F=0.1, 0.5 and 0.9. The first two have finite posterior mean quantiles. At F=0.9 the mean diverges while the other estimands and both pointwise limits remain available.
+
+For the fixed-scale example's three log flows 1,2,3, normal prior N(0,1) and known log SD 0 (SD=1),
 the independent posterior log-location reference is N(1.5,1/4). At F=0.9 and
 z=Phi^-1(F), the at-expected-parameter quantile is exp(1.5+z), the posterior
 mean quantile exp(1.5+z+0.125), the posterior median quantile exp(1.5+z), and
@@ -158,9 +160,7 @@ root = Path(tempfile.mkdtemp(prefix="ffa-selected-bootstrap-", dir=Path.cwd()))
 resources = files("ffa_methods").joinpath("resources", "examples")
 ams = root / "annual.csv"
 ams.write_text(
-    "Year,AMS\n" + "\n".join(
-        f"{1950+i},{20-log(-log((i-0.35)/50.3))}" for i in range(1, 51)
-    ),
+    "Year,AMS\n" + "\n".join(f"{1950 + i},{20 - log(-log((i - 0.35) / 50.3))}" for i in range(1, 51)),
     encoding="utf-8",
 )
 fixed = json.loads(resources.joinpath("fixed-gev-settings.json").read_bytes())
@@ -168,23 +168,32 @@ fixed.update(lh_shift=1, non_exceedance_probabilities=[0.9])
 ordinary = json.loads(resources.joinpath("ordinary-settings.json").read_bytes())
 ordinary["non_exceedance_probabilities"] = [0.9]
 bootstrap = {
-    "replications": 200, "seed": 42, "confidence": 0.8,
-    "maximum_failure_fraction": 0.0, "endpoint_tolerance": 1.0,
+    "replications": 200,
+    "seed": 42,
+    "confidence": 0.8,
+    "maximum_failure_fraction": 0.0,
+    "endpoint_tolerance": 1.0,
 }
 selected = dict(fixed)
 selected.pop("lh_shift")
 selected.update(
-    schema_version="ffa-gev-selected-h/1", estimator="gev_lh_selected_h",
-    critical_z=1.96, calibration_seed=7,
+    schema_version="ffa-gev-selected-h/1",
+    estimator="gev_lh_selected_h",
+    critical_z=1.96,
+    calibration_seed=7,
 )
 cases = {
     "selected": selected,
     "fixed-bootstrap": {**fixed, "bootstrap": bootstrap},
     "ordinary-bootstrap": {**ordinary, "bootstrap": bootstrap},
     "selected-bootstrap": {
-        **selected, "bootstrap": {
-            "replications": 24, "seed": 42, "confidence": 0.5,
-            "maximum_failure_fraction": 0.25, "endpoint_tolerance": 2.0,
+        **selected,
+        "bootstrap": {
+            "replications": 24,
+            "seed": 42,
+            "confidence": 0.5,
+            "maximum_failure_fraction": 0.25,
+            "endpoint_tolerance": 2.0,
         },
     },
 }
@@ -192,9 +201,21 @@ for name, config in cases.items():
     path = root / f"{name}.json"
     path.write_text(json.dumps(config), encoding="utf-8")
     subprocess.run(
-        [sys.executable, "-m", "ffa_methods", "fit", "--ams", ams.name,
-         "--settings", path.name, "--output", name, "--frequency-report"],
-        cwd=root, check=True,
+        [
+            sys.executable,
+            "-m",
+            "ffa_methods",
+            "fit",
+            "--ams",
+            ams.name,
+            "--settings",
+            path.name,
+            "--output",
+            name,
+            "--frequency-report",
+        ],
+        cwd=root,
+        check=True,
     )
 print(root)
 ~~~
@@ -203,28 +224,36 @@ These synthetic budgets, tolerances and confidence levels are validation example
 not adopted engineering settings. The selected-H calibration is provisional.
 See the GEV method page and the separate bootstrap evidence for the numerical basis.
 
-## Outstanding historical and censored plotting-position admission
+## Historical exposure and censored observations
 
-ARR Book 3 v4.2 section 2.6.2, printed pages 35–36 (PDF pages 52–53),
-was rechecked directly. It specifies the Cunnane formula for gauged annual
-maxima, warns that historical and censored plotting positions can be inaccurate,
-and directs the reader to Stedinger et al. (1993). Section 2.6.3.3 provides
-censored likelihood terms, not an empirical plotting-position formula.
-Hirsch and Stedinger (1987), *Plotting positions for historical floods and their
-precision*, DOI [10.1029/WR023i004p00715](https://doi.org/10.1029/WR023i004p00715),
-and Hirsch (1987), *Probability plotting position formulas for flood records with
-historical information*, DOI [10.1016/0022-1694(87)90152-1](https://doi.org/10.1016/0022-1694(87)90152-1),
-identify partially censored sampling as the relevant model. The abstracts
-were inspected, not the full primary derivations. They are candidates for
-method admission, not authorization to implement an assumed formula.
+ARR Book 3 ?2.6.2 directs the analyst to Stedinger, Vogel and Foufoula-Georgiou (1993).
+We inspected ?18.6.3, equations 18.6.11?12, and cross-checked the construction in USGS Bulletin 17C,
+Appendix 5. The two Hirsch (1987) articles were accessible at abstract level. This specification uses the
+full handbook equations. [Author-hosted chapter](https://sites.tufts.edu/richardvogel/files/2019/04/frequencyAnalysis.pdf)
+and [USGS Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf).
 
-Before enabling historical/censored empirical points, pin the source formula
-and applicable sampling experiment (including perception thresholds, complete
-systematic/historical exposure, equality and ties, and grouped or interval
-records). Independently reproduce source examples and limiting cases. Do not
-rank only the remaining exact observations as though censored years were absent,
-assign threshold discharges as observations, infer non-exceedance years from
-gaps, or assume the first historical flood establishes the record length.
-Coordinate exposure admission with #9. Until these gates pass, the existing
-plot refusal remains intentional; the fitted numerical report is available
-without the plot flag.
+For one known threshold, let `n` count all disjoint years under observation, including historical years
+in which every exceedance would have been detected. Count all `r` measured exceedances once, from either
+period. With `a=0.4`, define `C(i,k)=(i-a)/(k+1-2a)` and `p=r/n`. Descending above-threshold rank
+`i` receives AEP `p*C(i,r)`. Among the `b` measured below-threshold systematic peaks, descending rank
+`j` receives `p+(1-p)*C(j,b)`. The threshold's exceedance fraction has sampling uncertainty, especially
+with few events. These empirical positions supply neither fitted quantiles nor quantile uncertainty intervals.
+
+**Independent synthetic reference.** In six historical years, suppose one measured peak exceeds 10 and all
+five other years are known non-exceedances. In four fully gauged years take peaks 13, 8, 6, 3. For a historical
+peak of 15, the ten-year threshold exceedance fraction is 1/5. With within-group Cunnane ranks the AEPs for
+15 and 13 are 3/55 and 8/55. For 8, 6 and 3 they are 7/20, 3/5 and 17/20. The five historical
+non-exceedances contribute exposure without discharge markers. If every peak exceeds the threshold, the
+upper expression reduces to ordinary Cunnane over all years. A record with no historical surveillance
+and complete exact measurements uses the ordinary formula directly.
+
+**Input boundary.** A bound on an individual left-censored year does not establish a surveillance
+threshold for every other year. Issue #9 owns the installed representation of disjoint periods, threshold
+coverage and counted memberships. The current fit CSV has no such declaration. Never infer historical
+exposure from the earliest reported flood or a gap. For an auditable single-threshold calculation, require
+an exhaustive partition of years and measured, orderable exceedances. Keep left bounds as exposure
+evidence. Right bounds and intervals can leave magnitude and rank unresolved. Preserve those bounds
+in the numerical report and refuse the frequency plot. Ties within a measured stratum may retain the
+documented ascending-year presentation order. An exact value equal to the perception threshold needs an
+explicit detection convention. Multiple thresholds, missing years, counts without measured exceedance
+magnitudes and intervals crossing a threshold require separate admission.

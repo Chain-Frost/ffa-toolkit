@@ -692,7 +692,7 @@
       "documentation": "methods/frequency-plots.md",
       "validation_required": [
         "Independent rank and plot-coordinate checks",
-        "Identical quantile values and source hashes",
+        "Identical quantile values and source hashes across the numerical and plotted runs, including three probabilities spanning the estimated-scale mean divergence",
         "Reject unresolved exposure and unsupported estimands",
         "Installed offline report and guidance checks"
       ]

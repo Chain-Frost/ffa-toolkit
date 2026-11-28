@@ -121,15 +121,17 @@ from pathlib import Path
 
 root = Path(tempfile.mkdtemp(prefix="ffa-bayesian-", dir=Path.cwd()))
 resources = files("ffa_methods").joinpath("resources", "examples")
-for name in ("bayesian-fixed-ams.csv", "bayesian-fixed-settings.json"):
+for name in ("bayesian-fixed-ams.csv", "bayesian-fixed-settings.json", "bayesian-estimated-settings.json"):
     (root / name).write_bytes(resources.joinpath(name).read_bytes())
-subprocess.run(
-    [sys.executable, "-m", "ffa_methods", "fit", "--ams", "bayesian-fixed-ams.csv",
-     "--settings", "bayesian-fixed-settings.json", "--output", "report", "--frequency-report"],
-    cwd=root, check=True,
-)
+for scale in ("fixed", "estimated"):
+    subprocess.run(
+        [sys.executable, "-m", "ffa_methods", "fit", "--ams", "bayesian-fixed-ams.csv",
+         "--settings", f"bayesian-{scale}-settings.json", "--output", scale, "--frequency-report"],
+        cwd=root, check=True,
+    )
 print(root)</code></pre>
 <p>Read the pointwise limits and numerical precision states as separate information.
+With estimated log SD, inspect the three requested F values. The posterior mean design discharge diverges at F=0.9. The other three estimands and both interval endpoints are still reported.
 Probability-at-flow results remain in the numerical report. The exact Year,AMS
 plot does not rank censored, historical or gapped records.</p>
 <h2 id="bootstrap-example">Selected-H and parametric-bootstrap examples</h2>

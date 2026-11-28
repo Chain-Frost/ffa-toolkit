@@ -3,6 +3,7 @@
 import csv
 import json
 from dataclasses import replace
+from math import isclose
 from pathlib import Path
 from typing import cast
 
@@ -50,7 +51,8 @@ def test_bayesian_quantile_plot_keeps_report_identity(tmp_path: Path, probabilit
     with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 3 + 6 * len(probabilities)
-    assert [float(row["AEP"]) for row in rows[:3]] == pytest.approx([3 / 16, 1 / 2, 13 / 16])
+    for row, aep in zip(rows[:3], (3 / 16, 1 / 2, 13 / 16), strict=True):
+        assert isclose(float(row["AEP"]), aep, rel_tol=1e-15)
     assert [int(row["year"]) for row in rows[:3]] == [2003, 2002, 2001]
     svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
     html = (plotted / "report.html").read_text(encoding="utf-8")
@@ -101,20 +103,18 @@ def test_bayesian_series_contract_rejects_bad_rows() -> None:
         )
 
 
-def test_undefined_posterior_mean_is_not_reconstructed() -> None:
-    # Presentation-only synthetic case: use the admitted upper-tail omission rule.
-    result, settings = calculate_from_bytes(_ams(), _settings())
-    reduced = replace(
-        result,
-        values=tuple(p for p in result.values if p.meaning != ResultMeaning.POSTERIOR_MEAN_QUANTILE),
-        warnings=(*result.warnings, "UNDEFINED posterior mean quantile; upper-tail mean diverges."),
-    )
-    estimated = {**settings, "fixed_log_sd": None}
-    rows = bayesian_quantile_rows(
-        reduced,
-        settings=estimated,
-        unit="m3/s",
-        numerical_rows=_result_rows(report_document(reduced, settings=estimated)),
-    )
-    assert len(rows) == 5
-    assert not any(row.point.meaning == ResultMeaning.POSTERIOR_MEAN_QUANTILE for row in rows)
+def test_estimated_scale_retains_only_defined_means(tmp_path: Path) -> None:
+    settings = EXAMPLES / "bayesian-estimated-settings.json"
+    target = tmp_path / "plotted"
+    plain = tmp_path / "plain"
+    args = ["fit", "--ams", str(EXAMPLES / "bayesian-fixed-ams.csv"), "--settings", str(settings), "--output"]
+    assert main([*args, str(target), "--frequency-report"]) == 0
+    assert main([*args, str(plain)]) == 0
+    for path in plain.iterdir():
+        assert path.read_bytes() == (target / path.name).read_bytes()
+    with (target / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    means = [row for row in rows if row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE.value]
+    assert [float(row["F"]) for row in means] == [0.1, 0.5]
+    assert sum(row["meaning"] == POSTERIOR_LIMIT.value for row in rows) == 6
+    assert "UNDEFINED posterior mean quantile" in (target / "report.html").read_text(encoding="utf-8")

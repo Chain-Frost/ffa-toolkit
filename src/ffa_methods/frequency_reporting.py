@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from html import escape
 from io import StringIO
+from itertools import pairwise
 from math import ceil, isfinite, log10
 from typing import Self
 
@@ -169,7 +170,22 @@ def _support_notice(result: AnalysisResult) -> str:
     return details
 
 
-def _svg(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str) -> str:
+def _fit_label(settings: Mapping[str, object]) -> str:
+    if settings["schema_version"] == BAYESIAN_PLOT_SCHEMA:
+        fixed = settings["fixed_log_sd"]
+        scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
+        return f"Lognormal Bayesian fit, {scale}"
+    if settings["schema_version"] == SELECTED_SCHEMA:
+        return f"GEV, selected H={settings['lh_shift']} (provisional)"
+    if settings["schema_version"] == "ffa-gev-fixed-h/1":
+        return f"GEV, fixed H={settings['lh_shift']}"
+    if settings["estimator"] == "gp_lmoments":
+        return f"Generalized Pareto, ordinary L-moments, {settings['gp_location_mode']} location"
+    families = {"gumbel_lmoments": "Gumbel", "lognormal_lmoments": "Lognormal", "lp3_lmoments": "Log-Pearson III"}
+    return f"{families[str(settings['estimator'])]}, ordinary L-moments"
+
+
+def _svg(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str, fit_label: str) -> str:
     lines = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" role="img" aria-labelledby="title desc">',
         '<title id="title">Annual maximum flood frequency — independent, not native-qualified</title>',
@@ -177,6 +193,7 @@ def _svg(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str
         '<rect width="1000" height="580" fill="white"/>',
         '<g font-family="sans-serif" font-size="13" fill="#202c39">',
         '<text x="110" y="28" font-size="18" font-weight="bold">Annual maximum flood frequency</text>',
+        f'<text x="110" y="47">{escape(fit_label)}</text>',
         *_axis_svg(scale, unit),
     ]
     fitted = [scale.xy(point) for point in points if point.series == "fitted"]
@@ -324,10 +341,9 @@ def _quantile_segments(rows: tuple[QuantilePlotRow, ...], scale: PlotScale) -> l
     """Only join adjacent requested probabilities; never bridge an omitted mean."""
     lines: list[str] = []
     probabilities = sorted({row.f for row in rows})
-    for meaning in _QUANTILE_STYLES:
+    for meaning, (_, color, dash, _) in _QUANTILE_STYLES.items():
         by_f = {row.f: row for row in rows if row.point.meaning == meaning}
-        _, color, dash, _ = _QUANTILE_STYLES[meaning]
-        for left, right in zip(probabilities[:-1], probabilities[1:], strict=True):
+        for left, right in pairwise(probabilities):
             if left in by_f and right in by_f:
                 x1, y1 = scale.xy(_model_plot_point(by_f[left]))
                 x2, y2 = scale.xy(_model_plot_point(by_f[right]))
@@ -409,7 +425,9 @@ def _deterministic_description(
     result: AnalysisResult, settings: Mapping[str, object], rows: tuple[QuantilePlotRow, ...]
 ) -> QuantilePlotDescription:
     selected = settings.get("schema_version") == SELECTED_SCHEMA
-    fit_label = f"Selected H={settings['lh_shift']} (provisional calibration)" if selected else "Deterministic point fit"
+    fit_label = (
+        f"Selected H={settings['lh_shift']} (provisional calibration)" if selected else "Deterministic point fit"
+    )
     mass = next((row.point.confidence_level for row in rows if row.point.meaning == BOOTSTRAP_LIMIT), None)
     legend = [
         '<circle cx="120" cy="522" r="4" fill="#202c39"/>',
@@ -463,6 +481,7 @@ def _quantile_svg(
     scale: PlotScale,
     unit: str,
     description: QuantilePlotDescription,
+    fit_label: str,
 ) -> str:
     lines = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 705" role="img" aria-labelledby="title desc">',
@@ -471,13 +490,16 @@ def _quantile_svg(
         '<rect width="1000" height="705" fill="white"/>',
         '<g font-family="sans-serif" font-size="13" fill="#202c39">',
         f'<text x="110" y="28" font-size="18" font-weight="bold">{escape(description.heading)}</text>',
+        f'<text x="110" y="47">{escape(fit_label)}</text>',
         *_axis_svg(scale, unit),
         *_interval_bars(rows, scale),
         *_quantile_segments(rows, scale),
     ]
     for point in observed:
         x, y = scale.xy(point)
-        title = f"Observed year {point.year}, rank {point.rank}, F={point.non_exceedance!r}, Q={point.discharge!r} {unit}"
+        title = (
+            f"Observed year {point.year}, rank {point.rank}, F={point.non_exceedance!r}, Q={point.discharge!r} {unit}"
+        )
         lines.append(
             f'<circle data-series="observed" cx="{x}" cy="{y}" r="4" fill="#202c39">'
             f"<title>{escape(title)}</title></circle>"
@@ -495,25 +517,63 @@ def _quantile_csv(
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(
         (
-            "series", "source_index", "year", "descending_rank", "F", "AEP", "discharge", "unit", "svg_x", "svg_y",
-            "result_row", "meaning", "reported_probability_level", "probability_limit_side",
-            "probability_limit_construction", "precision_state",
+            "series",
+            "source_index",
+            "year",
+            "descending_rank",
+            "F",
+            "AEP",
+            "discharge",
+            "unit",
+            "svg_x",
+            "svg_y",
+            "result_row",
+            "meaning",
+            "reported_probability_level",
+            "probability_limit_side",
+            "probability_limit_construction",
+            "precision_state",
         )
     )
     for point in observed:
         writer.writerow(
             (
-                point.series, point.source_index, point.year, point.rank, point.non_exceedance,
-                point.aep, point.discharge, unit, *scale.xy(point), "", "", "", "", "", "",
+                point.series,
+                point.source_index,
+                point.year,
+                point.rank,
+                point.non_exceedance,
+                point.aep,
+                point.discharge,
+                unit,
+                *scale.xy(point),
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
             )
         )
     for row in rows:
         point = row.point
         writer.writerow(
             (
-                point.meaning.value, "", "", "", row.f, row.aep, point.value, unit,
-                *scale.xy(_model_plot_point(row)), row.index, point.meaning.value, point.confidence_level,
-                point.probability_limit_side, point.probability_limit_construction, row.precision_state,
+                point.meaning.value,
+                "",
+                "",
+                "",
+                row.f,
+                row.aep,
+                point.value,
+                unit,
+                *scale.xy(_model_plot_point(row)),
+                row.index,
+                point.meaning.value,
+                point.confidence_level,
+                point.probability_limit_side,
+                point.probability_limit_construction,
+                row.precision_state,
             )
         )
     return stream.getvalue()
@@ -532,46 +592,58 @@ def _quantile_html(
         return f"<td>{escape('' if value is None else str(value))}</td>"
 
     source_rows = "".join(
-        "<tr>" + "".join(cell(v) for v in (p.source_index, p.year, p.rank, p.discharge, p.non_exceedance, p.aep)) + "</tr>"
+        "<tr>"
+        + "".join(cell(v) for v in (p.source_index, p.year, p.rank, p.discharge, p.non_exceedance, p.aep))
+        + "</tr>"
         for p in sorted(observed, key=lambda p: p.source_index or 0)
     )
     model_rows = "".join(
-        "<tr>" + "".join(
-            cell(v) for v in (
-                row.index, row.point.meaning.value, row.f, row.aep, row.point.value, row.point.confidence_level,
-                row.point.probability_limit_side, row.point.probability_limit_construction, row.precision_state,
+        "<tr>"
+        + "".join(
+            cell(v)
+            for v in (
+                row.index,
+                row.point.meaning.value,
+                row.f,
+                row.aep,
+                row.point.value,
+                row.point.confidence_level,
+                row.point.probability_limit_side,
+                row.point.probability_limit_construction,
+                row.precision_state,
             )
-        ) + "</tr>"
+        )
+        + "</tr>"
         for row in rows
     )
     return (
         '<!doctype html>\n<html lang="en"><meta charset="utf-8">'
         f"<title>{escape(description.heading)}</title>"
-        '<style>body{font:15px/1.5 system-ui,sans-serif;max-width:1150px;margin:2rem auto;padding:0 1rem}'
-        'svg{width:100%;height:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:.3rem}'
-        'td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}'
-        'h2{break-after:avoid-page}@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}}</style>'
+        "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:1150px;margin:2rem auto;padding:0 1rem}"
+        "svg{width:100%;height:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:.3rem}"
+        "td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}"
+        "h2{break-after:avoid-page}@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}}</style>"
         f"<main><h1>{escape(description.heading)}</h1><p><strong>Not an adopted engineering estimate.</strong> "
         f"{escape(description.summary)}</p><h2>Frequency plot</h2>{svg}"
         f"<p>{escape(description.explanation)}</p>"
-        '<h2>Requested quantiles and pointwise limits</h2><p>Result row is the one-based data row of results.csv '
-        '(excluding its header), or the corresponding results.json entry. F and AEP are fractions.</p>'
-        '<table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>'
-        f'<th>Q ({escape(unit)})</th><th>Interval mass</th><th>Side</th><th>Construction</th>'
-        f'<th>Numerical precision</th></tr></thead><tbody>{model_rows}</tbody></table>'
-        f'<h2>Systematic record and exposure</h2><p>{len(observed)} consecutive exact positive supplied annual maxima; '
-        f'year definition: {escape(year_definition)}. {escape(_SOURCE)}. '
-        'Cunnane AEP=(rank-0.4)/(n+0.2); rank at original decimal precision, ascending year for ties. '
-        'Units and classification are caller assertions. No censored or historical exposure is inferred.</p>'
-        f'<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>'
-        f'<th>F</th><th>AEP</th></tr></thead><tbody>{source_rows}</tbody></table>'
-        '<h2>Calculated results, diagnostics and warnings</h2>'
-        f'<pre>{escape(report_text)}</pre><h2>Replay and references</h2>'
-        '<p>Use the same package and dependency versions, settings, seed and source snapshots. '
-        'Cunnane (1978), DOI 10.1016/0022-1694(78)90017-3; ARR 2019, Commonwealth of Australia (Geoscience Australia). '
-        'See ffa explain quantile-estimands and ffa explain frequency-plots.</p>'
-        '<p><code>ffa fit --ams source-ams.csv --settings source-settings.json --output replay --frequency-report</code></p>'
-        '</main></html>\n'
+        "<h2>Requested quantiles and pointwise limits</h2><p>Result row is the one-based data row of results.csv "
+        "(excluding its header), or the corresponding results.json entry. F and AEP are fractions.</p>"
+        "<table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>"
+        f"<th>Q ({escape(unit)})</th><th>Interval mass</th><th>Side</th><th>Construction</th>"
+        f"<th>Numerical precision</th></tr></thead><tbody>{model_rows}</tbody></table>"
+        f"<h2>Systematic record and exposure</h2><p>{len(observed)} consecutive exact positive supplied annual maxima; "
+        f"year definition: {escape(year_definition)}. {escape(_SOURCE)}. "
+        "Cunnane AEP=(rank-0.4)/(n+0.2); rank at original decimal precision, ascending year for ties. "
+        "Units and classification are caller assertions. No censored or historical exposure is inferred.</p>"
+        f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>"
+        f"<th>F</th><th>AEP</th></tr></thead><tbody>{source_rows}</tbody></table>"
+        "<h2>Calculated results, diagnostics and warnings</h2>"
+        f"<pre>{escape(report_text)}</pre><h2>Replay and references</h2>"
+        "<p>Use the same package and dependency versions, settings, seed and source snapshots. "
+        "Cunnane (1978), DOI 10.1016/0022-1694(78)90017-3; ARR 2019, Commonwealth of Australia (Geoscience Australia). "
+        "See ffa explain quantile-estimands and ffa explain frequency-plots.</p>"
+        "<p><code>ffa fit --ams source-ams.csv --settings source-settings.json --output replay --frequency-report</code></p>"
+        "</main></html>\n"
     )
 
 
@@ -593,7 +665,7 @@ def _render_extended_frequency(
         description = _deterministic_description(result, settings, rows)
     observed = _observed_points(raw_ams)
     scale = PlotScale.from_points((*observed, *(_model_plot_point(row) for row in rows)))
-    svg = _quantile_svg(observed, rows, scale, unit, description)
+    svg = _quantile_svg(observed, rows, scale, unit, description, _fit_label(settings))
     return {
         "frequency.svg": svg,
         "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit),
@@ -613,7 +685,7 @@ def render_frequency_files(
     unit, year_definition = settings.get("discharge_unit"), settings.get("year_definition")
     if not isinstance(unit, str) or not isinstance(year_definition, str):
         msg = "frequency report requires explicit discharge units and year definition"
-        raise ValueError(msg)
+        raise TypeError(msg)
     if any(
         not (0x20 <= ord(char) <= 0xD7FF or 0xE000 <= ord(char) <= 0xFFFD or 0x10000 <= ord(char) <= 0x10FFFF)
         for char in unit
@@ -645,7 +717,7 @@ def render_frequency_files(
     observed = _observed_points(raw_ams)
     points = (*observed, *_fitted_points(result, unit))
     scale = PlotScale.from_points(points)
-    svg = _svg(points, scale, unit, _support_notice(result))
+    svg = _svg(points, scale, unit, _support_notice(result), _fit_label(settings))
     return {
         "frequency.svg": svg,
         "frequency-coordinates.csv": _coordinate_csv(points, scale, unit),

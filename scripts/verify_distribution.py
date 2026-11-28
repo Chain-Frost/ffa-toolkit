@@ -29,6 +29,10 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/methods/l-moments.md", "ffa_methods/resources/methods/l-moments.md"),
     ("docs/examples/bayesian-fixed-ams.csv", "ffa_methods/resources/examples/bayesian-fixed-ams.csv"),
     ("docs/examples/bayesian-fixed-settings.json", "ffa_methods/resources/examples/bayesian-fixed-settings.json"),
+    (
+        "docs/examples/bayesian-estimated-settings.json",
+        "ffa_methods/resources/examples/bayesian-estimated-settings.json",
+    ),
     ("docs/examples/bayesian-censored-ams.csv", "ffa_methods/resources/examples/bayesian-censored-ams.csv"),
     ("docs/examples/bayesian-censored-settings.json", "ffa_methods/resources/examples/bayesian-censored-settings.json"),
     ("docs/methods/frequency-plots.md", "ffa_methods/resources/methods/frequency-plots.md"),

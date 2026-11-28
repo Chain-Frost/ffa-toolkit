@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from math import isfinite
 from typing import cast
 
@@ -47,16 +48,16 @@ def _requested_probabilities(settings: Mapping[str, object]) -> tuple[float, ...
     raw = settings.get("non_exceedance_probabilities")
     if not isinstance(raw, str):
         msg = "Bayesian frequency reporting requires recorded requested probabilities"
-        raise ValueError(msg)
+        raise TypeError(msg)
     data: object = json.loads(raw)
     if not isinstance(data, list):
         msg = "Bayesian frequency reporting requires recorded requested probabilities"
-        raise ValueError(msg)
+        raise TypeError(msg)
     values: list[float] = []
     for value in cast(list[object], data):
         if isinstance(value, bool) or not isinstance(value, int | float):
             msg = "Bayesian plot probabilities must be numbers"
-            raise ValueError(msg)
+            raise TypeError(msg)
         f = float(value)
         if not 0.0 < f < 1.0 or (values and f <= values[-1]):
             msg = "Bayesian plot probabilities must be ordered and strictly inside (0, 1)"
@@ -114,9 +115,7 @@ def _plot_row(
     return QuantilePlotRow(index, point, f, precision)
 
 
-def _check_group(
-    group: tuple[QuantilePlotRow, ...], *, f: float, mass: float, mean_defined: bool
-) -> None:
+def _check_group(group: tuple[QuantilePlotRow, ...], *, f: float, mass: float, mean_defined: bool) -> None:
     core = {row.point.meaning for row in group if row.point.meaning in BAYESIAN_SERIES}
     expected = set(BAYESIAN_SERIES)
     if not mean_defined:
@@ -129,10 +128,13 @@ def _check_group(
     if len(limits) != 2 or set(by_side) != {"lower", "upper"}:
         msg = f"Bayesian plot requires a lower/upper posterior quantile interval pair at F={f!r}"
         raise ValueError(msg)
-    if any(
-        point.confidence_level != mass or point.probability_limit_construction != POSTERIOR_CONSTRUCTION
-        for point in limits
-    ) or by_side["lower"].value > by_side["upper"].value:
+    if (
+        any(
+            point.confidence_level != mass or point.probability_limit_construction != POSTERIOR_CONSTRUCTION
+            for point in limits
+        )
+        or by_side["lower"].value > by_side["upper"].value
+    ):
         msg = f"Bayesian plot interval level, construction or endpoint ordering is inconsistent at F={f!r}"
         raise ValueError(msg)
     if any(
@@ -201,9 +203,7 @@ def _deterministic_probabilities(settings: Mapping[str, object]) -> tuple[float,
         msg = "frequency report requires recorded requested deterministic probabilities"
         raise ValueError(msg)
     values = tuple(float(token) for token in raw.split(","))
-    if any(not 0.0 < f < 1.0 for f in values) or any(
-        left >= right for left, right in zip(values[:-1], values[1:], strict=True)
-    ):
+    if any(not 0.0 < f < 1.0 for f in values) or any(left >= right for left, right in pairwise(values)):
         msg = "deterministic plot probabilities must be ordered and strictly inside (0, 1)"
         raise ValueError(msg)
     return values
@@ -247,10 +247,13 @@ def _check_deterministic_group(group: list[QuantilePlotRow], *, mass: float | No
     if len(limits) != 2 or set(by_side) != {"lower", "upper"}:
         msg = "bootstrap frequency plot requires paired lower and upper endpoints"
         raise ValueError(msg)
-    if any(
-        point.confidence_level != mass or point.probability_limit_construction != BOOTSTRAP_CONSTRUCTION
-        for point in limits
-    ) or by_side["lower"].value > by_side["upper"].value:
+    if (
+        any(
+            point.confidence_level != mass or point.probability_limit_construction != BOOTSTRAP_CONSTRUCTION
+            for point in limits
+        )
+        or by_side["lower"].value > by_side["upper"].value
+    ):
         msg = "bootstrap interval level, construction or endpoint ordering is inconsistent"
         raise ValueError(msg)
 

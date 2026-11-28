@@ -345,7 +345,14 @@ def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str]
     target = output / "selected-h-report"
     _invoke(
         [
-            str(console), "fit", "--ams", str(ams), "--settings", str(config), "--output", str(target),
+            str(console),
+            "fit",
+            "--ams",
+            str(ams),
+            "--settings",
+            str(config),
+            "--output",
+            str(target),
             "--frequency-report",
         ],
         cwd=output,

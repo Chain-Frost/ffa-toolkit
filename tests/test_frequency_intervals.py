@@ -50,11 +50,12 @@ def test_completed_interval_rows_are_not_mc_error() -> None:
     svg = files["frequency.svg"]
     assert svg.count('data-interval="parametric_bootstrap"') == len(original)
     assert "Conditional on successful refits" in svg
-    assert "not posterior or predictive intervals, simultaneous bands or endpoint Monte Carlo brackets" in files["report.html"]
+    assert (
+        "not posterior or predictive intervals, simultaneous bands or endpoint Monte Carlo brackets"
+        in files["report.html"]
+    )
     plotted = [
-        row
-        for row in csv.DictReader(io.StringIO(files["frequency-coordinates.csv"]))
-        if row["series"] != "observed"
+        row for row in csv.DictReader(io.StringIO(files["frequency-coordinates.csv"])) if row["series"] != "observed"
     ]
     assert len(plotted) == len(result.values)
     for row in plotted:
