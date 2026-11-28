@@ -54,7 +54,7 @@ def test_all_above_reduces_to_ordinary_ranks_with_source_ties() -> None:
     ],
 )
 def test_require_accounted_non_exceedances(group: CensorGroup) -> None:
-    with pytest.raises(ValueError, match=r"unresolved exposure|historical non-exceedance groups|overlap"):
+    with pytest.raises(ValueError, match=r"unresolved exposure|non-exceedance groups|overlap"):
         single_threshold_positions(GAUGE, HISTORY, PEAKS, (group,))
 
 
@@ -74,3 +74,15 @@ def test_incomplete_or_ambiguous_gauged_peak(
     obs = replace(PEAKS[0], kind=kind, value=value, lower=lo, upper=hi)
     with pytest.raises(ValueError, match="year 2000 lacks"):
         single_threshold_positions(GAUGE, HISTORY, (obs, *PEAKS[1:]), (QUIET,))
+
+
+def test_constant_detection_threshold_uses_all_four_systematic_years() -> None:
+    monitored = replace(GAUGE, perception_threshold=Decimal(10))
+    exact = (PEAKS[0], replace(PEAKS[1], value=Decimal(12)))
+    bounds = tuple(
+        replace(row, kind=ObservationKind.LEFT_CENSORED, upper=Decimal(10), value=None) for row in PEAKS[2:4]
+    )
+    rows = single_threshold_positions(None, monitored, (*exact, *bounds))
+    assert [(row.observation.year, row.aep) for row in rows] == [(2000, Fraction(3, 22)), (2001, Fraction(4, 11))]
+    with pytest.raises(ValueError, match="declared positive detection"):
+        single_threshold_positions(None, GAUGE, (*exact, *bounds))

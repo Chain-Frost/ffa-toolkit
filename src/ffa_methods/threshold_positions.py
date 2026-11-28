@@ -23,34 +23,34 @@ class ThresholdPosition:
 
 
 def single_threshold_positions(
-    systematic: ExposurePeriod,
-    historical: ExposurePeriod,
+    systematic: ExposurePeriod | None,
+    monitored: ExposurePeriod,
     observations: tuple[Observation, ...],
     groups: tuple[CensorGroup, ...] = (),
 ) -> tuple[ThresholdPosition, ...]:
     """Apply Stedinger et al. (1993) 18.6.11-12 with a=2/5; return only measured peaks."""
-    threshold = historical.perception_threshold
-    if (
-        systematic.kind != ExposureKind.SYSTEMATIC
-        or historical.kind != ExposureKind.HISTORICAL
-        or threshold is None
-        or threshold <= 0
-        or systematic.perception_threshold is not None
-    ):
-        msg = "require complete gauged exposure and a historical period with one positive perception threshold"
+    threshold = monitored.perception_threshold
+    if threshold is None or threshold <= 0:
+        msg = "the monitored period needs one declared positive detection or perception threshold"
         raise ValueError(msg)
-    audit = audit_exposure((systematic, historical), observations, groups)
+    if systematic is not None and (
+        systematic.kind != ExposureKind.SYSTEMATIC or systematic.perception_threshold is not None
+    ):
+        msg = "the additional fully gauged period must have no detection threshold"
+        raise ValueError(msg)
+    periods = (monitored,) if systematic is None else (systematic, monitored)
+    audit = audit_exposure(periods, observations, groups)
     if not audit.ready_for_likelihood:
         msg = "unresolved exposure or group membership"
         raise ValueError(msg)
-    if any(g.exposure_id != historical.identifier or g.threshold != threshold or g.above_count for g in groups):
-        msg = "only year-accounted historical non-exceedance groups at the declared threshold are supported"
+    if any(g.exposure_id != monitored.identifier or g.threshold != threshold or g.above_count for g in groups):
+        msg = "only year-accounted non-exceedance groups at the declared threshold are supported"
         raise ValueError(msg)
 
     above: list[tuple[Decimal, Observation]] = []
     below: list[tuple[Decimal, Observation]] = []
     for observation in observations:
-        gauged = observation.year in systematic.years
+        gauged = observation.year not in monitored.years
         if not gauged and observation.kind == ObservationKind.LEFT_CENSORED and observation.upper == threshold:
             continue
         value = observation.value
@@ -58,7 +58,7 @@ def single_threshold_positions(
             msg = f"year {observation.year} lacks an admissible positive exact peak or threshold classification"
             raise ValueError(msg)
         if not gauged and value < threshold:
-            msg = "a below-threshold historical measurement is outside the single-threshold sampling specification"
+            msg = "a below-threshold measurement from the monitored period is outside the single-threshold sampling specification"
             raise ValueError(msg)
         (above if value > threshold else below).append((value, observation))
 

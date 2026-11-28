@@ -259,3 +259,5 @@ explicit detection convention. Multiple thresholds, missing years, counts withou
 magnitudes and intervals crossing a threshold require separate admission.
 
 The internal single-threshold calculation accepts the existing ExposurePeriod, Observation and CensorGroup records. It retains each measured row and its stratum rank. Its exact-rational regression covers both explicit yearly non-exceedances and the equivalent fully accounted group. The fit CLI still needs #9 to supply these contracts alongside a matching numerical fit.
+
+A fully declared common detection limit also permits the upper-stratum calculation for systematic data alone. For four monitored years with threshold 10, exact peaks 13 and 12, and two left-censored peaks bounded above by 10, the AEPs are 3/22 and 4/11. The calculation requires the period-wide detection declaration in addition to the yearly bounds.
