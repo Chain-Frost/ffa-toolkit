@@ -78,21 +78,13 @@ excerpt of censored_reference.py. The local source and test Git
 blob hashes were checked against the committed file bytes. This
 is not an execution of the full repository or Windows endpoints.
 
-## Integration acceptance still required
+## Integration acceptance
 
-An expected-parameter audit must require two independent scalar
-reference enclosures to fit their corresponding stochastic
-coordinate-mean intervals, propagate the complete simultaneous
-rectangle, and require the whole transformed interval and all
-replicate estimates inside the predeclared primary window. Allocate
-four one-sided bounds for these two means in each audit stream,
-rather than reusing the old one-scalar allocation. The log10 mean
-can use a direct log-space scalar integrand with its independently
-enclosed mean; it must preserve output identity and reject
-unrepresentable contributions. Explicitly budget deterministic
-inverse calls and preserve the existing sample/replicate budget.
-No new pass, settings field, production default, native
-qualification, merge or release is authorized by this component.
+The internal audit candidate below implements the planned two-mean
+reference containment, joint rectangle propagation and log-space
+scalar mean checks. Independent review and the actual repository
+sampler tests are still required. No new installed settings field,
+production default, native qualification, merge or release is authorized.
 
 
 ## Opt-in audit implementation
@@ -132,7 +124,26 @@ explicit tolerances for this synthetic check. It requires both
 negative and positive design-score transformations and both log
 means, whole reference containment, independent joint scalar checks,
 and budget refusal below the reserved 5220 scalar evaluations.
-It has not yet been executed against the repository. The
-standalone numerical calculation checks the planned reference and
-replicate intervals; no repository test success or full acceptance
-is implied. Installed reporting still refuses this internal route.
+It has not yet been executed against the repository. The independent
+conditional integration used v=Var(mu), s=exp(eta). A single left-censor
+at R gives tilted normalizer 1/2 for each eta, E[mu] =
+-2 v E[1/sqrt(2*pi*(v+s^2))], E[eta]=0 and
+E[exp(eta)]=exp(Var(eta)/2). SciPy quadrature over +/-12 standard eta
+deviations gave E[mu]=-0.000780320557008706 and
+E[exp(eta)]=1.0019550335910028. The transformed cross-checks are:
+
+| p | Quantile at expected coordinates | Mean log10 design quantile |
+| ---: | ---: | ---: |
+| 0.2 | 0.8613499823593638 | -0.06553493801885917 |
+| 0.9 | 7.198829371758733 | 0.858349994499808 |
+
+The independent binary64 rectangle computation with extent six
+enclosed both coordinate means in approximately
+[-0.00479523,0.00322003] and [-0.00801252,0.00800995].
+Separate Python Random fixed-seed simulations resolved the coordinate
+enclosures in both audit streams. The propagated reference log-mean
+enclosures were approximately [-0.07262382,-0.05858158] and
+[0.84866381,0.86822660], contained in the independently calculated
+scalar replicate intervals. These are numerical checks, not a
+replacement for repository execution or a new production tolerance.
+Installed reporting still refuses this internal route.

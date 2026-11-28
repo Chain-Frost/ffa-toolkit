@@ -217,9 +217,7 @@ def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -
     # tails; retain the 40 draws and the existing three scheduled seeds.
     plan = replace(
         plan,
-        estimated_scale_reference_controls=replace(
-            controls, extent=6, maximum_cells=2304, maximum_cell_terms=15000
-        ),
+        estimated_scale_reference_controls=replace(controls, extent=6, maximum_cells=2304, maximum_cell_terms=15000),
     )
     requests = (
         PrecisionRequest(
@@ -244,7 +242,7 @@ def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -
     evaluations, critical = plan.preflight(requests)
     assert evaluations == 5220
     assert critical == -NormalDist().inv_cdf(plan.alpha / 24)
-    with pytest.raises(ValueError, match="scalar|evaluations exceed"):
+    with pytest.raises(ValueError, match="scalar evaluations exceed"):
         replace(plan, maximum_scalar_evaluations=evaluations - 1).preflight(requests)
     audit = audit_lognormal_precision(
         model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
@@ -263,10 +261,10 @@ def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -
     # E[exp(eta)]=exp(Var(eta)/2); independent eta quadrature gives E[mu].
     # These values distinguish the two different design estimands.
     expected = (
-        Decimal("0.861692536829469"),
-        Decimal("7.19944865525673"),
-        Decimal("-0.065539404233137"),
-        Decimal("0.858338445099249"),
+        Decimal("0.8613499823593638"),
+        Decimal("7.198829371758733"),
+        Decimal("-0.06553493801885917"),
+        Decimal("0.858349994499808"),
     )
     for attempt in audit.attempts:
         for index, output in enumerate(attempt.outputs):
