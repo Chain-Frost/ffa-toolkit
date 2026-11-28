@@ -298,7 +298,9 @@ def _prepare_log_moments(requests: tuple[EstimatedScaleRequest, ...]) -> tuple[C
         if probability not in scores:
             scores[probability] = normal_quantile_reference(probability)
         moments.append(
-            CenteredLogMoment(_point(center), scores[probability], request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND)
+            CenteredLogMoment(
+                _point(center), scores[probability], request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND
+            )
         )
     return tuple(moments)
 
@@ -457,7 +459,9 @@ def estimated_scale_reference(
         raise CensoredReferenceError(msg) from exc
     values = tuple(
         _finish(a, base, request, total, complement, reason, normalizer, omitted, moment)
-        for request, total, complement, reason, moment in zip(requests, totals, complements, reasons, moments, strict=True)
+        for request, total, complement, reason, moment in zip(
+            requests, totals, complements, reasons, moments, strict=True
+        )
     )
     return EstimatedScaleReference(inputs, controls, base.mean, normalizer, omitted, reserved, values)
 
