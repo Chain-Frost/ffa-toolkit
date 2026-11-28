@@ -1,0 +1,58 @@
+# Isolated qualification receipt for PR #48. Do not merge this branch.
+# Both jobs check out the original production commit, not the workflow commit.
+name: PR 48 Windows qualification
+
+on:
+  push:
+    branches: [validation/issue-7-pr48-windows]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows qualification (Python ${{ matrix.python-version }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.14']
+    steps:
+      - name: Checkout exact production head
+        uses: actions/checkout@v6
+        with:
+          ref: e04f7a3341cae1e082a39712ba45a78756e85416
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Verify production commit and patch
+        shell: pwsh
+        run: |
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne 'e04f7a3341cae1e082a39712ba45a78756e85416') { throw "Wrong production commit: $actual" }
+          git diff --check 99ee9092edb182288b02f0d9e28fee989ba80460 HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output "Qualified production head: $actual"
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development requirements
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: python -m ruff check .
+      - name: Ruff formatting
+        run: python -m ruff format --check .
+      - name: Strict Pyright
+        run: python -m pyright
+      - name: Pytest
+        run: python -m pytest
+      - name: Wheel and sdist
+        run: python -m build --no-isolation
+      - name: Distribution verification
+        run: python scripts/verify_distribution.py dist
+      - name: Installed wheel outside checkout
+        run: python scripts/smoke_installed.py dist
