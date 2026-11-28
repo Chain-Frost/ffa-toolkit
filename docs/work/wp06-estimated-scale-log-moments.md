@@ -88,6 +88,8 @@ These wide intervals are not engineering precision acceptance.
 The mathematical enclosure uses Decimal, not these binary64
 calculations.
 
+An additional independent 100-digit calculation of the exact full-base second and fourth moments used Gaussian exponential tilting for the mixed moments of mu and exp(eta), including their covariance. Across 200 fixed-seed combinations of location, scale, center, score, SPD correlation and omitted mass, all 400 Cauchy-Schwarz upper-bound comparisons passed. No mpmath dependency was added.
+
 The 13 helper tests were executed in the local Python 3.13.5
 harness against a transcribed excerpt of the accepted interval
 arithmetic. They cover cell corners, correlated Gaussian moment

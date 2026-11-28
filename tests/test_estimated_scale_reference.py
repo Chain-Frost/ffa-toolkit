@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from decimal import Decimal, FloatOperation, localcontext
-from math import exp
+from math import exp, inf
 
 import pytest
 
@@ -202,7 +202,7 @@ def test_centered_log_moments_against_independent_correlated_quadrature() -> Non
 
 def test_centered_log_reference_request_validation() -> None:
     kind = EstimatedScaleKind.CENTERED_LOG_SECOND
-    for center, probability in ((None, 0.9), (0.0, None), (float("inf"), 0.9), (0.0, 1.0), (0.0, 0.0)):
+    for center, probability in ((None, 0.9), (0.0, None), (inf, 0.9), (0.0, 1.0), (0.0, 0.0)):
         with pytest.raises(CensoredReferenceError, match="centered log moment requires"):
             EstimatedScaleRequest(kind=kind, argument=center, non_exceedance=probability)
     with pytest.raises(CensoredReferenceError, match="only centered log moments"):
