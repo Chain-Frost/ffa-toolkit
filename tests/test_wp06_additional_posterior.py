@@ -1,8 +1,11 @@
 """Direct reference cases for Gumbel and fixed-location, fixed-shape GP posteriors."""
 
+import json
 from dataclasses import replace
 from hashlib import sha256
 from math import exp, expm1, fsum, inf, isclose, log, log1p, nextafter, pi, sqrt
+from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -13,11 +16,13 @@ from ffa_methods.additional_posterior import (
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
+from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries, ResultMeaning
+from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitSamplingControls
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_methods.reporting import report_document
 
 CASES = [(PosteriorFamily.GUMBEL, None), *((PosteriorFamily.GP, xi) for xi in (0.2, 0.0, -0.2))]
 SAMPLING = ExplicitSamplingControls(
@@ -212,3 +217,41 @@ def test_additional_rejections() -> None:
         replace(gumbel, prior=replace(gumbel.prior, coordinates=("gev.location", "gev.log_scale")))
     with pytest.raises(PosteriorBindingError, match="log-flow reference"):
         replace(gp, reference_discharge=1.0)
+
+
+@pytest.mark.parametrize("kind", ("gumbel", "gp"))
+def test_additional_report_contract(kind: str) -> None:
+    root = Path(__file__).resolve().parents[1] / "docs" / "examples"
+    raw = (root / "bayesian-additional-ams.csv").read_bytes()
+    settings = json.loads((root / f"bayesian-{kind}-settings.json").read_text(encoding="utf-8"))
+    settings["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
+    settings["outputs"]["non_exceedance_probabilities"] = [0.9]
+    if kind == "gp":
+        settings["outputs"]["discharges"] = [0.5, 4.0]
+    encoded = json.dumps(settings).encode()
+    result, meta = calculate_from_bytes(raw, encoded)
+    doc = report_document(result, settings=meta)
+    assert result.provenance.settings_sha256 == sha256(encoded).hexdigest()
+    assert result.provenance.input_sha256 == sha256(raw).hexdigest()
+    rows = cast(list[dict[str, object]], doc["results"])
+    assert all(row["precision_state"] == "not_assessed" for row in rows)
+    meanings = {row["meaning"] for row in rows}
+    assert ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS in meanings
+    assert ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE in meanings
+    assert ResultMeaning.POSTERIOR_MEAN_QUANTILE in meanings
+    assert (ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT in meanings) == (kind == "gp")
+    if kind == "gp":
+        assert any("no POT" in warning for warning in result.warnings)
+        assert any(
+            point.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
+            and point.input_discharge == 0.5
+            and point.value == 1.0
+            for point in result.values
+        )
+    settings["precision"] = {"mode": "audit"}
+    with pytest.raises(ValueError, match="not_assessed"):
+        calculate_from_bytes(raw, json.dumps(settings).encode())
+    settings["precision"] = {"mode": "not_assessed"}
+    settings["proposal"]["gamma"] = 1.5
+    with pytest.raises(ValueError, match="gamma=1"):
+        calculate_from_bytes(raw, json.dumps(settings).encode())

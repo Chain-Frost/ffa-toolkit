@@ -63,8 +63,8 @@ Gaussian, by completing the square. A bounded location strip and a
 sufficiently large finite scale put the observed values and all nontrivial
 censor intervals in the interior for either law. Exact GP observations
 are above the fixed lower endpoint. This establishes positive normalizing mass.
-For the bounded Gumbel prior in location/log-scale (Gaussian with unbounded
-support), the same argument applies without imposing a numerical truncation.
+The Gumbel Gaussian prior in location/log-scale has unbounded support;
+no numerical truncation is imposed.
 
 The explicitly selected proposal for this increment is the supplied Normal
 prior (gamma=1), not the locally optimized legacy-style proposal.
@@ -131,6 +131,37 @@ quality, Windows 3.11/3.14 validation and independent final-head review
 remain pending. No release, native comparison or merge is requested.
 
 Remaining #8: free GP location/shape, additional admitted prior and
-observation combinations, installed integration, and family-specific
-quantity precision. A separate complete POT event/exposure model is not
+observation combinations, and family-specific quantity precision. A separate complete POT event/exposure model is not
 admitted by this GP binding.
+
+
+## Installed explicit settings
+
+The additional schema is `ffa-gumbel-gp-bayesian/1`; estimators are
+`gumbel_bayesian` and `gp_annual_maxima_bayesian`. All fields are mandatory.
+Use the existing source, unit, year, source-classification, sampling,
+outputs and supplied Gaussian prior format. `reference_discharge` must
+be null. `fixed_location` and `fixed_shape` must both be null for Gumbel
+and numeric for GP. The proposal must be
+`{"law":"supplied_prior","gamma":1}`; precision must be
+`{"mode":"not_assessed"}`. Output-specific precision is not inherited
+from the lognormal implementation. GP's fixed coordinates are recorded
+in settings, not in the posterior free-coordinate estimates.
+Predictions at or below the fixed GP lower endpoint have structurally
+zero non-exceedance and AEP one, not underflow or missed posterior mass.
+
+The generated example data and two settings files are bundled in wheel
+and sdist. Use the same existing CLI, typed reports and source snapshots:
+
+```sh
+ffa fit --ams docs/examples/bayesian-additional-ams.csv --settings docs/examples/bayesian-gumbel-settings.json --output gumbel-report
+ffa fit --ams docs/examples/bayesian-additional-ams.csv --settings docs/examples/bayesian-gp-settings.json --output gp-report
+```
+
+The installed smoke uses the predeclared six-reference-SE AEP comparisons
+at 1600 draws, rounded outwards to 0.012244 for Gumbel and 0.006926 for
+GP xi=0.2. Other interior output levels use the existing typed quantile
+and direct upper-tail mixture inversion; the code rejects unrepresentable
+components and reports undefined Gumbel log-quantile summaries explicitly.
+The frequency plot workflow does not gain admission merely through this
+schema. Full endpoint and independent review acceptance remain pending.
