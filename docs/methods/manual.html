@@ -164,8 +164,17 @@ for kind in ("gumbel", "gp"):
     config.write_text(json.dumps(settings), encoding="utf-8")
     subprocess.run(
         [
-            sys.executable, "-m", "ffa_methods", "fit", "--ams", ams.name,
-            "--settings", config.name, "--output", kind, "--frequency-report",
+            sys.executable,
+            "-m",
+            "ffa_methods",
+            "fit",
+            "--ams",
+            ams.name,
+            "--settings",
+            config.name,
+            "--output",
+            kind,
+            "--frequency-report",
         ],
         cwd=root,
         check=True,
