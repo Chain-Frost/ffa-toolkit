@@ -10,7 +10,7 @@ from re import fullmatch
 
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
-from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
+from ffa_methods.contracts import AnnualObservation, DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -41,7 +41,9 @@ class RatingEpochMembership:
     def __post_init__(self) -> None:
         if (
             not self.identifier.strip()
+            or self.identifier != self.identifier.strip()
             or not self.source_record.strip()
+            or self.source_record != self.source_record.strip()
             or not self.years
             or any(type(year) is not int or year <= 0 for year in self.years)
             or len(set(self.years)) != len(self.years)
@@ -80,7 +82,7 @@ class SharedRatingLognormalPosterior:
             not self.scenario_source.strip()
             or fullmatch(r"[0-9a-f]{64}", self.scenario_sha256) is None
             or len(self.scenario_ids) != len(self.scenarios)
-            or any(not label.strip() for label in self.scenario_ids)
+            or any(not label or label != label.strip() for label in self.scenario_ids)
             or len(set(self.scenario_ids)) != len(self.scenario_ids)
         ):
             msg = "joint scenarios require source, SHA-256 and unique explicit scenario identities"
@@ -152,12 +154,23 @@ def _validate_transforms(epochs: tuple[RatingEpoch, ...], scenarios: tuple[Joint
                 msg = "rating error transformation exceeds floating point range"
                 raise PosteriorBindingError(msg)
             for row in epoch.series.annual:
-                if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
-                    continue
-                for value in (row.value, row.lower_bound, row.upper_bound):
-                    if value is not None and (not isfinite(value * factor) or value * factor <= 0):
-                        msg = "positive measured discharge or bound cannot be represented after rating transformation"
-                        raise PosteriorBindingError(msg)
+                _validate_transformed_row(row, factor)
+
+
+def _validate_transformed_row(row: AnnualObservation, factor: float) -> None:
+    if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+        return
+    for value in (row.value, row.lower_bound, row.upper_bound):
+        if value is not None and (not isfinite(value * factor) or value * factor <= 0):
+            msg = "positive measured discharge or bound cannot be represented after rating transformation"
+            raise PosteriorBindingError(msg)
+    if (
+        row.lower_bound is not None
+        and row.upper_bound is not None
+        and row.lower_bound * factor >= row.upper_bound * factor
+    ):
+        msg = "rating transformation collapses the positive censor interval"
+        raise PosteriorBindingError(msg)
 
 
 def execute_shared_rating_lognormal_posterior(

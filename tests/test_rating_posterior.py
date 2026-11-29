@@ -6,7 +6,14 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.contracts import AnnualObservation, EvidenceStatus, ExposureKind, ObservationKind, ObservationSeries
+from ffa_methods.contracts import (
+    AnnualObservation,
+    CensorGroup,
+    EvidenceStatus,
+    ExposureKind,
+    ObservationKind,
+    ObservationSeries,
+)
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, SamplingError
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
@@ -89,9 +96,7 @@ def _controls() -> ExplicitSamplingControls:
 
 def _densities(mean: float, offsets: tuple[float, ...]) -> tuple[float, ...]:
     # Density in measured Q: Normal density in ln(y), divided by y.
-    return tuple(
-        NormalDist(mean + b, 0.6).pdf(y) / exp(y) for y, b in zip(LOG_VALUES, offsets, strict=True)
-    )
+    return tuple(NormalDist(mean + b, 0.6).pdf(y) / exp(y) for y, b in zip(LOG_VALUES, offsets, strict=True))
 
 
 def test_whole_record_correlated_marginal_and_single_scenario_jacobian() -> None:
@@ -215,10 +220,46 @@ def test_unsupported_exposure_and_scale_and_proposal_refused() -> None:
     with pytest.raises(PosteriorBindingError, match="systematic"):
         replace(annual, series=replace(annual.series, annual=(historical, *annual.series.annual[1:])))
     prior = replace(
-        annual.prior, coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE), means=(0.1, -0.5), covariance=((1.0, 0.0), (0.0, 1.0))
+        annual.prior,
+        coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
+        means=(0.1, -0.5),
+        covariance=((1.0, 0.0), (0.0, 1.0)),
     )
     with pytest.raises(PosteriorBindingError, match="fixed log-flow SD"):
         replace(model, annual_model=replace(annual, fixed_log_sd=None, prior=prior))
     proposal = replace(_proposal(), coordinates=(LOG_SD_COORDINATE,))
     with pytest.raises(SamplingError, match="coordinates"):
         execute_shared_rating_lognormal_posterior(model, proposal=proposal, sampling=_controls())
+
+
+def test_missing_rows_remain_in_membership_but_not_likelihood() -> None:
+    model = _model()
+    rows = model.annual_model.series.annual
+    missing = replace(rows[1], kind=ObservationKind.MISSING, value=None)
+    annual = replace(model.annual_model, series=replace(model.annual_model.series, annual=(rows[0], missing, rows[2])))
+    bound = replace(model, annual_model=annual)
+    d1 = _densities(0.3, (-0.35, -0.35, 0.1))
+    d2 = _densities(0.3, (0.45, 0.45, -0.3))
+    assert exp(bound.log_likelihood((0.3,))) == pytest.approx(0.35 * d1[0] * d1[2] + 0.65 * d2[0] * d2[2])
+    with pytest.raises(PosteriorBindingError, match="partition"):
+        replace(bound, membership=(replace(MEMBERSHIP[0], years=(2001,)), MEMBERSHIP[1]))
+
+
+def test_grouped_zero_threshold_and_native_flags_are_not_admitted() -> None:
+    annual = _model().annual_model
+    group = CensorGroup(
+        threshold=1.0,
+        exposure=ExposureKind.HISTORICAL,
+        count_at_or_below=1,
+        count_above=0,
+        start_year=2000,
+        end_year=2000,
+        source_record="synthetic:group",
+    )
+    with pytest.raises(PosteriorBindingError, match="grouped or zero-threshold"):
+        replace(annual, series=replace(annual.series, groups=(group,)))
+    with pytest.raises(PosteriorBindingError, match="grouped or zero-threshold"):
+        replace(annual, series=replace(annual.series, zero_threshold=0.1))
+    flagged = replace(annual.series.annual[0], source_flag="unknown")
+    with pytest.raises(PosteriorBindingError, match="native flags"):
+        replace(annual, series=replace(annual.series, annual=(flagged, *annual.series.annual[1:])))
