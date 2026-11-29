@@ -5,17 +5,20 @@ from decimal import Decimal
 from hashlib import sha256
 from math import erfc, exp, fsum, log, pi, sqrt
 from statistics import NormalDist
+from unittest.mock import patch
 
 import pytest
 
-from ffa_methods import importance_precision
-from ffa_methods.censored_inverse_reference import posterior_design_indicators
+from ffa_methods import censored_reference, importance_precision
+from ffa_methods.censored_inverse_reference import fixed_scale_inverse_reference, posterior_design_indicators
 from ffa_methods.censored_reference import (
     CensoredReferenceError,
     ReferenceBounds,
     ReferenceControls,
     ReferenceKind,
     ReferenceRequest,
+    fixed_scale_reference,
+    prepare_fixed_scale_reference,
 )
 from ffa_methods.contracts import (
     AnnualObservation,
@@ -314,9 +317,14 @@ def test_fixed_scale_inverse_independent_endpoint_checks() -> None:
         censored_reference_controls=replace(controls, dyadic_level=6, maximum_cells=6144, maximum_cell_terms=30_000),
     )
     requests = _inverse_requests()
-    audit = importance_precision.audit_lognormal_precision(
-        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
-    )
+    original = censored_reference._partition  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    with patch.object(censored_reference, "_partition", wraps=original) as partition:
+        audit = importance_precision.audit_lognormal_precision(
+            model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+        )
+    assert partition.call_count == 1
+    assert audit.censored_reference is not None
+    assert audit.censored_reference.partition is None
     assert audit.completed_count == 3
     assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * len(requests)
     assert audit.critical_value == -NormalDist().inv_cdf(plan.alpha / 40)
@@ -380,3 +388,38 @@ def test_inverse_reference_strict_orientation() -> None:
     assert check(ReferenceBounds(Decimal("0.4"), Decimal("0.6")), 0.5, below=True) == PrecisionState.INDETERMINATE
     assert check(ReferenceBounds(Decimal("0.5"), Decimal("0.5")), 0.5, below=True) == PrecisionState.CRITERIA_NOT_MET
     assert check(ReferenceBounds(Decimal("0.6"), Decimal("0.7")), 0.5, below=False) == PrecisionState.CONDITIONAL_PASS
+
+
+def test_prepared_partition_exact_replay_and_identity() -> None:
+    model, proposal, _, plan = _audit_inputs()
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    controls = replace(controls, dyadic_level=2)
+    bound = bound_fixed_scale_reference(model=model, proposal=proposal, controls=controls, requests=())
+    inputs = bound.reference.inputs
+    requests = (
+        ReferenceRequest(kind=ReferenceKind.MEAN_MU),
+        ReferenceRequest(kind=ReferenceKind.EXPECTED_AEP, argument=2.0),
+    )
+    prepared = prepare_fixed_scale_reference(inputs, controls, requests)
+    assert prepared.evaluate(requests) == fixed_scale_reference(inputs, controls, requests)
+    for p, survival in ((None, False), (None, True), (0.9, False), (0.9, True)):
+        expected = fixed_scale_inverse_reference(
+            inputs, controls, lower=2.0, upper=5.0, survival=survival, design_non_exceedance=p
+        )
+        actual = fixed_scale_inverse_reference(
+            inputs, controls, lower=2.0, upper=5.0, survival=survival, design_non_exceedance=p, partition=prepared
+        )
+        assert actual == expected
+    with pytest.raises(CensoredReferenceError, match="same inputs and controls"):
+        fixed_scale_inverse_reference(
+            replace(inputs, reference_discharge=3.0),
+            controls,
+            lower=2.0,
+            upper=5.0,
+            survival=True,
+            design_non_exceedance=None,
+            partition=prepared,
+        )
+    with pytest.raises(CensoredReferenceError, match="duplicate reference requests"):
+        prepared.evaluate((requests[0], requests[0]))

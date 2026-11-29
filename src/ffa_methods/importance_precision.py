@@ -1255,6 +1255,7 @@ def _audit_censored_inverse(
                 upper=window.upper,
                 survival=survival,
                 design_non_exceedance=None if request.meaning == _PREDICTIVE else request.non_exceedance,
+                partition=admission.partition,
             )
         if window is None or reference is None:
             return OutputCheck(
@@ -1822,7 +1823,13 @@ def _prepare_censored_reference(
         msg = "no requested censored precision route is admitted"
         raise PrecisionUnavailableError(msg)
     controls = replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio))
-    return bound_fixed_scale_reference(model=model, proposal=proposal, controls=controls, requests=reference_requests)
+    return bound_fixed_scale_reference(
+        model=model,
+        proposal=proposal,
+        controls=controls,
+        requests=reference_requests,
+        retain_partition=plan.fixed_scale_inverse,
+    )
 
 
 def _prepare_estimated_reference(
@@ -1957,6 +1964,8 @@ def audit_lognormal_precision(
         )
     else:
         attempts = _run_attempts(model, proposal, provenance, plan, requests, executable, critical)
+    if censored is not None and censored.partition is not None:
+        censored = replace(censored, partition=None)
     return PrecisionAudit(
         model, proposal, provenance, plan, requests, admission, reserved, critical, attempts, censored, estimated
     )

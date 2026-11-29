@@ -3,16 +3,17 @@
 This is not an additional sampler, a CLI workflow or a precision-pass gate.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ffa_methods.censored_reference import (
     CensoredReferenceError,
     CensorEvent,
     FixedScaleReference,
     FixedScaleReferenceInputs,
+    PreparedFixedScaleReference,
     ReferenceControls,
     ReferenceRequest,
-    fixed_scale_reference,
+    prepare_fixed_scale_reference,
 )
 from ffa_methods.contracts import ObservationKind
 from ffa_methods.importance_sampling import ExplicitNormalProposal
@@ -26,6 +27,7 @@ class BoundFixedScaleReference:
     model: ClassifiedLognormalPosterior
     proposal: ExplicitNormalProposal
     reference: FixedScaleReference
+    partition: PreparedFixedScaleReference | None = field(default=None, repr=False, compare=False)
 
 
 def bound_fixed_scale_reference(
@@ -34,6 +36,7 @@ def bound_fixed_scale_reference(
     proposal: ExplicitNormalProposal,
     controls: ReferenceControls,
     requests: tuple[ReferenceRequest, ...],
+    retain_partition: bool = False,
 ) -> BoundFixedScaleReference:
     """Extract only included records from the admitted fixed-scale source binding."""
     fixed_log_sd = model.fixed_log_sd
@@ -62,4 +65,7 @@ def bound_fixed_scale_reference(
         proposal_mean=proposal.means[0],
         proposal_variance=proposal.covariance[0][0],
     )
-    return BoundFixedScaleReference(model, proposal, fixed_scale_reference(inputs, controls, requests))
+    partition = prepare_fixed_scale_reference(inputs, controls, requests)
+    return BoundFixedScaleReference(
+        model, proposal, partition.evaluate(requests), partition if retain_partition else None
+    )

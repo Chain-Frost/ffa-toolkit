@@ -12,6 +12,7 @@ from ffa_methods.censored_reference import (
     CensoredReferenceError,
     FixedScaleReference,
     FixedScaleReferenceInputs,
+    PreparedFixedScaleReference,
     ReferenceBounds,
     ReferenceControls,
     ReferenceKind,
@@ -119,12 +120,16 @@ def fixed_scale_inverse_reference(
     upper: float,
     survival: bool,
     design_non_exceedance: float | None,
+    partition: PreparedFixedScaleReference | None = None,
 ) -> FixedScaleInverseReference:
     """Enclose predictive or posterior-design probabilities at positive L<U.
 
     For a posterior design quantile at p, Q_p=R exp(mu+sigma Phi^-1(p)).
     Compare mu against an outward enclosure of log(q/R)-sigma Phi^-1(p).
     """
+    if partition is not None and (partition.inputs != inputs or partition.controls != controls):
+        msg = "reused reference partition does not identify the same inputs and controls"
+        raise CensoredReferenceError(msg)
     if not inputs.censor_events:
         msg = "inverse reference requires at least one censor event"
         raise CensoredReferenceError(msg)
@@ -152,7 +157,8 @@ def fixed_scale_inverse_reference(
             raise CensoredReferenceError(msg) from exc
         low_requests = _indicator_requests(low_threshold, survival=survival)
         high_requests = _indicator_requests(high_threshold, survival=survival)
-    evidence = fixed_scale_reference(inputs, controls, tuple(dict.fromkeys((*low_requests, *high_requests))))
+    requests = tuple(dict.fromkeys((*low_requests, *high_requests)))
+    evidence = fixed_scale_reference(inputs, controls, requests) if partition is None else partition.evaluate(requests)
     return FixedScaleInverseReference(
         survival,
         design_non_exceedance,
