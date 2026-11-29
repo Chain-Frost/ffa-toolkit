@@ -30,7 +30,7 @@ Every row requires status for evidence, implementation, independent verification
 | Legacy quantile/probability outputs and plotting conventions | Reports include expected-parameter results, 90% probability limits and expected-probability/return-period tables; confirm raw non-exceedance versus AEP conventions | WP06/WP08 |
 | CLI installation, replay, outputs and method guidance | New delivery layer implementing the same admitted statistical contract | WP01/WP08/WP09 |
 
-The initial mathematical/software milestone has its own acceptance in #40. Missing native rows remain in #39/#12 and do not block that milestone or bounded implementation merges. An initial milestone must describe its supported scope and unqualified native status; it must not be presented as full Flike replication. Publication remains separately authorised.
+The initial mathematical/software milestone has its own acceptance in [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1). Missing native rows remain in the separately managed external qualification register and do not block that milestone or bounded implementation merges. An initial milestone must describe its supported scope and unqualified native status; it must not be presented as full Flike replication. Publication remains separately authorised.
 
 ## Parameter and method fidelity
 
@@ -47,7 +47,7 @@ Natural-log parameter coordinates are distinct from the reported moments of `log
 
 These observed labels do not, by themselves, prove all mathematical or default details. In particular, the zero-threshold probability must not be equated automatically with a newly introduced literal no-flow mixture. Resolve threshold definitions, counts, fitted/fixed parameters, prior contribution and uncertainty from reference evidence.
 
-The eventual replication targets the legacy importance-sampling procedure. Initial development may implement source-reviewed importance-sampling mathematics under explicit documented settings, with independent verification and an unqualified native status. The exact vendor proposal, RNG and stopping/default choices are separately evidenced in #39. Independent MCMC or quadrature may verify the same model; a production MCMC replacement remains future scope. New default priors, mixture components, climate adjustments or estimator-selection policies do not enter the compatibility profile silently.
+The eventual replication targets the legacy importance-sampling procedure. Initial development may implement source-reviewed importance-sampling mathematics under explicit documented settings, with independent verification and an unqualified native status. The exact vendor proposal, RNG and stopping/default choices are separately evidenced through the external native qualification process. Independent MCMC or quadrature may verify the same model; a production MCMC replacement remains future scope. New default priors, mixture components, climate adjustments or estimator-selection policies do not enter the compatibility profile silently.
 
 ## Reference-case admission
 

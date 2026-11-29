@@ -1,5 +1,7 @@
 # Estimated-scale reference enclosures — issue #5
 
+**Acceptance update (29 November 2026):** #41 was accepted via [#53](https://github.com/Chain-Frost/ffa-toolkit/pull/53) at `703f0c7e9ca96db54bbbc0efbc2f6cb038bb5746` (bounded internal reference contribution). Earlier candidate narrative and receipts remain historical evidence. Installed controls and broader inverse-output qualification remain #5 work.
+
 This candidate adds a deterministic reference component and an explicit opt-in
 internal scalar audit. It leaves PR #39's exact-record, fixed-scale censor and
 reflection decisions unchanged when the new controls are absent. No CLI,

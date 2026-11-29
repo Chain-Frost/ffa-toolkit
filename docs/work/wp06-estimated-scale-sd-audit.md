@@ -1,5 +1,7 @@
 # Opt-in centered log10 design SD precision audit
 
+**Acceptance update (29 November 2026):** #54 was accepted via [#55](https://github.com/Chain-Frost/ffa-toolkit/pull/55) at `b17c0ef1e17305e72c5b355fad7c1c4984ee8367` (bounded conditional centered log10 SD audit). Earlier candidate narrative and receipts remain historical evidence. Installed controls and broader inverse-output qualification remain #5 work.
+
 Refs #5. This candidate is stacked on #49's integrated reference
 head `22a97a37bda81a6a27df87a0a13628623aea9822`, based on the accepted
 precision group #53. It does not change #49's reference implementation,

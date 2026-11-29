@@ -4,17 +4,25 @@ This repository contains the accepted independent mathematical software baseline
 activated individually through their owning issues; preserve existing owners and do not infer that
 an issue is active merely because it is listed. The package/import names remain `ffa-toolkit` / `ffa_methods`; the command is `ffa`.
 
-The installed deterministic paths include fixed-H GEV L/LH with exact fitted-support reporting and
-ordinary L-moment Gumbel, lognormal, LP3 and explicit fixed/free-location GP fits. The CLI also
-supports provisional selected-H GEV, explicit parametric bootstrap, the classified lognormal Bayesian
-workflow, and optional static frequency reports for consecutive exact positive annual maxima. Reports cover ordinary and fixed/selected-H point fits, completed bootstrap sampling intervals, and both lognormal posterior scale configurations.
+Installed deterministic paths include fixed-H GEV L/LH with fitted-support reporting, ordinary
+L-moment Gumbel, lognormal, LP3 and explicit fixed/free-location GP, provisional selected-H GEV
+and explicit parametric bootstrap. Bounded Bayesian workflows include fixed/estimated-scale lognormal,
+bounded estimated-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP annual maxima.
+Optional frequency reports for consecutive exact positive annual maxima cover these installed fits
+and completed bootstrap intervals.
+
+Accepted baseline: `b17c0ef1e17305e72c5b355fad7c1c4984ee8367`. [Main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46242014911) passed 1,014 tests
+(one warning per lane) on Ubuntu Python 3.11/3.14 and Windows Python 3.14, including applicable
+quality, build, distribution and installed-wheel checks. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for dated receipts and
+ownership. This is not final delivery or native qualification.
 
 ## Remaining software requirements
 
 - Complete operational qualification of the provisional direct Wang calibration, selected H and declared bootstrap.
-- Complete review and clean-wheel endpoint acceptance of the explicitly configured lognormal Bayesian workflow.
-  Broader output-specific precision and adaptive stopping remain separate outstanding work.
-- Extend explicit posterior bindings to other families, historical/grouped exposure and shared rating error.
+- The bounded lognormal Bayesian installed workflow (#6) is accepted. Install admitted internal
+  precision controls and qualify inverse endpoints (#5); broader precision and adaptive stopping remain open.
+- Install fixed-shape GEV/LP3 adapters and extend admitted family/prior combinations (#8).
+  Complete historical/grouped exposure (#9) and joint shared-rating inference (#10).
 - Extend report and plot coverage to the remaining workflows and uncertainty/exposure conventions.
 - Complete independent whole-cohort external comparisons, archive identity review and a settings-matched
   posterior comparator without committing external raw archives or records.
@@ -53,8 +61,9 @@ A build or green workflow does not authorize a release or publication.
 
 ## Work-package issues
 
-Use the linked issues for current activation and acceptance status. A planning update does not
-activate other assignments or block sufficiently specified work.
+Use the linked issues and [active work register](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for current activation and acceptance.
+#3/#4/#6/#11/#12 and planning #14 are closed; #29 is deferred. Remaining delivery issues are
+#2/#5/#7/#8/#9/#10/#13 and parent #1. See [agent work scopes](agent-work-scopes.md).
 
 - [Complete independent mathematical CLI delivery](https://github.com/Chain-Frost/ffa-toolkit/issues/1)
 - [Standardized LH diagnostics, optimized H and declared uncertainty](https://github.com/Chain-Frost/ffa-toolkit/issues/2)

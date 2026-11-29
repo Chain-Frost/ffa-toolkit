@@ -1,5 +1,7 @@
 # Explicit lognormal Bayesian file-to-report workflow
 
+**Current acceptance (29 November 2026):** #6 is closed for the bounded installed explicit lognormal workflow. #48/#52 added admitted bounded-shape and additional-family workflows; #51 completed their exact-record reports. #53/#55 accepted internal precision routes, not installed controls. Historical exposure, shared rating and fixed-shape adapters remain #9/#10/#8 work. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
+
 Tracking: [#6](https://github.com/Chain-Frost/ffa-toolkit/issues/6).
 This implementation composes the existing WP06 target, curvature proposal,
 explicit gamma scaling, weighted sampler and WP08 reports.
@@ -122,7 +124,7 @@ settings and input, fixed-budget acceptance and existing output rejection.
 See [PR #37](https://github.com/Chain-Frost/ffa-toolkit/pull/37) for exact-head
 acceptance evidence.
 
-## Integration coordination
+## Historical integration coordination
 
 Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32/#34/#35 update the registry, #35 updates the calculation matrix, and #36 updates the CLI, formatter, packaging, installed smoke and guidance. Reconcile these shared files against the actual latest main before validation. Preserve #36's deterministic-only plot admission, the Bayesian output-specific audit and both sets of example resources and tests. No existing branch or main has been overwritten.
 

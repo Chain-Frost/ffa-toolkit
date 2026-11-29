@@ -1,5 +1,7 @@
 # Centered lognormal design-moment reference enclosures
 
+**Acceptance update (29 November 2026):** #49 was accepted via [#55](https://github.com/Chain-Frost/ffa-toolkit/pull/55) at `b17c0ef1e17305e72c5b355fad7c1c4984ee8367` (internal centered reference). Earlier candidate narrative and receipts remain historical evidence. Installed controls and broader inverse-output qualification remain #5 work.
+
 Refs #5; candidate on the reviewed transform branch #45 at
 `f3d10f5383b96d40cd69d76f95f4a17e63f3f15d`. This increment extends the
 deterministic reference component only. It does not enable log10 SD

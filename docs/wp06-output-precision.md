@@ -1,5 +1,7 @@
 # WP06 — Output-specific importance-sampling precision (proposed contract)
 
+**Current status (29 November 2026):** #53 accepted bounded internal estimated-scale scalar/transformed audits; #55 accepted centered log10 SD audit. #5 remains open for installed controls/records and inverse-output qualification. Earlier candidate descriptions below are historical development records; no general or adaptive precision acceptance.
+
 **Mathematical contract with a bounded fixed-scale implementation; broader model admission and integration remain pending.**
 Tracking: [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5),
 initial delivery [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
