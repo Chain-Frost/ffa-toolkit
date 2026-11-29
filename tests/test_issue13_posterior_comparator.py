@@ -22,10 +22,23 @@ from scipy.special import gammainc, gammaincc, gammainccinv, gammaincinv
 
 from ffa_methods import __version__
 from ffa_methods.additional_posterior import GP_COORDINATES, ClassifiedAdditionalPosterior
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.contracts import AnnualObservation, EvidenceStatus, ExposureKind, ObservationKind, ObservationSeries, RunProvenance
+from ffa_methods.bayesian_outputs import ProbabilityOutputs, QuantileOutputs, probability_outputs, quantile_outputs
+from ffa_methods.contracts import (
+    AnnualObservation,
+    EvidenceStatus,
+    ExposureKind,
+    ObservationKind,
+    ObservationSeries,
+    RunProvenance,
+)
 from ffa_methods.family_posterior import GEV_LOCATION, LP3_MEAN, ClassifiedFixedFamilyPosterior, PosteriorFamily
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, SamplingError, independent_importance_sample
+from ffa_methods.importance_sampling import (
+    ExplicitNormalProposal,
+    ExplicitSamplingControls,
+    IndependentSamplingResult,
+    SamplingError,
+    independent_importance_sample,
+)
 from ffa_methods.lognormal_posterior import MEAN_COORDINATE, SOURCE_CLASSIFICATION, ClassifiedLognormalPosterior
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
@@ -94,20 +107,23 @@ class Case:
             return True
         return theta < boundary if self.shape > 0 else theta > boundary
 
+    def _log_law(self, theta: float, q: float) -> tuple[float, float, float]:
+        if q <= 0:
+            return 0.0, 1.0, 0.0
+        y = log(q / 2) - theta
+        if self.family == "ln":
+            return _sf(-y), _sf(y), _phi(y) / q
+        x = 4 + 2 * y / self.shape
+        if x <= 0:
+            return (0.0, 1.0, 0.0) if self.shape > 0 else (1.0, 0.0, 0.0)
+        f, s = float(gammainc(4, x)), float(gammaincc(4, x))
+        density = exp(3 * log(x) - x) / (3 * q)
+        return (f, s, density) if self.shape > 0 else (s, f, density)
+
     def law(self, theta: float, q: float) -> tuple[float, float, float]:
         """Independent raw CDF, direct survival and raw density."""
         if self.log_flow:
-            if q <= 0:
-                return 0.0, 1.0, 0.0
-            y = log(q / 2) - theta
-            if self.family == "ln":
-                return _sf(-y), _sf(y), _phi(y) / q
-            x = 4 + 2 * y / self.shape
-            if x <= 0:
-                return (0.0, 1.0, 0.0) if self.shape > 0 else (1.0, 0.0, 0.0)
-            f, s = float(gammainc(4, x)), float(gammaincc(4, x))
-            density = exp(3 * log(x) - x) / (3 * q)
-            return (f, s, density) if self.shape > 0 else (s, f, density)
+            return self._log_law(theta, q)
         if self.family == "gev":
             t = 1 + self.shape * (q - theta)
             if t <= 0:
@@ -183,13 +199,21 @@ def _model(case: Case) -> Model:
         left, right, low, high = case.censors
         rows.extend(
             (
-                AnnualObservation(2001, ObservationKind.LEFT_CENSORED, ExposureKind.SYSTEMATIC, upper_bound=left),
-                AnnualObservation(2002, ObservationKind.RIGHT_CENSORED, ExposureKind.SYSTEMATIC, lower_bound=right),
                 AnnualObservation(
-                    2003, ObservationKind.INTERVAL_CENSORED, ExposureKind.SYSTEMATIC, lower_bound=low, upper_bound=high
+                    year=2001, kind=ObservationKind.LEFT_CENSORED, exposure=ExposureKind.SYSTEMATIC, upper_bound=left
                 ),
-                AnnualObservation(2004, ObservationKind.MISSING, ExposureKind.SYSTEMATIC),
-                AnnualObservation(2005, ObservationKind.EXCLUDED, ExposureKind.SYSTEMATIC, value=0.0),
+                AnnualObservation(
+                    year=2002, kind=ObservationKind.RIGHT_CENSORED, exposure=ExposureKind.SYSTEMATIC, lower_bound=right
+                ),
+                AnnualObservation(
+                    year=2003,
+                    kind=ObservationKind.INTERVAL_CENSORED,
+                    exposure=ExposureKind.SYSTEMATIC,
+                    lower_bound=low,
+                    upper_bound=high,
+                ),
+                AnnualObservation(year=2004, kind=ObservationKind.MISSING, exposure=ExposureKind.SYSTEMATIC),
+                AnnualObservation(year=2005, kind=ObservationKind.EXCLUDED, exposure=ExposureKind.SYSTEMATIC, value=0.0),
             )
         )
     coordinates = (
@@ -268,6 +292,7 @@ class Reference:
         self.max_error = 0.0
         self.normalizer, self.normalizer_error = self._integral(lambda _: 1.0)
         assert 0 < self.normalizer <= 1
+        assert self.normalizer_error <= 5e-8
         self.tail = 2e6 * exp(8) * _sf(radius - 4)
         assert self.tail / self.normalizer**2 < 5e-8
 
@@ -295,7 +320,8 @@ class Reference:
         value, error = quad(
             integrand, -self.radius, self.radius, points=points, epsabs=self.accuracy, epsrel=self.accuracy, limit=200
         )
-        assert isfinite(value) and isfinite(error)
+        assert isfinite(value)
+        assert isfinite(error)
         return value, error
 
     def _normalized(self, h: Scalar, *, squared: bool = False, extra: tuple[float, ...] = ()) -> float:
@@ -338,7 +364,10 @@ class Reference:
     def posterior_inverse(self, p: float) -> Metric:
         case = self.case
         theta = self._root(
-            self.coordinate_cdf, p, case.prior_mean - self.radius * case.prior_sd, case.prior_mean + self.radius * case.prior_sd
+            self.coordinate_cdf,
+            p,
+            case.prior_mean - self.radius * case.prior_sd,
+            case.prior_mean + self.radius * case.prior_sd,
         )
         return Metric(case.design(theta), self.coefficient(lambda t: float(t <= theta), p, (theta,)), p)
 
@@ -402,6 +431,92 @@ def _check_conjugate(metrics: dict[str, Metric], case: Case) -> None:
         assert abs(metrics[name].reference - value) <= 5e-8 * (1 + abs(value)), name
 
 
+def _sample_outputs(
+    case: Case, run: IndependentSamplingResult, output: QuantileOutputs, probability: ProbabilityOutputs
+) -> tuple[dict[str, float], list[str]]:
+    failures: list[str] = []
+    sample_mean = run.moments.parameters[0].mean
+    sample_variance = run.moments.covariance[0][0]
+    sample: dict[str, float] = {
+        "parameter_mean": sample_mean,
+        "parameter_variance": sample_variance,
+        "expected_f": probability.expected_non_exceedance,
+        "expected_aep": probability.expected_aep,
+        "design_lower": output.probability_limits[0],
+        "design_median": output.median_of_quantiles,
+        "design_upper": output.probability_limits[1],
+        "predictive_design": output.predictive_quantile,
+    }
+    if output.mean_of_quantiles is None:
+        failures.append("missing finite raw design mean")
+    else:
+        sample["design_mean"] = output.mean_of_quantiles
+    if case.log_reason is None:
+        if output.mean_log10_quantile is None or output.standard_deviation_log10_quantile is None:
+            failures.append("missing finite log design moments")
+        else:
+            sample["log_design_mean"] = output.mean_log10_quantile
+            sample["log_design_variance"] = output.standard_deviation_log10_quantile**2
+    elif output.mean_log10_quantile is not None or output.standard_deviation_log10_quantile is not None:
+        failures.append("undefined log moments emitted")
+    return sample, failures
+
+
+def _compare(
+    case: Case, ref: Reference, metrics: dict[str, Metric], sample: dict[str, float], expected_parameter: float
+) -> tuple[dict[str, object], list[str]]:
+    comparisons: dict[str, object] = {}
+    failures: list[str] = []
+    sample_mean = sample["parameter_mean"]
+    for name, value in sample.items():
+        metric = metrics[name]
+        actual = value
+        target = metric.reference
+        if name == "parameter_variance":
+            actual += (sample_mean - metrics["parameter_mean"].reference) ** 2
+        elif name == "log_design_variance":
+            actual += (sample["log_design_mean"] - metrics["log_design_mean"].reference) ** 2
+        elif metric.probability is not None:
+            target = metric.probability
+            actual = (
+                ref.survival(value)
+                if name == "predictive_design"
+                else ref.coordinate_cdf(case.design_coordinate(value))
+            )
+        tolerance = metric.tolerance
+        indeterminate = metric.probability is not None and not tolerance < min(target, 1 - target)
+        passed = not indeterminate and abs(actual - target) <= tolerance
+        comparisons[name] = {
+            "sample": value,
+            "comparison_value": actual,
+            "target": target,
+            "absolute_error": abs(actual - target),
+            "tolerance": tolerance,
+            "status": "indeterminate" if indeterminate else "pass" if passed else "mismatch",
+        }
+        if not passed:
+            failures.append(name + (": indeterminate" if indeterminate else ": mismatch"))
+    mean = metrics["parameter_mean"]
+    lower = case.design(mean.reference - mean.tolerance)
+    upper = case.design(mean.reference + mean.tolerance)
+    plug_in = case.design(sample_mean)
+    expected_parameter_pass = (
+        lower <= expected_parameter <= upper
+        and abs(expected_parameter - plug_in) <= 5e-8 * (1 + abs(plug_in))
+    )
+    comparisons["expected_parameter_design"] = {
+        "reference": case.design(mean.reference),
+        "sample": expected_parameter,
+        "independent_sample_plugin": plug_in,
+        "lower": lower,
+        "upper": upper,
+        "status": "pass" if expected_parameter_pass else "mismatch",
+    }
+    if not expected_parameter_pass:
+        failures.append("expected-parameter design mismatch")
+    return comparisons, failures
+
+
 def _stream(
     case: Case, ref: Reference, metrics: dict[str, Metric], seed: int
 ) -> tuple[dict[str, object], list[str]]:
@@ -456,75 +571,10 @@ def _stream(
     except (ArithmeticError, ValueError) as exc:
         summary.update(status="output_error", reason=str(exc))
         return summary, [*failures, str(exc)]
-    sample_mean = run.moments.parameters[0].mean
-    sample_variance = run.moments.covariance[0][0]
-    sample: dict[str, float] = {
-        "parameter_mean": sample_mean,
-        "parameter_variance": sample_variance,
-        "expected_f": probability.expected_non_exceedance,
-        "expected_aep": probability.expected_aep,
-        "design_lower": output.probability_limits[0],
-        "design_median": output.median_of_quantiles,
-        "design_upper": output.probability_limits[1],
-        "predictive_design": output.predictive_quantile,
-    }
-    if output.mean_of_quantiles is None:
-        failures.append("missing finite raw design mean")
-    else:
-        sample["design_mean"] = output.mean_of_quantiles
-    if case.log_reason is None:
-        if output.mean_log10_quantile is None or output.standard_deviation_log10_quantile is None:
-            failures.append("missing finite log design moments")
-        else:
-            sample["log_design_mean"] = output.mean_log10_quantile
-            sample["log_design_variance"] = output.standard_deviation_log10_quantile**2
-    elif output.mean_log10_quantile is not None or output.standard_deviation_log10_quantile is not None:
-        failures.append("undefined log moments emitted")
-    comparisons: dict[str, object] = {}
-    for name, value in sample.items():
-        metric = metrics[name]
-        actual = value
-        target = metric.reference
-        if name == "parameter_variance":
-            actual += (sample_mean - metrics["parameter_mean"].reference) ** 2
-        elif name == "log_design_variance":
-            actual += (sample["log_design_mean"] - metrics["log_design_mean"].reference) ** 2
-        elif metric.probability is not None:
-            target = metric.probability
-            actual = (
-                ref.survival(value) if name == "predictive_design" else ref.coordinate_cdf(case.design_coordinate(value))
-            )
-        tolerance = metric.tolerance
-        indeterminate = metric.probability is not None and not tolerance < min(target, 1 - target)
-        passed = not indeterminate and abs(actual - target) <= tolerance
-        comparisons[name] = {
-            "sample": value,
-            "comparison_value": actual,
-            "target": target,
-            "absolute_error": abs(actual - target),
-            "tolerance": tolerance,
-            "status": "indeterminate" if indeterminate else "pass" if passed else "mismatch",
-        }
-        if not passed:
-            failures.append(name + (": indeterminate" if indeterminate else ": mismatch"))
-    mean = metrics["parameter_mean"]
-    lower = case.design(mean.reference - mean.tolerance)
-    upper = case.design(mean.reference + mean.tolerance)
-    plug_in = case.design(sample_mean)
-    expected_parameter_pass = (
-        lower <= output.at_expected_parameters <= upper
-        and abs(output.at_expected_parameters - plug_in) <= 5e-8 * (1 + abs(plug_in))
-    )
-    comparisons["expected_parameter_design"] = {
-        "reference": case.design(mean.reference),
-        "sample": output.at_expected_parameters,
-        "independent_sample_plugin": plug_in,
-        "lower": lower,
-        "upper": upper,
-        "status": "pass" if expected_parameter_pass else "mismatch",
-    }
-    if not expected_parameter_pass:
-        failures.append("expected-parameter design mismatch")
+    sample, output_failures = _sample_outputs(case, run, output, probability)
+    comparisons, comparison_failures = _compare(case, ref, metrics, sample, output.at_expected_parameters)
+    failures.extend(output_failures)
+    failures.extend(comparison_failures)
     summary.update(
         status="pass" if not failures else "nonpass",
         comparisons=comparisons,
