@@ -126,9 +126,10 @@ code.
 
 The repository tests evaluate the actual binding and sampler against this
 independent quadrature, verify support/tails/inverses and rejection paths,
-and retain the existing fixed-seed comparison criteria. Full repository
-quality, Windows 3.11/3.14 validation and independent final-head review
-remain pending. No release, native comparison or merge is requested.
+and retain the existing fixed-seed comparison criteria. The source PR
+passed [Ubuntu quality](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46155352088)
+and [Windows 3.11/3.14 qualification](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46156412162).
+The grouped PR records validation against its actual main base.
 
 Remaining #8: free GP location/shape, additional admitted prior and
 observation combinations, and family-specific quantity precision. A separate complete POT event/exposure model is not
@@ -163,5 +164,5 @@ at 1600 draws, rounded outwards to 0.012244 for Gumbel and 0.006926 for
 GP xi=0.2. Other interior output levels use the existing typed quantile
 and direct upper-tail mixture inversion; the code rejects unrepresentable
 components and reports undefined Gumbel log-quantile summaries explicitly.
-The frequency plot workflow does not gain admission merely through this
-schema. Full endpoint and independent review acceptance remain pending.
+This schema supplies typed numerical reports. Frequency plot admission for
+these fits is a separate reporting increment.
