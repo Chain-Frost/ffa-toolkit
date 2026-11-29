@@ -1,0 +1,128 @@
+# Isolated actual-report inspection. Do not merge this branch.
+name: PR 51 visual report qualification
+on:
+  push:
+    branches: [validation/issue-7-pr51-visual]
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact production head
+        uses: actions/checkout@v6
+        with:
+          ref: 209ef5c25b8276d03389c482f67f25a28f0c4d7d
+          persist-credentials: false
+      - name: Verify production head
+        run: test "$(git rev-parse HEAD)" = "209ef5c25b8276d03389c482f67f25a28f0c4d7d"
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install production package
+        run: python -m pip install .
+      - name: Inspect actual synthetic reports
+        shell: bash
+        run: |
+          python - <<'PY'
+          """Validation-only: execute installed synthetic examples and inspect their actual plots."""
+          import csv
+          import json
+          import math
+          import os
+          import pathlib
+          import shutil
+          import subprocess
+          import sys
+          import xml.etree.ElementTree as ET
+          from html import unescape
+          from importlib.resources import files
+          
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "pr51-report-evidence"
+          root.mkdir()
+          resources = files("ffa_methods").joinpath("resources", "examples")
+          ams = root / "annual.csv"
+          ams.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
+          chrome = shutil.which("google-chrome") or shutil.which("chromium")
+          if chrome is None:
+              raise RuntimeError("Browser not available on qualification runner")
+          flags = [chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking", "--no-first-run"]
+          for kind in ("gumbel", "gp"):
+              config = json.loads(resources.joinpath(f"bayesian-{kind}-settings.json").read_bytes())
+              config.update(source_format="year_ams_csv", source="synthetic exact annual maxima for presentation only")
+              config["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
+              config["outputs"]["non_exceedance_probabilities"] = [0.2, 0.9]
+              settings = root / f"{kind}.json"
+              settings.write_text(json.dumps(config), encoding="utf-8")
+              report = root / kind
+              subprocess.run([sys.executable, "-m", "ffa_methods", "fit", "--ams", str(ams), "--settings", str(settings),
+                              "--output", str(report), "--frequency-report"], check=True)
+              doc = json.loads((report / "results.json").read_bytes())
+              with (report / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+                  rows = list(csv.DictReader(stream))
+              assert len(rows) == 15
+              assert [int(row["year"]) for row in rows[:3]] == [2002, 2000, 2001]
+              assert all(math.isclose(float(row["AEP"]), f, rel_tol=1e-14)
+                         for row, f in zip(rows[:3], [3/16, 1/2, 13/16], strict=True))
+              svg = ET.parse(report / "frequency.svg").getroot()
+              ns = {"s": "http://www.w3.org/2000/svg"}
+              markers = {circle.attrib["data-result-row"]: circle for circle in svg.findall(".//s:circle", ns)
+                         if "data-result-row" in circle.attrib}
+              for row in rows[3:]:
+                  point = doc["results"][int(row["result_row"]) - 1]
+                  assert float(row["discharge"]) == point["value"]
+                  assert float(row["F"]) == point["input_non_exceedance_probability"]
+                  assert float(row["AEP"]) == point["input_annual_exceedance_probability"]
+                  assert row["precision_state"] == point["precision_state"] == "not_assessed"
+                  marker = markers[row["result_row"]]
+                  assert float(marker.attrib["cx"]) == float(row["svg_x"])
+                  assert float(marker.attrib["cy"]) == float(row["svg_y"])
+              assert len(markers) == 12
+              assert len(svg.findall(".//s:path[@data-interval='posterior_quantile']", ns)) == 2
+              html = (report / "report.html").read_text(encoding="utf-8")
+              # Inspect the actual HTML with an isolated local browser. No external resources.
+              probe = report / "layout-probe.html"
+              probe.write_text(html + """<script>
+          (() => {
+           const svg = document.querySelector('svg');
+           const root = document.documentElement;
+           const chart = svg.viewBox.baseVal;
+           const labels = [...svg.querySelectorAll('text')];
+           const c = svg.getBoundingClientRect();
+           const clipped = labels.filter(t => {
+             const r = t.getBoundingClientRect();
+             return r.left < c.left - 1 || r.right > c.right + 1 ||
+                    r.top < c.top - 1 || r.bottom > c.bottom + 1;
+           }).map(t => t.textContent);
+           const out = document.createElement('pre');
+           out.id = 'pr51-layout';
+           out.textContent = JSON.stringify({width:innerWidth,scrollWidth:root.scrollWidth,
+            viewWidth:chart.width,viewHeight:chart.height,labels:labels.length,clipped});
+           document.body.appendChild(out);
+          })();
+          </script>""", encoding="utf-8")
+              for width in (1440, 840):
+                  cmd = flags + [f"--window-size={width},1100", "--dump-dom", probe.as_uri()]
+                  dom = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60).stdout
+                  start = dom.index('<pre id="pr51-layout">') + len('<pre id="pr51-layout">')
+                  layout = json.loads(unescape(dom[start:dom.index("</pre>", start)]))
+                  assert layout["scrollWidth"] <= layout["width"] + 1, layout
+                  assert not layout["clipped"], layout
+                  print(kind, layout, flush=True)
+              subprocess.run(flags + ["--window-size=1400,1000", f"--screenshot={report / 'frequency.png'}",
+                                      (report / "frequency.svg").as_uri()], check=True, timeout=60)
+              probe.unlink()
+              print(f"{kind}: actual 15 coordinate rows, 12 canonical markers, 2 posterior intervals and browser layout verified")
+          print("REPORT_EVIDENCE_OK", root)
+          
+          PY
+      - name: Retain synthetic plot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr51-actual-reports
+          path: ${{ runner.temp }}/pr51-report-evidence
+          if-no-files-found: ignore
+          retention-days: 7
