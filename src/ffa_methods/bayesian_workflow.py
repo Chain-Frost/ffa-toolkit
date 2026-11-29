@@ -475,8 +475,7 @@ def _replayed_log_moments(result: AnalysisResult, audit: PrecisionAudit) -> Anal
     estimates: dict[tuple[float | None, str | None], float] = {
         (output.request.non_exceedance, output.request.log_moment): output.estimate
         for output in audit.attempts[0].outputs
-        if output.request.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT
-        and output.estimate is not None
+        if output.request.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT and output.estimate is not None
     }
     points: list[ResultPoint] = []
     for point in result.values:

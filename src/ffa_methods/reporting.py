@@ -444,8 +444,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         msg = "precision audit provenance does not identify the analysis result"
         raise ValueError(msg)
     versioned = (
-        audit.plan.estimated_scale_reference_controls is not None
-        or audit.plan.censored_reference_controls is not None
+        audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
     )
     plan = asdict(audit.plan)
     if not versioned:
@@ -487,17 +486,23 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
             "ratio_eligible": (
                 estimated.ratio_eligible
                 if estimated is not None
-                else fixed.reference.ratio_eligible if fixed is not None else None
+                else fixed.reference.ratio_eligible
+                if fixed is not None
+                else None
             ),
             "log_ratio_upper": (
                 estimated.log_ratio_upper
                 if estimated is not None
-                else fixed.reference.log_ratio_upper if fixed is not None else None
+                else fixed.reference.log_ratio_upper
+                if fixed is not None
+                else None
             ),
             "ratio_reason": (
                 estimated.ratio_reason
                 if estimated is not None
-                else fixed.reference.ratio_reason if fixed is not None else None
+                else fixed.reference.ratio_reason
+                if fixed is not None
+                else None
             ),
         }
         # Normalize the extended ledger, including all nested Decimal intervals,
