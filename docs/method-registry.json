@@ -542,7 +542,7 @@
         "Preserve dependencies rather than replacing shared error with independent jitter",
         "Admit only combinations supported by the pinned target"
       ],
-      "documentation": "wp05-likelihood-priors-rating.md",
+      "documentation": "methods/correlated-rating-error.md",
       "validation_required": [
         "Full source and control review",
         "Shared-error likelihood and recovery checks",
@@ -556,6 +556,7 @@
       "implementation_evidence": [
         "Partial joint shared log-discharge-error scenario integration in src/ffa_methods/rating_errors.py, tested in tests/test_rating_errors.py",
         "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",
+        "Stacked installed candidate: ffa-shared-rating-lognormal-bayesian/1 with byte-pinned annual CSV, explicit joint scenario settings, true-discharge output and not_assessed precision",
         "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only"
       ],
       "evidence_gaps": [
