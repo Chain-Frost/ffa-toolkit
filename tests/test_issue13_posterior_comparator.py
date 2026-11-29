@@ -12,7 +12,9 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from math import erfc, exp, expm1, inf, isfinite, log, log10, pi, sqrt
+from pathlib import Path
 from statistics import NormalDist
+from typing import TypedDict, cast
 
 import numpy as np
 import pytest
@@ -213,7 +215,9 @@ def _model(case: Case) -> Model:
                     upper_bound=high,
                 ),
                 AnnualObservation(year=2004, kind=ObservationKind.MISSING, exposure=ExposureKind.SYSTEMATIC),
-                AnnualObservation(year=2005, kind=ObservationKind.EXCLUDED, exposure=ExposureKind.SYSTEMATIC, value=0.0),
+                AnnualObservation(
+                    year=2005, kind=ObservationKind.EXCLUDED, exposure=ExposureKind.SYSTEMATIC, value=0.0
+                ),
             )
         )
     coordinates = (
@@ -409,6 +413,35 @@ class Reference:
         return metrics
 
 
+class FrozenCase(TypedDict):
+    normalizers: list[float]
+    metrics: dict[str, list[float | None]]
+
+
+class FrozenReference(TypedDict):
+    schema: str
+    cases: dict[str, FrozenCase]
+
+
+def _check_frozen_reference(case: Case, ref: Reference, metrics: dict[str, Metric]) -> None:
+    """Cross-check adaptive quadrature against retained, separate Legendre results."""
+    path = Path(__file__).with_name("issue13_reference_v1.json")
+    frozen = cast(FrozenReference, json.loads(path.read_text(encoding="utf-8")))
+    assert frozen["schema"] == "issue13-independent-reference/1"
+    row = frozen["cases"][case.name]
+    assert abs(ref.normalizer - row["normalizers"][1]) <= 5e-8 * (1 + ref.normalizer)
+    assert set(row["metrics"]) == {*metrics, "expected_parameter_design"}
+    for name, metric in metrics.items():
+        reference, coefficient = row["metrics"][name]
+        assert reference is not None
+        assert coefficient is not None
+        assert abs(reference - metric.reference) <= 5e-8 * (1 + abs(reference)), name
+        assert abs(coefficient - metric.influence) <= 1e-6 * (1 + abs(coefficient)), name
+    expected = row["metrics"]["expected_parameter_design"][0]
+    assert expected is not None
+    assert abs(expected - case.design(metrics["parameter_mean"].reference)) <= 5e-8 * (1 + abs(expected))
+
+
 def _check_conjugate(metrics: dict[str, Metric], case: Case) -> None:
     """Existing exact Normal posterior identities, independently of quadrature."""
     variance = 1 / 6
@@ -517,9 +550,7 @@ def _compare(
     return comparisons, failures
 
 
-def _stream(
-    case: Case, ref: Reference, metrics: dict[str, Metric], seed: int
-) -> tuple[dict[str, object], list[str]]:
+def _stream(case: Case, ref: Reference, metrics: dict[str, Metric], seed: int) -> tuple[dict[str, object], list[str]]:
     model = _model(case)
     prior = model.prior
     proposal = ExplicitNormalProposal(
@@ -543,7 +574,9 @@ def _stream(
             ),
         )
     except SamplingError as exc:
-        return {"seed": seed, "status": "sampling_refusal_or_error", "reason": str(exc)}, [str(exc)]
+        cause = str(exc.__cause__)
+        status = "weight_refusal" if "weight adequacy limits" in cause else "sampling_error"
+        return {"seed": seed, "status": status, "reason": str(exc), "cause": cause}, [str(exc)]
     particles = run.particles
     support_rejected = 0
     support_mismatches = 0
@@ -556,6 +589,8 @@ def _stream(
     summary: dict[str, object] = {
         "seed": seed,
         "input_sha256": model.source_sha256,
+        "coordinates": model.coordinates,
+        "prior_covariance": prior.covariance,
         "ess": run.moments.effective_sample_size,
         "largest_weight": run.moments.largest_weight,
         "support_rejected": support_rejected,
@@ -597,6 +632,8 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
         "fixed_discharge": case.fixed_q,
         "draw_count": DRAWS,
         "seeds": SEEDS,
+        "minimum_ess": 300,
+        "maximum_single_weight": 0.03,
         "python": platform.python_version(),
         "numpy": np.__version__,
         "scipy": scipy.__version__,
@@ -612,6 +649,7 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
             initial = first[name]
             assert abs(initial.reference - value.reference) <= 5e-8 * (1 + abs(value.reference)), name
             assert abs(initial.influence - value.influence) <= 1e-6 * (1 + abs(value.influence)), name
+        _check_frozen_reference(case, refined, second)
         if case.name == "ln-exact":
             _check_conjugate(second, case)
         receipt["reference"] = {
