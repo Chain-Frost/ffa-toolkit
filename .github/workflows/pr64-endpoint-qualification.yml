@@ -1,0 +1,27 @@
+# Focused new-exposure Windows endpoint check only; never merge this branch.
+name: PR 64 Windows exposure endpoint
+on:
+  push:
+    branches: [validation/issue-9-pr64-endpoint]
+permissions:
+  contents: read
+jobs:
+  exposure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 8688dce343e1d316568c3a32dd3a9bdd9775469a
+          persist-credentials: false
+      - name: Verify production head
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne "8688dce343e1d316568c3a32dd3a9bdd9775469a") { throw "Unexpected source head" }
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Focused exposure, threshold and installed-report regression
+        run: python -m pytest -q tests/test_wp06_exposure_posterior.py tests/test_threshold_positions.py tests/test_wp08_classified_exposure.py tests/test_frequency_bayesian.py
