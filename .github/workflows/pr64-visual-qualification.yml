@@ -1,0 +1,130 @@
+# Isolated exact-production-head report qualification. Never merge this branch.
+name: PR 64 exposure report qualification
+on:
+  push:
+    branches: [validation/issue-9-pr64-visual]
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 8688dce343e1d316568c3a32dd3a9bdd9775469a
+          persist-credentials: false
+      - name: Verify production head
+        run: test "$(git rev-parse HEAD)" = "8688dce343e1d316568c3a32dd3a9bdd9775469a"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install production package
+        run: python -m pip install .
+      - name: Execute and inspect actual installed reports
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64
+          import csv
+          import gzip
+          import json
+          import os
+          import pathlib
+          import shutil
+          import subprocess
+          import sys
+          import xml.etree.ElementTree as ET
+          from fractions import Fraction
+          from hashlib import sha256
+          from html import unescape
+          from importlib.resources import files
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "pr64-report-evidence"
+          root.mkdir()
+          resources = files("ffa_methods").joinpath("resources", "examples")
+          source = root / "classified-exposure.json"
+          settings = root / "classified-exposure-settings.json"
+          for path in (source, settings):
+              path.write_bytes(resources.joinpath(path.name).read_bytes())
+          base = [sys.executable, "-m", "ffa_methods", "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+          plain, plotted = root / "numeric", root / "frequency"
+          subprocess.run(base + [str(plain)], cwd=root, check=True)
+          subprocess.run(base + [str(plotted), "--frequency-report"], cwd=root, check=True)
+          for path in plain.iterdir():
+              assert path.read_bytes() == (plotted / path.name).read_bytes(), path
+          doc = json.loads((plotted / "results.json").read_bytes())
+          assert doc["provenance"]["input_sha256"] == sha256(source.read_bytes()).hexdigest()
+          assert doc["provenance"]["settings_sha256"] == sha256(settings.read_bytes()).hexdigest()
+          assert (plotted / "source-exposure.json").read_bytes() == source.read_bytes()
+          assert (plotted / "source-settings.json").read_bytes() == settings.read_bytes()
+          with (plotted / "exposure-positions.csv").open(encoding="utf-8", newline="") as stream:
+              positions = list(csv.DictReader(stream))
+          assert [Fraction(int(p["AEP_numerator"]), int(p["AEP_denominator"])) for p in positions] == [Fraction(3,55),Fraction(8,55),Fraction(7,20),Fraction(3,5),Fraction(17,20)]
+          assert [p["original_decimal_discharge"] for p in positions] == ["15.00", "13.00", "8.00", "6.00", "3.00"]
+          with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+              coordinates = list(csv.DictReader(stream))
+          assert len(coordinates) == 23
+          svg_file = plotted / "frequency.svg"
+          svg = ET.parse(svg_file).getroot()
+          ns = {"s": "http://www.w3.org/2000/svg"}
+          observed = svg.findall(".//s:circle[@data-series='observed']", ns)
+          assert len(observed) == 5
+          for row, marker in zip(coordinates[:5], observed, strict=True):
+              assert float(marker.attrib["cx"]) == float(row["svg_x"])
+              assert float(marker.attrib["cy"]) == float(row["svg_y"])
+          markers = {c.attrib["data-result-row"]: c for c in svg.findall(".//s:circle", ns) if "data-result-row" in c.attrib}
+          for row in coordinates[5:]:
+              point = doc["results"][int(row["result_row"]) - 1]
+              assert row["meaning"] == point["meaning"]
+              assert float(row["discharge"]) == point["value"]
+              assert float(row["AEP"]) == point["input_annual_exceedance_probability"]
+              assert row["precision_state"] == point["precision_state"] == "not_assessed"
+              marker = markers[row["result_row"]]
+              assert float(marker.attrib["cx"]) == float(row["svg_x"])
+              assert float(marker.attrib["cy"]) == float(row["svg_y"])
+          assert len(markers) == len(coordinates) - 5
+          assert len(svg.findall(".//s:path[@data-interval='posterior_quantile']", ns)) == 3
+          html = (plotted / "report.html").read_text(encoding="utf-8")
+          assert "10 declared years" in html and "5 measured peak markers" in html
+          chrome = shutil.which("google-chrome") or shutil.which("chromium")
+          if chrome is None:
+              raise RuntimeError("Browser not available")
+          flags = [chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking", "--no-first-run"]
+          probe = plotted / "layout-probe.html"
+          probe.write_text(html + """<script>
+          (() => {
+            const svg = document.querySelector('svg');
+            const labels = [...svg.querySelectorAll('text')];
+            const c = svg.getBoundingClientRect();
+            const clipped = labels.filter(t => {
+              const r = t.getBoundingClientRect();
+              return r.left < c.left - 1 || r.right > c.right + 1 || r.top < c.top - 1 || r.bottom > c.bottom + 1;
+            }).map(t => t.textContent);
+            const out = document.createElement('pre');
+            out.id = 'pr64-layout';
+            out.textContent = JSON.stringify({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,labels:labels.length,clipped});
+            document.body.appendChild(out);
+          })();
+          </script>""", encoding="utf-8")
+          for width in (1440, 840):
+              dom = subprocess.run(flags + [f"--window-size={width},1100", "--dump-dom", probe.as_uri()], check=True, capture_output=True, text=True, timeout=60).stdout
+              marker = '<pre id="pr64-layout">'
+              start = dom.index(marker) + len(marker)
+              layout = json.loads(unescape(dom[start:dom.index("</pre>", start)]))
+              assert layout["scrollWidth"] <= layout["width"] + 1, layout
+              assert not layout["clipped"], layout
+              print("LAYOUT", layout, flush=True)
+          subprocess.run(flags + ["--window-size=1400,1000", f"--screenshot={plotted / 'frequency.png'}", svg_file.as_uri()], check=True, timeout=60)
+          probe.unlink()
+          print("SVG_EVIDENCE", base64.b64encode(gzip.compress(svg_file.read_bytes(), mtime=0)).decode("ascii"), flush=True)
+          print("REPORT_EVIDENCE_OK", "5 measured, 10 declared, 18 posterior coordinates; 3 intervals", flush=True)
+          PY
+      - name: Retain synthetic report evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr64-actual-reports
+          path: ${{ runner.temp }}/pr64-report-evidence
+          if-no-files-found: ignore
+          retention-days: 7
