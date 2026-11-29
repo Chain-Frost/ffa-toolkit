@@ -214,8 +214,9 @@ def test_installed_inverse_schema_retains_strict_endpoint_evidence() -> None:
     assert all(isinstance(cast(dict[str, object], endpoint["probability"])["lower"], str) for endpoint in endpoints)
     rows = cast(list[dict[str, object]], document["results"])
     row = next(
-        row for row in rows if row["meaning"] == ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE
-        and row["input_probability"] == 0.9
+        row
+        for row in rows
+        if row["meaning"] == ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE and row["input_probability"] == 0.9
     )
     assert row["value"] == audit.attempts[0].outputs[0].estimate
     assert row["precision_state"] == audit.states[0].value

@@ -1151,14 +1151,12 @@ def _audit_censored_scalar(
     return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
 
 
-def _strict_endpoint_state(
-    reference: ReferenceBounds, target: float, *, below: bool
-) -> PrecisionState:
+def _strict_endpoint_state(reference: ReferenceBounds, target: float, *, below: bool) -> PrecisionState:
     """A complete reference must lie strictly on the required side."""
     probability = Decimal.from_float(target)  # noqa: FURB164
-    if (reference.upper < probability if below else reference.lower > probability):
+    if reference.upper < probability if below else reference.lower > probability:
         return PrecisionState.CONDITIONAL_PASS
-    if (reference.lower >= probability if below else reference.upper <= probability):
+    if reference.lower >= probability if below else reference.upper <= probability:
         return PrecisionState.CRITERIA_NOT_MET
     return PrecisionState.INDETERMINATE
 
@@ -1259,11 +1257,16 @@ def _audit_censored_inverse(
                 design_non_exceedance=None if request.meaning == _PREDICTIVE else request.non_exceedance,
             )
         if window is None or reference is None:
-            msg = "primary inverse window or deterministic endpoint enclosure unavailable"
-            raise PrecisionUnavailableError(msg)
-        states = [
-            PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET
-        ]
+            return OutputCheck(
+                request,
+                PrecisionState.INDETERMINATE,
+                estimate,
+                None,
+                window,
+                reason="primary inverse window or deterministic endpoint enclosure unavailable",
+                inverse_reference=reference,
+            )
+        states = [PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET]
         reasons: list[str] = []
         for index, endpoint in enumerate(reference.endpoints):
             state, check, reason = _inverse_endpoint_check(

@@ -371,7 +371,7 @@ def test_inverse_aggregate_budget_refusal_and_indicator_resolution() -> None:
     assert audit.states == (PrecisionState.INDETERMINATE,)
     assert tuple(attempt.seed for attempt in audit.attempts) == plan.seeds
     assert all("aggregate inverse reference" in str(attempt.reason) for attempt in audit.attempts)
-    threshold = ReferenceBounds(Decimal("0"), Decimal("1"))
+    threshold = ReferenceBounds(Decimal(0), Decimal(1))
     assert posterior_design_indicators((-1, 2), threshold, survival=True) == (0, 1)
     assert posterior_design_indicators((-1, 2), threshold, survival=False) == (1, 0)
     with pytest.raises(CensoredReferenceError, match="unresolved"):

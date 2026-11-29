@@ -498,8 +498,7 @@ controls withholds admission. Without the controls, nonconjugate models may
 use the [exact reflection route](wp06-censored-scale-precision.md), subject
 to the normalized ratio bound and the available output-specific references.
 Reflected inverse outputs still need independent endpoint probability bounds.
-The [Bayesian CLI](wp08-bayesian-cli.md) can dispatch the reflection route
-but does not expose the deterministic enclosure controls.
+The [Bayesian CLI](wp08-bayesian-cli.md) dispatches the reflection route and the explicitly selected deterministic enclosure controls.
 
 ### Estimated-scale reference audits
 
@@ -508,12 +507,11 @@ reference audit](work/wp06-estimated-scale-reference.md), which retains
 complete reference intervals and source and proposal identities. The
 [transformed audit](work/wp06-estimated-scale-transforms.md) adds quantiles
 at expected source coordinates and the mean of log10 design quantiles.
-Centered log10 SD, general posterior and predictive inverse endpoints,
-and installed reference controls remain open.
+Centered log10 SD was subsequently integrated by #55. The installed reference controls are covered by #59; additional inverse admission remains bounded as below.
 
-### Centered estimated-scale log10 standard deviation (candidate)
+### Centered estimated-scale log10 standard deviation (integrated #55)
 
-See [centered reference construction](work/wp06-estimated-scale-log-moments.md) and [runtime centered SD audit](work/wp06-estimated-scale-sd-audit.md). The new opt-in path fixes a natural-log centering constant before sampling, encloses both centered moments, and requires the complete deterministic and replicate intervals to meet the declared precision checks. Posterior SD is still not numerical integration error. No installed settings or default admission change.
+See [centered reference construction](work/wp06-estimated-scale-log-moments.md) and [runtime centered SD audit](work/wp06-estimated-scale-sd-audit.md). The new opt-in path fixes a natural-log centering constant before sampling, encloses both centered moments, and requires the complete deterministic and replicate intervals to meet the declared precision checks. Posterior SD is still not numerical integration error. The internal #55 increment did not change installed settings or default admission; #59 exposes it through explicit settings.
 
 
 
