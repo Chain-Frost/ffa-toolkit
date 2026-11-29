@@ -283,3 +283,104 @@ def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -
                     assert isinstance(check.reference, ReferenceBounds)
                     assert Decimal(check.interval.lower) <= check.reference.lower
                     assert check.reference.upper <= Decimal(check.interval.upper)
+
+
+def test_estimated_scale_centered_sd_requires_complete_two_moment_intervals() -> None:
+    model, proposal, provenance, plan = _inputs()
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    plan = replace(
+        plan,
+        estimated_scale_reference_controls=replace(controls, extent=6, maximum_cells=2304, maximum_cell_terms=19413),
+    )
+    probabilities = (0.2, 0.5, 0.9)
+    requests = tuple(
+        PrecisionRequest(
+            meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+            non_exceedance=p,
+            log_moment="standard_deviation",
+            absolute_tolerance=0.08,
+        )
+        for p in probabilities
+    )
+    reserved, critical = plan.preflight(requests)
+    assert reserved == 4392
+    assert critical == -NormalDist().inv_cdf(plan.alpha / 24)
+    with pytest.raises(ValueError, match="precision output evaluations exceed the declared budget"):
+        replace(plan, maximum_scalar_evaluations=reserved - 1).preflight(requests)
+    audit = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == audit.attempted_count == len(plan.seeds)
+    assert tuple(attempt.seed for attempt in audit.attempts) == plan.seeds
+    # Independent conditional Gaussian quadrature and separately computed
+    # cell ranges predict two unresolved second-moment enclosures on seed
+    # 53 and a complete conditional pass for the upper-design log SD.
+    assert audit.states == (
+        PrecisionState.INDETERMINATE,
+        PrecisionState.INDETERMINATE,
+        PrecisionState.CONDITIONAL_PASS,
+    )
+    bound = audit.estimated_scale_reference
+    assert bound is not None
+    assert bound.ratio_eligible
+    assert bound.reference.reserved_cell_terms == 19413
+    expected = (
+        ("-0.0024257183395449645", "0.0037598732977766106", "0.026609138869401954"),
+        ("-0.000780320557008706", "0.0009765625", "0.013567470827984521"),
+        ("0.0017251558022332114", "0.007439965209341962", "0.037452678472623686"),
+    )
+    for index, probability in enumerate(probabilities):
+        first, second = bound.reference.values[2 * index : 2 * index + 2]
+        assert first.request.kind == EstimatedScaleKind.CENTERED_LOG_MEAN
+        assert second.request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND
+        assert first.request.non_exceedance == second.request.non_exceedance == probability
+        assert first.request.argument == second.request.argument == NormalDist().inv_cdf(probability)
+        assert first.bounds is not None
+        assert second.bounds is not None
+        assert first.bounds.contains(Decimal(expected[index][0]))
+        assert second.bounds.contains(Decimal(expected[index][1]))
+        for attempt in audit.attempts:
+            output = attempt.outputs[index]
+            assert output.reference_interval is not None
+            assert output.reference_interval.contains(Decimal(expected[index][2]))
+            assert output.estimate is not None
+            assert output.window is not None
+            if attempt.seed == plan.primary.random_seed:
+                assert output.state == PrecisionState.CONDITIONAL_PASS
+                continue
+            assert len(output.scalar_checks) == 2
+            assert output.scalar_checks[0].reference == first.bounds
+            assert output.scalar_checks[1].reference == second.bounds
+            assert output.integration_interval is not None
+            assert output.window.contains(output.integration_interval.lower)
+            assert output.window.contains(output.integration_interval.upper)
+            if output.state == PrecisionState.CONDITIONAL_PASS:
+                for check in output.scalar_checks:
+                    assert check.interval is not None
+                    assert isinstance(check.reference, ReferenceBounds)
+                    assert Decimal(check.interval.lower) <= check.reference.lower
+                    assert check.reference.upper <= Decimal(check.interval.upper)
+    for output in audit.attempts[-1].outputs[:2]:
+        assert output.state == PrecisionState.INDETERMINATE
+        assert output.reason == "centered moment reference enclosure is not fully contained"
+
+
+def test_estimated_scale_centered_sd_budget_refuses_before_draws() -> None:
+    model, proposal, provenance, plan = _inputs()
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    plan = replace(plan, estimated_scale_reference_controls=replace(controls, maximum_cell_terms=1))
+    request = PrecisionRequest(
+        meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+        non_exceedance=0.9,
+        log_moment="standard_deviation",
+        absolute_tolerance=0.08,
+    )
+    result = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=(request,)
+    )
+    assert result.attempted_count == 0
+    assert result.states == (PrecisionState.INDETERMINATE,)
+    assert tuple(attempt.seed for attempt in result.attempts) == plan.seeds
+    assert all(attempt.reason is not None and "cell-term budget" in attempt.reason for attempt in result.attempts)
