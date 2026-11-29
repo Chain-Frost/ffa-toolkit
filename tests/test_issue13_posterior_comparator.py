@@ -533,9 +533,8 @@ def _compare(
     lower = case.design(mean.reference - mean.tolerance)
     upper = case.design(mean.reference + mean.tolerance)
     plug_in = case.design(sample_mean)
-    expected_parameter_pass = (
-        lower <= expected_parameter <= upper
-        and abs(expected_parameter - plug_in) <= 5e-8 * (1 + abs(plug_in))
+    expected_parameter_pass = lower <= expected_parameter <= upper and abs(expected_parameter - plug_in) <= 5e-8 * (
+        1 + abs(plug_in)
     )
     comparisons["expected_parameter_design"] = {
         "reference": case.design(mean.reference),
