@@ -228,8 +228,7 @@ def test_installed_finite_lower_mean_audit_keeps_output_identity() -> None:
     precision = cast(dict[str, object], config["precision"])
     template = cast(list[dict[str, object]], precision["requests"])[-1]
     precision["requests"] = [
-        template | {"non_exceedance": p, "absolute_tolerance": d}
-        for p, d in ((0.2, 0.25), (0.5, 0.5), (0.9, 1.0))
+        template | {"non_exceedance": p, "absolute_tolerance": d} for p, d in ((0.2, 0.25), (0.5, 0.5), (0.9, 1.0))
     ]
     result, settings = calculate_from_bytes((EXAMPLES / "bayesian-precision-ams.csv").read_bytes(), _encode(config))
     audit = result.precision_audit
