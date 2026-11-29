@@ -34,6 +34,7 @@ from ffa_methods.contracts import (
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
+from ffa_methods.importance_precision import Attempt
 
 ReportScalar: TypeAlias = str | int | float | bool | None
 
@@ -436,6 +437,15 @@ def _precision_decimal(value: object) -> str:
     raise TypeError(msg)
 
 
+def _precision_attempt_record(attempt: Attempt, *, inverse: bool) -> dict[str, object]:
+    record = cast(dict[str, object], asdict(attempt))
+    if not inverse:
+        for output in cast(tuple[dict[str, object], ...], record["outputs"]):
+            del output["inverse_reference"]
+            del output["inverse_endpoint_checks"]
+    return record
+
+
 def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     audit = result.precision_audit
     if audit is None:
@@ -447,6 +457,8 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
     )
     plan = asdict(audit.plan)
+    if not audit.plan.fixed_scale_inverse:
+        del plan["fixed_scale_inverse"]
     if not versioned:
         del plan["estimated_scale_reference_controls"]
     ledger: dict[str, object] = {
@@ -462,7 +474,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "proposal_covariance": audit.proposal.covariance,
         "reserved_evaluations": audit.reserved_evaluations,
         "critical_value": audit.critical_value,
-        "attempts": [asdict(attempt) for attempt in audit.attempts],
+        "attempts": [_precision_attempt_record(attempt, inverse=audit.plan.fixed_scale_inverse) for attempt in audit.attempts],
         "replicate_spreads": audit.replicate_spreads,
         "attempted_count": audit.attempted_count,
         "completed_count": audit.completed_count,
@@ -473,12 +485,17 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     if versioned:
         fixed = audit.censored_reference
         estimated = audit.estimated_scale_reference
-        ledger["reference_schema"] = "ffa-precision-reference/1"
+        ledger["reference_schema"] = "ffa-precision-reference/2" if audit.plan.fixed_scale_inverse else "ffa-precision-reference/1"
+        reservation = audit.inverse_reference_reservation
+        if reservation is not None:
+            ledger["inverse_reference_reservation"] = asdict(reservation)
         ledger["parameter_mean_coordinate"] = audit.model.coordinates[0]
         ledger["deterministic_reference"] = {
             "route": (
                 "estimated_scale"
                 if audit.plan.estimated_scale_reference_controls is not None
+                else "fixed_scale_censored_inverse"
+                if audit.plan.fixed_scale_inverse
                 else "fixed_scale_censored"
             ),
             "fixed_scale": None if fixed is None else asdict(fixed.reference),

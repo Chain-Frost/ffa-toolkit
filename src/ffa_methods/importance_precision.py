@@ -172,7 +172,7 @@ def _is_estimated_sd(request: PrecisionRequest) -> bool:
 
 
 def _request_reservation(
-    request: PrecisionRequest, *, estimated: bool, fixed_scale_inverse: bool
+    request: PrecisionRequest, *, estimated: bool, fixed_scale_inverse: bool = False
 ) -> tuple[int, int, int]:
     """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
     if estimated and request.meaning == _AT_MEAN:
@@ -662,6 +662,14 @@ def _sample_quantile_output(
 
 
 @dataclass(frozen=True, slots=True)
+class InverseEndpointCheck:
+    discharge: float
+    state: PrecisionState
+    scalar_check: ScalarCheck | None
+    reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class OutputCheck:
     request: PrecisionRequest
     state: PrecisionState
@@ -674,6 +682,7 @@ class OutputCheck:
     integration_interval: Bounds | None = None
     reference_interval: ReferenceBounds | None = None
     inverse_reference: FixedScaleInverseReference | None = None
+    inverse_endpoint_checks: tuple[InverseEndpointCheck, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1234,6 +1243,7 @@ def _audit_censored_inverse(
     window = primary.window if primary is not None else None
     reference = primary.inverse_reference if primary is not None else None
     checks: list[ScalarCheck] = []
+    endpoint_checks: list[InverseEndpointCheck] = []
     try:
         estimate = _inverse_sample(model, particles, request).estimate
         survival = request.inverse_level > 0.5
@@ -1268,6 +1278,7 @@ def _audit_censored_inverse(
                 is_primary=is_primary,
             )
             states.append(state)
+            endpoint_checks.append(InverseEndpointCheck(endpoint.discharge, state, check, reason))
             if check is not None:
                 checks.append(check)
             if reason is not None:
@@ -1281,7 +1292,15 @@ def _audit_censored_inverse(
     except (ArithmeticError, ValueError) as exc:
         state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
     return OutputCheck(
-        request, state, estimate, None, window, tuple(checks), reason=reason, inverse_reference=reference
+        request,
+        state,
+        estimate,
+        None,
+        window,
+        tuple(checks),
+        reason=reason,
+        inverse_reference=reference,
+        inverse_endpoint_checks=tuple(endpoint_checks),
     )
 
 

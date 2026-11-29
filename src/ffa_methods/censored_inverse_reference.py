@@ -133,6 +133,8 @@ def fixed_scale_inverse_reference(
         raise CensoredReferenceError(msg)
     low_threshold: ReferenceBounds | None = None
     high_threshold: ReferenceBounds | None = None
+    low_requests: tuple[ReferenceRequest, ...]
+    high_requests: tuple[ReferenceRequest, ...]
     if design_non_exceedance is None:
         kind = ReferenceKind.EXPECTED_AEP if survival else ReferenceKind.EXPECTED_F
         low_requests = (ReferenceRequest(kind=kind, argument=lower),)
