@@ -1,6 +1,6 @@
 # WP04 operational evidence register — existing counts
 
-Status: descriptive reanalysis of accepted #32/#40 evidence, not a new production run.
+Status: reanalysis of accepted #32/#40 evidence and isolated numerical checks; installed qualification pending.
 Source revision `b17c0ef1e17305e72c5b355fad7c1c4984ee8367`. Protocol: [prospective operational qualification](wp04-operational-qualification-protocol.md).
 No changes to scientific gates. This register is incomplete until new protocol results and
 independent scientific review are recorded.
@@ -104,12 +104,112 @@ each; their intervals were independently replayed. The earlier 283-second
 No repeated-record coverage estimate exists in this accepted evidence.
 An interval conditional on successful refits is not unconditional flood uncertainty.
 
+## New isolated numerical evidence
+
+Protocol frozen at `678f8b41878389b7c178977dc64f706277bc3466` before execution.
+The four production estimator modules at main
+`b17c0ef1e17305e72c5b355fad7c1c4984ee8367` were reconstructed from authenticated
+GitHub content, with Git blob identity verified for each. No production code changed.
+The reference and check modules were also verified against their committed blobs.
+The environment was Python 3.13.5, NumPy 2.3.5, SciPy 1.17.0 and pytest 9.0.2,
+Linux x86-64 on Intel Xeon Platinum 8370C, five exposed logical CPUs, four-CPU
+cgroup quota and 4 GiB cgroup memory limit. OPENBLAS_NUM_THREADS, OMP_NUM_THREADS,
+MKL_NUM_THREADS, BLIS_NUM_THREADS and NUMEXPR_NUM_THREADS were all set to 1.
+This was a shared container, not an isolated dedicated-machine benchmark or a
+clean-wheel test. Python 3.11/3.14 and pinned quality/build tools were unavailable;
+direct clone failed at DNS resolution. The following results are isolated checks,
+not full repository acceptance.
+
+### Same-draw variance reference
+
+All three predeclared cells (200,000 draws each) passed the independent
+rank-weight/Schur-complement comparison and the unchanged 2% precision gate.
+
+| n | k | H | Seed | Production variance | Relative error | Relative precision half-width |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | -0.3 | 0 | 2026120200 | 0.003637472557311959 | 2.15e-15 | 1.110% |
+| 50 | 0 | 2 | 2026120202 | 0.001302396951392988 | 5.16e-15 | 1.172% |
+| 50 | +0.3 | 4 | 2026120204 | 0.0015077077126432617 | 3.16e-15 | 0.966% |
+
+### Selected-H first-record checks
+
+The first predeclared record in each of the six n=30/50, k=-0.3/0/+0.3 cells
+was checked through the production estimator at both seeds and both cutoffs.
+All 24 calls were retained. Twenty admitted calls agreed with independent
+scoring and selected H=0. Four refusals correspond to one originating record
+(n=30, k=+0.3): fitted H=3 and H=4 shapes were 0.6415721295844794 and
+0.7128094235530067, outside the unchanged upper bound of 0.6.
+Maximum admitted discrepancies: moment ratio 1.99e-13, z 5.26e-12,
+F=0.9 point quantile 7.11e-15 m3/s; maximum variance precision half-width
+1.538%. These are six originating records, not 24 independent observations.
+They do not replace the full predeclared installed screen.
+
+### Bootstrap replay and conditional interval
+
+On the regular n=50 record, seed 7, cutoff 1.96, F=0.9 and bootstrap seed 42,
+the production point was 22.216605807164825 m3/s (H=0).
+The actual 48-attempt primitive replay retained all generated records and
+attempt rows. There were 46 H=0 successes, one H=1 success and one refit refusal
+(attempt index 10, zero-based; H=4 cutoff uncertainty straddles critical z).
+The production result correctly refused at the failure-fraction gate.
+Maximum discrepancy of independently evaluated successful refit quantiles was
+7.11e-15 m3/s. Independent calculations on the same attempt-stream prefixes
+(not separate installed runs) gave:
+
+| Attempts | Failures | Gate or conditional publication |
+| ---: | ---: | --- |
+| 4 | 0 | endpoint_count |
+| 24 | 1 | 50% interval published with explicitly declared 0.25 failure allowance |
+| 48 | 1 | failure_fraction (zero permitted) |
+
+The 24-attempt prefix gave conditional endpoints 22.050569725413627 and
+22.555260584683726 m3/s, with MC brackets [21.666972607211743,
+22.3027918312857] and [22.3027918312857, 22.71791364595629] respectively.
+The independent prefix calculations do not establish installed exit status
+or saved report/ledger identity. No outer-record coverage estimate yet.
+
+### Runtime investigation
+
+Three warm direct production point calls on each regular record, all H=0:
+
+| n | Minimum (s) | Median (s) | Maximum (s) |
+| ---: | ---: | ---: | ---: |
+| 20 | 0.599 | 0.613 | 0.642 |
+| 50 | 1.378 | 1.404 | 1.459 |
+| 60 | 1.398 | 1.409 | 1.436 |
+
+A separate n=50 point profile took approximately 1.453 s.
+The 100 calls to `_simulate_pairs` consumed 1.216 s self and 1.354 s
+cumulative time; sorting accounted for approximately 0.136 s within that
+path. Covariance calculation consumed approximately 0.032 s cumulative.
+The 48-attempt primitive replay took 72.762 s (includes reference
+checks, excludes initial point fit). These timings diagnose a simulation
+bottleneck, not clean installed runtime or a controlled speedup relative
+to the old 283 s concurrent run. No production performance change is
+proposed without a safe, independently verified correction.
+
+### Verification boundary
+
+Fourteen focused reference tests passed in the isolated environment.
+An initial test expectation for the lower binomial rank was incorrect;
+the exact binomial CDF established rank 1 (zero-based), not 0, and the
+test was corrected before the successful run. No production tolerance
+or scientific gate was changed. The installed audit driver is a new
+development script and has not completed pinned lint/format/type/build,
+installed execution or review. Raw isolated records, attempt rows and
+profile are retained separately; no restricted data were used.
+
 ## Remaining qualification
 
-- New n=30/50 production gap screen and same-draw covariance/reference checks.
-- Installed replay and retained replicate values, coverage pilot, clean benchmark
-  and measured profile; optimize only after a verified bottleneck and numerical replay.
-- Confirmed operating domain, explicit indeterminate and failed criteria,
-  Python 3.11/3.14 acceptance and independent scientific review.
-- Native qualification remains with the native-evidence owner; no native defaults
-  or compatibility inferred here.
+- Complete the frozen n=30/50 installed screen and same-draw installed checks;
+  the first-record and isolated covariance checks above are supplementary.
+- Execute the installed bootstrap matrix, coverage pilot, dedicated-machine
+  benchmarks and B=24 profile; check exit status, point-fit retention,
+  full ledger and endpoint uncertainty. Diagnose any discrepancies without
+  changing seeds or gates. Preserve all attempted records and refusals.
+- Confirm the qualified domain and explicit indeterminate/failed criteria.
+  Complete Python 3.11 pinned checks, coordinate 3.14/platform acceptance,
+  and obtain independent scientific review. The existing proposed usability
+  thresholds are review criteria only, not new runtime gates.
+- Native qualification remains with Agent G; no native defaults or
+  compatibility inferred here.
