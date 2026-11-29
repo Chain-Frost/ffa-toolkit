@@ -501,6 +501,12 @@ Reflected inverse outputs still need independent endpoint probability bounds.
 The [Bayesian CLI](wp08-bayesian-cli.md) can dispatch the reflection route
 but does not expose the deterministic enclosure controls.
 
-### Estimated-scale scalar follow-up (candidate)
+### Estimated-scale reference audits
 
-See [the two-dimensional tilted-Gaussian enclosure and opt-in scalar audit](work/wp06-estimated-scale-reference.md). It retains the complete reference intervals and source/proposal identities. The existing routes are unchanged by default; estimated-scale transformed coordinate means, general inverse endpoints, and installed reference controls require further work and acceptance.
+Explicit internal controls select the [two-dimensional tilted-Gaussian
+reference audit](work/wp06-estimated-scale-reference.md), which retains
+complete reference intervals and source and proposal identities. The
+[transformed audit](work/wp06-estimated-scale-transforms.md) adds quantiles
+at expected source coordinates and the mean of log10 design quantiles.
+Centered log10 SD, general posterior and predictive inverse endpoints,
+and installed reference controls remain open.
