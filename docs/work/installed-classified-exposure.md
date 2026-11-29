@@ -51,10 +51,19 @@ The direct SNIS variance coefficients are 0.16587273200710628 and 0.017342495239
 The exact AEP positions for Q=15,13,8,6,3 are 3/55, 8/55, 7/20, 3/5, 17/20.
 These independent reference calculations are not production test execution or general precision guarantees.
 
-The intended installed command (once the CLI integration is complete) is:
+The installed candidate command is:
 ```console
 ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
 ```
 
 Broader posterior families, estimated scale, rating integration, precision admission and native
 interpretation remain separate work. No publication or native qualification is implied.
+
+The normalized report records the declared and informative year counts and the original source IDs
+of every likelihood term. The ledger is evaluated at the posterior mean log-location, not an
+expected log likelihood. Source observations and exchangeable memberships remain in the
+byte-identical `source-exposure.json` snapshot. The settings bytes are independently hashed and
+retained in `source-settings.json`. The plots add `exposure-positions.csv`, containing exact-rational
+AEP and decimal discharge with source ID and stratum rank, plus the ordinary SVG, coordinate CSV
+and HTML. Both numeric and graphical reports retain distinct output estimands and unassessed
+numerical precision. Qualification of the changed combined tree and independent review remain pending.

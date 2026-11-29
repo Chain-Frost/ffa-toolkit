@@ -1,0 +1,281 @@
+"""Byte-verified installed exposure, independent reference and plotting acceptance regressions."""
+
+import csv
+import json
+from decimal import Decimal
+from fractions import Fraction
+from hashlib import sha256
+from math import isclose, log, sqrt
+from pathlib import Path
+from statistics import NormalDist
+from typing import cast
+
+import pytest
+
+from ffa_methods.cli import main
+from ffa_methods.exposure_inputs import ExposureSource, parse_exposure_source
+from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.lognormal_posterior import MEAN_COORDINATE
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
+SOURCE = EXAMPLES / "classified-exposure.json"
+SETTINGS = EXAMPLES / "classified-exposure-settings.json"
+
+
+def _document() -> dict[str, object]:
+    return cast(dict[str, object], json.loads(SOURCE.read_bytes()))
+
+
+def _records(document: dict[str, object], key: str) -> list[dict[str, object]]:
+    return cast(list[dict[str, object]], document[key])
+
+
+def _parse(document: dict[str, object]) -> ExposureSource:
+    raw = json.dumps(document).encode("utf-8")
+    return parse_exposure_source(raw, sha256(raw).hexdigest())
+
+
+def _model(source: ExposureSource, reference: float = 10.0) -> ClassifiedExposureLognormalPosterior:
+    return ClassifiedExposureLognormalPosterior(
+        evidence=source.evidence,
+        reference_discharge=reference,
+        fixed_log_sd=0.0,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE,),
+            means=(0.0,),
+            covariance=((1.0,),),
+            source="independent synthetic supplied Gaussian",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+
+
+def test_byte_pinned_source_and_exact_single_threshold_positions() -> None:
+    raw = SOURCE.read_bytes()
+    config = cast(dict[str, object], json.loads(SETTINGS.read_bytes()))
+    digest = cast(str, config["source_sha256"])
+    parsed = parse_exposure_source(raw, digest)
+    assert parsed.evidence.source_sha256 == sha256(raw).hexdigest() == digest
+    assert parsed.declared_year_count == parsed.informative_year_count == 10
+    assert parsed.positions is not None
+    assert [p.aep for p in parsed.positions] == [
+        Fraction(3, 55),
+        Fraction(8, 55),
+        Fraction(7, 20),
+        Fraction(3, 5),
+        Fraction(17, 20),
+    ]
+    assert [p.observation.source for p in parsed.positions] == [
+        "historical-1991",
+        "gauged-2000",
+        "gauged-2001",
+        "gauged-2002",
+        "gauged-2003",
+    ]
+    assert str(parsed.positions[0].observation.value) == "15.00"
+    with pytest.raises(ValueError, match="SHA-256"):
+        parse_exposure_source(raw + b" ", digest)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("count_above", True, "integers"),
+        ("count_at_or_below", 1, "every declared year"),
+        ("threshold", "0", "positive"),
+        ("threshold", 10.0, "decimal strings"),
+        ("id", "gauged-2000", "identities"),
+    ],
+)
+def test_counted_source_refuses_invalid_membership(key: str, value: object, message: str) -> None:
+    document = _document()
+    _records(document, "groups")[0][key] = value
+    with pytest.raises(ValueError, match=message):
+        _parse(document)
+
+
+def test_overlap_and_historical_membership_refused() -> None:
+    document = _document()
+    group = _records(document, "groups")[0]
+    group.update(start_year=1993, end_year=1994)
+    with pytest.raises(ValueError, match="overlapping"):
+        _parse(document)
+    document = _document()
+    _records(document, "historical_periods")[0]["remaining_years"] = [1990, 1991, 1993]
+    with pytest.raises(ValueError, match="disjoint and complete"):
+        _parse(document)
+
+
+def test_unknown_source_keys_and_duplicate_json_refused() -> None:
+    document = _document()
+    _records(document, "annual")[0]["source_flag"] = 6
+    with pytest.raises(ValueError, match="keys must match"):
+        _parse(document)
+    raw = SOURCE.read_bytes().replace(b'"year":2000', b'"year":2000,"year":2000', 1)
+    with pytest.raises(ValueError, match="duplicate"):
+        parse_exposure_source(raw, sha256(raw).hexdigest())
+
+
+def test_unmeasured_exceedances_admitted_to_likelihood_not_plotting() -> None:
+    document = _document()
+    history = _records(document, "historical_periods")[0]
+    history.update(count_at_or_below=2, count_above=1)
+    with pytest.raises(ValueError, match="measured exceedances"):
+        _parse(document)
+    document["plotting"] = None
+    source = _parse(document)
+    assert source.positions is None
+    assert source.evidence.historical_periods[0].unmeasured_exceedances == 1
+    assert source.declared_year_count == 10
+
+
+def test_missing_excluded_rows_retained_without_likelihood() -> None:
+    document = _document()
+    document["plotting"] = None
+    rows = _records(document, "annual")
+    rows.extend(
+        (
+            {"id": "missing", "year": 2004, "kind": "missing", "value": None, "lower": None, "upper": None, "reason": None},
+            {
+                "id": "excluded",
+                "year": 2005,
+                "kind": "excluded",
+                "value": "0.000",
+                "lower": None,
+                "upper": None,
+                "reason": "synthetic exclusion",
+            },
+        )
+    )
+    source = _parse(document)
+    assert source.declared_year_count == 12
+    assert source.informative_year_count == 10
+    assert str(source.observations[5].value) == "0.000"
+    terms = _model(source).evaluate((0.1,)).terms
+    assert [term.included for term in terms[4:6]] == [False, False]
+    assert [term.log_value for term in terms[4:6]] == [0.0, 0.0]
+    assert source.term_identities[4:6] == ("missing", "excluded")
+
+
+def test_systematic_threshold_plot_and_decimal_rank_before_float_conversion() -> None:
+    document = _document()
+    rows = _records(document, "annual")
+    rows[0]["value"] = "13.00000000000000001"
+    rows[1]["value"] = "13.00000000000000002"
+    for row in rows[2:]:
+        row.update(kind="left_censored", value=None, upper="10.00")
+    document.update(
+        groups=[],
+        historical_periods=[],
+        plotting={
+            "monitored_kind": "systematic",
+            "threshold": "10.00",
+            "monitored_years": [2000, 2001, 2002, 2003],
+            "gauged_years": [],
+        },
+    )
+    parsed = _parse(document)
+    assert parsed.positions is not None
+    assert [p.observation.year for p in parsed.positions] == [2001, 2000]
+    assert [p.aep for p in parsed.positions] == [Fraction(3, 22), Fraction(4, 11)]
+    first, second = parsed.positions
+    assert first.observation.value is not None and second.observation.value is not None
+    assert first.observation.value > second.observation.value
+    assert float(first.observation.value) == float(second.observation.value)
+
+
+def test_labelled_count_equivalence_and_unit_jacobian() -> None:
+    document = _document()
+    document["plotting"] = None
+    _records(document, "groups")[0].update(exposure="systematic", count_at_or_below=1, count_above=1)
+    counted = _model(_parse(document))
+    labelled = _document()
+    labelled.update(groups=[], plotting=None)
+    for year, kind, lower, upper in ((1994, "right_censored", "10.00", None), (1995, "left_censored", None, "10.00")):
+        _records(labelled, "annual").append(
+            {"id": f"label-{year}", "year": year, "kind": kind, "value": None, "lower": lower, "upper": upper, "reason": None}
+        )
+    other = _model(_parse(labelled))
+    for mu in (-0.8, 0.0, 0.7):
+        assert isclose(counted.log_likelihood((mu,)) - other.log_likelihood((mu,)), log(2), abs_tol=1e-12)
+
+    converted = _document()
+    converted["discharge_unit"] = "L/s"
+    for row in _records(converted, "annual"):
+        row["value"] = str(Decimal(cast(str, row["value"])) * 1000)
+    for group in _records(converted, "groups"):
+        group["threshold"] = "10000.00"
+    history = _records(converted, "historical_periods")[0]
+    history["threshold"] = "10000.00"
+    _records(history, "known_exceedances")[0]["value"] = "15000.00"
+    cast(dict[str, object], converted["plotting"])["threshold"] = "10000.00"
+    original = _parse(_document())
+    scaled = _parse(converted)
+    assert original.positions is not None and scaled.positions is not None
+    assert [p.aep for p in original.positions] == [p.aep for p in scaled.positions]
+    for mu in (-0.8, 0.0, 0.7):
+        normal = NormalDist(mu, 1)
+        reference = 5 * log(normal.cdf(0.0)) + sum(
+            log(normal.pdf(log(q / 10)) / q) for q in (13, 8, 6, 3, 15)
+        )
+        assert isclose(_model(original).log_likelihood((mu,)), reference, abs_tol=1e-12)
+        assert isclose(_model(scaled, 10000).log_likelihood((mu,)), reference - 5 * log(1000), abs_tol=1e-12)
+
+
+def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:
+    plain, plotted = tmp_path / "plain", tmp_path / "plot"
+    args = ["fit", "--ams", str(SOURCE), "--settings", str(SETTINGS), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plotted), "--frequency-report"]) == 0
+    for path in plain.iterdir():
+        assert path.read_bytes() == (plotted / path.name).read_bytes()
+    assert (plain / "source-exposure.json").read_bytes() == SOURCE.read_bytes()
+    assert (plain / "source-settings.json").read_bytes() == SETTINGS.read_bytes()
+    document = cast(dict[str, object], json.loads((plain / "results.json").read_text(encoding="utf-8")))
+    canonical = _records(document, "results")
+    parameters = _records(document, "parameters")
+    aep = next(row for row in canonical if row["meaning"] == "expected_annual_exceedance_probability")
+    assert isclose(
+        cast(float, parameters[0]["mean"]),
+        -0.6057014075048656,
+        rel_tol=0,
+        abs_tol=6 * sqrt(0.16587273200710628 / 1600),
+    )
+    assert isclose(
+        cast(float, aep["value"]),
+        0.2835482191623322,
+        rel_tol=0,
+        abs_tol=6 * sqrt(0.017342495239835436 / 1600),
+    )
+    assert all(row["precision_state"] == "not_assessed" for row in canonical)
+    with (plotted / "exposure-positions.csv").open(encoding="utf-8", newline="") as stream:
+        positions = list(csv.DictReader(stream))
+    assert [Fraction(int(p["AEP_numerator"]), int(p["AEP_denominator"])) for p in positions] == [
+        Fraction(3, 55),
+        Fraction(8, 55),
+        Fraction(7, 20),
+        Fraction(3, 5),
+        Fraction(17, 20),
+    ]
+    assert positions[0]["source_id"] == "historical-1991"
+    assert positions[0]["original_decimal_discharge"] == "15.00"
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        coordinates = list(csv.DictReader(stream))
+    assert len(coordinates) == 5 + 18
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    assert svg.count('data-series="observed"') == 5
+    assert "Observed single-threshold positions" in svg
+    assert "10 declared years" in html and "5 measured peak markers" in html
+    for plotted_row, position in zip(coordinates[:5], positions, strict=True):
+        assert plotted_row["source_index"] == position["source_index"]
+        assert plotted_row["stratum_rank"] == position["stratum_rank"]
+        assert float(plotted_row["AEP"]) == float(Fraction(int(position["AEP_numerator"]), int(position["AEP_denominator"])))
+        assert f'cx="{plotted_row["svg_x"]}" cy="{plotted_row["svg_y"]}"' in svg
+    for row in coordinates[5:]:
+        source = canonical[int(row["result_row"]) - 1]
+        assert row["meaning"] == source["meaning"]
+        assert float(row["discharge"]) == source["value"]
+        assert float(row["AEP"]) == source["input_annual_exceedance_probability"]
+        assert row["precision_state"] == source["precision_state"] == "not_assessed"

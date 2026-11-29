@@ -45,6 +45,15 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/wp06-additional-family-posterior.md", "ffa_methods/resources/wp06-additional-family-posterior.md"),
     ("docs/examples/bayesian-gev-plot.json", "ffa_methods/resources/examples/bayesian-gev-plot.json"),
     ("docs/examples/bayesian-lp3-plot.json", "ffa_methods/resources/examples/bayesian-lp3-plot.json"),
+    ("docs/examples/classified-exposure.json", "ffa_methods/resources/examples/classified-exposure.json"),
+    (
+        "docs/examples/classified-exposure-settings.json",
+        "ffa_methods/resources/examples/classified-exposure-settings.json",
+    ),
+    (
+        "docs/work/installed-classified-exposure.md",
+        "ffa_methods/resources/work/installed-classified-exposure.md",
+    ),
 )
 BLOCKED_COMPONENTS = frozenset({"reference", "legacy-candidates", "private-evidence", "local-evidence"})
 BLOCKED_SUFFIXES = (".fld", ".fid", ".7z")

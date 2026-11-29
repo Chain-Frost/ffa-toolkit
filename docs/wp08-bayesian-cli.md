@@ -129,3 +129,16 @@ Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32
 The same installed `ffa fit` and source-snapshot reporting path also accepts [bounded estimated-shape GEV and LP3 settings](wp06-estimated-shape.md).
 
 The same installed route additionally accepts [Gumbel and fixed-location/fixed-shape GP annual-maximum settings](wp06-additional-family-posterior.md). Both use an explicit supplied Gaussian prior proposal and unassessed output-specific precision; the GP route is not POT.
+
+## Classified historical and grouped exposure
+
+The separately versioned fixed-log-SD candidate accepts byte-pinned classified exposure JSON
+through the same `--ams` source argument, with no native interpretation or output-specific
+precision admission. See [the source/settings contract](work/installed-classified-exposure.md).
+The bundled example is `classified-exposure.json` with `classified-exposure-settings.json`.
+~~~console
+ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
+~~~
+The optional plot is limited to explicitly verified single-threshold exposure and preserves
+the exact decimal/rational positions separately from binary64 graph coordinates. The byte-exact
+source snapshot is named `source-exposure.json`.

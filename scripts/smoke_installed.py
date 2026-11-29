@@ -379,6 +379,35 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
             raise RuntimeError(msg)
 
 
+def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
+    plain, plotted = output / "exposure-plain", output / "exposure-frequency"
+    args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    for path in plain.iterdir():
+        if path.read_bytes() != (plotted / path.name).read_bytes():
+            msg = f"classified exposure plotting changed numerical report or source snapshot: {path.name}"
+            raise RuntimeError(msg)
+    doc = json.loads((plain / "results.json").read_text(encoding="utf-8"))
+    aep = next(point for point in doc["results"] if point["meaning"] == "expected_annual_exceedance_probability")
+    if (
+        doc["method_qualification"] != "not_established_by_formatter"
+        or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+        or (plain / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (plain / "source-settings.json").read_bytes() != settings.read_bytes()
+        or aep["precision_state"] != "not_assessed"
+        or not isclose(aep["value"], 0.2835482191623322, rel_tol=0, abs_tol=0.019754)
+    ):
+        msg = "installed classified exposure reference, provenance or precision state differs"
+        raise RuntimeError(msg)
+    for name in ("frequency.svg", "frequency-coordinates.csv", "report.html", "exposure-positions.csv"):
+        if not (plotted / name).is_file():
+            msg = f"classified exposure installed report missing {name}"
+            raise RuntimeError(msg)
+
+
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:
     ams = output / "selected-h-ams.csv"
     ams.write_text(
@@ -563,7 +592,8 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
-             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json"):
+             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
+             "classified-exposure.json", "classified-exposure-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
@@ -598,6 +628,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
         _check_additional_installed(console, output, env)
+        _check_exposure_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )

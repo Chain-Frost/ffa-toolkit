@@ -87,6 +87,10 @@ packages = ["src/ffa_methods"]
 
 "docs/wp08-bayesian-cli.md" = "ffa_methods/resources/wp08-bayesian-cli.md"
 
+"docs/examples/classified-exposure.json" = "ffa_methods/resources/examples/classified-exposure.json"
+"docs/examples/classified-exposure-settings.json" = "ffa_methods/resources/examples/classified-exposure-settings.json"
+"docs/work/installed-classified-exposure.md" = "ffa_methods/resources/work/installed-classified-exposure.md"
+
 [tool.hatch.build.targets.sdist]
 include = [
     "/src/ffa_methods",
@@ -115,6 +119,9 @@ include = [
     "/docs/wp06-additional-family-posterior.md",
     "/docs/examples/bayesian-gev-plot.json",
     "/docs/examples/bayesian-lp3-plot.json",
+    "/docs/examples/classified-exposure.json",
+    "/docs/examples/classified-exposure-settings.json",
+    "/docs/work/installed-classified-exposure.md",
     "/docs/methods/l-moments.md",
     "/docs/wp08-bayesian-cli.md",
     "/docs/methods/frequency-plots.md",
