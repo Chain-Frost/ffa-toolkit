@@ -41,7 +41,7 @@ def _reject_constant(value: str) -> object:
 def _object(value: object, fields: str) -> dict[str, object]:
     if not isinstance(value, dict):
         msg = "classified exposure source requires JSON objects"
-        raise ValueError(msg)
+        raise TypeError(msg)
     result = cast(dict[str, object], value)
     if set(result) != set(fields.split()):
         msg = f"exposure source keys must match exactly: {fields}"
@@ -59,7 +59,7 @@ def _text(value: object) -> str:
 def _items(value: object) -> list[object]:
     if not isinstance(value, list):
         msg = "exposure source memberships and records must be explicit arrays"
-        raise ValueError(msg)
+        raise TypeError(msg)
     return cast(list[object], value)
 
 

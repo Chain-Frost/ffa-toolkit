@@ -180,7 +180,8 @@ def test_systematic_threshold_plot_and_decimal_rank_before_float_conversion() ->
     assert [p.observation.year for p in parsed.positions] == [2001, 2000]
     assert [p.aep for p in parsed.positions] == [Fraction(3, 22), Fraction(4, 11)]
     first, second = parsed.positions
-    assert first.observation.value is not None and second.observation.value is not None
+    assert first.observation.value is not None
+    assert second.observation.value is not None
     assert first.observation.value > second.observation.value
     assert float(first.observation.value) == float(second.observation.value)
 
@@ -212,7 +213,8 @@ def test_labelled_count_equivalence_and_unit_jacobian() -> None:
     cast(dict[str, object], converted["plotting"])["threshold"] = "10000.00"
     original = _parse(_document())
     scaled = _parse(converted)
-    assert original.positions is not None and scaled.positions is not None
+    assert original.positions is not None
+    assert scaled.positions is not None
     assert [p.aep for p in original.positions] == [p.aep for p in scaled.positions]
     for mu in (-0.8, 0.0, 0.7):
         normal = NormalDist(mu, 1)
@@ -267,7 +269,8 @@ def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:
     html = (plotted / "report.html").read_text(encoding="utf-8")
     assert svg.count('data-series="observed"') == 5
     assert "Observed single-threshold positions" in svg
-    assert "10 declared years" in html and "5 measured peak markers" in html
+    assert "10 declared years" in html
+    assert "5 measured peak markers" in html
     for plotted_row, position in zip(coordinates[:5], positions, strict=True):
         assert plotted_row["source_index"] == position["source_index"]
         assert plotted_row["stratum_rank"] == position["stratum_rank"]

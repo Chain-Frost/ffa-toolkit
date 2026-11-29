@@ -40,7 +40,11 @@ from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior,
 from ffa_methods.family_posterior import PosteriorFamily, exact_family_series
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, independent_importance_sample
+from ffa_methods.importance_sampling import (
+    ExplicitNormalProposal,
+    ExplicitSamplingControls,
+    independent_importance_sample,
+)
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
