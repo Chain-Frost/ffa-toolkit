@@ -582,8 +582,7 @@ reference. Production wall time, RSS and further enclosure refinements
 remain separate measured acceptance work. No universal enclosure
 tightness is claimed; the existing route refuses when insufficient.
 
-Residual ownership (#5): finite lower raw design means for estimated
-scale, remaining inverse and family admissions, targeted enclosure
+Residual ownership (#5): the separate [finite lower raw design mean candidate](work/wp06-estimated-scale-lower-means.md) addresses p<=0.5 for the explicitly configured estimated-scale lognormal route. Remaining inverse and family admissions, targeted enclosure
 improvements, and adaptive stopping under a separately justified
 policy remain WP06 tasks. New model bindings owned under #8/#9/#10
 do not inherit this qualification. Agent F independently checks

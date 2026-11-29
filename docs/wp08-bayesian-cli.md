@@ -189,3 +189,11 @@ A conditional pass is a numerical integration decision, not a
 posterior interval or a native compatibility result. See
 [WP06 output precision](wp06-output-precision.md) for the strict
 criteria and remaining admissions.
+
+The separately reviewed finite lower design mean increment uses the existing
+estimated-scale deterministic reference settings for explicitly requested
+posterior_mean_quantile at non-exceedance p<=0.5. The complete raw-discharge
+reference interval and independent replicate checks remain required.
+The estimated-scale upper raw design mean remains undefined for p>0.5.
+This is not the quantile at the expected parameters, a posterior median,
+or an integrated predictive quantile. See [the finite lower mean method note](work/wp06-estimated-scale-lower-means.md).
