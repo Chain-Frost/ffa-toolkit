@@ -384,3 +384,55 @@ def test_estimated_scale_centered_sd_budget_refuses_before_draws() -> None:
     assert result.states == (PrecisionState.INDETERMINATE,)
     assert tuple(attempt.seed for attempt in result.attempts) == plan.seeds
     assert all(attempt.reason is not None and "cell-term budget" in attempt.reason for attempt in result.attempts)
+
+
+def test_estimated_scale_finite_lower_design_mean_fixed_budget() -> None:
+    model, proposal, provenance, plan = _inputs()
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    plan = replace(
+        plan,
+        estimated_scale_reference_controls=replace(
+            controls, extent=6, dyadic_level=3, maximum_cells=9216, maximum_cell_terms=46941
+        ),
+    )
+    cases = ((0.001, 0.1), (0.2, 0.25), (0.5, 0.5), (0.9, 1.0))
+    requests = tuple(
+        PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEAN_QUANTILE, non_exceedance=p, absolute_tolerance=d)
+        for p, d in cases
+    )
+    audit = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == 3
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 3 + (PrecisionState.UNDEFINED,)
+    bound = audit.estimated_scale_reference
+    assert bound is not None
+    assert bound.ratio_eligible
+    assert bound.reference.reserved_cell_terms == 46941
+    expected = (Decimal("0.0920989886649177"), Decimal("0.8615455485281986"), Decimal("1.999415397877335"))
+    for index, oracle in enumerate(expected):
+        for attempt in audit.attempts:
+            output = attempt.outputs[index]
+            reference = output.reference_interval
+            assert reference is not None
+            assert reference.contains(oracle)
+            if attempt.seed != plan.primary.random_seed:
+                (check,) = output.scalar_checks
+                assert check.reference == reference
+                assert check.interval is not None
+                assert Decimal(check.interval.lower) <= reference.lower
+                assert reference.upper <= Decimal(check.interval.upper)
+        assert audit.attempts[0].outputs[index].estimate is not None
+    assert all(attempt.outputs[-1].estimate is None for attempt in audit.attempts)
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    refused = audit_lognormal_precision(
+        model=model,
+        proposal=proposal,
+        provenance=provenance,
+        plan=replace(plan, estimated_scale_reference_controls=replace(controls, maximum_cell_terms=46940)),
+        requests=requests,
+    )
+    assert refused.attempted_count == 0
+    assert refused.states == (PrecisionState.INDETERMINATE,) * 3 + (PrecisionState.UNDEFINED,)

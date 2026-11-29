@@ -968,6 +968,8 @@ def _censored_scalar_request(request: PrecisionRequest) -> ReferenceRequest | No
 
 
 def _estimated_scalar_request(request: PrecisionRequest) -> EstimatedScaleRequest | None:
+    if request.meaning == _MEAN and _level(request.non_exceedance) <= 0.5:
+        return EstimatedScaleRequest(kind=EstimatedScaleKind.LOWER_DESIGN_MEAN, non_exceedance=request.non_exceedance)
     if request.meaning == "parameter_mean":
         return EstimatedScaleRequest(kind=EstimatedScaleKind.MEAN_MU)
     if request.meaning in (_AEP, _CDF, _PERIOD):

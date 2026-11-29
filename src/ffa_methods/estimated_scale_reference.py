@@ -69,6 +69,7 @@ class EstimatedScaleKind(StrEnum):
     MU_SF = "mu_sf"
     CENTERED_LOG_MEAN = "centered_log_mean"
     CENTERED_LOG_SECOND = "centered_log_second"
+    LOWER_DESIGN_MEAN = "lower_design_mean"
 
 
 _MEANS = frozenset((EstimatedScaleKind.MEAN_MU, EstimatedScaleKind.MEAN_ETA))
@@ -78,6 +79,7 @@ _FLOW = frozenset((EstimatedScaleKind.EXPECTED_F, EstimatedScaleKind.EXPECTED_AE
 _INDICATORS = frozenset((EstimatedScaleKind.MU_CDF, EstimatedScaleKind.MU_SF))
 _ETA = frozenset((EstimatedScaleKind.MEAN_ETA, EstimatedScaleKind.EXP_ETA, EstimatedScaleKind.CENTERED_SECOND_ETA))
 _LOG_MOMENTS = frozenset((EstimatedScaleKind.CENTERED_LOG_MEAN, EstimatedScaleKind.CENTERED_LOG_SECOND))
+_DESIGN_MOMENTS = _LOG_MOMENTS | {EstimatedScaleKind.LOWER_DESIGN_MEAN}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -90,8 +92,18 @@ class EstimatedScaleRequest:
         if self.kind in _LOG_MOMENTS:
             self._check_log_moment()
             return
+        if self.kind == EstimatedScaleKind.LOWER_DESIGN_MEAN:
+            if (
+                self.argument is not None
+                or self.non_exceedance is None
+                or not isfinite(self.non_exceedance)
+                or not 0 < self.non_exceedance <= 0.5
+            ):
+                msg = "finite lower design mean requires probability in (0,0.5] and no argument"
+                raise CensoredReferenceError(msg)
+            return
         if self.non_exceedance is not None:
-            msg = "only centered log moments take a design probability"
+            msg = "only centered log moments or finite lower design means take a design probability"
             raise CensoredReferenceError(msg)
         self._check_scalar()
 
@@ -277,36 +289,74 @@ def _argument(request: EstimatedScaleRequest) -> ReferenceBounds:
     return _point(request.argument)
 
 
-def _centered_log_work(requests: tuple[EstimatedScaleRequest, ...]) -> int:
-    log_requests = tuple(request for request in requests if request.kind in _LOG_MOMENTS)
+@dataclass(frozen=True, slots=True)
+class _LowerDesignMean:
+    reference: ReferenceBounds
+    score: ReferenceBounds
+
+    def integrand(self, a: _Arithmetic, mu: ReferenceBounds, sigma: ReferenceBounds) -> ReferenceBounds:
+        # At p=1/2 the score is exactly zero. Otherwise its whole enclosure
+        # must be nonpositive; never approximate a divergent upper mean.
+        value = mu if self.score.lower == self.score.upper == 0 else a.add(mu, a.mul(self.score, sigma))
+        return a.mul(self.reference, a.exp(value))
+
+    def omitted_tail(
+        self,
+        a: _Arithmetic,
+        mean: tuple[ReferenceBounds, ReferenceBounds],
+        variance: tuple[ReferenceBounds, ReferenceBounds],
+        mass: ReferenceBounds,
+    ) -> ReferenceBounds:
+        # q <= R exp(mu). Under the full tilted Gaussian, sqrt(E[q^2])
+        # <= R exp(m_mu + v_mu). Cauchy-Schwarz bounds the omitted numerator.
+        rms = a.mul(self.reference, a.exp(a.add(mean[0], variance[0])))
+        return ReferenceBounds(Decimal(0), a.mul(rms, a.sqrt(mass)).upper)
+
+
+_DesignMoment = CenteredLogMoment | _LowerDesignMean
+
+
+def _design_work(requests: tuple[EstimatedScaleRequest, ...]) -> int:
+    design_requests = tuple(request for request in requests if request.kind in _DESIGN_MOMENTS)
     # At most 129 bounded SF calls per distinct Normal inverse, plus
-    # additional setup/analytic-tail terms per centered moment.
-    return 129 * len({request.non_exceedance for request in log_requests}) + 64 * len(log_requests)
+    # setup and analytic-tail terms per design moment.
+    return 129 * len({request.non_exceedance for request in design_requests}) + 64 * len(design_requests)
 
 
-def _prepare_log_moments(requests: tuple[EstimatedScaleRequest, ...]) -> tuple[CenteredLogMoment | None, ...]:
+def _prepare_design_moments(
+    inputs: EstimatedScaleInputs, requests: tuple[EstimatedScaleRequest, ...]
+) -> tuple[_DesignMoment | None, ...]:
     scores: dict[float, ReferenceBounds] = {}
-    moments: list[CenteredLogMoment | None] = []
+    moments: list[_DesignMoment | None] = []
     for request in requests:
-        if request.kind not in _LOG_MOMENTS:
+        if request.kind not in _DESIGN_MOMENTS:
             moments.append(None)
             continue
-        probability, center = request.non_exceedance, request.argument
-        if probability is None or center is None:
-            msg = "centered log moment identity is incomplete"
+        probability = request.non_exceedance
+        if probability is None:
+            msg = "design moment identity is incomplete"
             raise CensoredReferenceError(msg)
         if probability not in scores:
             scores[probability] = normal_quantile_reference(probability)
-        moments.append(
-            CenteredLogMoment(
-                _point(center), scores[probability], request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND
+        score = scores[probability]
+        if request.kind == EstimatedScaleKind.LOWER_DESIGN_MEAN:
+            if score.upper > 0:
+                msg = "nonpositive Normal score is not established for a finite lower design mean"
+                raise CensoredReferenceError(msg)
+            moments.append(_LowerDesignMean(_point(inputs.reference_discharge), score))
+        else:
+            center = request.argument
+            if center is None:
+                msg = "centered log moment identity is incomplete"
+                raise CensoredReferenceError(msg)
+            moments.append(
+                CenteredLogMoment(_point(center), score, request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND)
             )
-        )
     return tuple(moments)
 
 
 def _integrand(
-    a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, cell: _Cell, moment: CenteredLogMoment | None
+    a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, cell: _Cell, moment: _DesignMoment | None
 ) -> ReferenceBounds:
     if moment is not None:
         return moment.integrand(a, cell.mu, cell.sigma)
@@ -327,7 +377,7 @@ def _integrand(
 
 
 def _tail(
-    a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, mass: ReferenceBounds, moment: CenteredLogMoment | None
+    a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, mass: ReferenceBounds, moment: _DesignMoment | None
 ) -> ReferenceBounds:
     if moment is not None:
         return moment.omitted_tail(a, base.mean, base.variance, mass)
@@ -374,7 +424,7 @@ def _finish(
     reason: str | None,
     normalizer: ReferenceBounds,
     omitted: ReferenceBounds,
-    moment: CenteredLogMoment | None,
+    moment: _DesignMoment | None,
 ) -> EstimatedScaleValue:
     if reason is not None or normalizer.lower <= 0:
         return EstimatedScaleValue(request, None, reason or "positive normalizer lower bound unresolved")
@@ -385,6 +435,8 @@ def _finish(
             value = _tighten_probability(a, _probability(value), numerator, a.add(complement_total, omitted))
     except (CensoredReferenceError, DecimalException) as exc:
         return EstimatedScaleValue(request, None, f"reference output enclosure unresolved: {exc}")
+    if request.kind == EstimatedScaleKind.LOWER_DESIGN_MEAN and value.lower <= 0:
+        return EstimatedScaleValue(request, None, "positive lower design mean enclosure unresolved")
     return EstimatedScaleValue(request, value)
 
 
@@ -393,7 +445,7 @@ def _accumulate(
     base: _Base,
     requests: tuple[EstimatedScaleRequest, ...],
     panels: tuple[tuple[ReferenceBounds, ReferenceBounds], ...],
-    moments: tuple[CenteredLogMoment | None, ...],
+    moments: tuple[_DesignMoment | None, ...],
 ) -> tuple[ReferenceBounds, list[ReferenceBounds], list[ReferenceBounds | None], list[str | None]]:
     normalizer = _ZERO
     totals = [_ZERO for _ in requests]
@@ -437,7 +489,7 @@ def estimated_scale_reference(
         + 2 * len(inputs.censor_events)
         + 8 * len(requests)
         + 64
-        + _centered_log_work(requests)
+        + _design_work(requests)
     )
     if reserved > controls.maximum_cell_terms:
         msg = "estimated-scale reference exceeds declared cell-term budget"
@@ -448,7 +500,7 @@ def estimated_scale_reference(
     try:
         a = _Arithmetic()
         base = _base(a, inputs)
-        moments = _prepare_log_moments(requests)
+        moments = _prepare_design_moments(inputs, requests)
         panels = _panels(a, controls)
         interior, totals, complements, reasons = _accumulate(a, base, requests, panels, moments)
         # Two independent standard coordinates; union bound, no correlation assumption on mu/eta.

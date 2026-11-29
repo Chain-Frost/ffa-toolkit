@@ -219,3 +219,29 @@ def test_installed_inverse_schema_retains_strict_endpoint_evidence() -> None:
     )
     assert row["value"] == audit.attempts[0].outputs[0].estimate
     assert row["precision_state"] == audit.states[0].value
+
+
+def test_installed_finite_lower_mean_audit_keeps_output_identity() -> None:
+    config = _settings("precision")
+    outputs = cast(dict[str, object], config["outputs"])
+    outputs["non_exceedance_probabilities"] = [0.2, 0.5, 0.9]
+    precision = cast(dict[str, object], config["precision"])
+    template = cast(list[dict[str, object]], precision["requests"])[-1]
+    precision["requests"] = [
+        template | {"non_exceedance": p, "absolute_tolerance": d}
+        for p, d in ((0.2, 0.25), (0.5, 0.5), (0.9, 1.0))
+    ]
+    result, settings = calculate_from_bytes((EXAMPLES / "bayesian-precision-ams.csv").read_bytes(), _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.completed_count == 3
+    assert audit.states[-1] == PrecisionState.UNDEFINED
+    assert audit.attempts[0].outputs[-1].estimate is None
+    document = report_document(result, settings=settings)
+    rows = cast(list[dict[str, object]], document["results"])
+    mean_rows = [row for row in rows if row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE]
+    assert [row["input_probability"] for row in mean_rows] == [0.2, 0.5]
+    for row, checked, state in zip(mean_rows, audit.attempts[0].outputs[:2], audit.states[:2], strict=True):
+        assert row["value"] == checked.estimate
+        assert row["precision_state"] == state.value
+        assert checked.reference_interval is not None
