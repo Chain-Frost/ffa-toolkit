@@ -49,6 +49,8 @@ METHOD_VERSION = "explicit-fixed-family-posterior/1"
 class PosteriorFamily(StrEnum):
     GEV = "gev"
     LP3 = "lp3"
+    GUMBEL = "gumbel"
+    GP = "gp"
 
 
 def _check_row(row: AnnualObservation) -> None:
@@ -92,7 +94,7 @@ def _check_censor(row: AnnualObservation) -> None:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClassifiedFamilySource:
-    """Explicitly classified systematic GEV or LP3 annual observations."""
+    """Explicitly classified systematic annual observations for a named family."""
 
     family: PosteriorFamily
     series: ObservationSeries
