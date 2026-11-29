@@ -1,0 +1,63 @@
+# Validation-only, not a production CI change; do not merge.
+name: WP06 paired fixed-scale partition benchmark
+on:
+  push:
+    branches: [validation/issue-5-partition-paired]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    name: Exact paired benchmark (Ubuntu Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: harness
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Checkout reviewed baseline
+        uses: actions/checkout@v6
+        with:
+          ref: 7e07b08e37835a5d8a99b0a516a8833c196b8044
+          path: baseline
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Checkout optimisation candidate
+        uses: actions/checkout@v6
+        with:
+          ref: 63d93213d9603c55a208c29c6cbd9cc85f64e130
+          path: candidate
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: baseline/pyproject.toml
+      - name: Install baseline and existing dependencies
+        working-directory: baseline
+        run: python -m pip install -e ".[dev]"
+      - name: Run paired fresh-process benchmarks and verify exact numerical identity
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          PYTHONHASHSEED: "0"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wp06"
+          for level in 4 6 8; do
+            (cd baseline && python ../harness/validation/wp06_benchmark.py "7e07b08e37835a5d8a99b0a516a8833c196b8044" fixed "$level" "$RUNNER_TEMP/wp06/baseline-$level.json")
+            (cd candidate && PYTHONPATH="$PWD/src" python ../harness/validation/wp06_benchmark.py "63d93213d9603c55a208c29c6cbd9cc85f64e130" fixed "$level" "$RUNNER_TEMP/wp06/candidate-$level.json")
+          done
+          python harness/validation/wp06_compare.py "$RUNNER_TEMP/wp06"
+      - name: Preserve receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp06-paired-performance-receipts
+          path: ${{ runner.temp }}/wp06/
+          if-no-files-found: warn
+          retention-days: 30
