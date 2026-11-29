@@ -347,6 +347,7 @@ def test_exact_covariance_pivot_and_conditional_density() -> None:
     assert isclose(prior.logpdf(prior.means), center, abs_tol=1e-14, rel_tol=0)
     assert isclose(prior.logpdf((float(u), float(v))), center - float(quad) / 2, abs_tol=1e-14, rel_tol=0)
 
+
 @pytest.mark.parametrize("shape", [-1.0, 0.0, 1.0])
 def test_fixed_skew_mean_existence(shape: float) -> None:
     model = _estimated(PosteriorFamily.LP3, shape)

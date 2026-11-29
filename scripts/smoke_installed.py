@@ -1,5 +1,6 @@
 """Install and exercise the wheel from a clean venv outside the checkout."""
 
+import csv
 import json
 import os
 import subprocess
@@ -406,7 +407,24 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
         if means != ([0.2] if kind == "lp3-estimated" else [0.2, 0.9]):
             msg = "installed fixed-shape design mean admission differs"
             raise RuntimeError(msg)
-        _check_frequency_files(destination, destination)
+        for name in ("frequency.svg", "frequency-coordinates.csv", "report.html"):
+            if not (destination / name).is_file():
+                msg = f"installed fixed-shape frequency report missing {name}"
+                raise RuntimeError(msg)
+        with (destination / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+            coordinates = list(csv.DictReader(stream))
+        for row in coordinates:
+            if row["series"] == "observed":
+                continue
+            canonical = doc["results"][int(row["result_row"]) - 1]
+            if (
+                row["meaning"] != canonical["meaning"]
+                or float(row["discharge"]) != canonical["value"]
+                or float(row["F"]) != canonical["input_non_exceedance_probability"]
+                or row["precision_state"] != canonical["precision_state"]
+            ):
+                msg = "installed fixed-shape plot row differs from the numerical report"
+                raise RuntimeError(msg)
 
 
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:

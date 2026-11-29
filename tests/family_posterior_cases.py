@@ -73,6 +73,7 @@ def synthetic_model(family: PosteriorFamily, shape: float) -> ClassifiedFixedFam
         ),
     )
 
+
 def assert_installed_reference_identity(
     model: ClassifiedFixedFamilyPosterior | ClassifiedEstimatedScalePosterior,
     run: IndependentSamplingResult,
@@ -86,7 +87,7 @@ def assert_installed_reference_identity(
     for row in model.series.annual:
         writer.writerow((row.year, row.kind.value, row.value, row.lower_bound, row.upper_bound))
     data = stream.getvalue().encode("utf-8")
-    config = {
+    config: dict[str, object] = {
         "schema_version": "ffa-fixed-shape-bayesian/1",
         "estimator": f"{model.family.value}_bayesian",
         "source_format": "classified_systematic_csv",

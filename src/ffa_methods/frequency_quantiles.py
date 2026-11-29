@@ -173,6 +173,25 @@ def _check_group(group: tuple[QuantilePlotRow, ...], *, f: float, mass: float, m
         raise ValueError(msg)
 
 
+def _check_fixed_shape_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    if settings.get("schema_version") != FIXED_SHAPE_PLOT_SCHEMA:
+        return
+    fixed = settings.get("fixed_log_scale")
+    shape = settings.get("fixed_shape")
+    expected_version = (
+        "explicit-estimated-scale-family-posterior/1" if fixed is None else "explicit-fixed-family-posterior/1"
+    )
+    if (
+        "fixed_log_scale" not in settings
+        or (fixed is not None and (type(fixed) not in (int, float) or not isfinite(cast(float, fixed))))
+        or type(shape) not in (int, float)
+        or not isfinite(cast(float, shape))
+        or result.provenance.method_version != expected_version
+    ):
+        msg = "fixed-shape plot assumptions do not match the executed binding"
+        raise ValueError(msg)
+
+
 def bayesian_quantile_rows(
     result: AnalysisResult,
     *,
@@ -201,14 +220,7 @@ def bayesian_quantile_rows(
     ):
         msg = "Bayesian frequency plotting requires the admitted exact systematic Year,AMS workflow"
         raise ValueError(msg)
-    if settings.get("schema_version") == FIXED_SHAPE_PLOT_SCHEMA:
-        fixed = settings.get("fixed_log_scale")
-        expected_version = (
-            "explicit-estimated-scale-family-posterior/1" if fixed is None else "explicit-fixed-family-posterior/1"
-        )
-        if "fixed_log_scale" not in settings or result.provenance.method_version != expected_version:
-            msg = "fixed-shape plot scale assumption does not match the executed binding"
-            raise ValueError(msg)
+    _check_fixed_shape_plot_identity(result, settings)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
         msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"

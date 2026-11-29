@@ -3,11 +3,13 @@
 import csv
 import json
 from hashlib import sha256
+from math import isclose, log
 from pathlib import Path
 from typing import cast
 
 import pytest
 
+from ffa_methods.bayesian_workflow import _fixed_shape_model  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
@@ -96,3 +98,40 @@ def test_fixed_shape_classified_plot_refused(tmp_path: Path) -> None:
         )
     assert exc.value.code == 2
     assert not output.exists()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_fixed_shape_settings_unit_and_reference_transforms(kind: str) -> None:
+    config = cast(dict[str, object], json.loads((EXAMPLES / f"bayesian-fixed-shape-{kind}.json").read_bytes()))
+    model = _fixed_shape_model(AMS.read_bytes(), config)
+    original = model.prior.means
+    factor = 1000.0
+    converted = b"Year,AMS\n2000,3200\n2001,3200\n2002,3500\n"
+    config["discharge_unit"] = "L/s"
+    prior = cast(dict[str, object], config["prior"])
+    if kind.startswith("gev"):
+        transformed = (original[0] * factor, *(eta + log(factor) for eta in original[1:]))
+        scales = (factor,) if len(original) == 1 else (factor, 1.0)
+        covariance = model.prior.covariance
+        prior["covariance"] = [
+            [covariance[i][j] * scales[i] * scales[j] for j in range(len(original))]
+            for i in range(len(original))
+        ]
+        if len(original) == 1:
+            config["fixed_log_scale"] = log(factor)
+        prior_jacobian = log(factor)
+    else:
+        config["reference_discharge"] = 4000.0
+        transformed = (original[0] - log(2.0), *original[1:])
+        prior_jacobian = 0.0
+    prior["means"] = list(transformed)
+    updated = _fixed_shape_model(converted, config)
+    assert isclose(
+        updated.log_likelihood(transformed) + 3 * log(factor),
+        model.log_likelihood(original),
+        rel_tol=0,
+        abs_tol=2e-12,
+    )
+    assert isclose(
+        updated.prior.logpdf(transformed) + prior_jacobian, model.prior.logpdf(original), rel_tol=0, abs_tol=2e-12
+    )
