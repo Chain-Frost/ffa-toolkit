@@ -134,6 +134,12 @@ print(root)</code></pre>
 With estimated log SD, inspect the three requested F values. The posterior mean design discharge diverges at F=0.9. The other three estimands and both interval endpoints are still reported.
 Probability-at-flow results remain in the numerical report. The exact Year,AMS
 plot does not rank censored, historical or gapped records.</p>
+<h2>Bounded-shape Bayesian GEV and LP3 examples</h2>
+<p>Copy the bundled ordinary-ams.csv and both settings files to a fresh directory. Both fits request
+F=0.2 and 0.9. The LP3 raw posterior mean diverges at 0.9. The predictive quantile and both posterior
+quantile limits remain available. All plotted numerical precision states are unassessed.</p>
+<pre><code>ffa fit --ams ordinary-ams.csv --settings bayesian-gev-plot.json --output gev-shape --frequency-report
+ffa fit --ams ordinary-ams.csv --settings bayesian-lp3-plot.json --output lp3-skew --frequency-report</code></pre>
 <h2 id="bootstrap-example">Selected-H and parametric-bootstrap examples</h2>
 <p>Use a fresh working directory. The following synthetic budgets and tolerances are
 validation examples, not engineering defaults. The selected-H calibration is provisional.

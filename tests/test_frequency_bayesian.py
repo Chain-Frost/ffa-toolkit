@@ -118,3 +118,37 @@ def test_estimated_scale_retains_only_defined_means(tmp_path: Path) -> None:
     assert [float(row["F"]) for row in means] == [0.1, 0.5]
     assert sum(row["meaning"] == POSTERIOR_LIMIT.value for row in rows) == 6
     assert "UNDEFINED posterior mean quantile" in (target / "report.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("family", ["gev", "lp3"])
+def test_bounded_shape_frequency_rows(tmp_path: Path, family: str) -> None:
+    target = tmp_path / "plot"
+    ams = EXAMPLES / "ordinary-ams.csv"
+    settings = EXAMPLES / f"bayesian-{family}-plot.json"
+    if family == "gev":
+        # A signed lower-tail estimate must stay visible on the detached SVG.
+        ams = tmp_path / "small.csv"
+        ams.write_bytes(b"Year,AMS\n2000,0.01\n2001,0.02\n2002,0.03\n")
+        config = cast(dict[str, object], json.loads(settings.read_bytes()))
+        cast(dict[str, object], config["prior"])["means"] = [0.1, 0, 0]
+        settings = tmp_path / "gev.json"
+        settings.write_text(json.dumps(config), encoding="utf-8")
+    args = ["fit", "--ams", str(ams), "--settings", str(settings), "--output"]
+    assert main([*args, str(target), "--frequency-report"]) == 0
+    doc = cast(dict[str, object], json.loads((target / "results.json").read_bytes()))
+    with (target / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = [row for row in csv.DictReader(stream) if row["series"] != "observed"]
+    means = [float(row["F"]) for row in rows if row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE.value]
+    assert means == ([0.2, 0.9] if family == "gev" else [0.2])
+    assert sum(row["meaning"] == POSTERIOR_LIMIT.value for row in rows) == 4
+    assert any(float(row["discharge"]) < 0 for row in rows) == (family == "gev")
+    assert ("Negative model discharges are nonphysical" in (target / "frequency.svg").read_text(encoding="utf-8")) == (
+        family == "gev"
+    )
+    canonical = _result_rows(doc)
+    for row in rows:
+        point = canonical[int(row["result_row"]) - 1]
+        assert row["meaning"] == point["meaning"]
+        assert float(row["discharge"]) == point["value"]
+        assert float(row["F"]) == point["input_non_exceedance_probability"]
+        assert row["precision_state"] == point["precision_state"] == "not_assessed"
