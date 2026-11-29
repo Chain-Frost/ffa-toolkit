@@ -1,7 +1,7 @@
 """Independent conjugate reference and fixed-budget precision failure tests."""
 
 from dataclasses import replace
-from math import exp, fsum, isclose, log, sqrt
+from math import exp, fsum, isclose, log, nextafter, sqrt
 from statistics import NormalDist
 
 import pytest
@@ -81,6 +81,18 @@ def _plan(*, draws: int = 1800) -> PrecisionPlan:
         maximum_log_ratio=1.2,
         criterion_source="predeclared synthetic conjugate test only",
     )
+
+
+def test_subnormal_one_sided_budget_rounds_down_or_refuses() -> None:
+    request = PrecisionRequest(meaning="parameter_mean", absolute_tolerance=1.0)
+    unit = nextafter(0.0, 1.0)
+    # Two audit streams and two one-sided bounds give four equal slots.
+    # Seven units permit one unit per slot; rounding to two spends eight.
+    _, critical = replace(_plan(), alpha=7 * unit).preflight((request,))
+    assert critical == -NormalDist().inv_cdf(unit)
+    # Three units cannot supply any positive binary64 allocation per slot.
+    with pytest.raises(ValueError, match="one-sided normal critical value is not representable"):
+        replace(_plan(), alpha=3 * unit).preflight((request,))
 
 
 def _requests() -> tuple[PrecisionRequest, ...]:
