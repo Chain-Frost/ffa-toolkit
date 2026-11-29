@@ -1,0 +1,61 @@
+# Isolated qualification receipt for PR #51. Do not merge this branch.
+# Both jobs check out the original production commit, not the workflow commit.
+name: PR 51 combined endpoint qualification
+
+on:
+  push:
+    branches: [validation/issue-7-pr51-endpoints]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Qualification (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python-version: '3.11'}
+          - {os: windows-latest, python-version: '3.11'}
+          - {os: windows-latest, python-version: '3.14'}
+    steps:
+      - name: Checkout exact production head
+        uses: actions/checkout@v6
+        with:
+          ref: f815ad32dbd3627459fd2acb0b0aa1fbf4eccbfa
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Verify production commit and patch
+        shell: pwsh
+        run: |
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne 'f815ad32dbd3627459fd2acb0b0aa1fbf4eccbfa') { throw "Wrong production commit: $actual" }
+          git diff --check ba9b889ab5c7e320933a1694a9dfcdc8aa6a5596 HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output "Qualified production head: $actual"
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development requirements
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: python -m ruff check .
+      - name: Ruff formatting
+        run: python -m ruff format --check .
+      - name: Strict Pyright
+        run: python -m pyright
+      - name: Pytest
+        run: python -m pytest
+      - name: Wheel and sdist
+        run: python -m build --no-isolation
+      - name: Distribution verification
+        run: python scripts/verify_distribution.py dist
+      - name: Installed wheel outside checkout
+        run: python scripts/smoke_installed.py dist
