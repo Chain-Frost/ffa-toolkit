@@ -31,6 +31,7 @@ def _check_installed_method_pages(console: Path, output: Path, env: dict[str, st
         "mgb-low-flow-screen",
         "legacy-zero-threshold",
         "censored-historical-likelihood",
+        "correlated-rating-error",
         "quantile-estimands",
         "importance-sampling-reference",
         "lh-moments-gev",
@@ -379,6 +380,42 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
             raise RuntimeError(msg)
 
 
+
+def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the byte-pinned example against independent true-flow references."""
+    ams = output / "bayesian-shared-rating-ams.csv"
+    config = output / "bayesian-shared-rating-settings.json"
+    target = output / "bayesian-shared-rating-report"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(config)]
+    _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+    doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+    if (
+        doc["provenance"]["method_id"] != "correlated-rating-error"
+        or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(config.read_bytes()).hexdigest()
+        or doc["settings"]["prediction_quantity"] != "true_discharge"
+        or doc["settings"]["measurement_law"] != "shared-log-multiplicative-epoch/1"
+        or (target / "source-ams.csv").read_bytes() != ams.read_bytes()
+        or (target / "source-settings.json").read_bytes() != config.read_bytes()
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+    ):
+        msg = "installed rating report identity, source snapshots or precision labels differ"
+        raise RuntimeError(msg)
+    points = {row["meaning"]: row["value"] for row in doc["results"]}
+    aep = points["expected_annual_exceedance_probability"]
+    if not (
+        abs(aep - 0.21565466861111127) <= 6 * sqrt(0.02254063937341085 / 4000)
+        and 2.726356950510948 <= points["posterior_predictive_quantile"] <= 2.915868538192662
+    ):
+        msg = "installed rating example disagrees with independent true-flow reference"
+        raise RuntimeError(msg)
+    refused = output / "bayesian-shared-rating-plot-refused"
+    _invoke([*args, "--output", str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
+    if refused.exists():
+        msg = "unsupported shared rating frequency plot created a report bundle"
+        raise RuntimeError(msg)
+
+
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:
     ams = output / "selected-h-ams.csv"
     ams.write_text(
@@ -563,7 +600,8 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
-             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json"):
+             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
+             "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
@@ -598,6 +636,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
         _check_additional_installed(console, output, env)
+        _check_shared_rating_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )

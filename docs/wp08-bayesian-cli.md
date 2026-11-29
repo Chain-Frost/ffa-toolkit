@@ -129,3 +129,13 @@ Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32
 The same installed `ffa fit` and source-snapshot reporting path also accepts [bounded estimated-shape GEV and LP3 settings](wp06-estimated-shape.md).
 
 The same installed route additionally accepts [Gumbel and fixed-location/fixed-shape GP annual-maximum settings](wp06-additional-family-posterior.md). Both use an explicit supplied Gaussian prior proposal and unassessed output-specific precision; the GP route is not POT.
+
+## Shared-rating lognormal schema (issue #10)
+
+The separate `ffa-shared-rating-lognormal-bayesian/1` schema binds a fixed-log-SD
+systematic lognormal posterior to the declared whole-record joint rating scenario
+law, with an explicit supplied Normal proposal, byte-pinned annual CSV and
+source/settings snapshots. It reports true-discharge estimands and refuses
+frequency plots and precision-audit requests. See the bundled
+[shared rating method page](methods/correlated-rating-error.md) for the complete
+configuration, synthetic example, independent references and limitations.
