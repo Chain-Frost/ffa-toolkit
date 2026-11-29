@@ -514,3 +514,79 @@ and installed reference controls remain open.
 ### Centered estimated-scale log10 standard deviation (candidate)
 
 See [centered reference construction](work/wp06-estimated-scale-log-moments.md) and [runtime centered SD audit](work/wp06-estimated-scale-sd-audit.md). The new opt-in path fixes a natural-log centering constant before sampling, encloses both centered moments, and requires the complete deterministic and replicate intervals to meet the declared precision checks. Posterior SD is still not numerical integration error. No installed settings or default admission change.
+
+
+
+### Fixed-scale censored inverse increment
+
+Explicit `fixed_scale_inverse=True` (installed route
+`fixed_scale_censored_inverse`) admits predictive quantiles and posterior
+design medians/equal-tail limits for the existing classified systematic
+fixed-log-SD lognormal model with at least one censor. This is distinct
+from the original scalar/transform admission; return-period limits,
+estimated-SD inverses and other exposure/rating/family bindings are
+not admitted.
+
+Let b be the requested inverse non-exceedance probability and [L,U] the
+inward-rounded primary discharge tolerance window. For b <= 0.5 require
+H(L) < b < H(U); otherwise use direct survival K(L) > 1-b > K(U).
+The entire independent endpoint enclosure must be on the strict side.
+In each audit stream both full deterministic endpoint enclosures must
+be contained in their respective stochastic integration intervals, both
+stochastic intervals must satisfy the strict orientation, and the
+replicate estimate must be in [L,U]. Four one-sided errors per output
+per audit are reserved; failed/unsupported requests do not recycle
+alpha. Predictive endpoints evaluate the model's direct CDF/SF. Posterior
+design endpoints at p use the location threshold
+ln(q/R) - exp(fixed_log_sd) Phi^-1(p), enclosed with directed arithmetic
+and certified Normal inversion. The indicator's monotonicity gives the
+two outer probability bounds. Unresolved threshold comparisons, zero
+positive weights, underflow, saturated predictive values, nonpositive
+window endpoints and insufficient side resolution withhold acceptance.
+
+The deterministic budget reserves the initial grid plus a grid for
+each eligible inverse request before any audit sampling. The grid
+has 2*extent*2^dyadic_level cells. An endpoint grid reserves two scalar
+probability terms per cell for a predictive output or four indicator
+terms for a posterior design output, plus the original normalization
+and likelihood work; a design output reserves an additional 160
+transform terms. The aggregate maximum_cells and maximum_cell_terms
+apply to the complete set of grids in this explicit route. The grid
+only evaluates the primary endpoints, never adapts or searches for
+a different tolerance window. The report stores the complete ordered
+endpoint evidence and actual decisions (including unresolved checks)
+under ffa-precision-reference/2.
+
+Independent synthetic check: mu prior N(0,1), sigma=1, R=2, one left
+censor at R. Phi(mu) has posterior Beta(1,2), hence the design inverse
+is R exp(Phi^-1(1-sqrt(1-b))+Phi^-1(p)). The predictive reference is
+2 times the integral of phi(mu) Phi(-mu) times the conditional CDF
+or direct SF. Independent SciPy quadrature gave predictive quantiles
+5.9598590229 at F=0.9, 22.5273461669 at F=0.99 and 59.1880452632 at
+F=0.999. These are reference values, not universal engineering
+tolerances. A prior-proposal independent simulation at seeds 51/52/53
+and N=1800 was used to predeclare synthetic discharge tolerances:
+0.07 at predictive F=0.1, 12 at F=0.999, 0.8 for design median at
+p=0.9 and 0.4/3 for its central 80% limits. The tests independently
+evaluate endpoint probabilities by Simpson integration and the Beta
+formula; the accepted existing tolerance tests are unchanged.
+
+The independent binary64 rectangle experiment at predictive F=0.999
+and lower endpoint q approximately 46.9685 gave probability enclosure
+widths 5.30e-4, 1.32e-4 and 3.30e-5 at levels 4, 6 and 8
+(256, 1024 and 4096 cells at extent 8). At the upper endpoint q
+approximately 70.9685 the widths were 1.91e-4, 4.76e-5 and 1.19e-5.
+Level 6 resolves the declared synthetic cases with substantially
+fewer cells than level 8; level 4 can be wider than the stochastic
+interval. This experiment uses independent floating-point arithmetic,
+not certified production timing or a substitute for the directed
+reference. Production wall time, RSS and further enclosure refinements
+remain separate measured acceptance work. No universal enclosure
+tightness is claimed; the existing route refuses when insufficient.
+
+Residual ownership (#5): finite lower raw design means for estimated
+scale, remaining inverse and family admissions, targeted enclosure
+improvements, and adaptive stopping under a separately justified
+policy remain WP06 tasks. New model bindings owned under #8/#9/#10
+do not inherit this qualification. Agent F independently checks
+posterior outputs; coordinator owns integration and endpoint CI.

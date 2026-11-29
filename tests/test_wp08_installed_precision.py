@@ -167,3 +167,55 @@ def test_insufficient_reference_terms_retains_every_seed_without_audit_draws() -
     assert [attempt["seed"] for attempt in attempts] == [51, 52, 53]
     assert all("cell-term budget" in str(attempt["reason"]) for attempt in attempts)
     assert settings["precision_audit_attempted_primary_replay"] is False
+
+
+
+def test_installed_inverse_schema_retains_strict_endpoint_evidence() -> None:
+    config = _settings("fixed")
+    config["source_format"] = "classified_systematic_csv"
+    config["source"] = "synthetic single left censor"
+    config["reference_discharge"] = 2
+    cast(dict[str, object], config["proposal"])["gamma"] = 2.0
+    precision = cast(dict[str, object], config["precision"])
+    precision.update(
+        mode="fixed_budget_reference/1",
+        maximum_log_ratio=8,
+        maximum_scalar_evaluations=10_000_000,
+        reference_controls={
+            "route": "fixed_scale_censored_inverse",
+            "extent": 8,
+            "dyadic_level": 4,
+            "maximum_cells": 512,
+            "maximum_cell_terms": 2000,
+        },
+    )
+    request = cast(list[dict[str, object]], precision["requests"])[0]
+    request.update(
+        meaning="posterior_predictive_quantile",
+        discharge=None,
+        non_exceedance=0.9,
+        absolute_tolerance=2.0,
+    )
+    result, settings = calculate_from_bytes(b"Year,Kind,Value,Lower,Upper\n2000,left_censored,,,2\n", _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.plan.fixed_scale_inverse
+    assert audit.completed_count == 3
+    document = report_document(result, settings=settings)
+    ledger = cast(dict[str, object], document["precision_audit"])
+    assert ledger["reference_schema"] == "ffa-precision-reference/2"
+    assert ledger["inverse_reference_reservation"] == {"cells": 512, "cell_terms": 1562}
+    attempts = cast(list[dict[str, object]], ledger["attempts"])
+    outputs = cast(list[dict[str, object]], attempts[0]["outputs"])
+    reference = cast(dict[str, object], outputs[0]["inverse_reference"])
+    assert reference["survival"] is True
+    endpoints = cast(list[dict[str, object]], reference["endpoints"])
+    assert len(endpoints) == 2
+    assert all(isinstance(cast(dict[str, object], endpoint["probability"])["lower"], str) for endpoint in endpoints)
+    rows = cast(list[dict[str, object]], document["results"])
+    row = next(
+        row for row in rows if row["meaning"] == ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE
+        and row["input_probability"] == 0.9
+    )
+    assert row["value"] == audit.attempts[0].outputs[0].estimate
+    assert row["precision_state"] == audit.states[0].value

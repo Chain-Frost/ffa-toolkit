@@ -170,3 +170,22 @@ Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32
 The same installed `ffa fit` and source-snapshot reporting path also accepts [bounded estimated-shape GEV and LP3 settings](wp06-estimated-shape.md).
 
 The same installed route additionally accepts [Gumbel and fixed-location/fixed-shape GP annual-maximum settings](wp06-additional-family-posterior.md). Both use an explicit supplied Gaussian prior proposal and unassessed output-specific precision; the GP route is not POT.
+
+
+
+#### Fixed-scale censored inverse audit (opt-in)
+
+Select `fixed_scale_censored_inverse` instead of `fixed_scale_censored`
+in the `fixed_budget_reference/1` precision reference_controls object.
+Only fixed-scale classified systematic lognormal with censoring is
+admitted for the new predictive and design median/limit requests.
+For this route, maximum_cells and maximum_cell_terms bound the
+aggregate initial and primary endpoint grids. The report selects
+direct survival inversion in the upper predictive tail and writes
+the versioned `ffa-precision-reference/2` audit ledger. Each inverse
+request retains both ordered discharge endpoints, complete independent
+probability enclosures, exact Decimal strings and per-stream checks.
+A conditional pass is a numerical integration decision, not a
+posterior interval or a native compatibility result. See
+[WP06 output precision](wp06-output-precision.md) for the strict
+criteria and remaining admissions.
