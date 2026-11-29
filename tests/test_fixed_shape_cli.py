@@ -114,8 +114,7 @@ def test_fixed_shape_settings_unit_and_reference_transforms(kind: str) -> None:
         scales = (factor,) if len(original) == 1 else (factor, 1.0)
         covariance = model.prior.covariance
         prior["covariance"] = [
-            [covariance[i][j] * scales[i] * scales[j] for j in range(len(original))]
-            for i in range(len(original))
+            [covariance[i][j] * scales[i] * scales[j] for j in range(len(original))] for i in range(len(original))
         ]
         if len(original) == 1:
             config["fixed_log_scale"] = log(factor)
