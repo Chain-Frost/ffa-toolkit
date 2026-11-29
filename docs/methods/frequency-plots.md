@@ -134,7 +134,9 @@ At F=0.2 and 0.9, the GEV example has both posterior mean design discharges. The
 has a finite mean at 0.2 and a divergent raw mean at 0.9. Each retains two posterior quantile
 limits and a predictive quantile at both probabilities. The fit supplies the omission decision.
 Precision is unassessed. See the bounded-shape method for the independent 3D integrals.
-Fixed-shape GEV and LP3 bindings require a separate installed fitter before plotting admission.
+Fixed-shape GEV and LP3 use the same exact-record report contract, with the scale assumption and
+fixed EVT xi or skew shown explicitly. See the [fixed-shape installed examples](../wp08-bayesian-cli.md).
+Only the actual defined numerical rows are displayed; omitted divergent means are not interpolated.
 
 ## Gumbel and fixed-location, fixed-shape GP Bayesian examples
 

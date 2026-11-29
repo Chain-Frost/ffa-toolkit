@@ -45,6 +45,23 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/wp06-additional-family-posterior.md", "ffa_methods/resources/wp06-additional-family-posterior.md"),
     ("docs/examples/bayesian-gev-plot.json", "ffa_methods/resources/examples/bayesian-gev-plot.json"),
     ("docs/examples/bayesian-lp3-plot.json", "ffa_methods/resources/examples/bayesian-lp3-plot.json"),
+    ("docs/examples/bayesian-fixed-shape-ams.csv", "ffa_methods/resources/examples/bayesian-fixed-shape-ams.csv"),
+    (
+        "docs/examples/bayesian-fixed-shape-gev-fixed.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-gev-fixed.json",
+    ),
+    (
+        "docs/examples/bayesian-fixed-shape-gev-estimated.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-gev-estimated.json",
+    ),
+    (
+        "docs/examples/bayesian-fixed-shape-lp3-fixed.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-fixed.json",
+    ),
+    (
+        "docs/examples/bayesian-fixed-shape-lp3-estimated.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-estimated.json",
+    ),
 )
 BLOCKED_COMPONENTS = frozenset({"reference", "legacy-candidates", "private-evidence", "local-evidence"})
 BLOCKED_SUFFIXES = (".fld", ".fid", ".7z")

@@ -379,6 +379,36 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
             raise RuntimeError(msg)
 
 
+def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Run all four packaged fixed-shape settings through the actual installed executable."""
+    ams = output / "bayesian-fixed-shape-ams.csv"
+    for kind in ("gev-fixed", "gev-estimated", "lp3-fixed", "lp3-estimated"):
+        settings = output / f"bayesian-fixed-shape-{kind}.json"
+        destination = output / f"fixed-shape-{kind}"
+        args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)]
+        _invoke([*args, "--frequency-report"], cwd=output, env=env, expected_code=0)
+        doc = json.loads((destination / "results.json").read_bytes())
+        if (
+            doc["method_qualification"] != "not_established_by_formatter"
+            or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+            or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+        ):
+            msg = "installed fixed-shape provenance, source custody or precision state differs"
+            raise RuntimeError(msg)
+        means = [
+            row["input_non_exceedance_probability"]
+            for row in doc["results"]
+            if row["meaning"] == "posterior_mean_quantile"
+        ]
+        if means != ([0.2] if kind == "lp3-estimated" else [0.2, 0.9]):
+            msg = "installed fixed-shape design mean admission differs"
+            raise RuntimeError(msg)
+        _check_frequency_files(destination, destination)
+
+
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:
     ams = output / "selected-h-ams.csv"
     ams.write_text(
@@ -563,7 +593,10 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
-             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json"):
+             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
+             "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
+             "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
+             "bayesian-fixed-shape-lp3-estimated.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
@@ -598,6 +631,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
         _check_additional_installed(console, output, env)
+        _check_fixed_shape_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )

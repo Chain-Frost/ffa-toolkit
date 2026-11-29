@@ -937,15 +937,15 @@ def _calculate_fixed_shape(
         for p in outputs.probabilities
     )
     if isinstance(model, ClassifiedEstimatedScalePosterior):
-        executed = execute_estimated_scale_posterior(
+        estimated = execute_estimated_scale_posterior(
             model, starting_point=prop.start, curvature=prop.controls, sampling=sampling, gamma=prop.gamma
         )
+        run, construction = estimated.sampling, estimated.construction
     else:
-        executed = execute_fixed_family_posterior(
+        fixed = execute_fixed_family_posterior(
             model, starting_point=prop.start, curvature=prop.controls, sampling=sampling, gamma=prop.gamma
         )
-    run = executed.sampling
-    construction = executed.construction
+        run, construction = fixed.sampling, fixed.construction
     is_gev = model.family == PosteriorFamily.GEV
     fixed_scale = model.fixed_log_scale if isinstance(model, ClassifiedFixedFamilyPosterior) else None
     shape_name = "EVT xi" if is_gev else "log-flow skew"

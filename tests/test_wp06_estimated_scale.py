@@ -23,7 +23,7 @@ from ffa_methods.importance_proposal import CurvatureControls
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 from ffa_methods.priors import LegacyPriorMode, PriorEvidenceError
-from tests.family_posterior_cases import synthetic_flow, synthetic_model
+from tests.family_posterior_cases import assert_installed_reference_identity, synthetic_flow, synthetic_model
 
 CASES = [(PosteriorFamily.GEV, x) for x in (0.2, 0.0, -0.2)] + [(PosteriorFamily.LP3, x) for x in (1.0, 0.0, -1.0)]
 RHO = 0.45
@@ -180,6 +180,8 @@ def test_estimated_posterior(family: PosteriorFamily, shape: float) -> None:
         assert var > 0
         assert abs(observed - ref) <= 6 * sqrt(var / SAMPLING.draw_count)
     assert particles.provenance.method_version == model.version
+    if shape in (0.2, -1.0, 0.0):
+        assert_installed_reference_identity(model, result.sampling, CONTROLS, output.expected_aep)
     if family == PosteriorFamily.LP3 and shape == 0.0:
         replay = execute_estimated_scale_posterior(
             model, starting_point=start, curvature=CONTROLS, sampling=SAMPLING, gamma=1.5
@@ -344,3 +346,17 @@ def test_exact_covariance_pivot_and_conditional_density() -> None:
     center = -log(2 * pi) - log(float(det)) / 2
     assert isclose(prior.logpdf(prior.means), center, abs_tol=1e-14, rel_tol=0)
     assert isclose(prior.logpdf((float(u), float(v))), center - float(quad) / 2, abs_tol=1e-14, rel_tol=0)
+
+@pytest.mark.parametrize("shape", [-1.0, 0.0, 1.0])
+def test_fixed_skew_mean_existence(shape: float) -> None:
+    model = _estimated(PosteriorFamily.LP3, shape)
+    # Erlang-4 survival at its mean: exp(-4)*(1+4+8+64/6).
+    survival = exp(-4) * (1 + 4 + 8 + 64 / 6)
+    cutoff = survival if shape < 0 else 1 - survival if shape > 0 else 0.5
+    assert model.raw_mean_undefined_reason(cutoff - 0.001) is None
+    assert model.raw_mean_undefined_reason(cutoff + 0.001) is not None
+    if shape == 0:
+        assert model.raw_mean_undefined_reason(cutoff) is None
+    else:
+        with pytest.raises(PosteriorBindingError, match="numerically unresolved"):
+            model.raw_mean_undefined_reason(cutoff)

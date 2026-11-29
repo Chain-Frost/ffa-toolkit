@@ -140,6 +140,15 @@ F=0.2 and 0.9. The LP3 raw posterior mean diverges at 0.9. The predictive quanti
 quantile limits remain available. All plotted numerical precision states are unassessed.</p>
 <pre><code>ffa fit --ams ordinary-ams.csv --settings bayesian-gev-plot.json --output gev-shape --frequency-report
 ffa fit --ams ordinary-ams.csv --settings bayesian-lp3-plot.json --output lp3-skew --frequency-report</code></pre>
+<h2>Fixed-shape GEV and LP3 Bayesian examples</h2>
+<p>Use the explicit fixed-shape schema with a numeric fixed log-scale or null for estimated log-scale.
+The shape is fixed in both cases; only the named free parameters have a supplied Gaussian prior.
+The sample budget is illustrative and output precision is unassessed. For estimated-scale LP3,
+upper raw design means can diverge; the report omits them rather than reporting a finite sample average.</p>
+<pre><code>ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-gev-fixed.json --output gev-fixed --frequency-report
+ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-gev-estimated.json --output gev-estimated --frequency-report
+ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-lp3-fixed.json --output lp3-fixed --frequency-report
+ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-lp3-estimated.json --output lp3-estimated --frequency-report</code></pre>
 <h2>Gumbel and fixed-location, fixed-shape GP Bayesian examples</h2>
 <p>These are exact systematic annual maxima, not POT events. The GP location and shape remain fixed.
 The small draw budget is for illustrative report identity, not scientific precision or engineering acceptance.

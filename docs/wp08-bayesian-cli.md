@@ -129,3 +129,41 @@ Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32
 The same installed `ffa fit` and source-snapshot reporting path also accepts [bounded estimated-shape GEV and LP3 settings](wp06-estimated-shape.md).
 
 The same installed route additionally accepts [Gumbel and fixed-location/fixed-shape GP annual-maximum settings](wp06-additional-family-posterior.md). Both use an explicit supplied Gaussian prior proposal and unassessed output-specific precision; the GP route is not POT.
+
+## Fixed-shape GEV and LP3
+
+Use `ffa-fixed-shape-bayesian/1`, estimator `gev_bayesian` or `lp3_bayesian`.
+Replace the lognormal `fixed_log_sd` field with `fixed_shape` and `fixed_log_scale`.
+A number fixes log-scale (GEV ln(scale), LP3 ln(SD of ln(Q/reference))); explicit null estimates it.
+GEV takes a null reference and EVT xi > -1; LP3 takes a positive physical reference in source units,
+and |skew| < 2, excluding the nonzero near-normal approximation band. Shape zero is exact.
+The prior is supplied in the exact ordered free coordinates: GEV location then log-scale if free;
+LP3 natural-log mean then log-SD if free. The full covariance is required. No scale Jacobian
+is applied to a prior already in log-scale; exact LP3 density includes the separate 1/Q Jacobian.
+
+The examples below use consecutive exact synthetic years, including tied flows. They are not
+engineering recommendations or Flike defaults. The same schema accepts the classified systematic CSV
+with left/right/interval censoring, missing and excluded rows. A classified input must not request
+empirical graphics. Original source and settings bytes and hashes travel with the report.
+
+```console
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-gev-fixed.json --output gev-fixed --frequency-report
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-gev-estimated.json --output gev-estimated --frequency-report
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-lp3-fixed.json --output lp3-fixed --frequency-report
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-lp3-estimated.json --output lp3-estimated --frequency-report
+```
+
+All runs explicitly use the existing local-curvature proposal, gamma and seeded sampler. The
+only admitted precision mode is `not_assessed`; global weight checks are not precision admission.
+The report separates expected-parameter, posterior mean/median and predictive quantiles and
+pointwise posterior limits. For estimated-scale LP3, the raw design mean exists only when the
+standardized log-flow quantile is nonpositive. At nonzero skew the cutoff is the Gamma CDF
+(or survival for negative skew) at its mean. Requests in the unresolved numerical neighborhood
+of that cutoff fail explicitly; zero skew uses the exact F=0.5 cutoff. Every positive raw
+predictive moment diverges under the full Gaussian estimated-log-scale law, even though predictive
+quantiles exist. GEV log10 moments are not admitted without population positivity of the
+design quantile; signed raw quantiles are retained. Finite output representability and inherited
+support guards still apply. See the [one-dimensional references](wp06-fixed-family-posterior.md)
+and [two-dimensional references and moment proof](wp06-estimated-scale.md).
+Further prior/exposure combinations, free GP location/shape (#8), quantity-specific precision (#5)
+and historical/rating inference (#9/#10) remain separate.
