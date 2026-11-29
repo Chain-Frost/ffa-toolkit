@@ -1,0 +1,31 @@
+# Validation-only branch; never merge this workflow.
+name: PR 61 focused Python 3.14 comparator
+on:
+  push:
+    branches: [validation/issue-13-pr61-endpoint]
+permissions:
+  contents: read
+jobs:
+  comparator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 52ddb7ca5c1df47400f00cad591a8f2c94153688
+          persist-credentials: false
+      - name: Verify exact comparator head
+        run: |
+          test "$(git rev-parse HEAD)" = "52ddb7ca5c1df47400f00cad591a8f2c94153688"
+          test "$(git rev-parse HEAD^{tree})" = "743c5df940bef5297603e33a90fbec3f3ddf878e"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Execute all seven matched posterior cases
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python -m pytest -q tests/test_issue13_posterior_comparator.py
