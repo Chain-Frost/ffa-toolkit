@@ -232,7 +232,7 @@ def test_unsupported_exposure_and_scale_and_proposal_refused() -> None:
     with pytest.raises(PosteriorBindingError, match="fixed log-flow SD"):
         replace(model, annual_model=replace(annual, fixed_log_sd=None, prior=prior))
     proposal = replace(_proposal(), coordinates=(LOG_SD_COORDINATE,))
-    with pytest.raises(SamplingError, match="coordinates"):
+    with pytest.raises(SamplingError, match="source-coordinate names and order must match exactly"):
         execute_shared_rating_lognormal_posterior(model, proposal=proposal, sampling=_controls())
 
 
