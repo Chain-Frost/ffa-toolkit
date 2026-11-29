@@ -17,6 +17,8 @@ from ffa_methods.censored_reference import (
     _point,  # pyright: ignore[reportPrivateUsage]
     _probability,  # pyright: ignore[reportPrivateUsage]
 )
+from ffa_methods.estimated_scale_log_moments import CenteredLogMoment
+from ffa_methods.estimated_scale_transforms import normal_quantile_reference
 
 _ZERO = _point(0)
 _ONE = _point(1)
@@ -65,6 +67,8 @@ class EstimatedScaleKind(StrEnum):
     EXPECTED_AEP = "expected_aep"
     MU_CDF = "mu_cdf"
     MU_SF = "mu_sf"
+    CENTERED_LOG_MEAN = "centered_log_mean"
+    CENTERED_LOG_SECOND = "centered_log_second"
 
 
 _MEANS = frozenset((EstimatedScaleKind.MEAN_MU, EstimatedScaleKind.MEAN_ETA))
@@ -73,14 +77,36 @@ _SECOND = frozenset((EstimatedScaleKind.CENTERED_SECOND_MU, EstimatedScaleKind.C
 _FLOW = frozenset((EstimatedScaleKind.EXPECTED_F, EstimatedScaleKind.EXPECTED_AEP))
 _INDICATORS = frozenset((EstimatedScaleKind.MU_CDF, EstimatedScaleKind.MU_SF))
 _ETA = frozenset((EstimatedScaleKind.MEAN_ETA, EstimatedScaleKind.EXP_ETA, EstimatedScaleKind.CENTERED_SECOND_ETA))
+_LOG_MOMENTS = frozenset((EstimatedScaleKind.CENTERED_LOG_MEAN, EstimatedScaleKind.CENTERED_LOG_SECOND))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class EstimatedScaleRequest:
     kind: EstimatedScaleKind
     argument: float | None = None
+    non_exceedance: float | None = None
 
     def __post_init__(self) -> None:
+        if self.kind in _LOG_MOMENTS:
+            self._check_log_moment()
+            return
+        if self.non_exceedance is not None:
+            msg = "only centered log moments take a design probability"
+            raise CensoredReferenceError(msg)
+        self._check_scalar()
+
+    def _check_log_moment(self) -> None:
+        if (
+            self.argument is None
+            or not isfinite(self.argument)
+            or self.non_exceedance is None
+            or not isfinite(self.non_exceedance)
+            or not 0 < self.non_exceedance < 1
+        ):
+            msg = "centered log moment requires a finite natural-log center and a probability in (0,1)"
+            raise CensoredReferenceError(msg)
+
+    def _check_scalar(self) -> None:
         if self.kind in _MEANS | _EXP and self.argument is None:
             return
         if (
@@ -251,7 +277,39 @@ def _argument(request: EstimatedScaleRequest) -> ReferenceBounds:
     return _point(request.argument)
 
 
-def _integrand(a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, cell: _Cell) -> ReferenceBounds:
+def _centered_log_work(requests: tuple[EstimatedScaleRequest, ...]) -> int:
+    log_requests = tuple(request for request in requests if request.kind in _LOG_MOMENTS)
+    # At most 129 bounded SF calls per distinct Normal inverse, plus
+    # additional setup/analytic-tail terms per centered moment.
+    return 129 * len({request.non_exceedance for request in log_requests}) + 64 * len(log_requests)
+
+
+def _prepare_log_moments(requests: tuple[EstimatedScaleRequest, ...]) -> tuple[CenteredLogMoment | None, ...]:
+    scores: dict[float, ReferenceBounds] = {}
+    moments: list[CenteredLogMoment | None] = []
+    for request in requests:
+        if request.kind not in _LOG_MOMENTS:
+            moments.append(None)
+            continue
+        probability, center = request.non_exceedance, request.argument
+        if probability is None or center is None:
+            msg = "centered log moment identity is incomplete"
+            raise CensoredReferenceError(msg)
+        if probability not in scores:
+            scores[probability] = normal_quantile_reference(probability)
+        moments.append(
+            CenteredLogMoment(
+                _point(center), scores[probability], request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND
+            )
+        )
+    return tuple(moments)
+
+
+def _integrand(
+    a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, cell: _Cell, moment: CenteredLogMoment | None
+) -> ReferenceBounds:
+    if moment is not None:
+        return moment.integrand(a, cell.mu, cell.sigma)
     coord = cell.eta if request.kind in _ETA else cell.mu
     if request.kind in _MEANS:
         return coord
@@ -268,7 +326,11 @@ def _integrand(a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, cell
     return a.sf(z) if request.kind == EstimatedScaleKind.EXPECTED_AEP else a.cdf(z)
 
 
-def _tail(a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, mass: ReferenceBounds) -> ReferenceBounds:
+def _tail(
+    a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, mass: ReferenceBounds, moment: CenteredLogMoment | None
+) -> ReferenceBounds:
+    if moment is not None:
+        return moment.omitted_tail(a, base.mean, base.variance, mass)
     if request.kind in _FLOW | _INDICATORS:
         return mass
     index = 1 if request.kind in _ETA else 0
@@ -312,11 +374,12 @@ def _finish(
     reason: str | None,
     normalizer: ReferenceBounds,
     omitted: ReferenceBounds,
+    moment: CenteredLogMoment | None,
 ) -> EstimatedScaleValue:
     if reason is not None or normalizer.lower <= 0:
         return EstimatedScaleValue(request, None, reason or "positive normalizer lower bound unresolved")
     try:
-        numerator = a.add(total, _tail(a, base, request, omitted))
+        numerator = a.add(total, _tail(a, base, request, omitted, moment))
         value = a.div(numerator, normalizer)
         if complement_total is not None:
             value = _tighten_probability(a, _probability(value), numerator, a.add(complement_total, omitted))
@@ -330,6 +393,7 @@ def _accumulate(
     base: _Base,
     requests: tuple[EstimatedScaleRequest, ...],
     panels: tuple[tuple[ReferenceBounds, ReferenceBounds], ...],
+    moments: tuple[CenteredLogMoment | None, ...],
 ) -> tuple[ReferenceBounds, list[ReferenceBounds], list[ReferenceBounds | None], list[str | None]]:
     normalizer = _ZERO
     totals = [_ZERO for _ in requests]
@@ -339,11 +403,11 @@ def _accumulate(
         for y in panels:
             cell = _cell(a, base, x, y)
             normalizer = a.add(normalizer, cell.mass)
-            for i, request in enumerate(requests):
+            for i, (request, moment) in enumerate(zip(requests, moments, strict=True)):
                 if reasons[i] is not None:
                     continue
                 try:
-                    integrand = _integrand(a, base, request, cell)
+                    integrand = _integrand(a, base, request, cell, moment)
                     totals[i] = a.add(totals[i], a.mul(cell.mass, integrand))
                     complement = complements[i]
                     if complement is not None:
@@ -373,6 +437,7 @@ def estimated_scale_reference(
         + 2 * len(inputs.censor_events)
         + 8 * len(requests)
         + 64
+        + _centered_log_work(requests)
     )
     if reserved > controls.maximum_cell_terms:
         msg = "estimated-scale reference exceeds declared cell-term budget"
@@ -383,8 +448,9 @@ def estimated_scale_reference(
     try:
         a = _Arithmetic()
         base = _base(a, inputs)
+        moments = _prepare_log_moments(requests)
         panels = _panels(a, controls)
-        interior, totals, complements, reasons = _accumulate(a, base, requests, panels)
+        interior, totals, complements, reasons = _accumulate(a, base, requests, panels, moments)
         # Two independent standard coordinates; union bound, no correlation assumption on mu/eta.
         omitted = ReferenceBounds(Decimal(0), min(Decimal(1), a.mul(_point(4), a.sf(_point(controls.extent))).upper))
         normalizer = _probability(a.add(interior, omitted))
@@ -392,8 +458,10 @@ def estimated_scale_reference(
         msg = "estimated-scale partition or base is not representable"
         raise CensoredReferenceError(msg) from exc
     values = tuple(
-        _finish(a, base, request, total, complement, reason, normalizer, omitted)
-        for request, total, complement, reason in zip(requests, totals, complements, reasons, strict=True)
+        _finish(a, base, request, total, complement, reason, normalizer, omitted, moment)
+        for request, total, complement, reason, moment in zip(
+            requests, totals, complements, reasons, moments, strict=True
+        )
     )
     return EstimatedScaleReference(inputs, controls, base.mean, normalizer, omitted, reserved, values)
 

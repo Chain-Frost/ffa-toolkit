@@ -22,6 +22,7 @@ from ffa_methods.censored_reference import (
     ReferenceValue,
 )
 from ffa_methods.contracts import EvidenceStatus, ObservationKind, ResultMeaning, RunProvenance
+from ffa_methods.estimated_scale_log_moments import centered_log10_sd_reference
 from ffa_methods.estimated_scale_reference import (
     EstimatedScaleControls,
     EstimatedScaleKind,
@@ -157,6 +158,10 @@ def _is_estimated_transform(request: PrecisionRequest) -> bool:
     return request.meaning == _AT_MEAN or (request.meaning == _LOG and request.log_moment == "mean")
 
 
+def _is_estimated_sd(request: PrecisionRequest) -> bool:
+    return request.meaning == _LOG and request.log_moment == "standard_deviation"
+
+
 def _request_reservation(request: PrecisionRequest, *, estimated: bool) -> tuple[int, int, int]:
     """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
     if estimated and request.meaning == _AT_MEAN:
@@ -165,6 +170,11 @@ def _request_reservation(request: PrecisionRequest, *, estimated: bool) -> tuple
         return 8, 260, 4
     if estimated and request.meaning == _LOG and request.log_moment == "mean":
         return 4, 130, 2
+    if estimated and _is_estimated_sd(request):
+        # Two centered moments, a stably centered sample variance, and
+        # bounded reference/replicate transforms. The grid separately
+        # reserves the certified inverse Normal and omitted-tail work.
+        return 12, 8, 4
     return (
         260 if request.meaning == _PREDICTIVE else 4,
         0,
@@ -828,6 +838,8 @@ def _audit_output(
     *,
     is_primary: bool,
 ) -> OutputCheck:
+    if isinstance(admission, BoundEstimatedScaleReference) and _is_estimated_sd(request):
+        return _audit_estimated_sd(model, particles, request, admission, plan, critical, primary, is_primary=is_primary)
     if isinstance(admission, BoundEstimatedScaleReference) and _is_estimated_transform(request):
         return _audit_estimated_transform(
             model, particles, request, admission, plan, critical, primary, is_primary=is_primary
@@ -922,7 +934,35 @@ def _estimated_scalar_request(request: PrecisionRequest) -> EstimatedScaleReques
     return None
 
 
-def _estimated_reference_requests(request: PrecisionRequest) -> tuple[EstimatedScaleRequest, ...]:
+def _estimated_sd_center(model: ClassifiedLognormalPosterior, probability: float) -> float:
+    """Choose the natural-log ratio center before any sampler stream is drawn."""
+    location = model.prior.means[0]
+    if probability == 0.5:
+        return location
+    try:
+        center = fsum((location, _NORMAL.inv_cdf(probability) * exp(model.prior.means[1])))
+    except (ArithmeticError, ValueError):
+        # Centering is a numerical choice, not a prior or likelihood change.
+        return location
+    return center if isfinite(center) else location
+
+
+def _estimated_sd_requests(
+    model: ClassifiedLognormalPosterior, request: PrecisionRequest
+) -> tuple[EstimatedScaleRequest, EstimatedScaleRequest]:
+    probability = _level(request.non_exceedance)
+    center = _estimated_sd_center(model, probability)
+    return (
+        EstimatedScaleRequest(kind=EstimatedScaleKind.CENTERED_LOG_MEAN, argument=center, non_exceedance=probability),
+        EstimatedScaleRequest(kind=EstimatedScaleKind.CENTERED_LOG_SECOND, argument=center, non_exceedance=probability),
+    )
+
+
+def _estimated_reference_requests(
+    model: ClassifiedLognormalPosterior, request: PrecisionRequest
+) -> tuple[EstimatedScaleRequest, ...]:
+    if _is_estimated_sd(request):
+        return _estimated_sd_requests(model, request)
     if _is_estimated_transform(request):
         other = EstimatedScaleKind.MEAN_ETA if request.meaning == _AT_MEAN else EstimatedScaleKind.EXP_ETA
         return (EstimatedScaleRequest(kind=EstimatedScaleKind.MEAN_MU), EstimatedScaleRequest(kind=other))
@@ -1203,7 +1243,7 @@ def _audit_estimated_transform(
     estimate: float | None = None
     window = primary.window if primary is not None else None
     try:
-        location_id, scale_id = _estimated_reference_requests(request)
+        location_id, scale_id = _estimated_reference_requests(model, request)
         references = (
             _estimated_moment_reference(admission, location_id),
             _estimated_moment_reference(admission, scale_id),
@@ -1251,6 +1291,155 @@ def _audit_estimated_transform(
             plan,
             critical,
         )
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        state, reason = PrecisionState.INDETERMINATE, str(exc)
+    except (ArithmeticError, ValueError) as exc:
+        state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
+    return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
+
+
+def _natural_log_residual(draw: tuple[float, ...], score: float, center: float) -> float:
+    if score == 0:
+        return fsum((draw[0], -center))
+    try:
+        term = score * exp(draw[1])
+    except OverflowError as exc:
+        msg = "scale-dependent centered log contribution is not representable"
+        raise PrecisionUnavailableError(msg) from exc
+    if term == 0 or not isfinite(term):
+        msg = "scale-dependent centered log contribution is not representable"
+        raise PrecisionUnavailableError(msg)
+    return fsum((draw[0], term, -center))
+
+
+def _centered_sd_sample(particles: ImportanceParticles, identity: EstimatedScaleRequest) -> _TransformedSample:
+    if identity.argument is None:
+        msg = "centered log moment identity lacks its natural-log center"
+        raise PrecisionUnavailableError(msg)
+    score = _NORMAL.inv_cdf(_level(identity.non_exceedance))
+    residuals = tuple(_natural_log_residual(draw, score, identity.argument) for draw in particles.draws)
+    squares = tuple(_square(value) for value in residuals)
+    mean = _weighted_mean(particles, residuals)
+    # Center the empirical variance about its own weighted mean for
+    # numerical stability; the replicate checks still use the fixed c.
+    variance = _weighted_mean(particles, tuple(_square(value - mean) for value in residuals))
+    estimate = _positive(sqrt(variance) / log(10))
+    return _TransformedSample(estimate, (residuals, squares))
+
+
+def _centered_sd_interval(mean: Bounds, second: Bounds) -> Bounds:
+    if second.upper <= 0:
+        msg = "centered second-moment interval has no positive upper bound"
+        raise PrecisionUnavailableError(msg)
+    # H squared is nonnegative. Intersect the stochastic second-moment
+    # interval with that support before applying the directed transform.
+    supported = Bounds(max(0.0, second.lower), second.upper)
+    reference = centered_log10_sd_reference(_decimal_interval(mean), _decimal_interval(supported))
+    lower = max(0.0, nextafter(float(reference.lower), -inf))
+    upper = nextafter(float(reference.upper), inf)
+    if not isfinite(upper) or not lower < upper:
+        msg = "centered log10 SD integration interval is not resolved"
+        raise PrecisionUnavailableError(msg)
+    return Bounds(lower, upper)
+
+
+def _centered_sd_replicate(
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    sample: _TransformedSample,
+    references: tuple[ReferenceBounds, ReferenceBounds],
+    reference: ReferenceBounds,
+    window: Bounds,
+    plan: PrecisionPlan,
+    critical: float,
+) -> OutputCheck:
+    checks: list[ScalarCheck] = []
+    integration: Bounds | None = None
+    state = PrecisionState.INDETERMINATE
+    reason: str | None = None
+    try:
+        for values, oracle in zip(sample.integrands, references, strict=True):
+            checks.append(_scalar_check(particles, values, oracle, plan, critical))
+        first, second = checks
+        if first.interval is None or second.interval is None:
+            reason = first.reason or second.reason or "centered moment interval unavailable"
+        else:
+            state = _aggregate(
+                (
+                    _reference_containment(first.interval, references[0]),
+                    _reference_containment(second.interval, references[1]),
+                    _reference_containment(window, reference),
+                )
+            )
+            integration = _centered_sd_interval(first.interval, second.interval)
+            if not (
+                window.contains(integration.lower)
+                and window.contains(integration.upper)
+                and window.contains(sample.estimate)
+            ):
+                state = PrecisionState.CRITERIA_NOT_MET
+            elif state == PrecisionState.INDETERMINATE:
+                reason = "centered moment reference enclosure is not fully contained"
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        state, reason = PrecisionState.INDETERMINATE, str(exc)
+    except (ArithmeticError, ValueError) as exc:
+        state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
+    return OutputCheck(
+        request,
+        state,
+        sample.estimate,
+        None,
+        window,
+        tuple(checks),
+        reason=reason,
+        integration_interval=integration,
+        reference_interval=reference,
+    )
+
+
+def _audit_estimated_sd(
+    model: ClassifiedLognormalPosterior,
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    admission: BoundEstimatedScaleReference,
+    plan: PrecisionPlan,
+    critical: float,
+    primary: OutputCheck | None,
+    *,
+    is_primary: bool,
+) -> OutputCheck:
+    reference: ReferenceBounds | None = None
+    estimate: float | None = None
+    window = primary.window if primary is not None else None
+    try:
+        first_id, second_id = _estimated_sd_requests(model, request)
+        references = (
+            _estimated_moment_reference(admission, first_id),
+            _estimated_moment_reference(admission, second_id),
+        )
+        reference = centered_log10_sd_reference(*references)
+        sample = _centered_sd_sample(particles, first_id)
+        estimate = sample.estimate
+        if is_primary:
+            window = _window(estimate, request.absolute_tolerance)
+            state = _reference_containment(window, reference)
+            reason = (
+                "centered SD reference straddles the precision window"
+                if state == PrecisionState.INDETERMINATE
+                else None
+            )
+            return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
+        if window is None:
+            return OutputCheck(
+                request,
+                PrecisionState.INDETERMINATE,
+                estimate,
+                None,
+                None,
+                reason="primary precision window unavailable",
+                reference_interval=reference,
+            )
+        return _centered_sd_replicate(particles, request, sample, references, reference, window, plan, critical)
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state, reason = PrecisionState.INDETERMINATE, str(exc)
     except (ArithmeticError, ValueError) as exc:
@@ -1411,8 +1600,11 @@ def _prepare_estimated_reference(
     controls: EstimatedScaleControls,
     requests: tuple[PrecisionRequest, ...],
 ) -> BoundEstimatedScaleReference:
+    if model.fixed_log_sd is not None:
+        msg = "estimated-scale reference requires both free lognormal coordinates"
+        raise CensoredReferenceError(msg)
     reference_requests = tuple(
-        dict.fromkeys(mapped for request in requests for mapped in _estimated_reference_requests(request))
+        dict.fromkeys(mapped for request in requests for mapped in _estimated_reference_requests(model, request))
     )
     if not reference_requests:
         msg = "no requested estimated-scale precision route is admitted"
@@ -1537,7 +1729,7 @@ def _failed_output(
 ) -> OutputCheck:
     if isinstance(admission, BoundFixedScaleReference) and _censored_scalar_request(request) is None:
         return _unavailable(request, model, "censored precision route is not admitted")
-    if isinstance(admission, BoundEstimatedScaleReference) and not _estimated_reference_requests(request):
+    if isinstance(admission, BoundEstimatedScaleReference) and not _estimated_reference_requests(model, request):
         return _unavailable(request, model, "independent scalar reference is not admitted")
     if model.fixed_log_sd is None and request.meaning == _MEAN and _level(request.non_exceedance) > 0.5:
         return _unavailable(request, model, reason)
