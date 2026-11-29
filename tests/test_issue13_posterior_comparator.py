@@ -663,6 +663,7 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
         streams: list[dict[str, object]] = []
         failures: list[str] = []
         for seed in SEEDS:
+            stream: dict[str, object]
             try:
                 stream, reasons = _stream(case, refined, second, seed)
             except (ArithmeticError, AssertionError, ValueError) as exc:
