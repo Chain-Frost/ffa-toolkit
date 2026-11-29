@@ -1,0 +1,111 @@
+name: WP04 hosted qualification (draft experiment)
+
+# Temporary branch-scoped experiment. Do not integrate this workflow into main.
+# Updating the audit scripts does not silently repeat this long study.
+on:
+  push:
+    branches: [test/issue-2-operational-qualification]
+    paths: [.github/workflows/wp04-hosted-qualification.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp04-hosted-qualification
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: github.repository == 'Chain-Frost/ffa-toolkit' && github.ref == 'refs/heads/test/issue-2-operational-qualification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      BLIS_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Prepare evidence directory and hardware metadata
+        run: |
+          mkdir "$RUNNER_TEMP/wp04-evidence"
+          {
+            echo "GitHub-hosted VM; physical isolation, clock/power state and host contention cannot be guaranteed."
+            echo "One worker, all five thread limits set to 1; no concurrent validation within this job."
+            uname -a
+            lscpu
+            free -h
+            cat /proc/self/status | grep Cpus_allowed_list
+            git rev-parse HEAD
+            python -VV
+          } > "$RUNNER_TEMP/wp04-evidence/hardware.txt"
+      - name: Install pinned development tools
+        run: |
+          python -m pip install -e '.[dev]'
+          python -m pip freeze --exclude-editable > "$RUNNER_TEMP/wp04-evidence/constraints.txt"
+      - name: Lint and formatting (retain diagnostics)
+        id: lint
+        continue-on-error: true
+        run: |
+          rc=0
+          python -m ruff check . | tee "$RUNNER_TEMP/wp04-evidence/ruff.txt" || rc=1
+          python -m ruff format --check . | tee "$RUNNER_TEMP/wp04-evidence/format.txt" || rc=1
+          python -m ruff format --diff scripts/wp04_operational_*.py tests/test_wp04_operational_reference.py > "$RUNNER_TEMP/wp04-evidence/format.patch" || true
+          exit "$rc"
+      - name: Strict typing
+        id: types
+        continue-on-error: true
+        run: python -m pyright | tee "$RUNNER_TEMP/wp04-evidence/pyright.txt"
+      - name: Repository tests
+        run: python -m pytest | tee "$RUNNER_TEMP/wp04-evidence/pytest.txt"
+      - name: Build and verify distributions
+        run: |
+          python -m build --no-isolation
+          python scripts/verify_distribution.py dist
+          python scripts/smoke_installed.py dist
+          git diff --check
+      - name: Install exact wheel into separate environment
+        run: |
+          wheel=$(realpath dist/*.whl)
+          python -m venv "$RUNNER_TEMP/wp04-wheel-env"
+          "$RUNNER_TEMP/wp04-wheel-env/bin/python" -m pip install --constraint "$RUNNER_TEMP/wp04-evidence/constraints.txt" "$wheel"
+          "$RUNNER_TEMP/wp04-wheel-env/bin/python" -m pip freeze > "$RUNNER_TEMP/wp04-evidence/wheel-freeze.txt"
+          sha256sum "$wheel" > "$RUNNER_TEMP/wp04-evidence/wheel.sha256"
+          echo "WP04_WHEEL=$wheel" >> "$GITHUB_ENV"
+      - name: Frozen synthetic protocol (sequential)
+        id: study
+        run: |
+          rc=0
+          for stage in covariance screen bootstrap coverage benchmark; do
+            echo "::group::$stage"
+            "$RUNNER_TEMP/wp04-wheel-env/bin/python" -m scripts.wp04_operational_audit "$stage" \
+              --output "$RUNNER_TEMP/wp04-evidence/$stage" \
+              --wheel "$WP04_WHEEL" \
+              --source-sha "$GITHUB_SHA" \
+              --hardware-notes "$RUNNER_TEMP/wp04-evidence/hardware.txt" || rc=1
+            echo "::endgroup::"
+          done
+          exit "$rc"
+      - name: Retain evidence even on refusal or failed stage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp04-hosted-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/wp04-evidence
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Enforce quality results
+        if: always()
+        env:
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          TYPES_OUTCOME: ${{ steps.types.outcome }}
+        run: |
+          test "$LINT_OUTCOME" = success
+          test "$TYPES_OUTCOME" = success
