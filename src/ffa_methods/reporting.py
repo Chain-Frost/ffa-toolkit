@@ -30,6 +30,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
+from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
@@ -742,7 +743,9 @@ def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object
     }
 
 
-def _write_source_inputs(staging: Path, result: AnalysisResult, source_inputs: tuple[bytes, bytes]) -> None:
+def _write_source_inputs(
+    staging: Path, result: AnalysisResult, source_inputs: tuple[bytes, bytes], *, schema: object
+) -> None:
     ams, settings = source_inputs
     if (
         sha256(ams).hexdigest() != result.provenance.input_sha256
@@ -750,7 +753,8 @@ def _write_source_inputs(staging: Path, result: AnalysisResult, source_inputs: t
     ):
         msg = "source snapshot bytes do not match analysis provenance"
         raise ValueError(msg)
-    (staging / "source-ams.csv").write_bytes(ams)
+    filename = "source-exposure.json" if schema == EXPOSURE_SETTINGS_SCHEMA else "source-ams.csv"
+    (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
 
 
@@ -825,7 +829,7 @@ def write_report_bundle(
         for filename, content in files.items():
             (staging / filename).write_text(content, encoding="utf-8", newline="\n")
         if source_inputs is not None:
-            _write_source_inputs(staging, result, source_inputs)
+            _write_source_inputs(staging, result, source_inputs, schema=settings.get("schema_version"))
         validate_output_path(destination)
         staging.rename(target)
     finally:

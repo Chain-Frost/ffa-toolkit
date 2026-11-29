@@ -8,6 +8,7 @@ from pathlib import Path
 from ffa_methods import __version__
 from ffa_methods.bayesian_workflow import ADDITIONAL_SCHEMA, BAYESIAN_SCHEMA, BAYESIAN_SCHEMAS, SHAPE_SCHEMA
 from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
+from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, references
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
@@ -21,7 +22,8 @@ def make_parser() -> argparse.ArgumentParser:
         epilog=(
             "Explicit settings for complete positive annual maxima support fixed-H GEV and ordinary L-moment fits, "
             "selected-H GEV and parametric bootstrap. Explicit lognormal and bounded-shape GEV/LP3 Bayesian fits are available. "
-            "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits are also supported."
+            "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits and explicit fixed-log-SD "
+            "classified historical/grouped exposure are also supported."
         ),
     )
     parser.add_argument(
@@ -51,7 +53,7 @@ def make_parser() -> argparse.ArgumentParser:
         help="Fit explicit deterministic or configured Bayesian mathematics (unqualified)",
         description="Requires explicit JSON settings and admitted annual observations; see ffa explain quantile-estimands.",
     )
-    fit_parser.add_argument("--ams", required=True, type=Path, metavar="ANNUAL_OBSERVATIONS_CSV")
+    fit_parser.add_argument("--ams", required=True, type=Path, metavar="ANNUAL_OBSERVATIONS_SOURCE")
     fit_parser.add_argument("--settings", required=True, type=Path, metavar="SETTINGS_JSON")
     fit_parser.add_argument("--output", required=True, type=Path, metavar="NEW_REPORT_DIRECTORY")
     fit_parser.add_argument(
@@ -118,6 +120,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             BAYESIAN_SCHEMA: "lognormal Bayesian",
             SHAPE_SCHEMA: "bounded-shape Bayesian",
             ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
+            EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
         }.get(str(settings["schema_version"]), "deterministic")
         print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
         return 0

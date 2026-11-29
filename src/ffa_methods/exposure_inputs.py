@@ -95,7 +95,10 @@ def _span(values: dict[str, object]) -> tuple[int, int, frozenset[int]]:
 
 
 def _decimal(value: object) -> Decimal:
-    if not isinstance(value, str) or fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value) is None:
+    if (
+        not isinstance(value, str)
+        or fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value) is None
+    ):
         msg = "discharge values and thresholds must be explicit decimal strings"
         raise ValueError(msg)
     try:
@@ -249,9 +252,7 @@ def _known(value: object, threshold: Decimal) -> SourceObservation:
     if discharge <= threshold:
         msg = "known historical discharge must exceed its exact decimal threshold"
         raise ValueError(msg)
-    return SourceObservation(
-        _text(v["id"]), ExposureKind.HISTORICAL, _year(v["year"]), ObservationKind.EXACT, discharge
-    )
+    return SourceObservation(_text(v["id"]), ExposureKind.HISTORICAL, _year(v["year"]), ObservationKind.EXACT, discharge)
 
 
 def _history(value: object) -> tuple[HistoricalPeriod, CountedMembership, tuple[SourceObservation, ...]]:
