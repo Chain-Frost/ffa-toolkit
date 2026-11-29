@@ -1,0 +1,144 @@
+{
+  "schema_version": "ffa-lognormal-bayesian/1",
+  "estimator": "lognormal_bayesian",
+  "source_format": "classified_systematic_csv",
+  "source": "synthetic single left censor at the reference discharge",
+  "source_classification": "caller_asserted_classified_systematic_annual_maxima",
+  "discharge_unit": "m3/s",
+  "year_definition": "synthetic calendar year",
+  "reference_discharge": 2,
+  "fixed_log_sd": null,
+  "prior": {
+    "mode": "supplied",
+    "source": "synthetic Gaussian prior for independent example only",
+    "coordinates": [
+      "lognormal.mean_loge_flow",
+      "lognormal.loge_sd_loge_flow"
+    ],
+    "means": [
+      0,
+      0
+    ],
+    "covariance": [
+      [
+        0.0009765625,
+        0
+      ],
+      [
+        0,
+        0.00390625
+      ]
+    ]
+  },
+  "proposal": {
+    "start": [
+      0,
+      0
+    ],
+    "gamma": 1.1,
+    "scales": [
+      0.03125,
+      0.0625
+    ],
+    "initial_step": 0.01,
+    "max_refinements": 8,
+    "max_iterations": 30,
+    "gradient_tolerance": 0.00001,
+    "mode_tolerance": 0.00001,
+    "curvature_tolerance": 0.0001,
+    "max_condition": 100000
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 40,
+    "random_seed": 51,
+    "minimum_effective_size": 20,
+    "maximum_single_weight": 0.1
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.9
+    ],
+    "discharges": [
+      2
+    ],
+    "interval_mass": 0.8
+  },
+  "precision": {
+    "mode": "fixed_budget_reference/1",
+    "audit_seeds": [
+      52,
+      53
+    ],
+    "maximum_total_draws": 160,
+    "maximum_scalar_evaluations": 1000000,
+    "alpha": 0.001,
+    "minimum_side_count": 2,
+    "minimum_side_ess": 2,
+    "maximum_log_ratio": 4,
+    "criterion_source": "synthetic regression only; not an engineering tolerance",
+    "reference_controls": {
+      "route": "estimated_scale",
+      "extent": 6,
+      "dyadic_level": 2,
+      "maximum_cells": 2304,
+      "maximum_cell_terms": 40000
+    },
+    "requests": [
+      {
+        "meaning": "parameter_mean",
+        "absolute_tolerance": 0.1,
+        "non_exceedance": null,
+        "discharge": null,
+        "interval_mass": null,
+        "side": null,
+        "log_moment": null
+      },
+      {
+        "meaning": "expected_annual_exceedance_probability",
+        "absolute_tolerance": 0.1,
+        "non_exceedance": null,
+        "discharge": 2,
+        "interval_mass": null,
+        "side": null,
+        "log_moment": null
+      },
+      {
+        "meaning": "quantile_at_expected_parameters",
+        "absolute_tolerance": 2,
+        "non_exceedance": 0.9,
+        "discharge": null,
+        "interval_mass": null,
+        "side": null,
+        "log_moment": null
+      },
+      {
+        "meaning": "log10_quantile_posterior_moment",
+        "absolute_tolerance": 0.08,
+        "non_exceedance": 0.9,
+        "discharge": null,
+        "interval_mass": null,
+        "side": null,
+        "log_moment": "mean"
+      },
+      {
+        "meaning": "log10_quantile_posterior_moment",
+        "absolute_tolerance": 0.08,
+        "non_exceedance": 0.9,
+        "discharge": null,
+        "interval_mass": null,
+        "side": null,
+        "log_moment": "standard_deviation"
+      },
+      {
+        "meaning": "posterior_mean_quantile",
+        "absolute_tolerance": 1,
+        "non_exceedance": 0.9,
+        "discharge": null,
+        "interval_mass": null,
+        "side": null,
+        "log_moment": null
+      }
+    ]
+  }
+}

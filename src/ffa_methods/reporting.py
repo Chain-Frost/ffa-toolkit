@@ -475,8 +475,13 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         fixed = audit.censored_reference
         estimated = audit.estimated_scale_reference
         ledger["reference_schema"] = "ffa-precision-reference/1"
+        ledger["parameter_mean_coordinate"] = audit.model.coordinates[0]
         ledger["deterministic_reference"] = {
-            "route": "estimated_scale" if audit.plan.estimated_scale_reference_controls is not None else "fixed_scale_censored",
+            "route": (
+                "estimated_scale"
+                if audit.plan.estimated_scale_reference_controls is not None
+                else "fixed_scale_censored"
+            ),
             "fixed_scale": None if fixed is None else asdict(fixed.reference),
             "estimated_scale": None if estimated is None else asdict(estimated.reference),
             "ratio_eligible": (
@@ -497,9 +502,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         }
         # Normalize the extended ledger, including all nested Decimal intervals,
         # without any float conversion. Legacy audit objects retain their shape.
-        ledger = cast(
-            dict[str, object], json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False))
-        )
+        ledger = cast(dict[str, object], json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False)))
     return {"precision_audit": ledger}
 
 
@@ -535,10 +538,12 @@ def _precision_labels(
             break
     for parameter in parameters:
         parameter["mean_precision_state"] = "not_assessed"
-    if audit is not None and len(parameters) == 1:
+    if audit is not None and (len(parameters) == 1 or audit.plan.estimated_scale_reference_controls is not None):
         for index, request in enumerate(audit.requests):
             if request.meaning == "parameter_mean":
-                parameters[0]["mean_precision_state"] = _reported_precision_state(result, index, parameters[0]["mean"])
+                for parameter in parameters:
+                    if parameter["coordinate"] == audit.model.coordinates[0]:
+                        parameter["mean_precision_state"] = _reported_precision_state(result, index, parameter["mean"])
                 break
 
 

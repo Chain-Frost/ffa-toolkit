@@ -28,6 +28,7 @@ from ffa_methods.contracts import (
     ObservationKind,
     ObservationSeries,
     ResultMeaning,
+    ResultPoint,
     RunDiagnostic,
     RunProvenance,
 )
@@ -235,7 +236,7 @@ def _sampling(raw: object) -> ExplicitSamplingControls:
     )
 
 
-def _precision_request(raw: object, outputs: OutputSettings, *, fixed: bool) -> PrecisionRequest:
+def _precision_request(raw: object, outputs: OutputSettings, *, allow_location_mean: bool) -> PrecisionRequest:
     v = _object(
         raw,
         frozenset(
@@ -261,9 +262,9 @@ def _precision_request(raw: object, outputs: OutputSettings, *, fixed: bool) -> 
         (request.non_exceedance is not None and request.non_exceedance not in outputs.probabilities)
         or (request.discharge is not None and request.discharge not in outputs.discharges)
         or (request.interval_mass is not None and request.interval_mass != outputs.interval_mass)
-        or (request.meaning == "parameter_mean" and not fixed)
+        or (request.meaning == "parameter_mean" and not allow_location_mean)
     ):
-        msg = "precision request does not identify a configured output (parameter mean audit requires known scale)"
+        msg = "precision request does not identify a configured output or admitted location mean"
         raise ValueError(msg)
     return request
 
@@ -301,9 +302,7 @@ def _reference_controls(
     if v["route"] == "estimated_scale" and not fixed:
         return (
             None,
-            EstimatedScaleControls(
-                extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms
-            ),
+            EstimatedScaleControls(extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms),
         )
     msg = "deterministic reference route must match the classified lognormal model and scale"
     raise ValueError(msg)
@@ -337,14 +336,13 @@ def _precision(
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
     fixed_controls, estimated_controls = (
-        _reference_controls(
-            v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
-        )
+        _reference_controls(v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio)
         if reference_mode
         else (None, None)
     )
     requests = tuple(
-        _precision_request(item, outputs, fixed=fixed) for item in _items(v["requests"], name="precision requests")
+        _precision_request(item, outputs, allow_location_mean=fixed or estimated_controls is not None)
+        for item in _items(v["requests"], name="precision requests")
     )
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
         msg = "precision output identities must be unique, regardless of tolerance"
@@ -478,7 +476,7 @@ def _replayed_log_moments(result: AnalysisResult, audit: PrecisionAudit) -> Anal
         if output.request.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT
         and output.estimate is not None
     }
-    points = []
+    points: list[ResultPoint] = []
     for point in result.values:
         estimate = estimates.get((point.input_probability, point.log10_moment_kind))
         points.append(
@@ -511,7 +509,8 @@ def calculate_bayesian(
         outputs,
         fixed=model.fixed_log_sd is not None,
         censored=any(
-            row.kind in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            row.kind
+            in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
             for row in model.series.annual
         ),
     )

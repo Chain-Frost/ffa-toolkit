@@ -41,7 +41,10 @@ All nested settings keys are explicit; no hidden defaults are selected.
 - `precision`: either {"mode":"not_assessed"} or an explicit fixed_budget
   object as in the fixed example. Requests identify a meaning, tolerance in
   that output's unit, and all applicable axes; unused axes are JSON null.
-  Parameter mean requests apply to the single known-scale free coordinate.
+  Legacy parameter mean requests apply to the single known-scale free coordinate.
+  Under the versioned estimated-scale mode, `parameter_mean` identifies only
+  the location coordinate (`lognormal.mean_loge_flow`), recorded in the ledger;
+  the log-SD parameter mean remains unassessed.
   Exactly reflected records can use the bounded reflection route for eligible requested scalars.
   Inverse acceptance still requires independent endpoint probability bounds.
   The explicit versioned mode `fixed_budget_reference/1` additionally requires
@@ -136,6 +139,20 @@ precision is unassessed in the existing example, which does not select
 the versioned deterministic-reference mode.
 
 ## Example and acceptance
+
+The opt-in [precision settings](examples/bayesian-precision-settings.json)
+and [single left-censored annual maximum](examples/bayesian-precision-ams.csv)
+use narrow independent Gaussian priors, a deliberately broad local proposal
+and 40 draws per stream, with synthetic criteria only. The reference flow
+is 2 m3/s. Conditional integration over eta gives the normalizer 1/2,
+location mean -0.0007803205570087061 and expected AEP at the threshold
+0.49968702530850073. See the independently derived
+[centered SD regression](work/wp06-estimated-scale-sd-audit.md).
+Run the same fit command as above, substituting these two paths; inspect
+the ledger rather than assuming a pass. The undefined upper design mean
+is retained as an explicit refusal, never a finite result.
+The synthetic configuration is included in wheel/sdist and exercised by
+the clean installed-wheel smoke.
 
 The four files under [examples](examples/) are generated mathematical data,
 also included in wheel and sdist. Run both command examples from

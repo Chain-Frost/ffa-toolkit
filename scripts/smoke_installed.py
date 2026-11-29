@@ -316,6 +316,34 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_precision_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    ams = output / "bayesian-precision-ams.csv"
+    settings = output / "bayesian-precision-settings.json"
+    destination = output / "bayesian-precision-report"
+    _invoke(
+        [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    doc = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+    audit = doc["precision_audit"]
+    reference = audit["deterministic_reference"]["estimated_scale"]
+    if (
+        audit["reference_schema"] != "ffa-precision-reference/1"
+        or not audit["deterministic_reference"]["ratio_eligible"]
+        or audit["completed_count"] != 3
+        or [attempt["seed"] for attempt in audit["attempts"]] != [51, 52, 53]
+        or not float(reference["normalizer"]["lower"]) <= 0.5 <= float(reference["normalizer"]["upper"])
+        or audit["states"][-1] != "undefined"
+        or any(point["meaning"] == "posterior_mean_quantile" for point in doc["results"])
+        or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+    ):
+        msg = "installed deterministic precision controls lost reference identity or complete audit schedule"
+        raise RuntimeError(msg)
+
+
 def _check_classified_plot_request(
     kind: str, args: list[str], destination: Path, output: Path, env: dict[str, str]
 ) -> None:
@@ -560,6 +588,7 @@ from importlib.resources import files
 from pathlib import Path
 root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
+             "bayesian-precision-ams.csv", "bayesian-precision-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
@@ -597,6 +626,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
+        _check_precision_installed(console, output, env)
         _check_additional_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
