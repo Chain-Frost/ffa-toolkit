@@ -357,6 +357,26 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
             msg = "installed Gumbel/GP posterior reference, source custody or precision state differs"
             raise RuntimeError(msg)
         _invoke(args, cwd=output, env=env, expected_code=2)
+        exact = output / "additional-exact-ams.csv"
+        exact.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
+        config = json.loads(settings.read_bytes())
+        config.update(source_format="year_ams_csv", source="synthetic exact annual maxima for presentation only")
+        config["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
+        config["outputs"]["non_exceedance_probabilities"] = [0.2, 0.9]
+        exact_settings = output / f"bayesian-{kind}-plot-settings.json"
+        exact_settings.write_text(json.dumps(config), encoding="utf-8")
+        plain = output / f"bayesian-{kind}-exact"
+        plotted = output / f"bayesian-{kind}-plot"
+        plot_args = [str(console), "fit", "--ams", str(exact), "--settings", str(exact_settings), "--output"]
+        _invoke([*plot_args, str(plain)], cwd=output, env=env, expected_code=0)
+        _invoke([*plot_args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+        _check_frequency_files(plotted, plain)
+        if any(
+            (plain / name).read_bytes() != (plotted / name).read_bytes()
+            for name in ("source-ams.csv", "source-settings.json")
+        ):
+            msg = "additional-family plotting changed source snapshots"
+            raise RuntimeError(msg)
 
 
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:

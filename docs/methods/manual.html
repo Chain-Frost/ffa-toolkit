@@ -140,6 +140,46 @@ F=0.2 and 0.9. The LP3 raw posterior mean diverges at 0.9. The predictive quanti
 quantile limits remain available. All plotted numerical precision states are unassessed.</p>
 <pre><code>ffa fit --ams ordinary-ams.csv --settings bayesian-gev-plot.json --output gev-shape --frequency-report
 ffa fit --ams ordinary-ams.csv --settings bayesian-lp3-plot.json --output lp3-skew --frequency-report</code></pre>
+<h2>Gumbel and fixed-location, fixed-shape GP Bayesian examples</h2>
+<p>These are exact systematic annual maxima, not POT events. The GP location and shape remain fixed.
+The small draw budget is for illustrative report identity, not scientific precision or engineering acceptance.
+The original classified example resources remain unchanged. All plotted precision states are unassessed.</p>
+<pre><code>import json
+import subprocess
+import sys
+import tempfile
+from importlib.resources import files
+from pathlib import Path
+
+root = Path(tempfile.mkdtemp(prefix="ffa-additional-", dir=Path.cwd()))
+resources = files("ffa_methods").joinpath("resources", "examples")
+ams = root / "annual.csv"
+ams.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
+for kind in ("gumbel", "gp"):
+    settings = json.loads(resources.joinpath(f"bayesian-{kind}-settings.json").read_bytes())
+    settings.update(source_format="year_ams_csv", source="synthetic exact annual maxima for presentation only")
+    settings["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
+    settings["outputs"]["non_exceedance_probabilities"] = [0.2, 0.9]
+    config = root / f"{kind}.json"
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ffa_methods",
+            "fit",
+            "--ams",
+            ams.name,
+            "--settings",
+            config.name,
+            "--output",
+            kind,
+            "--frequency-report",
+        ],
+        cwd=root,
+        check=True,
+    )
+print(root)</code></pre>
 <h2 id="bootstrap-example">Selected-H and parametric-bootstrap examples</h2>
 <p>Use a fresh working directory. The following synthetic budgets and tolerances are
 validation examples, not engineering defaults. The selected-H calibration is provisional.
