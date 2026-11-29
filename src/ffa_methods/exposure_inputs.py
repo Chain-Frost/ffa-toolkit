@@ -252,7 +252,9 @@ def _known(value: object, threshold: Decimal) -> SourceObservation:
     if discharge <= threshold:
         msg = "known historical discharge must exceed its exact decimal threshold"
         raise ValueError(msg)
-    return SourceObservation(_text(v["id"]), ExposureKind.HISTORICAL, _year(v["year"]), ObservationKind.EXACT, discharge)
+    return SourceObservation(
+        _text(v["id"]), ExposureKind.HISTORICAL, _year(v["year"]), ObservationKind.EXACT, discharge
+    )
 
 
 def _history(value: object) -> tuple[HistoricalPeriod, CountedMembership, tuple[SourceObservation, ...]]:
@@ -307,9 +309,14 @@ def _plot_rows(
         if row.year in gauged:
             valid = row.exposure == ExposureKind.SYSTEMATIC and row.kind == ObservationKind.EXACT
         else:
-            valid = row.year in monitored and row.exposure == kind and row.kind in (
-                ObservationKind.EXACT,
-                ObservationKind.LEFT_CENSORED,
+            valid = (
+                row.year in monitored
+                and row.exposure == kind
+                and row.kind
+                in (
+                    ObservationKind.EXACT,
+                    ObservationKind.LEFT_CENSORED,
+                )
             )
         if not valid:
             msg = "single-threshold plotting requires admitted measured or threshold-classified observations"

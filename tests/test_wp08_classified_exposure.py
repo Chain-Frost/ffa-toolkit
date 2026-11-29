@@ -136,7 +136,15 @@ def test_missing_excluded_rows_retained_without_likelihood() -> None:
     rows = _records(document, "annual")
     rows.extend(
         (
-            {"id": "missing", "year": 2004, "kind": "missing", "value": None, "lower": None, "upper": None, "reason": None},
+            {
+                "id": "missing",
+                "year": 2004,
+                "kind": "missing",
+                "value": None,
+                "lower": None,
+                "upper": None,
+                "reason": None,
+            },
             {
                 "id": "excluded",
                 "year": 2005,
@@ -195,7 +203,15 @@ def test_labelled_count_equivalence_and_unit_jacobian() -> None:
     labelled.update(groups=[], plotting=None)
     for year, kind, lower, upper in ((1994, "right_censored", "10.00", None), (1995, "left_censored", None, "10.00")):
         _records(labelled, "annual").append(
-            {"id": f"label-{year}", "year": year, "kind": kind, "value": None, "lower": lower, "upper": upper, "reason": None}
+            {
+                "id": f"label-{year}",
+                "year": year,
+                "kind": kind,
+                "value": None,
+                "lower": lower,
+                "upper": upper,
+                "reason": None,
+            }
         )
     other = _model(_parse(labelled))
     for mu in (-0.8, 0.0, 0.7):
@@ -218,9 +234,7 @@ def test_labelled_count_equivalence_and_unit_jacobian() -> None:
     assert [p.aep for p in original.positions] == [p.aep for p in scaled.positions]
     for mu in (-0.8, 0.0, 0.7):
         normal = NormalDist(mu, 1)
-        reference = 5 * log(normal.cdf(0.0)) + sum(
-            log(normal.pdf(log(q / 10)) / q) for q in (13, 8, 6, 3, 15)
-        )
+        reference = 5 * log(normal.cdf(0.0)) + sum(log(normal.pdf(log(q / 10)) / q) for q in (13, 8, 6, 3, 15))
         assert isclose(_model(original).log_likelihood((mu,)), reference, abs_tol=1e-12)
         assert isclose(_model(scaled, 10000).log_likelihood((mu,)), reference - 5 * log(1000), abs_tol=1e-12)
 
@@ -274,7 +288,9 @@ def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:
     for plotted_row, position in zip(coordinates[:5], positions, strict=True):
         assert plotted_row["source_index"] == position["source_index"]
         assert plotted_row["stratum_rank"] == position["stratum_rank"]
-        assert float(plotted_row["AEP"]) == float(Fraction(int(position["AEP_numerator"]), int(position["AEP_denominator"])))
+        assert float(plotted_row["AEP"]) == float(
+            Fraction(int(position["AEP_numerator"]), int(position["AEP_denominator"]))
+        )
         assert f'cx="{plotted_row["svg_x"]}" cy="{plotted_row["svg_y"]}"' in svg
     for row in coordinates[5:]:
         source = canonical[int(row["result_row"]) - 1]

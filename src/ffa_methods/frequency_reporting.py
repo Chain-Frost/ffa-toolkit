@@ -807,7 +807,10 @@ def _render_extended_frequency(
             msg = "classified exposure plotting requires source-byte provenance"
             raise ValueError(msg)
         exposure = parse_exposure_source(raw_ams, digest)
-        if exposure.evidence.series.discharge_unit != unit or exposure.evidence.series.year_definition != year_definition:
+        if (
+            exposure.evidence.series.discharge_unit != unit
+            or exposure.evidence.series.year_definition != year_definition
+        ):
             msg = "classified exposure plotting units and year definition must match source"
             raise ValueError(msg)
     if settings.get("schema_version") in BAYESIAN_PLOT_SCHEMAS:

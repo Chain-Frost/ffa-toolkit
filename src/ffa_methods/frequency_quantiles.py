@@ -203,7 +203,9 @@ def bayesian_quantile_rows(
         and settings.get("single_threshold_plot_admitted") is True
     )
     if not (systematic or exposure) or result.provenance.method_id != "quantile-estimands":
-        msg = "Bayesian frequency plotting requires the admitted exact systematic or classified single-threshold workflow"
+        msg = (
+            "Bayesian frequency plotting requires the admitted exact systematic or classified single-threshold workflow"
+        )
         raise ValueError(msg)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
