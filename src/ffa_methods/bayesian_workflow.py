@@ -336,7 +336,9 @@ def _precision(
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
     fixed_controls, estimated_controls = (
-        _reference_controls(v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio)
+        _reference_controls(
+            v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
+        )
         if reference_mode
         else (None, None)
     )
@@ -470,7 +472,7 @@ def _replayed_log_moments(result: AnalysisResult, audit: PrecisionAudit) -> Anal
     """
     if audit.plan.estimated_scale_reference_controls is None:
         return result
-    estimates = {
+    estimates: dict[tuple[float | None, str | None], float] = {
         (output.request.non_exceedance, output.request.log_moment): output.estimate
         for output in audit.attempts[0].outputs
         if output.request.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT
