@@ -30,6 +30,7 @@ from ffa_methods.rating_posterior import (
     SharedRatingLognormalPosterior,
     execute_shared_rating_lognormal_posterior,
 )
+from tests.numeric_assertions import near
 
 LOG_VALUES = (0.2, 0.8, -0.1)
 SCENARIOS = (
@@ -109,11 +110,11 @@ def test_whole_record_correlated_marginal_and_single_scenario_jacobian() -> None
     separate_rows = 1.0
     for first, second in zip(d1, d2, strict=True):
         separate_rows *= 0.35 * first + 0.65 * second
-    assert exp(model.log_likelihood(theta)) == pytest.approx(joint, rel=2e-13)
+    assert near(exp(model.log_likelihood(theta)), joint, rel_tol=2e-13, abs_tol=0.0)
     assert abs(joint - separate_epochs) > 1e-4
     assert abs(joint - separate_rows) > 1e-4
     single = replace(model, scenarios=(replace(SCENARIOS[0], weight=1.0),), scenario_ids=("single",))
-    assert exp(single.log_likelihood(theta)) == pytest.approx(d1[0] * d1[1] * d1[2], rel=2e-13)
+    assert near(exp(single.log_likelihood(theta)), d1[0] * d1[1] * d1[2], rel_tol=2e-13, abs_tol=0.0)
 
 
 def test_no_error_and_unit_invariance() -> None:
@@ -122,10 +123,16 @@ def test_no_error_and_unit_invariance() -> None:
     identity = replace(model, scenarios=(zero,), scenario_ids=("zero",))
     for mean in (-0.6, 0.3, 1.4):
         theta = (mean,)
-        assert identity.log_likelihood(theta) == pytest.approx(model.annual_model.log_likelihood(theta), abs=1e-13)
+        assert near(
+            identity.log_likelihood(theta), model.annual_model.log_likelihood(theta), abs_tol=1e-13, rel_tol=0.0
+        )
         converted = _model(scale=1000.0)
-        assert converted.log_likelihood(theta) == pytest.approx(model.log_likelihood(theta) - 3 * log(1000), abs=1e-12)
-        assert converted.kernel(theta).isf(0.01) == pytest.approx(1000 * model.kernel(theta).isf(0.01), rel=1e-13)
+        assert near(
+            converted.log_likelihood(theta), model.log_likelihood(theta) - 3 * log(1000), abs_tol=1e-12, rel_tol=0.0
+        )
+        assert near(
+            converted.kernel(theta).isf(0.01), 1000 * model.kernel(theta).isf(0.01), rel_tol=1e-13, abs_tol=0.0
+        )
 
 
 def test_censor_probabilities_transform_without_density_jacobian() -> None:
@@ -153,7 +160,7 @@ def test_censor_probabilities_transform_without_density_jacobian() -> None:
         na = NormalDist(mean + a, 0.6)
         nb = NormalDist(mean + b, 0.6)
         total += w * na.cdf(0.4) * (1 - na.cdf(0.7)) * (nb.cdf(0.5) - nb.cdf(-0.2))
-    assert exp(censored.log_likelihood((mean,))) == pytest.approx(total, rel=2e-13)
+    assert near(exp(censored.log_likelihood((mean,))), total, rel_tol=2e-13, abs_tol=0.0)
 
 
 def test_actual_importance_posterior_matches_independent_gaussian_mixture() -> None:
@@ -240,7 +247,9 @@ def test_missing_rows_remain_in_membership_but_not_likelihood() -> None:
     bound = replace(model, annual_model=annual)
     d1 = _densities(0.3, (-0.35, -0.35, 0.1))
     d2 = _densities(0.3, (0.45, 0.45, -0.3))
-    assert exp(bound.log_likelihood((0.3,))) == pytest.approx(0.35 * d1[0] * d1[2] + 0.65 * d2[0] * d2[2])
+    assert near(
+        exp(bound.log_likelihood((0.3,))), 0.35 * d1[0] * d1[2] + 0.65 * d2[0] * d2[2], rel_tol=2e-13, abs_tol=0.0
+    )
     with pytest.raises(PosteriorBindingError, match="partition"):
         replace(bound, membership=(replace(MEMBERSHIP[0], years=(2001,)), MEMBERSHIP[1]))
 
