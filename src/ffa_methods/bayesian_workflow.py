@@ -330,7 +330,7 @@ def _precision(
     reference_mode = isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == REFERENCE_PRECISION_MODE
     if reference_mode:
         keys = keys | {"reference_controls"}
-    v = _object(raw, keys, name="precision")
+    v = _object(cast(object, raw), keys, name="precision")
     if v["mode"] not in ("fixed_budget", REFERENCE_PRECISION_MODE):
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
