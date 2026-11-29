@@ -536,6 +536,11 @@ def _precision_labels(
                 continue
             record["precision_state"] = _reported_precision_state(result, index, point.value)
             break
+    _parameter_precision_labels(result, parameters)
+
+
+def _parameter_precision_labels(result: AnalysisResult, parameters: list[dict[str, object]]) -> None:
+    audit = result.precision_audit
     for parameter in parameters:
         parameter["mean_precision_state"] = "not_assessed"
     if audit is not None and (len(parameters) == 1 or audit.plan.estimated_scale_reference_controls is not None):

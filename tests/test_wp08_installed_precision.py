@@ -11,7 +11,7 @@ from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.importance_precision import PrecisionState, audit_lognormal_precision
-from ffa_methods.reporting import report_document, render_report_files
+from ffa_methods.reporting import render_report_files, report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 
@@ -36,7 +36,8 @@ def test_installed_estimated_reference_retains_whole_intervals_and_replay() -> N
     audit = result.precision_audit
     assert audit is not None
     bound = audit.estimated_scale_reference
-    assert bound is not None and bound.ratio_eligible
+    assert bound is not None
+    assert bound.ratio_eligible
     assert audit.completed_count == 3
     assert audit.states[-1] == PrecisionState.UNDEFINED
     assert audit.plan.total_draws == 120
@@ -59,7 +60,8 @@ def test_installed_estimated_reference_retains_whole_intervals_and_replay() -> N
     )
     for index, oracle in enumerate(expected):
         reference = audit.attempts[0].outputs[index].reference_interval
-        assert reference is not None and reference.contains(oracle)
+        assert reference is not None
+        assert reference.contains(oracle)
     document = report_document(result, settings=report_settings)
     ledger = cast(dict[str, object], document["precision_audit"])
     assert ledger["reference_schema"] == "ffa-precision-reference/1"
