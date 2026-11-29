@@ -839,9 +839,7 @@ def _audit_output(
     is_primary: bool,
 ) -> OutputCheck:
     if isinstance(admission, BoundEstimatedScaleReference) and _is_estimated_sd(request):
-        return _audit_estimated_sd(
-            model, particles, request, admission, plan, critical, primary, is_primary=is_primary
-        )
+        return _audit_estimated_sd(model, particles, request, admission, plan, critical, primary, is_primary=is_primary)
     if isinstance(admission, BoundEstimatedScaleReference) and _is_estimated_transform(request):
         return _audit_estimated_transform(
             model, particles, request, admission, plan, critical, primary, is_primary=is_primary
@@ -955,12 +953,8 @@ def _estimated_sd_requests(
     probability = _level(request.non_exceedance)
     center = _estimated_sd_center(model, probability)
     return (
-        EstimatedScaleRequest(
-            kind=EstimatedScaleKind.CENTERED_LOG_MEAN, argument=center, non_exceedance=probability
-        ),
-        EstimatedScaleRequest(
-            kind=EstimatedScaleKind.CENTERED_LOG_SECOND, argument=center, non_exceedance=probability
-        ),
+        EstimatedScaleRequest(kind=EstimatedScaleKind.CENTERED_LOG_MEAN, argument=center, non_exceedance=probability),
+        EstimatedScaleRequest(kind=EstimatedScaleKind.CENTERED_LOG_SECOND, argument=center, non_exceedance=probability),
     )
 
 
@@ -1318,9 +1312,7 @@ def _natural_log_residual(draw: tuple[float, ...], score: float, center: float) 
     return fsum((draw[0], term, -center))
 
 
-def _centered_sd_sample(
-    particles: ImportanceParticles, identity: EstimatedScaleRequest
-) -> _TransformedSample:
+def _centered_sd_sample(particles: ImportanceParticles, identity: EstimatedScaleRequest) -> _TransformedSample:
     if identity.argument is None:
         msg = "centered log moment identity lacks its natural-log center"
         raise PrecisionUnavailableError(msg)
@@ -1447,9 +1439,7 @@ def _audit_estimated_sd(
                 reason="primary precision window unavailable",
                 reference_interval=reference,
             )
-        return _centered_sd_replicate(
-            particles, request, sample, references, reference, window, plan, critical
-        )
+        return _centered_sd_replicate(particles, request, sample, references, reference, window, plan, critical)
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state, reason = PrecisionState.INDETERMINATE, str(exc)
     except (ArithmeticError, ValueError) as exc:
