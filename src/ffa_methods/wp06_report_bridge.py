@@ -266,7 +266,7 @@ def wp06_output_analysis_result(
     """
     unit = _unit(discharge_unit)
     if provenance.method_id not in ("quantile-estimands", "correlated-rating-error"):
-        msg = "WP06 output reporting requires an admitted quantile-estimands or correlated-rating-error method ID"
+        msg = "WP06 output reporting requires provenance method_id='quantile-estimands' or 'correlated-rating-error'"
         raise ValueError(msg)
     if provenance.compatibility_profile != LEGACY_FLIKE_PROFILE.identifier:
         msg = "WP06 output reporting requires the explicitly declared legacy target profile"

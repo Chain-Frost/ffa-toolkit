@@ -380,7 +380,6 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
             raise RuntimeError(msg)
 
 
-
 def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Exercise the byte-pinned example against independent true-flow references."""
     ams = output / "bayesian-shared-rating-ams.csv"
