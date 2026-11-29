@@ -252,7 +252,6 @@ def test_censored_sampler_failure_preserves_schedule_and_unsupported_state(monke
     assert result.attempts[1].reason == "synthetic scheduled failure"
 
 
-
 def _inverse_oracle(discharge: float, request: PrecisionRequest) -> float:
     """Independent beta-law posterior and Simpson mixture integration."""
     threshold = log(discharge / 2)
@@ -264,16 +263,17 @@ def _inverse_oracle(discharge: float, request: PrecisionRequest) -> float:
         return tail**2 if survival else 1 - tail**2
 
     def integrand(location: float) -> float:
-        prior = exp(-location**2 / 2) / sqrt(2 * pi)
+        prior = exp(-(location**2) / 2) / sqrt(2 * pi)
         censor = erfc(location / sqrt(2)) / 2
         argument = threshold - location if survival else location - threshold
         return 2 * prior * censor * erfc(argument / sqrt(2)) / 2
 
     panels = 2048
     step = 24 / panels
-    return step / 3 * fsum(
-        (1 if i in (0, panels) else 4 if i % 2 else 2) * integrand(-12 + i * step)
-        for i in range(panels + 1)
+    return (
+        step
+        / 3
+        * fsum((1 if i in (0, panels) else 4 if i % 2 else 2) * integrand(-12 + i * step) for i in range(panels + 1))
     )
 
 
@@ -285,9 +285,7 @@ def _inverse_requests() -> tuple[PrecisionRequest, ...]:
         PrecisionRequest(
             meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.999, absolute_tolerance=12
         ),
-        PrecisionRequest(
-            meaning=ResultMeaning.POSTERIOR_MEDIAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=0.8
-        ),
+        PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEDIAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=0.8),
         PrecisionRequest(
             meaning=ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
             non_exceedance=0.9,
@@ -313,9 +311,7 @@ def test_fixed_scale_inverse_independent_endpoint_checks() -> None:
         plan,
         fixed_scale_inverse=True,
         maximum_scalar_evaluations=3_000_000,
-        censored_reference_controls=replace(
-            controls, dyadic_level=6, maximum_cells=6144, maximum_cell_terms=30_000
-        ),
+        censored_reference_controls=replace(controls, dyadic_level=6, maximum_cells=6144, maximum_cell_terms=30_000),
     )
     requests = _inverse_requests()
     audit = importance_precision.audit_lognormal_precision(

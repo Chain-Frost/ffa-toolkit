@@ -1791,7 +1791,8 @@ def _fixed_scale_inverse_reservation(
         controls,
         exact_count=sum(row.kind == ObservationKind.EXACT for row in model.series.annual),
         censor_count=sum(
-            row.kind in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            row.kind
+            in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
             for row in model.series.annual
         ),
         scalar_count=len({mapped for request in requests if (mapped := _censored_scalar_request(request)) is not None}),
@@ -1936,7 +1937,8 @@ def audit_lognormal_precision(
             censored = selected
             reason = _reference_problem(
                 censored,
-                allow_inverse=plan.fixed_scale_inverse and any(request.meaning in _FIXED_SCALE_INVERSES for request in requests),
+                allow_inverse=plan.fixed_scale_inverse
+                and any(request.meaning in _FIXED_SCALE_INVERSES for request in requests),
             )
         elif isinstance(selected, BoundEstimatedScaleReference):
             estimated = selected

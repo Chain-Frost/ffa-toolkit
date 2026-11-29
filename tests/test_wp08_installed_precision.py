@@ -169,7 +169,6 @@ def test_insufficient_reference_terms_retains_every_seed_without_audit_draws() -
     assert settings["precision_audit_attempted_primary_replay"] is False
 
 
-
 def test_installed_inverse_schema_retains_strict_endpoint_evidence() -> None:
     config = _settings("fixed")
     config["source_format"] = "classified_systematic_csv"
