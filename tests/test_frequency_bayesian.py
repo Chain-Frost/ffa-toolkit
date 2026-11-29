@@ -152,3 +152,75 @@ def test_bounded_shape_frequency_rows(tmp_path: Path, family: str) -> None:
         assert float(row["discharge"]) == point["value"]
         assert float(row["F"]) == point["input_non_exceedance_probability"]
         assert row["precision_state"] == point["precision_state"] == "not_assessed"
+
+
+@pytest.mark.parametrize("kind", ["gumbel", "gp"])
+def test_additional_family_frequency_rows(tmp_path: Path, kind: str) -> None:
+    ams = tmp_path / "ams.csv"
+    ams.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
+    config = cast(dict[str, object], json.loads((EXAMPLES / f"bayesian-{kind}-settings.json").read_bytes()))
+    config.update(source_format="year_ams_csv", source="synthetic exact annual maxima for presentation only")
+    # Same small presentation-only draw controls as the existing additional-family report regression.
+    cast(dict[str, object], config["sampling"]).update(
+        draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7
+    )
+    cast(dict[str, object], config["outputs"])["non_exceedance_probabilities"] = [0.2, 0.9]
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    plain, plotted = tmp_path / "plain", tmp_path / "plotted"
+    args = ["fit", "--ams", str(ams), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plotted), "--frequency-report"]) == 0
+    for path in plain.iterdir():
+        assert path.read_bytes() == (plotted / path.name).read_bytes()
+    canonical = _result_rows(cast(dict[str, object], json.loads((plotted / "results.json").read_bytes())))
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 15
+    assert [int(row["year"]) for row in rows[:3]] == [2002, 2000, 2001]
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    assert ("Gumbel Bayesian fit" if kind == "gumbel" else "GP Bayesian annual maxima (not POT)") in svg
+    assert svg.strip() in html
+    assert svg.count('data-interval="posterior_quantile"') == 2
+    for row in rows[3:]:
+        point = canonical[int(row["result_row"]) - 1]
+        assert row["meaning"] == point["meaning"]
+        assert float(row["discharge"]) == point["value"]
+        assert float(row["F"]) == point["input_non_exceedance_probability"]
+        assert float(row["AEP"]) == point["input_annual_exceedance_probability"]
+        assert row["unit"] == point["unit"]
+        assert row["precision_state"] == point["precision_state"] == "not_assessed"
+        assert f'data-result-row="{row["result_row"]}"' in svg
+        assert f'cx="{row["svg_x"]}" cy="{row["svg_y"]}"' in svg
+        if row["meaning"] == POSTERIOR_LIMIT.value:
+            assert float(row["reported_probability_level"]) == point["reported_probability_level"] == 0.9
+            assert row["probability_limit_side"] == point["probability_limit_side"]
+            assert row["probability_limit_construction"] == point["probability_limit_construction"]
+
+
+@pytest.mark.parametrize("kind", ["gumbel", "gp"])
+def test_additional_family_plot_refuses_classified_records(tmp_path: Path, kind: str) -> None:
+    config = cast(dict[str, object], json.loads((EXAMPLES / f"bayesian-{kind}-settings.json").read_bytes()))
+    cast(dict[str, object], config["sampling"]).update(
+        draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7
+    )
+    cast(dict[str, object], config["outputs"])["non_exceedance_probabilities"] = [0.9]
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    destination = tmp_path / "refused"
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "fit",
+                "--ams",
+                str(EXAMPLES / "bayesian-additional-ams.csv"),
+                "--settings",
+                str(settings),
+                "--output",
+                str(destination),
+                "--frequency-report",
+            ]
+        )
+    assert exc.value.code == 2
+    assert not destination.exists()

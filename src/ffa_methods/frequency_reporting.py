@@ -12,6 +12,7 @@ from typing import Self
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.frequency_quantiles import (
+    ADDITIONAL_PLOT_SCHEMA,
     BAYESIAN_PLOT_SCHEMA,
     BAYESIAN_PLOT_SCHEMAS,
     BAYESIAN_SERIES,
@@ -182,6 +183,13 @@ def _fit_label(settings: Mapping[str, object]) -> str:
             "GEV Bayesian fit, estimated bounded shape"
             if settings["estimator"] == "gev_bayesian"
             else "Log-Pearson III Bayesian fit, estimated bounded skew"
+        )
+    if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
+        if settings["estimator"] == "gumbel_bayesian":
+            return "Gumbel Bayesian fit, estimated location and log-scale"
+        return (
+            f"GP Bayesian annual maxima (not POT), fixed location={settings['fixed_location']}, "
+            f"EVT xi={settings['fixed_shape']}"
         )
     if settings["schema_version"] == SELECTED_SCHEMA:
         return f"GEV, selected H={settings['lh_shift']} (provisional)"
