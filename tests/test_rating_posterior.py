@@ -123,16 +123,13 @@ def test_no_error_and_unit_invariance() -> None:
     identity = replace(model, scenarios=(zero,), scenario_ids=("zero",))
     for mean in (-0.6, 0.3, 1.4):
         theta = (mean,)
-        assert near(
-            identity.log_likelihood(theta), model.annual_model.log_likelihood(theta), abs_tol=1e-13, rel_tol=0.0
-        )
+        expected = model.annual_model.log_likelihood(theta)
+        assert near(identity.log_likelihood(theta), expected, abs_tol=1e-13, rel_tol=0.0)
         converted = _model(scale=1000.0)
-        assert near(
-            converted.log_likelihood(theta), model.log_likelihood(theta) - 3 * log(1000), abs_tol=1e-12, rel_tol=0.0
-        )
-        assert near(
-            converted.kernel(theta).isf(0.01), 1000 * model.kernel(theta).isf(0.01), rel_tol=1e-13, abs_tol=0.0
-        )
+        expected_log = model.log_likelihood(theta) - 3 * log(1000)
+        assert near(converted.log_likelihood(theta), expected_log, abs_tol=1e-12, rel_tol=0.0)
+        expected_flow = 1000 * model.kernel(theta).isf(0.01)
+        assert near(converted.kernel(theta).isf(0.01), expected_flow, rel_tol=1e-13, abs_tol=0.0)
 
 
 def test_censor_probabilities_transform_without_density_jacobian() -> None:
@@ -247,9 +244,8 @@ def test_missing_rows_remain_in_membership_but_not_likelihood() -> None:
     bound = replace(model, annual_model=annual)
     d1 = _densities(0.3, (-0.35, -0.35, 0.1))
     d2 = _densities(0.3, (0.45, 0.45, -0.3))
-    assert near(
-        exp(bound.log_likelihood((0.3,))), 0.35 * d1[0] * d1[2] + 0.65 * d2[0] * d2[2], rel_tol=2e-13, abs_tol=0.0
-    )
+    expected = 0.35 * d1[0] * d1[2] + 0.65 * d2[0] * d2[2]
+    assert near(exp(bound.log_likelihood((0.3,))), expected, rel_tol=2e-13, abs_tol=0.0)
     with pytest.raises(PosteriorBindingError, match="partition"):
         replace(bound, membership=(replace(MEMBERSHIP[0], years=(2001,)), MEMBERSHIP[1]))
 
