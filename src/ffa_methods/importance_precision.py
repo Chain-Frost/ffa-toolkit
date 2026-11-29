@@ -13,6 +13,14 @@ from statistics import NormalDist
 from typing import Literal
 
 from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantile, weighted_quantile
+from ffa_methods.censored_inverse_reference import (
+    FixedScaleInverseReference,
+    InverseEndpoint,
+    InverseReferenceReservation,
+    fixed_scale_inverse_reference,
+    inverse_reference_reservation,
+    posterior_design_indicators,
+)
 from ffa_methods.censored_reference import (
     CensoredReferenceError,
     ReferenceBounds,
@@ -64,6 +72,7 @@ _QUANTILES = frozenset((_MEAN, _MEDIAN, _PREDICTIVE, _QUANTILE_LIMIT, _LOG, _AT_
 _FLOWS = frozenset((_AEP, _CDF, _PERIOD, _PERIOD_LIMIT))
 _LIMITS = frozenset((_QUANTILE_LIMIT, _PERIOD_LIMIT))
 _INVERSES = frozenset((_MEDIAN, _PREDICTIVE, _QUANTILE_LIMIT, _PERIOD_LIMIT))
+_FIXED_SCALE_INVERSES = frozenset((_MEDIAN, _PREDICTIVE, _QUANTILE_LIMIT))
 
 
 class PrecisionState(StrEnum):
@@ -162,7 +171,9 @@ def _is_estimated_sd(request: PrecisionRequest) -> bool:
     return request.meaning == _LOG and request.log_moment == "standard_deviation"
 
 
-def _request_reservation(request: PrecisionRequest, *, estimated: bool) -> tuple[int, int, int]:
+def _request_reservation(
+    request: PrecisionRequest, *, estimated: bool, fixed_scale_inverse: bool
+) -> tuple[int, int, int]:
     """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
     if estimated and request.meaning == _AT_MEAN:
         # Two means and two deterministic transforms per stream. Each
@@ -175,6 +186,9 @@ def _request_reservation(request: PrecisionRequest, *, estimated: bool) -> tuple
         # bounded reference/replicate transforms. The grid separately
         # reserves the certified inverse Normal and omitted-tail work.
         return 12, 8, 4
+    if fixed_scale_inverse and request.meaning in _FIXED_SCALE_INVERSES:
+        # Both sides of both endpoint intervals enter the simultaneous check.
+        return (260 if request.meaning == _PREDICTIVE else 6), 0, 4
     return (
         260 if request.meaning == _PREDICTIVE else 4,
         0,
@@ -197,8 +211,14 @@ class PrecisionPlan:
     criterion_source: str
     censored_reference_controls: ReferenceControls | None = None
     estimated_scale_reference_controls: EstimatedScaleControls | None = None
+    fixed_scale_inverse: bool = False
 
     def __post_init__(self) -> None:
+        if type(self.fixed_scale_inverse) is not bool or (
+            self.fixed_scale_inverse and self.censored_reference_controls is None
+        ):
+            msg = "fixed-scale inverse precision requires explicit censored reference controls"
+            raise ValueError(msg)
         if self.censored_reference_controls is not None and self.estimated_scale_reference_controls is not None:
             msg = "choose exactly one deterministic reference route"
             raise ValueError(msg)
@@ -246,7 +266,11 @@ class PrecisionPlan:
         # uses at most 2*64 bracket expansions + 64 search evaluations, plus
         # component PPFs and two fixed-point audit evaluations.
         costs = tuple(
-            _request_reservation(item, estimated=self.estimated_scale_reference_controls is not None)
+            _request_reservation(
+                item,
+                estimated=self.estimated_scale_reference_controls is not None,
+                fixed_scale_inverse=self.fixed_scale_inverse,
+            )
             for item in requests
         )
         evaluations = self.total_draws * sum(cost[0] for cost in costs) + len(self.seeds) * sum(
@@ -649,6 +673,7 @@ class OutputCheck:
     centering_mean: float | None = None
     integration_interval: Bounds | None = None
     reference_interval: ReferenceBounds | None = None
+    inverse_reference: FixedScaleInverseReference | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -838,6 +863,14 @@ def _audit_output(
     *,
     is_primary: bool,
 ) -> OutputCheck:
+    if (
+        isinstance(admission, BoundFixedScaleReference)
+        and plan.fixed_scale_inverse
+        and request.meaning in _FIXED_SCALE_INVERSES
+    ):
+        return _audit_censored_inverse(
+            model, particles, request, admission, plan, critical, primary, is_primary=is_primary
+        )
     if isinstance(admission, BoundEstimatedScaleReference) and _is_estimated_sd(request):
         return _audit_estimated_sd(model, particles, request, admission, plan, critical, primary, is_primary=is_primary)
     if isinstance(admission, BoundEstimatedScaleReference) and _is_estimated_transform(request):
@@ -1107,6 +1140,149 @@ def _audit_censored_scalar(
         state = PrecisionState.EXECUTION_FAILED
         reason = str(exc)
     return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
+
+
+def _strict_endpoint_state(
+    reference: ReferenceBounds, target: float, *, below: bool
+) -> PrecisionState:
+    """A complete reference must lie strictly on the required side."""
+    probability = Decimal.from_float(target)  # noqa: FURB164
+    if (reference.upper < probability if below else reference.lower > probability):
+        return PrecisionState.CONDITIONAL_PASS
+    if (reference.lower >= probability if below else reference.upper <= probability):
+        return PrecisionState.CRITERIA_NOT_MET
+    return PrecisionState.INDETERMINATE
+
+
+def _inverse_values(
+    model: ClassifiedLognormalPosterior, particles: ImportanceParticles, endpoint: InverseEndpoint, *, survival: bool
+) -> tuple[float, ...]:
+    if endpoint.location_threshold is None:
+        return _probability_values(model, particles, endpoint.discharge, survival=survival)
+    return posterior_design_indicators(
+        tuple(draw[0] for draw in particles.draws), endpoint.location_threshold, survival=survival
+    )
+
+
+def _inverse_endpoint_check(
+    model: ClassifiedLognormalPosterior,
+    particles: ImportanceParticles,
+    endpoint: InverseEndpoint,
+    plan: PrecisionPlan,
+    critical: float,
+    target: float,
+    *,
+    survival: bool,
+    below: bool,
+    is_primary: bool,
+) -> tuple[PrecisionState, ScalarCheck | None, str | None]:
+    reference = endpoint.probability
+    if reference is None:
+        return PrecisionState.INDETERMINATE, None, endpoint.reason
+    reference_state = _strict_endpoint_state(reference, target, below=below)
+    try:
+        values = _inverse_values(model, particles, endpoint, survival=survival)
+        if is_primary:
+            # Confirm the actual sampled inverse brackets the level, and
+            # refuse lost positive contributions. No primary MC interval.
+            estimate = _weighted_mean(particles, values)
+            state = (
+                PrecisionState.CONDITIONAL_PASS
+                if (estimate < target if below else estimate > target)
+                else PrecisionState.CRITERIA_NOT_MET
+            )
+            return _aggregate((reference_state, state)), None, None
+        check = _scalar_check(particles, values, reference, plan, critical)
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        return PrecisionState.INDETERMINATE, None, str(exc)
+    if check.interval is None:
+        return PrecisionState.INDETERMINATE, check, check.reason
+    containment = _reference_containment(check.interval, reference)
+    orientation = (
+        PrecisionState.CONDITIONAL_PASS
+        if (check.interval.upper < target if below else check.interval.lower > target)
+        else PrecisionState.CRITERIA_NOT_MET
+    )
+    return _aggregate((reference_state, containment, orientation)), check, None
+
+
+def _inverse_sample(
+    model: ClassifiedLognormalPosterior, particles: ImportanceParticles, request: PrecisionRequest
+) -> SampleOutput:
+    if any(weight <= 0 for weight in particles.weights):
+        msg = "positive target weight lost numerical resolution"
+        raise PrecisionUnavailableError(msg)
+    if request.meaning == _PREDICTIVE:
+        return SampleOutput(
+            _positive(predictive_quantile(particles, request.inverse_level, model.kernel, direct_upper_tail=True)), ()
+        )
+    return _sample_quantile_output(model, particles, request)
+
+
+def _audit_censored_inverse(
+    model: ClassifiedLognormalPosterior,
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    admission: BoundFixedScaleReference,
+    plan: PrecisionPlan,
+    critical: float,
+    primary: OutputCheck | None,
+    *,
+    is_primary: bool,
+) -> OutputCheck:
+    estimate: float | None = None
+    window = primary.window if primary is not None else None
+    reference = primary.inverse_reference if primary is not None else None
+    checks: list[ScalarCheck] = []
+    try:
+        estimate = _inverse_sample(model, particles, request).estimate
+        survival = request.inverse_level > 0.5
+        target = 1 - request.inverse_level if survival else request.inverse_level
+        if is_primary:
+            window = _window(estimate, request.absolute_tolerance)
+            reference = fixed_scale_inverse_reference(
+                admission.reference.inputs,
+                admission.reference.controls,
+                lower=window.lower,
+                upper=window.upper,
+                survival=survival,
+                design_non_exceedance=None if request.meaning == _PREDICTIVE else request.non_exceedance,
+            )
+        if window is None or reference is None:
+            msg = "primary inverse window or deterministic endpoint enclosure unavailable"
+            raise PrecisionUnavailableError(msg)
+        states = [
+            PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET
+        ]
+        reasons: list[str] = []
+        for index, endpoint in enumerate(reference.endpoints):
+            state, check, reason = _inverse_endpoint_check(
+                model,
+                particles,
+                endpoint,
+                plan,
+                critical,
+                target,
+                survival=survival,
+                below=(index == 0) != survival,
+                is_primary=is_primary,
+            )
+            states.append(state)
+            if check is not None:
+                checks.append(check)
+            if reason is not None:
+                reasons.append(reason)
+        state = _aggregate(tuple(states))
+        reason = "; ".join(reasons) or (
+            None if state == PrecisionState.CONDITIONAL_PASS else "strict inverse endpoint criteria not established"
+        )
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        state, reason = PrecisionState.INDETERMINATE, str(exc)
+    except (ArithmeticError, ValueError) as exc:
+        state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
+    return OutputCheck(
+        request, state, estimate, None, window, tuple(checks), reason=reason, inverse_reference=reference
+    )
 
 
 def _estimated_moment_reference(
@@ -1526,6 +1702,12 @@ class PrecisionAudit:
             any(output.state == PrecisionState.INDETERMINATE for output in attempt.outputs) for attempt in self.attempts
         )
 
+    @property
+    def inverse_reference_reservation(self) -> InverseReferenceReservation | None:
+        if not self.plan.fixed_scale_inverse:
+            return None
+        return _fixed_scale_inverse_reservation(self.model, self.plan, self.requests)
+
     def _complete_schedule(self) -> bool:
         return tuple(attempt.seed for attempt in self.attempts) == self.plan.seeds and all(
             attempt.requested_draws == self.plan.primary.draw_count
@@ -1576,6 +1758,26 @@ def _aggregate(states: tuple[PrecisionState, ...]) -> PrecisionState:
     return PrecisionState.CONDITIONAL_PASS
 
 
+def _fixed_scale_inverse_reservation(
+    model: ClassifiedLognormalPosterior, plan: PrecisionPlan, requests: tuple[PrecisionRequest, ...]
+) -> InverseReferenceReservation:
+    controls = plan.censored_reference_controls
+    if controls is None:
+        msg = "fixed-scale inverse requires censored reference controls"
+        raise PrecisionUnavailableError(msg)
+    return inverse_reference_reservation(
+        controls,
+        exact_count=sum(row.kind == ObservationKind.EXACT for row in model.series.annual),
+        censor_count=sum(
+            row.kind in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            for row in model.series.annual
+        ),
+        scalar_count=len({mapped for request in requests if (mapped := _censored_scalar_request(request)) is not None}),
+        predictive_count=sum(request.meaning == _PREDICTIVE for request in requests),
+        design_count=sum(request.meaning in (_MEDIAN, _QUANTILE_LIMIT) for request in requests),
+    )
+
+
 def _prepare_censored_reference(
     model: ClassifiedLognormalPosterior,
     proposal: ExplicitNormalProposal,
@@ -1586,7 +1788,14 @@ def _prepare_censored_reference(
     reference_requests = tuple(
         dict.fromkeys(mapped for request in requests if (mapped := _censored_scalar_request(request)) is not None)
     )
-    if not reference_requests:
+    if plan.fixed_scale_inverse:
+        reservation = _fixed_scale_inverse_reservation(model, plan, requests)
+        if reservation.cells > controls.maximum_cells or reservation.cell_terms > controls.maximum_cell_terms:
+            msg = "aggregate inverse reference cell or cell-term budget exceeded"
+            raise PrecisionUnavailableError(msg)
+    if not reference_requests and not (
+        plan.fixed_scale_inverse and any(request.meaning in _FIXED_SCALE_INVERSES for request in requests)
+    ):
         msg = "no requested censored precision route is admitted"
         raise PrecisionUnavailableError(msg)
     controls = replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio))
@@ -1651,19 +1860,24 @@ def _select_reference(
         )
     ):
         return _prepare_censored_reference(model, proposal, plan, controls, requests)
+    if plan.fixed_scale_inverse:
+        msg = "fixed-scale inverse requires the classified known-scale censored model"
+        raise PrecisionUnavailableError(msg)
     if _needs_nonconjugate_admission(model):
         return _reflection_admit(model, proposal, plan, requests)
     return _admit(model, proposal, plan)
 
 
-def _reference_problem(reference: BoundFixedScaleReference | BoundEstimatedScaleReference) -> str | None:
+def _reference_problem(
+    reference: BoundFixedScaleReference | BoundEstimatedScaleReference, *, allow_inverse: bool = False
+) -> str | None:
     if isinstance(reference, BoundFixedScaleReference):
         eligible, reason = reference.reference.ratio_eligible, reference.reference.ratio_reason
     else:
         eligible, reason = reference.ratio_eligible, reference.ratio_reason
     if not eligible:
         return reason or "normalized ratio enclosure unavailable"
-    if all(value.bounds is None for value in reference.reference.values):
+    if not allow_inverse and all(value.bounds is None for value in reference.reference.values):
         return "no requested deterministic reference enclosure resolved"
     return None
 
@@ -1698,7 +1912,10 @@ def audit_lognormal_precision(
         selected = _select_reference(model, proposal, plan, requests)
         if isinstance(selected, BoundFixedScaleReference):
             censored = selected
-            reason = _reference_problem(censored)
+            reason = _reference_problem(
+                censored,
+                allow_inverse=plan.fixed_scale_inverse and any(request.meaning in _FIXED_SCALE_INVERSES for request in requests),
+            )
         elif isinstance(selected, BoundEstimatedScaleReference):
             estimated = selected
             reason = _reference_problem(estimated)
@@ -1726,8 +1943,13 @@ def _failed_output(
     request: PrecisionRequest,
     admission: NormalAdmission | ReflectionAdmission | BoundFixedScaleReference | BoundEstimatedScaleReference,
     reason: str,
+    plan: PrecisionPlan,
 ) -> OutputCheck:
-    if isinstance(admission, BoundFixedScaleReference) and _censored_scalar_request(request) is None:
+    if (
+        isinstance(admission, BoundFixedScaleReference)
+        and _censored_scalar_request(request) is None
+        and not (plan.fixed_scale_inverse and request.meaning in _FIXED_SCALE_INVERSES)
+    ):
         return _unavailable(request, model, "censored precision route is not admitted")
     if isinstance(admission, BoundEstimatedScaleReference) and not _estimated_reference_requests(model, request):
         return _unavailable(request, model, "independent scalar reference is not admitted")
@@ -1754,7 +1976,7 @@ def _run_attempts(
                 proposal=proposal, target=target, controls=controls, provenance=provenance
             )
         except (ArithmeticError, ValueError) as exc:
-            failed = tuple(_failed_output(model, request, admission, str(exc)) for request in requests)
+            failed = tuple(_failed_output(model, request, admission, str(exc), plan) for request in requests)
             attempts.append(Attempt(seed, controls.draw_count, None, True, None, None, None, failed, str(exc)))
             continue
         outputs = tuple(
