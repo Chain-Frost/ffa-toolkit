@@ -555,6 +555,7 @@
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
         "Partial joint shared log-discharge-error scenario integration in src/ffa_methods/rating_errors.py, tested in tests/test_rating_errors.py",
+        "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",
         "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only"
       ],
       "evidence_gaps": [

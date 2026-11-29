@@ -124,12 +124,7 @@ def _validate_scenario_weights(scenarios: tuple[JointRatingScenario, ...]) -> No
         raise RatingEvidenceError(msg)
 
 
-def _scenario_log_component(
-    kernel: DistributionKernel,
-    epochs: tuple[RatingEpoch, ...],
-    identifiers: tuple[str, ...],
-    scenario: JointRatingScenario,
-) -> float:
+def _scenario_offsets(identifiers: tuple[str, ...], scenario: JointRatingScenario) -> dict[str, float]:
     offsets = dict(scenario.log_error_by_epoch)
     if len(offsets) != len(scenario.log_error_by_epoch) or set(offsets) != set(identifiers):
         msg = "each joint scenario must name every epoch exactly once"
@@ -137,6 +132,30 @@ def _scenario_log_component(
     if not all(isfinite(value) for value in offsets.values()):
         msg = "nonfinite rating error offset"
         raise RatingEvidenceError(msg)
+    return offsets
+
+
+def validate_shared_rating_evidence(
+    epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]
+) -> tuple[str, ...]:
+    """Check joint membership and weights without evaluating a parameter draw."""
+    if not epochs or not scenarios:
+        msg = "rating integration requires epochs and explicit joint scenarios"
+        raise RatingEvidenceError(msg)
+    identifiers = _validate_epoch_exposure(epochs)
+    _validate_scenario_weights(scenarios)
+    for scenario in scenarios:
+        _scenario_offsets(identifiers, scenario)
+    return identifiers
+
+
+def _scenario_log_component(
+    kernel: DistributionKernel,
+    epochs: tuple[RatingEpoch, ...],
+    identifiers: tuple[str, ...],
+    scenario: JointRatingScenario,
+) -> float:
+    offsets = _scenario_offsets(identifiers, scenario)
     conditional_log = fsum(
         log_likelihood(
             LogMultiplicativeKernel(kernel, offsets[epoch.identifier]),
