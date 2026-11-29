@@ -12,6 +12,7 @@ import json
 import os
 import platform
 import pstats
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -261,6 +262,8 @@ def screen_cell(path: Path, n: int, i: int) -> Json:
             run = run_case(target, values, settings_selected(seed, cutoff))
             actual, issues = score_installed(run, values, cutoff)
             scores[seed, cutoff].append(actual)
+            if actual.category == "admitted" and not info["eligible"]:
+                issues.append("ineligible record admitted")
             if index == 0:
                 expected, rows = independent_score(values, seed, cutoff)
                 issues.extend(candidate_errors(rows))
@@ -319,6 +322,18 @@ def bootstrap_ledger(report: Json) -> list[Json]:
     return cast(list[Json], json.loads(cast(str, report_settings(report)["bootstrap_attempts"])))
 
 
+def ledger_errors(settings: Json, ledger: list[Json], failed: int, count: int) -> list[str]:
+    errors: list[str] = []
+    if any((row["failure_stage"] is None) != (row["failure_reason"] is None) for row in ledger):
+        errors.append("inconsistent failure reason/stage")
+    if settings["bootstrap_interval_target"] != "conditional_on_successful_refits":
+        errors.append("unexpected interval target")
+    must_refuse = failed == count or failed / count > cast(float, settings["bootstrap_maximum_failure_fraction"])
+    if must_refuse != (settings.get("bootstrap_refusal_code") == "failure_fraction"):
+        errors.append("failure-fraction gate mismatch")
+    return errors
+
+
 def bootstrap_audit(run: Run, count: int, tolerance: float) -> Json:
     if run.report is None:
         return {"status": "outer_refusal", "reason": run.stderr, "errors": [] if run.status == 2 else ["bad exit"]}
@@ -335,6 +350,7 @@ def bootstrap_audit(run: Run, count: int, tolerance: float) -> Json:
         errors.append("incomplete or inconsistent attempt ledger")
     if settings["bootstrap_successful"] != count - failed:
         errors.append("inconsistent successful count")
+    errors.extend(ledger_errors(settings, ledger, failed, count))
     sides = [point["probability_limit_side"] for point in points(report)]
     if status == "refused":
         if run.status != 2 or sides != [None]:
@@ -366,7 +382,7 @@ def compare_replay(run: Run, expected: Json, ledger: list[Json], point: float, c
     errors: list[str] = []
     if bootstrap_ledger(report)[: min(count, 48)] != ledger[: min(count, 48)]:
         errors.append("ordered attempt prefix differs from independent replay")
-    if points(report)[0]["value"] != point:
+    if not points(report) or points(report)[0]["value"] != point:
         errors.append("point fit changed under bootstrap")
     settings = report_settings(report)
     actual = settings.get("bootstrap_refusal_code") if settings["bootstrap_status"] == "refused" else settings["bootstrap_status"]
@@ -473,7 +489,15 @@ def benchmark(root: Path) -> None:
 
 
 def metadata(wheel: Path, source_sha: str, notes: Path) -> Json:
-    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    git = shutil.which("git")
+    if git is None:
+        msg = "git is required for source provenance"
+        raise ValueError(msg)
+    head = subprocess.run([git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    dirty = subprocess.run([git, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=True)
+    if dirty.stdout.strip():
+        msg = "commit tracked changes before running the qualification protocol"
+        raise ValueError(msg)
     if head != source_sha:
         msg = f"checkout head {head} differs from declared source {source_sha}"
         raise ValueError(msg)
