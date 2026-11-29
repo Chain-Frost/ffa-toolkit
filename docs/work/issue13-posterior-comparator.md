@@ -14,8 +14,8 @@ implementation, additional dependency or production changes.
   remain unresolved.
 - tests/test_wp06_lognormal_posterior.py and test_wp06_importance_precision.py
   already verify conjugate exact fixed-SD and classified/censored lognormal routes.
-  test_wp06_estimated_scale_reference.py and the WP06 work notes give independent
-  correlated-Gaussian/tilted references; tests/test_wp06_estimated_scale_transforms.py
+  test_estimated_scale_reference.py and the WP06 work notes give independent
+  correlated-Gaussian/tilted references; tests/test_estimated_scale_transforms.py
   and test_estimated_scale_log_moments.py cover selected transformations/moments.
 - test_wp06_family_posterior.py tests fixed-shape GEV/LP3 density, support and
   selected scalar expectations; test_wp06_shape_reference.py uses 3D independent
@@ -152,3 +152,49 @@ formula derived in docs/wp06-output-precision.md (Owen ch.9).
 See docs/methods/quantile-estimands.md and
 docs/methods/importance-sampling-reference.md. No native settings
 inferred; no universal engineering tolerance or qualification claim.
+
+## Reproduction and reference-only receipt
+
+From an editable checkout with the pinned development dependencies:
+
+```console
+git rev-parse HEAD
+python -m pytest -q tests/test_issue13_posterior_comparator.py
+python -m ruff check .
+python -m ruff format --check .
+python -m pyright
+python -m pytest
+python -m build
+python scripts/verify_distribution.py dist
+python scripts/smoke_installed.py dist
+git diff --check
+```
+
+The seven parametrized tests invoke the real independent importance sampler
+with the declared production likelihood bindings and the actual Bayesian output
+functions. The independent oracle is never used to supply particles or
+production weights. Each emits an ISSUE13_RECEIPT JSON object with complete
+reference and per-seed outcomes, even on a case failure. Retain the exact
+checkout SHA (GitHub Actions exposes the merge-test SHA), software versions,
+and output lines. The test file and reference data are outside distributions.
+
+The immutable tests/issue13_reference_v1.json was produced separately **before
+Toolkit execution**, using Python 3.13.5, NumPy 2.3.5, SciPy 1.17.0. Independent
+vector Gauss-Legendre quadrature used 128 nodes per segment over [-14,14] and
+256 over [-16,16], splitting the same mathematical support and indicator
+boundaries, with Brent inversions. For each segment [a,b], map nodes by
+(a+b)/2+(b-a)*node/2 and multiply weights by (b-a)/2 times the standard
+Normal density, W (or W squared for the influence numerator) and integrand.
+Normalize only after summing all segments. The maximum absolute change
+across the seven cases and all reference quantities was 2.96e-12; the
+maximum change in an influence coefficient was 2.28e-12. The largest
+radius-14 omitted-tail bound divided by Z squared was 6.83e-10 (GP).
+These are independent reference-only results, not actual sampled-posterior
+passes. The separate adaptive comparator checks every retained reference
+and coefficient before invoking the sampler. No comparison tolerance,
+case or seed was altered in response to these values.
+
+Initial implementation is a bounded incremental #13 candidate, not full
+external validation or native acceptance. Do not mark #13 complete:
+estimated-scale/shape, divergent raw-moment cases, historical/grouped and
+rating-error comparisons and external fitting provenance remain outstanding.
