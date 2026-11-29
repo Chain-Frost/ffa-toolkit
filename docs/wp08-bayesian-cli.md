@@ -43,8 +43,19 @@ All nested settings keys are explicit; no hidden defaults are selected.
   that output's unit, and all applicable axes; unused axes are JSON null.
   Parameter mean requests apply to the single known-scale free coordinate.
   Exactly reflected records can use the bounded reflection route for eligible requested scalars.
-  Inverse acceptance still requires independent endpoint probability bounds. The general fixed-scale
-  censor enclosure controls are available through the internal audit only.
+  Inverse acceptance still requires independent endpoint probability bounds.
+  The explicit versioned mode `fixed_budget_reference/1` additionally requires
+  a `reference_controls` object with exactly these keys:
+  `route` (`fixed_scale_censored` or `estimated_scale`), integer
+  `extent`, `dyadic_level`, `maximum_cells` and `maximum_cell_terms`.
+  The fixed route requires known log-SD and at least one included censor;
+  the estimated route requires free log-SD. The existing `maximum_log_ratio`
+  sets the ratio ceiling. Neither route grants admission to new exposure,
+  rating or family bindings. The controls select the accepted internal
+  deterministic reference routes, including estimated-coordinate transforms
+  and centered log10 design SD. Unsupported, undefined and indeterminate
+  results retain their explicit states. The cell-term budget is separate
+  from the stochastic scalar-evaluation budget. No adaptive refinement.
   No adaptive stopping. The declared total draw and scalar-evaluation budgets
   reserve a report run in addition to the unchanged audit schedule (the audit
   replays the same primary seed; independent seeds are never pooled). The
@@ -60,6 +71,18 @@ also show parameter-mean precision states. The ledger shows whether the primary
 replay was attempted. A conditional
 pass applies only to the audited primary estimate; a different numerical
 result path cannot inherit it. Unrequested outputs remain not_assessed.
+The top-level settings and report schema versions remain /1. The new opt-in
+mode adds a `precision_audit.reference_schema` discriminator
+(`ffa-precision-reference/1`) and complete deterministic reference records
+with Decimal endpoints encoded as exact strings, including nested scalar
+checks, normalizer and omitted-tail bounds. A refused reference retains
+the plan, every scheduled attempt and reason. Fixed-budget legacy reports
+retain their existing shape. Selected estimated-scale log moments use the
+accepted direct log-space primary replay arithmetic when available,
+regardless of acceptance state; other outputs retain the existing primary
+path and cannot inherit a conditional pass if estimates differ.
+Numerical integration intervals are not posterior probability limits or
+bootstrap sampling uncertainty.
 Existing deterministic report schemas and contents are retained. Existing
 destinations, parent traversal, symbolic links and Windows reparse points are
 rejected before calculation and checked again at publication. Publish into an
@@ -109,7 +132,8 @@ existing binding tests also integrate the independent reference with the
 actual proposal. Under the full Gaussian estimated-log-SD prior, for F>0.5
 the design quantile's posterior mean diverges; the CLI omits it explicitly
 without calculating a finite simulated replacement. Other estimated/censored
-precision remains unadmitted for this asymmetric example.
+precision is unassessed in the existing example, which does not select
+the versioned deterministic-reference mode.
 
 ## Example and acceptance
 

@@ -18,6 +18,7 @@ from ffa_methods.additional_posterior import (
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import ImportanceParticles, ProbabilityOutputs, probability_outputs, quantile_outputs
+from ffa_methods.censored_reference import ReferenceControls
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     AnalysisResult,
@@ -30,8 +31,9 @@ from ffa_methods.contracts import (
     RunDiagnostic,
     RunProvenance,
 )
+from ffa_methods.estimated_scale_reference import EstimatedScaleControls
 from ffa_methods.family_posterior import PosteriorFamily, exact_family_series
-from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
+from ffa_methods.importance_precision import PrecisionAudit, PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
 from ffa_methods.importance_sampling import ExplicitSamplingControls, independent_importance_sample
 from ffa_methods.lognormal_posterior import (
@@ -50,6 +52,7 @@ SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
 BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA, ADDITIONAL_SCHEMA)
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
+REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
 _FIELDS = frozenset(
     {
         "schema_version",
@@ -272,8 +275,42 @@ class AuditSettings:
     report_scalar_reservation: int
 
 
+def _reference_controls(
+    raw: object, *, fixed: bool, censored: bool, maximum_log_ratio: float
+) -> tuple[ReferenceControls | None, EstimatedScaleControls | None]:
+    v = _object(
+        raw,
+        frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
+        name="deterministic reference controls",
+    )
+    extent = _integer(v["extent"], name="reference extent")
+    level = _integer(v["dyadic_level"], name="reference dyadic_level")
+    cells = _integer(v["maximum_cells"], name="reference maximum_cells")
+    terms = _integer(v["maximum_cell_terms"], name="reference maximum_cell_terms")
+    if v["route"] == "fixed_scale_censored" and fixed and censored:
+        return (
+            ReferenceControls(
+                extent=extent,
+                dyadic_level=level,
+                maximum_cells=cells,
+                maximum_cell_terms=terms,
+                maximum_log_ratio=maximum_log_ratio,
+            ),
+            None,
+        )
+    if v["route"] == "estimated_scale" and not fixed:
+        return (
+            None,
+            EstimatedScaleControls(
+                extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms
+            ),
+        )
+    msg = "deterministic reference route must match the classified lognormal model and scale"
+    raise ValueError(msg)
+
+
 def _precision(
-    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool
+    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool, censored: bool
 ) -> AuditSettings | None:
     if raw == {"mode": "not_assessed"}:
         return None
@@ -291,10 +328,21 @@ def _precision(
             "requests",
         }
     )
+    reference_mode = isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == REFERENCE_PRECISION_MODE
+    if reference_mode:
+        keys = keys | {"reference_controls"}
     v = _object(raw, keys, name="precision")
-    if v["mode"] != "fixed_budget":
-        msg = "precision mode must explicitly be not_assessed or fixed_budget"
+    if v["mode"] not in ("fixed_budget", REFERENCE_PRECISION_MODE):
+        msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
+    maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
+    fixed_controls, estimated_controls = (
+        _reference_controls(
+            v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
+        )
+        if reference_mode
+        else (None, None)
+    )
     requests = tuple(
         _precision_request(item, outputs, fixed=fixed) for item in _items(v["requests"], name="precision requests")
     )
@@ -314,8 +362,10 @@ def _precision(
         alpha=_level(v["alpha"], name="alpha"),
         minimum_side_count=_integer(v["minimum_side_count"], name="minimum_side_count"),
         minimum_side_ess=_number(v["minimum_side_ess"], name="minimum_side_ess"),
-        maximum_log_ratio=_number(v["maximum_log_ratio"], name="maximum_log_ratio"),
+        maximum_log_ratio=maximum_log_ratio,
         criterion_source=_text(v["criterion_source"], name="criterion_source"),
+        censored_reference_controls=fixed_controls,
+        estimated_scale_reference_controls=estimated_controls,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)
@@ -414,6 +464,31 @@ def _json(value: object) -> str:
     return json.dumps(value, allow_nan=False, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
+def _replayed_log_moments(result: AnalysisResult, audit: PrecisionAudit) -> AnalysisResult:
+    """Use the admitted log-space arithmetic on the identical primary stream.
+
+    Do not select estimates by acceptance state or resurrect an omitted output.
+    The exact original settings/seed and model/proposal identify the replay.
+    """
+    if audit.plan.estimated_scale_reference_controls is None:
+        return result
+    estimates = {
+        (output.request.non_exceedance, output.request.log_moment): output.estimate
+        for output in audit.attempts[0].outputs
+        if output.request.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT
+        and output.estimate is not None
+    }
+    points = []
+    for point in result.values:
+        estimate = estimates.get((point.input_probability, point.log10_moment_kind))
+        points.append(
+            replace(point, value=estimate)
+            if point.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT and estimate is not None
+            else point
+        )
+    return replace(result, values=tuple(points))
+
+
 def calculate_bayesian(
     raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
 ) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
@@ -430,7 +505,16 @@ def calculate_bayesian(
     proposal_settings = _proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
     outputs = _outputs(v["outputs"])
-    audit_settings = _precision(v["precision"], sampling, outputs, fixed=model.fixed_log_sd is not None)
+    audit_settings = _precision(
+        v["precision"],
+        sampling,
+        outputs,
+        fixed=model.fixed_log_sd is not None,
+        censored=any(
+            row.kind in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            for row in model.series.annual
+        ),
+    )
     provenance = RunProvenance(
         compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
         method_id="quantile-estimands",
@@ -491,6 +575,8 @@ def calculate_bayesian(
             plan=audit_settings.plan,
             requests=audit_settings.requests,
         )
+    if audit is not None:
+        result = _replayed_log_moments(result, audit)
     precision_status = "not_assessed" if audit is None else f"selected_audit_estimates_{audit.state.value}"
     result = replace(
         result,
@@ -558,6 +644,11 @@ def calculate_bayesian(
     if audit is not None and audit_settings is not None:
         settings["precision_scheduled_draws_including_report"] = audit.plan.total_draws + sampling.draw_count
         settings["precision_report_scalar_reservation"] = audit_settings.report_scalar_reservation
+        if (
+            audit.plan.censored_reference_controls is not None
+            or audit.plan.estimated_scale_reference_controls is not None
+        ):
+            settings["precision_reference_mode"] = REFERENCE_PRECISION_MODE
     return result, settings
 
 
