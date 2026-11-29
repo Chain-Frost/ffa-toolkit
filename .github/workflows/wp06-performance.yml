@@ -1,0 +1,72 @@
+# Validation-only receipt. Do not merge or use this branch as a production base.
+name: WP06 exact-head performance comparison
+on:
+  push:
+    branches: [validation/issue-5-pr65-performance]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    name: WP06 benchmark (Ubuntu Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout validation harness
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          path: harness
+      - name: Checkout exact production head
+        uses: actions/checkout@v6
+        with:
+          ref: 7e07b08e37835a5d8a99b0a516a8833c196b8044
+          fetch-depth: 1
+          persist-credentials: false
+          path: production
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: production/pyproject.toml
+      - name: Verify head and install existing pinned requirements
+        working-directory: production
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "7e07b08e37835a5d8a99b0a516a8833c196b8044"
+          python -m pip install -e ".[dev]"
+      - name: Fixed-scale inverse and estimated-scale installed benchmarks
+        working-directory: production
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          PYTHONHASHSEED: "0"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wp06"
+          for level in 4 6 8; do
+            python ../harness/validation/wp06_benchmark.py fixed "$level" "$RUNNER_TEMP/wp06/fixed-$level.json"
+          done
+          for level in 1 2; do
+            python ../harness/validation/wp06_benchmark.py estimated "$level" "$RUNNER_TEMP/wp06/estimated-$level.json"
+          done
+      - name: Profile the installed precision regression tests
+        working-directory: production
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pytest tests/test_wp08_installed_precision.py --durations=0 -q | tee "$RUNNER_TEMP/wp06/pytest-durations.txt"
+      - name: Preserve all numerical and timing receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp06-performance-receipts
+          path: ${{ runner.temp }}/wp06/
+          if-no-files-found: warn
+          retention-days: 30
