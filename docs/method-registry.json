@@ -268,7 +268,8 @@
       "implementation_evidence": [
         "Partial internal mathematical implementation in src/ffa_methods/likelihood.py; synthetic and pinned Normal interval tests in tests/test_likelihood.py",
         "Exact/censored rows, specified count-only historical groups with multiplicity and year-labelled measured exceedances; exposure-overlap checks",
-        "Numerical interval fallback requires demonstrated convergence; not evidence of Flike 5.0.306.0 target semantics"
+        "Numerical interval fallback requires demonstrated convergence; not evidence of Flike 5.0.306.0 target semantics",
+        "Candidate explicit typed disjoint systematic, counted and historical exposure binding to the fixed-log-SD lognormal importance sampler; independent mixed-exposure reference and actual-sampler regression specified; repository acceptance pending. See work/historical-exposure-posterior.md."
       ],
       "evidence_gaps": [
         "No verified file3.10 classification, actual target censor/threshold rule or matched native Flike likelihood run",
