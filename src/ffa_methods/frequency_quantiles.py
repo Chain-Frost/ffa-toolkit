@@ -8,11 +8,14 @@ from math import isfinite
 from typing import cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning, ResultPoint
+from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_SOURCE_FORMAT
+from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION
+from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
 
 BAYESIAN_PLOT_SCHEMA = "ffa-lognormal-bayesian/1"
 BOUNDED_SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_PLOT_SCHEMA = "ffa-gumbel-gp-bayesian/1"
-BAYESIAN_PLOT_SCHEMAS = (BAYESIAN_PLOT_SCHEMA, BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA)
+BAYESIAN_PLOT_SCHEMAS = (BAYESIAN_PLOT_SCHEMA, BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA, EXPOSURE_SETTINGS_SCHEMA)
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
 POSTERIOR_LIMIT = ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT
 POSTERIOR_CONSTRUCTION = "WP06 left-continuous weighted empirical inverse CDF; Flike interpolation unverified"
@@ -181,20 +184,26 @@ def bayesian_quantile_rows(
 ) -> tuple[QuantilePlotRow, ...]:
     """Select only design quantiles and their actual pointwise posterior limits."""
     identity = (settings.get("schema_version"), settings.get("estimator"), result.provenance.method_version)
-    if (
+    systematic = (
         identity
-        not in (
+        in (
             (BAYESIAN_PLOT_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
             (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gumbel_bayesian", "gumbel-fixed-location-gp-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gp_annual_maxima_bayesian", "gumbel-fixed-location-gp-posterior/1"),
         )
-        or settings.get("source_format") != "year_ams_csv"
-        or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE
-        or result.provenance.method_id != "quantile-estimands"
-    ):
-        msg = "Bayesian frequency plotting requires the admitted exact systematic Year,AMS workflow"
+        and settings.get("source_format") == "year_ams_csv"
+        and settings.get("source_classification") == BAYESIAN_PLOT_SOURCE
+    )
+    exposure = (
+        identity == (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION)
+        and settings.get("source_format") == EXPOSURE_SOURCE_FORMAT
+        and settings.get("source_classification") == EXPOSURE_CLASSIFICATION
+        and settings.get("single_threshold_plot_admitted") is True
+    )
+    if not (systematic or exposure) or result.provenance.method_id != "quantile-estimands":
+        msg = "Bayesian frequency plotting requires the admitted exact systematic or classified single-threshold workflow"
         raise ValueError(msg)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
@@ -210,6 +219,9 @@ def bayesian_quantile_rows(
         row = _plot_row(point, record, index, unit, requested)
         if settings.get("schema_version") == ADDITIONAL_PLOT_SCHEMA and row.precision_state != "not_assessed":
             msg = "Gumbel/GP plot precision must remain unassessed"
+            raise ValueError(msg)
+        if exposure and row.precision_state != "not_assessed":
+            msg = "classified exposure plot precision must remain unassessed"
             raise ValueError(msg)
         groups[row.f].append(row)
     for f, rows in groups.items():
