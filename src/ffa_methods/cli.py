@@ -6,7 +6,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ffa_methods import __version__
-from ffa_methods.bayesian_workflow import ADDITIONAL_SCHEMA, BAYESIAN_SCHEMA, BAYESIAN_SCHEMAS, SHAPE_SCHEMA
+from ffa_methods.bayesian_workflow import (
+    ADDITIONAL_SCHEMA,
+    BAYESIAN_SCHEMA,
+    BAYESIAN_SCHEMAS,
+    SHAPE_SCHEMA,
+    SHARED_RATING_SCHEMA,
+)
 from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
 from ffa_methods.guidance import explain, method_manual, references
 from ffa_methods.reporting import validate_output_path, write_report_bundle
@@ -118,6 +124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             BAYESIAN_SCHEMA: "lognormal Bayesian",
             SHAPE_SCHEMA: "bounded-shape Bayesian",
             ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
+            SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
         }.get(str(settings["schema_version"]), "deterministic")
         print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
         return 0

@@ -33,7 +33,7 @@ from ffa_methods.contracts import (
 from ffa_methods.family_posterior import PosteriorFamily, exact_family_series
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
-from ffa_methods.importance_sampling import ExplicitSamplingControls, independent_importance_sample
+from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, independent_importance_sample
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
@@ -42,13 +42,21 @@ from ffa_methods.lognormal_posterior import (
     bind_exact_lognormal_csv,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_methods.rating_errors import JointRatingScenario
+from ffa_methods.rating_posterior import (
+    MEASUREMENT_LAW,
+    RatingEpochMembership,
+    SharedRatingLognormalPosterior,
+    execute_shared_rating_lognormal_posterior,
+)
 from ffa_methods.shape_posterior import BoundedShapePrior, ClassifiedShapePosterior, execute_shape_posterior
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
-BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA, ADDITIONAL_SCHEMA)
+SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
+BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA, ADDITIONAL_SCHEMA, SHARED_RATING_SCHEMA)
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
 _FIELDS = frozenset(
     {
@@ -418,6 +426,8 @@ def calculate_bayesian(
     raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
 ) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
+    if values.get("schema_version") == SHARED_RATING_SCHEMA:
+        return _calculate_shared_rating(raw_ams, raw_settings, values)
     if values.get("schema_version") == SHAPE_SCHEMA:
         return _calculate_shape(raw_ams, raw_settings, values)
     if values.get("schema_version") == ADDITIONAL_SCHEMA:
@@ -847,3 +857,146 @@ def _calculate_additional(
         "source_settings_file": "source-settings.json",
     }
     return replace(result, diagnostics=tuple(diag)), settings
+
+
+def _rating_membership(raw: object) -> RatingEpochMembership:
+    v = _object(raw, frozenset({"identifier", "source_record", "years"}), name="rating epoch")
+    return RatingEpochMembership(
+        identifier=_text(v["identifier"], name="epoch identifier"),
+        source_record=_text(v["source_record"], name="epoch source record"),
+        years=tuple(_integer(year, name="epoch year") for year in _items(v["years"], name="years", maximum=10000)),
+    )
+
+
+def _rating_offset(raw: object) -> tuple[str, float]:
+    v = _object(raw, frozenset({"epoch", "log_error"}), name="rating offset")
+    return _text(v["epoch"], name="offset epoch"), _number(v["log_error"], name="natural-log rating error")
+
+
+def _rating_scenario(raw: object) -> tuple[str, JointRatingScenario]:
+    v = _object(raw, frozenset({"identifier", "weight", "offsets"}), name="joint rating scenario")
+    return (
+        _text(v["identifier"], name="scenario identifier"),
+        JointRatingScenario(
+            weight=_number(v["weight"], name="scenario weight"),
+            log_error_by_epoch=tuple(_rating_offset(item) for item in _items(v["offsets"], name="scenario offsets")),
+        ),
+    )
+
+
+def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPosterior:
+    if v["estimator"] != "shared_rating_lognormal_bayesian":
+        msg = "explicit shared_rating_lognormal_bayesian estimator is required"
+        raise ValueError(msg)
+    if v["source_sha256"] != sha256(data).hexdigest():
+        msg = "shared-rating source SHA-256 does not match the supplied annual record bytes"
+        raise ValueError(msg)
+    if v["fixed_log_sd"] is None:
+        msg = "shared rating inference requires fixed log-flow SD"
+        raise ValueError(msg)
+    rating = _object(
+        v["rating"], frozenset({"measurement_law", "scenario_source", "epochs", "scenarios"}), name="rating settings"
+    )
+    if rating["measurement_law"] != MEASUREMENT_LAW:
+        msg = "unsupported rating measurement law"
+        raise ValueError(msg)
+    named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
+    return SharedRatingLognormalPosterior(
+        annual_model=_model(data, v),
+        measurement_law=MEASUREMENT_LAW,
+        membership=tuple(_rating_membership(item) for item in _items(rating["epochs"], name="rating epochs")),
+        scenario_source=_text(rating["scenario_source"], name="scenario source"),
+        scenario_sha256=sha256(_json(rating).encode("utf-8")).hexdigest(),
+        scenario_ids=tuple(identifier for identifier, _ in named),
+        scenarios=tuple(scenario for _, scenario in named),
+    )
+
+
+def _rating_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
+    v = _object(raw, frozenset({"law", "source", "coordinates", "means", "covariance"}), name="shared rating proposal")
+    named = tuple(_text(item, name="proposal coordinate") for item in _items(v["coordinates"], name="coordinates"))
+    if v["law"] != "normal" or named != coordinates:
+        msg = "shared rating proposal requires a Normal law in the exact ordered free coordinates"
+        raise ValueError(msg)
+    return ExplicitNormalProposal(
+        coordinates=named,
+        means=_vector(v["means"], name="proposal means"),
+        covariance=tuple(
+            _vector(item, name="proposal covariance row") for item in _items(v["covariance"], name="covariance")
+        ),
+        source=_text(v["source"], name="proposal source"),
+    )
+
+
+def _calculate_shared_rating(
+    data: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    v = _object(values, _FIELDS | {"source_sha256", "rating"}, name="shared rating Bayesian settings")
+    model = _rating_model(data, v)
+    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+        msg = "shared rating output precision must be not_assessed"
+        raise ValueError(msg)
+    outputs = _outputs(v["outputs"])
+    proposal = _rating_proposal(v["proposal"], model.coordinates)
+    sampling = _sampling(v["sampling"])
+    run = execute_shared_rating_lognormal_posterior(
+        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    annual = model.annual_model
+    result = wp06_output_analysis_result(
+        provenance=run.particles.provenance,
+        parameters=run.moments.parameters,
+        discharge_unit=annual.series.discharge_unit,
+        quantiles=tuple(
+            quantile_outputs(run.particles, p, model.kernel, interval_mass=outputs.interval_mass)
+            for p in outputs.probabilities
+        ),
+        probabilities=tuple(
+            probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
+            for q in outputs.discharges
+        ),
+        warnings=(
+            "Independent explicit shared log-multiplicative epoch measurement model, not native Flike-qualified.",
+            "Joint scenario weights are caller declarations, not a calibrated rating-error distribution.",
+            "Annual source bytes are hash-verified; source classifications and scenario provenance are caller assertions.",
+            "All flood-frequency outputs refer to unshifted true discharge, not measured discharge.",
+            "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
+        ),
+    )
+    diagnostics = (
+        RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
+        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
+        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
+        RunDiagnostic(name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"),
+        RunDiagnostic(
+            name=f"approximate_parameter_mean_mcse_{model.coordinates[0]}",
+            value=run.approximate_mean_mcse[0],
+            unit="source coordinate",
+        ),
+    )
+    settings: dict[str, str | int | float | bool | None] = {
+        "schema_version": SHARED_RATING_SCHEMA,
+        "estimator": "shared_rating_lognormal_bayesian",
+        "source_format": _text(v["source_format"], name="source format"),
+        "source": annual.source,
+        "source_sha256": annual.source_sha256,
+        "source_classification": annual.source_classification,
+        "discharge_unit": annual.series.discharge_unit,
+        "year_definition": annual.series.year_definition,
+        "reference_discharge": annual.reference_discharge,
+        "fixed_log_sd": annual.fixed_log_sd,
+        "measurement_law": model.measurement_law,
+        "prediction_quantity": "true_discharge",
+        "scenario_source": model.scenario_source,
+        "rating_settings_sha256": model.scenario_sha256,
+        "rating": _json(v["rating"]),
+        "prior": _json(v["prior"]),
+        "proposal": _json(v["proposal"]),
+        "sampling": _json(v["sampling"]),
+        "outputs": _json(v["outputs"]),
+        "random_stream": run.particles.random_stream_description,
+        "precision_status": "not_assessed",
+        "source_ams_file": "source-ams.csv",
+        "source_settings_file": "source-settings.json",
+    }
+    return replace(result, diagnostics=diagnostics), settings
