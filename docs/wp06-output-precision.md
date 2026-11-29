@@ -510,3 +510,7 @@ complete reference intervals and source and proposal identities. The
 at expected source coordinates and the mean of log10 design quantiles.
 Centered log10 SD, general posterior and predictive inverse endpoints,
 and installed reference controls remain open.
+
+### Centered estimated-scale log10 standard deviation (candidate)
+
+See [centered reference construction](work/wp06-estimated-scale-log-moments.md) and [runtime centered SD audit](work/wp06-estimated-scale-sd-audit.md). The new opt-in path fixes a natural-log centering constant before sampling, encloses both centered moments, and requires the complete deterministic and replicate intervals to meet the declared precision checks. Posterior SD is still not numerical integration error. No installed settings or default admission change.
