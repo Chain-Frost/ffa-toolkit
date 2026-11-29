@@ -19,6 +19,7 @@ from ffa_methods.frequency_quantiles import (
     BOOTSTRAP_LIMIT,
     BOUNDED_SHAPE_SCHEMA,
     DETERMINISTIC_SCHEMAS,
+    FIXED_SHAPE_PLOT_SCHEMA,
     POSTERIOR_LIMIT,
     SELECTED_SCHEMA,
     QuantilePlotRow,
@@ -184,6 +185,13 @@ def _fit_label(settings: Mapping[str, object]) -> str:
             if settings["estimator"] == "gev_bayesian"
             else "Log-Pearson III Bayesian fit, estimated bounded skew"
         )
+    if settings["schema_version"] == FIXED_SHAPE_PLOT_SCHEMA:
+        gev = settings["estimator"] == "gev_bayesian"
+        family = "GEV" if gev else "Log-Pearson III"
+        shape = "EVT xi" if gev else "log-flow skew"
+        fixed = settings["fixed_log_scale"]
+        scale = "estimated log-scale" if fixed is None else f"fixed log-scale={fixed}"
+        return f"{family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, {scale}"
     if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
         if settings["estimator"] == "gumbel_bayesian":
             return "Gumbel Bayesian fit, estimated location and log-scale"

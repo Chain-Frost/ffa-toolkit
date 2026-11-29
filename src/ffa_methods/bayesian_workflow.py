@@ -30,7 +30,18 @@ from ffa_methods.contracts import (
     RunDiagnostic,
     RunProvenance,
 )
-from ffa_methods.family_posterior import PosteriorFamily, exact_family_series
+from ffa_methods.family_posterior import (
+    GEV_LOCATION,
+    GEV_LOG_SCALE,
+    LP3_LOG_SD,
+    LP3_MEAN,
+    ClassifiedEstimatedScalePosterior,
+    ClassifiedFixedFamilyPosterior,
+    PosteriorFamily,
+    exact_family_series,
+    execute_estimated_scale_posterior,
+    execute_fixed_family_posterior,
+)
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
 from ffa_methods.importance_sampling import ExplicitSamplingControls, independent_importance_sample
@@ -48,7 +59,8 @@ from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
-BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA, ADDITIONAL_SCHEMA)
+FIXED_SHAPE_SCHEMA = "ffa-fixed-shape-bayesian/1"
+BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA, ADDITIONAL_SCHEMA, FIXED_SHAPE_SCHEMA)
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
 _FIELDS = frozenset(
     {
@@ -422,6 +434,8 @@ def calculate_bayesian(
         return _calculate_shape(raw_ams, raw_settings, values)
     if values.get("schema_version") == ADDITIONAL_SCHEMA:
         return _calculate_additional(raw_ams, raw_settings, values)
+    if values.get("schema_version") == FIXED_SHAPE_SCHEMA:
+        return _calculate_fixed_shape(raw_ams, raw_settings, values)
     v = _object(values, _FIELDS, name="Bayesian settings")
     if v["schema_version"] != BAYESIAN_SCHEMA or v["estimator"] != "lognormal_bayesian":
         msg = "explicit Bayesian lognormal schema and estimator are required"
@@ -847,3 +861,183 @@ def _calculate_additional(
         "source_settings_file": "source-settings.json",
     }
     return replace(result, diagnostics=tuple(diag)), settings
+
+
+def _fixed_shape_model(
+    data: bytes, v: dict[str, object]
+) -> ClassifiedFixedFamilyPosterior | ClassifiedEstimatedScalePosterior:
+    families = {"gev_bayesian": PosteriorFamily.GEV, "lp3_bayesian": PosteriorFamily.LP3}
+    estimator = _text(v["estimator"], name="estimator")
+    if estimator not in families:
+        msg = "expected gev_bayesian or lp3_bayesian for fixed-shape inference"
+        raise ValueError(msg)
+    family = families[estimator]
+    unit = _text(v["discharge_unit"], name="discharge unit")
+    if unit in {"years", "probability"}:
+        msg = "discharge_unit must name a physical flow unit"
+        raise ValueError(msg)
+    year = _text(v["year_definition"], name="year definition")
+    if v["source_format"] == "classified_systematic_csv":
+        series = ObservationSeries(
+            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
+        )
+    elif v["source_format"] == "year_ams_csv":
+        series = exact_family_series(data, unit, year)
+    else:
+        msg = "unsupported fixed-shape Bayesian source format"
+        raise ValueError(msg)
+    fixed_scale = _optional_number(v["fixed_log_scale"], name="fixed log scale")
+    coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if family == PosteriorFamily.GEV else (LP3_MEAN, LP3_LOG_SD)
+    if fixed_scale is not None:
+        coordinates = coordinates[:1]
+    source = _text(v["source"], name="source")
+    classification = _text(v["source_classification"], name="source classification")
+    digest = sha256(data).hexdigest()
+    reference = _optional_number(v["reference_discharge"], name="reference discharge")
+    shape = _number(v["fixed_shape"], name="fixed shape")
+    prior = _prior(v["prior"], coordinates, family_label=family.value)
+    if fixed_scale is None:
+        return ClassifiedEstimatedScalePosterior(
+            family=family,
+            series=series,
+            source=source,
+            source_classification=classification,
+            source_sha256=digest,
+            reference_discharge=reference,
+            fixed_shape=shape,
+            prior=prior,
+        )
+    return ClassifiedFixedFamilyPosterior(
+        family=family,
+        series=series,
+        source=source,
+        source_classification=classification,
+        source_sha256=digest,
+        reference_discharge=reference,
+        fixed_shape=shape,
+        fixed_log_scale=fixed_scale,
+        prior=prior,
+    )
+
+
+def _calculate_fixed_shape(
+    data: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_log_scale", "fixed_shape"}
+    v = _object(values, fields, name="fixed-shape Bayesian settings")
+    model = _fixed_shape_model(data, v)
+    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+        msg = "fixed-shape family output precision must be not_assessed"
+        raise ValueError(msg)
+    prop = _proposal(v["proposal"], model.coordinates)
+    sampling = _sampling(v["sampling"])
+    outputs = _outputs(v["outputs"])
+    reasons = tuple(
+        model.raw_mean_undefined_reason(p) if isinstance(model, ClassifiedEstimatedScalePosterior) else None
+        for p in outputs.probabilities
+    )
+    if isinstance(model, ClassifiedEstimatedScalePosterior):
+        executed = execute_estimated_scale_posterior(
+            model, starting_point=prop.start, curvature=prop.controls, sampling=sampling, gamma=prop.gamma
+        )
+    else:
+        executed = execute_fixed_family_posterior(
+            model, starting_point=prop.start, curvature=prop.controls, sampling=sampling, gamma=prop.gamma
+        )
+    run = executed.sampling
+    construction = executed.construction
+    is_gev = model.family == PosteriorFamily.GEV
+    fixed_scale = model.fixed_log_scale if isinstance(model, ClassifiedFixedFamilyPosterior) else None
+    shape_name = "EVT xi" if is_gev else "log-flow skew"
+    warnings = [
+        "Independent explicitly configured fixed-shape Bayesian fit; not native Flike-qualified.",
+        "Source classification, unit, year definition and prior provenance are caller assertions.",
+        "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
+        f"{shape_name}={model.fixed_shape} is a fixed assumption, not an estimated parameter.",
+        "Local curvature and global weight gates do not establish coverage or output-specific precision.",
+    ]
+    if fixed_scale is not None:
+        warnings.append(f"Log-scale={fixed_scale} is a fixed assumption, not an estimated parameter.")
+    elif not is_gev:
+        warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
+    probabilities = tuple(
+        probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
+        for q in outputs.discharges
+    )
+    if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
+        msg = "sampled mixture cannot resolve a mathematically positive expected tail"
+        raise ValueError(msg)
+    quantiles = tuple(
+        quantile_outputs(
+            run.particles,
+            p,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reason=reason,
+            direct_upper_tail=True,
+            log_undefined_reason="population positivity of GEV design quantiles has not been admitted for log10 moments"
+            if is_gev
+            else None,
+        )
+        for p, reason in zip(outputs.probabilities, reasons, strict=True)
+    )
+    if not is_gev and any(
+        q.nonpositive_quantile_weight > 0
+        or min(q.at_expected_parameters, q.predictive_quantile, *q.probability_limits) <= 0
+        for q in quantiles
+    ):
+        msg = "positive LP3 design quantile is not representable in raw discharge"
+        raise ValueError(msg)
+    result = wp06_output_analysis_result(
+        provenance=replace(
+            run.particles.provenance, method_id="quantile-estimands", settings_sha256=sha256(raw_settings).hexdigest()
+        ),
+        parameters=run.moments.parameters,
+        discharge_unit=model.series.discharge_unit,
+        quantiles=quantiles,
+        probabilities=probabilities,
+        warnings=warnings,
+    )
+    diagnostics = [
+        RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
+        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
+        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
+        RunDiagnostic(name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"),
+        RunDiagnostic(name="local_scaled_gradient_norm", value=construction.scaled_gradient_norm, unit="dimensionless"),
+        RunDiagnostic(name="local_scaled_condition", value=construction.scaled_condition, unit="dimensionless"),
+    ]
+    diagnostics.extend(
+        RunDiagnostic(
+            name=f"covariance_{name}_{model.coordinates[j]}",
+            value=run.moments.covariance[i][j],
+            unit="product of named coordinate units",
+        )
+        for i, name in enumerate(model.coordinates)
+        for j in range(i, len(model.coordinates))
+    )
+    settings: dict[str, str | int | float | bool | None] = {
+        "schema_version": FIXED_SHAPE_SCHEMA,
+        "estimator": _text(v["estimator"], name="estimator"),
+        "source": model.source,
+        "source_format": _text(v["source_format"], name="source format"),
+        "source_classification": model.source_classification,
+        "year_definition": model.series.year_definition,
+        "discharge_unit": model.series.discharge_unit,
+        "reference_discharge": model.reference_discharge,
+        "fixed_shape": model.fixed_shape,
+        "fixed_log_scale": fixed_scale,
+        "prior": _json(v["prior"]),
+        "proposal": _json(v["proposal"]),
+        "proposal_means": _json(construction.proposal.means),
+        "proposal_covariance": _json(construction.proposal.covariance),
+        "sampling": _json(v["sampling"]),
+        "outputs": _json(v["outputs"]),
+        "observation_counts": _json(
+            {kind.value: sum(row.kind == kind for row in model.series.annual) for kind in ObservationKind}
+        ),
+        "random_stream": run.particles.random_stream_description,
+        "precision_status": "not_assessed",
+        "source_ams_file": "source-ams.csv",
+        "source_settings_file": "source-settings.json",
+    }
+    return replace(result, diagnostics=tuple(diagnostics)), settings

@@ -6,7 +6,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ffa_methods import __version__
-from ffa_methods.bayesian_workflow import ADDITIONAL_SCHEMA, BAYESIAN_SCHEMA, BAYESIAN_SCHEMAS, SHAPE_SCHEMA
+from ffa_methods.bayesian_workflow import (
+    ADDITIONAL_SCHEMA,
+    BAYESIAN_SCHEMA,
+    BAYESIAN_SCHEMAS,
+    FIXED_SHAPE_SCHEMA,
+    SHAPE_SCHEMA,
+)
 from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
 from ffa_methods.guidance import explain, method_manual, references
 from ffa_methods.reporting import validate_output_path, write_report_bundle
@@ -20,7 +26,8 @@ def make_parser() -> argparse.ArgumentParser:
         description="FFA Toolkit: independent flood frequency analysis CLI.",
         epilog=(
             "Explicit settings for complete positive annual maxima support fixed-H GEV and ordinary L-moment fits, "
-            "selected-H GEV and parametric bootstrap. Explicit lognormal and bounded-shape GEV/LP3 Bayesian fits are available. "
+            "selected-H GEV and parametric bootstrap. Explicit lognormal and fixed- or bounded-shape GEV/LP3 "
+            "Bayesian fits are available. "
             "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits are also supported."
         ),
     )
@@ -117,6 +124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         mode = {
             BAYESIAN_SCHEMA: "lognormal Bayesian",
             SHAPE_SCHEMA: "bounded-shape Bayesian",
+            FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
             ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
         }.get(str(settings["schema_version"]), "deterministic")
         print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
