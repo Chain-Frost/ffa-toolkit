@@ -260,3 +260,4 @@ class AnalysisResult:
     fitted_gev_support: GEVFittedSupport | None = None
     precision_audit: PrecisionAudit | None = None
     candidate_gev_support: tuple[GEVFittedSupport, ...] = ()
+    undefined_quantile_means_at: tuple[float, ...] = ()

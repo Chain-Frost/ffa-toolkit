@@ -54,3 +54,23 @@ so that particular estimand is explicitly omitted rather than replaced by
 a finite simulated average. Other estimands are distinct, not substitutes.
 Neither example establishes native equivalence, engineering suitability
 or general tail precision.
+
+## Explicit Gumbel and GP annual-maximum examples
+
+Use the separately named `ffa-gumbel-gp-bayesian/1` schema with a supplied
+Gaussian prior in the free coordinates. Gumbel estimates location/log-scale;
+GP estimates log-scale at a stated fixed location and EVT shape. GP is a
+model of systematic annual maxima here, not a threshold-event rate model.
+
+```console
+ffa fit --ams docs/examples/bayesian-additional-ams.csv --settings docs/examples/bayesian-gumbel-settings.json --output gumbel-bayes
+ffa fit --ams docs/examples/bayesian-additional-ams.csv --settings docs/examples/bayesian-gp-settings.json --output gp-bayes
+```
+
+These generated settings and source CSV are included in the wheel. They
+explicitly select the supplied-prior Gaussian proposal and `not_assessed`
+output precision. See the [model and reference cases](../wp06-additional-family-posterior.md).
+Gumbel raw design moments exist but real log-design moments are undefined
+under the unbounded location prior. GP predictions are annual probabilities
+only for the stated annual-maximum model. Do not interpret them as POT
+probabilities. The worked examples exercise the packaged annual-maximum settings.

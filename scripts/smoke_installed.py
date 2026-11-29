@@ -236,7 +236,7 @@ def _check_gev_support_report(console: Path, output: Path, env: dict[str, str]) 
 
 def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Check real console execution from admitted synthetic bytes outside checkout."""
-    for kind in ("fixed", "censored"):
+    for kind in ("fixed", "censored", "shape"):
         ams = output / f"bayesian-{kind}-ams.csv"
         settings = output / f"bayesian-{kind}-settings.json"
         destination = output / f"bayesian-{kind}-report"
@@ -268,6 +268,14 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
             ):
                 msg = "installed fixed-scale Bayesian fit failed conjugate reference or selected-output audit"
                 raise RuntimeError(msg)
+        elif kind == "shape":
+            # Six reference SEs from the independent 3D posterior, fixed N=1600.
+            if (
+                not isclose(aep["value"], 0.16638535628, abs_tol=0.009655002185, rel_tol=0)
+                or aep["precision_state"] != "not_assessed"
+            ):
+                msg = "installed bounded-shape LP3 fit failed the 3D expected-AEP comparison"
+                raise RuntimeError(msg)
         elif (
             not isclose(doc["parameters"][0]["mean"], 0.003598304886871672, abs_tol=0.032)
             or not isclose(doc["parameters"][1]["mean"], -0.01338564667751898, abs_tol=0.012)
@@ -284,6 +292,7 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
             msg = "installed Bayesian same-environment seeded replay differs"
             raise RuntimeError(msg)
         _invoke(args, cwd=output, env=env, expected_code=2)
+        _check_classified_plot_request(kind, args, destination, output, env)
     bad_ams = output / "bayesian-invalid-ams.csv"
     bad_ams.write_bytes(b"Year,AMS\n2000,0\n")
     invalid_destination = output / "bayesian-invalid-report"
@@ -305,6 +314,49 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
     if invalid_destination.exists():
         msg = "invalid installed Bayesian input created an output bundle"
         raise RuntimeError(msg)
+
+
+def _check_classified_plot_request(
+    kind: str, args: list[str], destination: Path, output: Path, env: dict[str, str]
+) -> None:
+    plotted = output / f"bayesian-{kind}-frequency-report"
+    _invoke(
+        [*args[:-1], str(plotted), "--frequency-report"],
+        cwd=output,
+        env=env,
+        expected_code=0 if kind == "fixed" else 2,
+    )
+    if kind == "fixed":
+        _check_frequency_files(plotted, destination)
+    elif plotted.exists():
+        msg = "censored Bayesian frequency request created an unsupported report bundle"
+        raise RuntimeError(msg)
+
+
+def _check_additional_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the two new packaged schema examples with original source snapshots."""
+    ams = output / "bayesian-additional-ams.csv"
+    # Outward-rounded six reference SEs at the fixed 1600 draws.
+    for kind, reference, tolerance in (("gumbel", 0.29331642628, 0.012244), ("gp", 0.27525059730, 0.006926)):
+        settings = output / f"bayesian-{kind}-settings.json"
+        destination = output / f"bayesian-{kind}-report"
+        args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)]
+        _invoke(args, cwd=output, env=env, expected_code=0)
+        report = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+        rows = {row["meaning"]: row for row in report["results"]}
+        aep = rows["expected_annual_exceedance_probability"]
+        if (
+            report["method_qualification"] != "not_established_by_formatter"
+            or report["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+            or report["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or not isclose(aep["value"], reference, rel_tol=0, abs_tol=tolerance)
+            or aep["precision_state"] != "not_assessed"
+            or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        ):
+            msg = "installed Gumbel/GP posterior reference, source custody or precision state differs"
+            raise RuntimeError(msg)
+        _invoke(args, cwd=output, env=env, expected_code=2)
 
 
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:
@@ -332,7 +384,17 @@ def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str]
     config.write_text(json.dumps(settings), encoding="utf-8")
     target = output / "selected-h-report"
     _invoke(
-        [str(console), "fit", "--ams", str(ams), "--settings", str(config), "--output", str(target)],
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(ams),
+            "--settings",
+            str(config),
+            "--output",
+            str(target),
+            "--frequency-report",
+        ],
         cwd=output,
         env=env,
         expected_code=0,
@@ -344,6 +406,8 @@ def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str]
         or set(report["candidate_gev_support"]) != set("01234")
         or [point["probability_limit_side"] for point in report["results"]] != [None, "lower", "upper"]
         or len(attempts) != 24
+        or not (target / "frequency-coordinates.csv").is_file()
+        or 'data-interval="parametric_bootstrap"' not in (target / "frequency.svg").read_text(encoding="utf-8")
     ):
         msg = "installed selected-H CLI did not report five fitted supports, H=0, bootstrap limits and all attempts"
         raise RuntimeError(msg)
@@ -477,7 +541,9 @@ from pathlib import Path
 root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
-             "bayesian-censored-ams.csv", "bayesian-censored-settings.json"):
+             "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
+             "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
+             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
@@ -511,6 +577,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
+        _check_additional_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )
