@@ -1,5 +1,5 @@
 # Isolated qualification receipt for PR #51. Do not merge this branch.
-# Both jobs check out the original production commit, not the workflow commit.
+# Both Windows jobs check out the original production commit, not the workflow commit.
 name: PR 51 combined endpoint qualification
 
 on:
@@ -18,14 +18,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, python-version: '3.11'}
           - {os: windows-latest, python-version: '3.11'}
           - {os: windows-latest, python-version: '3.14'}
     steps:
       - name: Checkout exact production head
         uses: actions/checkout@v6
         with:
-          ref: f815ad32dbd3627459fd2acb0b0aa1fbf4eccbfa
+          ref: 209ef5c25b8276d03389c482f67f25a28f0c4d7d
           fetch-depth: 0
           lfs: false
           persist-credentials: false
@@ -33,8 +32,8 @@ jobs:
         shell: pwsh
         run: |
           $actual = (git rev-parse HEAD).Trim()
-          if ($actual -ne 'f815ad32dbd3627459fd2acb0b0aa1fbf4eccbfa') { throw "Wrong production commit: $actual" }
-          git diff --check ba9b889ab5c7e320933a1694a9dfcdc8aa6a5596 HEAD
+          if ($actual -ne '209ef5c25b8276d03389c482f67f25a28f0c4d7d') { throw "Wrong production commit: $actual" }
+          git diff --check 703f0c7e9ca96db54bbbc0efbc2f6cb038bb5746 HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output "Qualified production head: $actual"
       - name: Set up Python

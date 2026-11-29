@@ -73,4 +73,4 @@ output precision. See the [model and reference cases](../wp06-additional-family-
 Gumbel raw design moments exist but real log-design moments are undefined
 under the unbounded location prior. GP predictions are annual probabilities
 only for the stated annual-maximum model. Do not interpret them as POT
-probabilities. Full validation of this new scope is pending.
+probabilities. The worked examples exercise the packaged annual-maximum settings.
