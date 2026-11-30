@@ -127,3 +127,34 @@ hashes are retained. No historical/grouped exposure, rating errors,
 zero-mixture, no-prior/default law, native equivalence, precision
 extension or publication is admitted. #13 owns independent comparator
 review; #5 owns precision admission; #7 owns exact-record graphics.
+
+
+### Independent reference execution
+
+Independent Python/NumPy 2.3.5 scalar-law quadrature executed outside
+the production package. Independent standard-Normal axes with
+log-location mean ln(2.8), log-scale mean ln(2), marginal SD .16,
+zero correlation; 2-SD panels split at all moving lower and upper
+support transitions. Refinements: radius 10/order 24 and radius
+12/order 32. Tied exact and censored inputs reuse the synthetic
+additional-family example. The exact example has 3.2, 3.2, 3.5.
+
+| Record | EVT xi | Evidence | Expected AEP at q=4 | Six reference SEs (1600 draws) |
+| --- | ---: | ---: | ---: | ---: |
+| Classified | -.2 | .026442787586154592 | .4804374976902158 | .016922786846634383 |
+| Classified | 0 | .0219748076354864 | .511236932964021 | .015185781379382424 |
+| Classified | .2 | .018566333562803593 | .5372555239087704 | .013843891280188175 |
+| Exact | -.2 | .051678149430071735 | .5069156844499497 | .01727640825735458 |
+| Exact | 0 | .045146851431032094 | .5357229012668573 | .015665010145564588 |
+| Exact | .2 | .039920055006455665 | .5600659841214857 | .014410105872649872 |
+
+The two refinements agree to approximately binary64 rounding for
+these values. The test recomputes independent quadrature and compares
+actual production posterior evidence, log-coordinate means, raw design
+mean and AEP, plus probability-space checks at the posterior median,
+equal-tail and predictive quantile endpoints. It splits the integration
+at each moving design-indicator boundary. No comparison is made to
+native Flike. The installed exact-only smoke uses the outward-rounded
+six-SE AEP tolerance 0.014411. Actual source/installed qualification
+must be recorded from the candidate CI; the independently executed
+oracle does not establish production execution.
