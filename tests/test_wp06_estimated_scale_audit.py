@@ -581,9 +581,7 @@ def test_estimated_predictive_ratio_and_failed_stream_refusal() -> None:
         replace(plan, estimated_scale_reference_controls=None)
     # A valid but deliberately narrow proposal cannot establish ratio admission.
     narrow = replace(proposal, covariance=((0.0005, 0.0), (0.0, 0.002)))
-    audit = audit_lognormal_precision(
-        model=model, proposal=narrow, provenance=provenance, plan=plan, requests=requests
-    )
+    audit = audit_lognormal_precision(model=model, proposal=narrow, provenance=provenance, plan=plan, requests=requests)
     assert audit.attempted_count == 0
     assert audit.states == (PrecisionState.INDETERMINATE,) * 3 + (PrecisionState.UNDEFINED,)
     assert audit.estimated_scale_reference is not None
