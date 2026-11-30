@@ -8,22 +8,61 @@ from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 
 Bounds = tuple[Fraction, Fraction]
+_SCREEN_PRECISION = 24
+_REFERENCE_PRECISION = 80
 
 
-def _transform_bounds(value: float, *, logarithm: bool) -> Bounds:
+def _transform_bounds(value: float, *, logarithm: bool, precision: int = _REFERENCE_PRECISION) -> Bounds:
     """Enclose each transcendental transform of the exact binary64 input.
 
     Decimal ln and exp are correctly rounded. Enclose their results by the two
     adjacent decimals, then carry out all endpoint comparisons as rational operations.
+
+    For the finite nonzero ln/exp results used here, the 24-digit and 80-digit
+    contexts have the same exponent range. The coarse interval contains the
+    fine interval: the midpoint between two adjacent coarse decimals is
+    representable at the finer precision. Correct rounding and adjacent fine
+    decimals therefore cannot cross either coarse neighbour. Zero-log and
+    unit-exponential identities are exact in both contexts.
     """
     if logarithm and value == 1.0:
         return Fraction(0), Fraction(0)
     if not logarithm and value == 0.0:
         return Fraction(1), Fraction(1)
-    with localcontext(Context(prec=80)):
+    with localcontext(Context(prec=precision)):
         operand = Decimal(value)
         result = operand.ln() if logarithm else operand.exp()
         return Fraction(result.next_minus()), Fraction(result.next_plus())
+
+
+def _certified_coordinate(
+    low: Fraction, high: Fraction, edge: Fraction | None, *, lower_endpoint: bool
+) -> float | None:
+    """Return only a decision shared by every nested reference enclosure.
+
+    Uncertain support, overflow, a rounding-bin boundary or possible signed
+    zero must use the original 80-digit calculation. A proven interior
+    coordinate still undergoes the existing moving-endpoint distance check.
+    """
+    if edge is not None:
+        if lower_endpoint:
+            if high <= edge:
+                return -inf
+            if low <= edge:
+                return None
+        else:
+            if low >= edge:
+                return inf
+            if high >= edge:
+                return None
+    try:
+        z = float(low)
+        rounded_high = float(high)
+    except OverflowError:
+        return None
+    if not isfinite(z) or z == 0.0 or z != rounded_high:
+        return None
+    return z
 
 
 class EstimatedScaleKernel:
@@ -42,21 +81,34 @@ class EstimatedScaleKernel:
             unit = LogPearsonIII(LogCoordinates(0.0, 0.0), raw.skew)
             self._law = unit.log_flow_law()
             self._reference = raw.log.reference_discharge
-            self._reference_log = _transform_bounds(self._reference, logarithm=True)
+            self._reference_log = _transform_bounds(
+                self._reference, logarithm=True, precision=_SCREEN_PRECISION
+            )
             self._mean = Fraction(raw.log.mean)
             self._eta = raw.log.log_sd
             slope = Fraction(raw.skew) / 2
-        self._scale = _transform_bounds(self._eta, logarithm=False)
+        self._scale = _transform_bounds(self._eta, logarithm=False, precision=_SCREEN_PRECISION)
         self._edge = -1 / slope if slope else None
         self._lower_endpoint = slope > 0
 
-    def _statistic(self, flow: float) -> Bounds:
+    def _statistic(self, flow: float, *, reference: bool) -> Bounds:
         if self._reference is None:
             return Fraction(flow), Fraction(flow)
         if flow == self._reference:
             return Fraction(0), Fraction(0)
-        lower, upper = _transform_bounds(flow, logarithm=True)
-        return lower - self._reference_log[1], upper - self._reference_log[0]
+        precision = _REFERENCE_PRECISION if reference else _SCREEN_PRECISION
+        reference_log = (
+            _transform_bounds(self._reference, logarithm=True) if reference else self._reference_log
+        )
+        lower, upper = _transform_bounds(flow, logarithm=True, precision=precision)
+        return lower - reference_log[1], upper - reference_log[0]
+
+    def _coordinate_bounds(self, flow: float, *, reference: bool) -> Bounds:
+        lower, upper = self._statistic(flow, reference=reference)
+        lower -= self._mean
+        upper -= self._mean
+        scale = _transform_bounds(self._eta, logarithm=False) if reference else self._scale
+        return lower / scale[0 if lower < 0 else 1], upper / scale[1 if upper < 0 else 0]
 
     def _standardized(self, flow: float) -> float:
         if isnan(flow):
@@ -66,11 +118,16 @@ class EstimatedScaleKernel:
             return -inf
         if not isfinite(flow):
             return flow
-        lower, upper = self._statistic(flow)
-        lower -= self._mean
-        upper -= self._mean
-        low = lower / self._scale[0 if lower < 0 else 1]
-        high = upper / self._scale[1 if upper < 0 else 0]
+        low, high = self._coordinate_bounds(flow, reference=False)
+        z = _certified_coordinate(low, high, self._edge, lower_endpoint=self._lower_endpoint)
+        if z is not None:
+            if isfinite(z):
+                self._check_interior(z)
+            return z
+        return self._reference_coordinate(*self._coordinate_bounds(flow, reference=True))
+
+    def _reference_coordinate(self, low: Fraction, high: Fraction) -> float:
+        """Original 80-digit support/rounding/refusal path."""
         if self._edge is not None:
             if self._lower_endpoint and high <= self._edge:
                 return -inf

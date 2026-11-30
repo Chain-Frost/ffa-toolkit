@@ -5,6 +5,8 @@ from math import exp, expm1, inf, isfinite, isnan, log, log1p, ulp
 
 from ffa_methods.distributions import GeneralizedPareto
 from ffa_methods.estimated_scale_kernel import (
+    _SCREEN_PRECISION,  # pyright: ignore[reportPrivateUsage]
+    _certified_coordinate,  # pyright: ignore[reportPrivateUsage]
     _transform_bounds,  # pyright: ignore[reportPrivateUsage]  # existing checked scale transform
 )
 from ffa_methods.lognormal_posterior import PosteriorBindingError
@@ -20,7 +22,7 @@ class FixedLocationGPKernel:
 
     def __init__(self, raw: GeneralizedPareto) -> None:
         self.raw = raw
-        self._scale = _transform_bounds(raw.log_scale, logarithm=False)
+        self._scale = _transform_bounds(raw.log_scale, logarithm=False, precision=_SCREEN_PRECISION)
         self._edge = -1 / Fraction(raw.xi) if raw.xi < 0 else None
 
     def _standardized(self, discharge: float) -> float:
@@ -34,8 +36,15 @@ class FixedLocationGPKernel:
         if discharge == inf:
             return inf
         delta = Fraction(discharge) - Fraction(self.raw.location)
-        low = delta / self._scale[1]
-        high = delta / self._scale[0]
+        z = _certified_coordinate(delta / self._scale[1], delta / self._scale[0], self._edge, lower_endpoint=False)
+        if z is not None and z > 0:
+            self._check_interior(z)
+            return z
+        scale = _transform_bounds(self.raw.log_scale, logarithm=False)
+        return self._reference_coordinate(delta / scale[1], delta / scale[0])
+
+    def _reference_coordinate(self, low: Fraction, high: Fraction) -> float:
+        """Original 80-digit support/rounding/refusal path."""
         if self._edge is not None and low >= self._edge:
             return inf
         try:
@@ -47,10 +56,13 @@ class FixedLocationGPKernel:
         if not resolved:
             msg = "unresolved standardized GP coordinate"
             raise PosteriorBindingError(msg)
-        if self._edge is not None and self._edge - Fraction(z) <= 32 * Fraction(ulp(z)):
+        self._check_interior(z)
+        return z
+
+    def _check_interior(self, z: float) -> None:
+        if isfinite(z) and self._edge is not None and self._edge - Fraction(z) <= 32 * Fraction(ulp(z)):
             msg = "unresolved interior GP endpoint distance"
             raise PosteriorBindingError(msg)
-        return z
 
     def _log_survival(self, z: float) -> float:
         if z <= 0:
