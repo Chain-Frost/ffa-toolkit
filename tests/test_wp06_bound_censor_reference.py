@@ -479,7 +479,7 @@ def test_fixed_censored_return_period_limits_use_direct_beta_reference() -> None
         target = Decimal(1 - requests[index].inverse_level if reference.survival else requests[index].inverse_level)
         for side, endpoint in enumerate(reference.endpoints):
             p = 1 / Fraction(endpoint.return_period)
-            oracle = 2 * p - p**2 if reference.survival else (1 - p)**2
+            oracle = 2 * p - p**2 if reference.survival else (1 - p) ** 2
             assert endpoint.probability is not None
             bounds = endpoint.probability
             assert Fraction(bounds.lower) <= oracle <= Fraction(bounds.upper)

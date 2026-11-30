@@ -56,9 +56,7 @@ class ReturnPeriodIndicator:
             return _ONE if self.request.survival else _ZERO
         return _UNIT
 
-    def sample_values(
-        self, draws: tuple[tuple[float, ...], ...], *, fixed_log_sd: float | None
-    ) -> tuple[float, ...]:
+    def sample_values(self, draws: tuple[tuple[float, ...], ...], *, fixed_log_sd: float | None) -> tuple[float, ...]:
         """Unresolved individual draws refuse; genuine indicator zeros are allowed."""
         a = _Arithmetic()
         values: list[float] = []
