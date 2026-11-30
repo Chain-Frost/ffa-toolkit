@@ -1,0 +1,55 @@
+{
+  "schema_version": "ffa-classified-exposure-lognormal/1",
+  "estimator": "classified_exposure_lognormal_bayesian",
+  "source_format": "classified_exposure_json",
+  "source_sha256": "REPLACE_WITH_LIKELIHOOD_SOURCE_JSON_SHA256",
+  "reference_discharge": 100,
+  "fixed_log_sd": 0,
+  "prior": {
+    "mode": "supplied",
+    "source": "Synthetic supplied Gaussian prior",
+    "coordinates": [
+      "lognormal.mean_loge_flow"
+    ],
+    "means": [
+      0
+    ],
+    "covariance": [
+      [
+        1
+      ]
+    ]
+  },
+  "proposal": {
+    "source": "Synthetic explicit Normal proposal",
+    "coordinates": [
+      "lognormal.mean_loge_flow"
+    ],
+    "means": [
+      -0.26
+    ],
+    "covariance": [
+      [
+        0.09
+      ]
+    ]
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 4000,
+    "random_seed": 87,
+    "minimum_effective_size": 2500,
+    "maximum_single_weight": 0.01
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.9,
+      0.99
+    ],
+    "discharges": [
+      100
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": null
+}
