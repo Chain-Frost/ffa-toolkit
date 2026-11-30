@@ -1,9 +1,8 @@
-# WP04 operational evidence register — existing counts
+# WP04 operational evidence register
 
-Status: reanalysis of accepted #32/#40 evidence and isolated numerical checks; installed qualification pending.
+Status: frozen hosted operational study executed and audited; corrected-head quality validation and independent scientific review pending.
 Source revision `b17c0ef1e17305e72c5b355fad7c1c4984ee8367`. Protocol: [prospective operational qualification](wp04-operational-qualification-protocol.md).
-No changes to scientific gates. This register is incomplete until new protocol results and
-independent scientific review are recorded.
+No changes to scientific gates. This register records bounded evidence, including failed and indeterminate operational criteria; it does not establish universal availability or native equivalence.
 
 ## Uncertainty in the retained production study
 
@@ -199,17 +198,258 @@ development script and has not completed pinned lint/format/type/build,
 installed execution or review. Raw isolated records, attempt rows and
 profile are retained separately; no restricted data were used.
 
-## Remaining qualification
+## Frozen hosted study — Python 3.11
 
-- Complete the frozen n=30/50 installed screen and same-draw installed checks;
-  the first-record and isolated covariance checks above are supplementary.
-- Execute the installed bootstrap matrix, coverage pilot, dedicated-machine
-  benchmarks and B=24 profile; check exit status, point-fit retention,
-  full ledger and endpoint uncertainty. Diagnose any discrepancies without
-  changing seeds or gates. Preserve all attempted records and refusals.
-- Confirm the qualified domain and explicit indeterminate/failed criteria.
-  Complete Python 3.11 pinned checks, coordinate 3.14/platform acceptance,
-  and obtain independent scientific review. The existing proposed usability
-  thresholds are review criteria only, not new runtime gates.
-- Native qualification remains with Agent G; no native defaults or
-  compatibility inferred here.
+[Workflow run 46289623380](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46289623380)
+executed all five stages sequentially on 29 November 2026, at source commit
+`4d7f6c15a239abd7cdaca50b17d40d0c3c849a6f`, before any audit-script quality fixes.
+The production source remained byte-identical to the baseline.
+Python 3.11.18, NumPy 2.4.6, SciPy 1.16.3; Ubuntu x86-64 Azure VM, AMD EPYC 9V74
+(4 exposed logical CPUs, 2 cores, 15 GiB RAM), one worker and all five declared
+thread limits set to 1. The exact non-editable wheel SHA-256 was
+`d91eb1b231b1f452109581ce4f31ad2faf15ccba921397d870f9f6927f233fe1`.
+No other workload ran within the qualification job; physical host contention
+cannot be excluded.
+
+**Custody:** [run artifact 15322614048](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46289623380/artifacts/15322614048)
+contains the original inputs, settings, reports, every installed attempt ledger,
+48-attempt replay records and quantile vectors, refusal stderr, timings, profiles,
+versions and manifests. Archive SHA-256
+`c73f3aa32357b37f4ec6d723e5976c19738e4feb06241bbad352841a6029dac3`
+matches GitHub's recorded digest. All five stage manifests were checked against
+5,319 files (4 covariance, 4,795 screen, 74 bootstrap, 202 coverage, 244 benchmark).
+The artifact expires 29 December 2026; retain the downloaded original separately.
+The other bootstrap runs retain complete attempt metadata rather than all raw
+simulated values; those streams are reproducible from their input record and
+declared RNG settings. No proprietary or native data are involved.
+
+### Installed screen and numerical replay
+
+All three same-draw covariance comparisons passed again (maximum relative
+discrepancy 5.17e-15, with the variance estimates and half-widths in the isolated
+table above reproduced). The full screen retained 120 originating records and
+480 installed calls. A total of 11 originating records were outside the fitted
+domain (44 calls); another eight calls refused on cutoff uncertainty; 428
+calls admitted, none with no-pass. No variance or other numerical refusals.
+Each seed had exactly the same admitted records and H selections at each cutoff.
+The two streams must not be pooled as independent observations.
+
+The first table reports the all-record domain refusal for each originating cell.
+
+| n | Generating ARR k | Domain refusal (95% Wilson) |
+| ---: | ---: | --- |
+| 30 | -0.3 | 0/20 [0.0, 16.1]% |
+| 30 | 0 | 1/20 [0.9, 23.6]% |
+| 30 | 0.3 | 7/20 [18.1, 56.7]% |
+| 50 | -0.3 | 1/20 [0.9, 23.6]% |
+| 50 | 0 | 1/20 [0.9, 23.6]% |
+| 50 | 0.3 | 1/20 [0.9, 23.6]% |
+
+Both seeds had the following identical marginal outcomes. Refusal includes
+domain and cutoff failures; the eligible-refusal denominator excludes only
+domain-ineligible records. Pair disagreement is conditional on admission by both
+streams. All intervals are marginal 95% Wilson, not simultaneous intervals.
+
+| n | k | Cutoff | All-record refusal | Refusal among eligible | Paired disagreement |
+| ---: | ---: | ---: | --- | --- | --- |
+| 30 | -0.3 | 1.96 | 1/20 [0.9, 23.6]% | 1/20 [0.9, 23.6]% | 0/19 [0.0, 16.8]% |
+| 30 | -0.3 | 2.5758293 | 0/20 [0.0, 16.1]% | 0/20 [0.0, 16.1]% | 0/20 [0.0, 16.1]% |
+| 30 | 0 | 1.96 | 1/20 [0.9, 23.6]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% |
+| 30 | 0 | 2.5758293 | 2/20 [2.8, 30.1]% | 1/19 [0.9, 24.6]% | 0/18 [0.0, 17.6]% |
+| 30 | 0.3 | 1.96 | 8/20 [21.9, 61.3]% | 1/13 [1.4, 33.3]% | 0/12 [0.0, 24.2]% |
+| 30 | 0.3 | 2.5758293 | 7/20 [18.1, 56.7]% | 0/13 [0.0, 22.8]% | 0/13 [0.0, 22.8]% |
+| 50 | -0.3 | 1.96 | 1/20 [0.9, 23.6]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% |
+| 50 | -0.3 | 2.5758293 | 1/20 [0.9, 23.6]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% |
+| 50 | 0 | 1.96 | 2/20 [2.8, 30.1]% | 1/19 [0.9, 24.6]% | 0/18 [0.0, 17.6]% |
+| 50 | 0 | 2.5758293 | 1/20 [0.9, 23.6]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% |
+| 50 | 0.3 | 1.96 | 1/20 [0.9, 23.6]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% |
+| 50 | 0.3 | 2.5758293 | 1/20 [0.9, 23.6]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% |
+
+Individual-H rejection and selection distributions are conditional on admission.
+Every entry applies separately to each of the two seeds. H counts in the final
+column are in H=0,1,2,3,4 order; no-pass count is zero throughout.
+The per-cell selected-H proportions and their marginal Wilson intervals can
+be reproduced from these counts with the formula above; unrounded values are
+retained in the six screen summary JSON files in the artifact.
+
+| n | k | Cutoff | Admitted | Rejected H=0 (95% CI) | H=1 | H=2 | H=3 | H=4 | Selected H counts |
+| ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- |
+| 30 | -0.3 | 1.96 | 19 | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 19, 0, 0, 0, 0 |
+| 30 | -0.3 | 2.5758293 | 20 | 0/20 [0.0, 16.1]% | 0/20 [0.0, 16.1]% | 0/20 [0.0, 16.1]% | 0/20 [0.0, 16.1]% | 0/20 [0.0, 16.1]% | 20, 0, 0, 0, 0 |
+| 30 | 0 | 1.96 | 19 | 2/19 [2.9, 31.4]% | 1/19 [0.9, 24.6]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 1/19 [0.9, 24.6]% | 17, 2, 0, 0, 0 |
+| 30 | 0 | 2.5758293 | 18 | 0/18 [0.0, 17.6]% | 0/18 [0.0, 17.6]% | 0/18 [0.0, 17.6]% | 0/18 [0.0, 17.6]% | 0/18 [0.0, 17.6]% | 18, 0, 0, 0, 0 |
+| 30 | 0.3 | 1.96 | 12 | 1/12 [1.5, 35.4]% | 0/12 [0.0, 24.2]% | 0/12 [0.0, 24.2]% | 0/12 [0.0, 24.2]% | 0/12 [0.0, 24.2]% | 11, 1, 0, 0, 0 |
+| 30 | 0.3 | 2.5758293 | 13 | 0/13 [0.0, 22.8]% | 0/13 [0.0, 22.8]% | 0/13 [0.0, 22.8]% | 0/13 [0.0, 22.8]% | 0/13 [0.0, 22.8]% | 13, 0, 0, 0, 0 |
+| 50 | -0.3 | 1.96 | 19 | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 1/19 [0.9, 24.6]% | 2/19 [2.9, 31.4]% | 2/19 [2.9, 31.4]% | 19, 0, 0, 0, 0 |
+| 50 | -0.3 | 2.5758293 | 19 | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 19, 0, 0, 0, 0 |
+| 50 | 0 | 1.96 | 18 | 1/18 [1.0, 25.8]% | 1/18 [1.0, 25.8]% | 1/18 [1.0, 25.8]% | 0/18 [0.0, 17.6]% | 0/18 [0.0, 17.6]% | 17, 0, 0, 1, 0 |
+| 50 | 0 | 2.5758293 | 19 | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 19, 0, 0, 0, 0 |
+| 50 | 0.3 | 1.96 | 19 | 2/19 [2.9, 31.4]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 1/19 [0.9, 24.6]% | 2/19 [2.9, 31.4]% | 17, 2, 0, 0, 0 |
+| 50 | 0.3 | 2.5758293 | 19 | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 0/19 [0.0, 16.8]% | 1/19 [0.9, 24.6]% | 19, 0, 0, 0, 0 |
+
+All 24 predeclared first-record comparisons and all 428 admitted installed
+report checks recorded zero discrepancies. Additionally, a read-only
+post-run audit (Python 3.13.5, mpmath 1.3.0 at 45 decimal digits, SciPy 1.17.0)
+re-evaluated ordered-subset rank moments and expected-maxima CDF expansions,
+using sample skew against population skew at the fitted domain endpoints for
+all five H. It independently confirmed all 120 eligibility classifications,
+all 428 admitted decisions and report input/settings hashes. The maximum
+absolute moment-ratio, signed-z and point-quantile discrepancies were respectively
+1.011e-13, 2.405e-12 and 2.843e-14 m3/s; maximum relative covariance Schur-complement
+discrepancy 8.685e-15; largest reported variance half-width 1.743% (gate 2%).
+The 120 source records and all 20 coverage outer records also matched their
+declared generator stream and settings. Every new conditional rejection interval
+included its nominal 5% or 1% benchmark; this has very low power and does not
+validate nominal size, especially after conditioning. This extra arithmetic audit
+is by the implementation owner, not independent human scientific review.
+
+### Installed bootstrap and coverage
+
+All regular-record selected-H budgets used the same original H=0 point fit
+(Q(0.9)=22.216605807164825 m3/s). The installed ordered ledgers were exactly
+prefix-consistent across B=4/24/48/200 and the separate 48-attempt primitive replay.
+Every refusal returned status 2 with the original point fit and no percentile
+rows; admitted runs returned status 0 with both percentile and MC-bracket endpoints.
+
+| Workload | Failed / attempts (95% Wilson) | Result | Wall s |
+| --- | --- | --- | ---: |
+| Ordinary Gumbel, B=200, 80% | 0/200 [0.0, 1.9]% | completed | 3.792 |
+| Fixed H=1, B=200, 80% | 0/200 [0.0, 1.9]% | completed | 0.653 |
+| Selected H, B=4, 80% | 0/4 [0.0, 49.0]% | endpoint_count | 6.405 |
+| Selected H, B=24, 50%, allowance 0.25 | 1/24 [0.7, 20.2]% | completed | 30.200 |
+| Selected H, B=48, 80%, zero failure | 1/48 [0.4, 10.9]% | failure_fraction | 58.520 |
+| Selected H, B=200, 80%, zero failure | 5/200 [1.1, 5.7]% | failure_fraction | 235.221 |
+
+The B=200 refusal counted four cutoff-precision and one fitted-domain failed
+refits; the 195 successes selected H=0/1/2/3/4 in 186/7/1/1/0 attempts. The
+B=24 conditional interval was [22.050569725413627, 22.555260584683722] m3/s;
+its numerical brackets were [21.666972607211743, 22.3027918312857] and
+[22.3027918312857, 22.71791364595629] m3/s. Independent binomial ranks and type-7
+percentiles recomputed from the retained successful replay quantiles agreed
+(within 1e-8 m3/s and exact bracket ranks). These endpoints describe the explicitly
+declared conditional 50% procedure, not an 80% unconditional interval.
+
+The additional 20-record n=50, k=0 coverage pilot used B=48, the frozen independent
+outer and bootstrap seeds, zero failure allowance and the declared 80% interval
+and endpoint tolerance. All 20 outer fits admitted (19 selected H=0 and one H=3).
+The true F=0.9 quantile was 22.250367327312446 m3/s. Twelve interval refusals
+were due to the failure-fraction gate. Across the 960 attempted refits, 18
+failures (11 cutoff, 6 domain, 1 no-pass) occurred; per-record failed counts
+in original order were 1,0,1,2,0,0,1,0,1,0,0,2,1,1,1,0,1,0,2,4. Do not treat
+these attempts from different fitted laws as one independent binomial sample.
+
+| Coverage pilot estimand | Count | 95% Wilson |
+| --- | ---: | --- |
+| Publication fraction | 8/20 (40%) | [21.9, 61.3]% |
+| Interval contains true quantile, conditional on publication | 8/8 (100%) | [67.6, 100]% |
+| All-record covering-publication fraction | 8/20 (40%) | [21.9, 61.3]% |
+
+The conditional interval contains nominal 80% coverage, but the pilot cannot
+establish nominal coverage or equivalence. Nonpublication is not observed
+noncoverage of an interval. The 40% covering-publication rate directly describes
+the bounded operational pilot, not unconditional confidence-interval coverage.
+The zero-failure policy markedly limits availability even at n=50, k=0; a larger
+replication budget alone is not a remedy. A separate, predeclared experiment
+and scientific review would be needed before adopting any change to failure
+conditioning, endpoint precision or interval definition.
+
+All 1,708 installed attempt rows across the regular matrix (676), coverage
+pilot (960) and repeated B=24 benchmark/profile (72) were re-audited against
+reported counts, failure reasons, statuses, interval targets, numeric endpoint
+tolerances and report hashes. The latter runs repeat the same stream; the
+ledger total is an accounting quantity, not an independent sample size.
+All regular selected-H point estimates remained identical; the 48 retained
+generated records reproduced from the original fit and seed within 3.56e-15
+m3/s. No audit discrepancies.
+
+### Hosted runtime and profile
+
+Fresh denotes a new CLI process; warm denotes repeat entry calls in the same
+installed environment. Each point timing has three repetitions; all admitted.
+
+| n | Fresh median (range), s | Warm median (range), s |
+| ---: | --- | --- |
+| 20 | 1.058 (1.055–1.066) | 0.241 (0.240–0.488) |
+| 50 | 1.747 (1.721–1.759) | 1.190 (1.184–1.198) |
+| 60 | 1.570 (1.555–1.624) | 1.009 (1.004–1.010) |
+
+Two warm B=24 calls published; median 28.887 s (28.884–28.891).
+The whole fresh selected-H B=4/24/48/200 workloads took approximately
+1.601/1.258/1.219/1.176 seconds per attempted replicate (including initial fit
+and CLI overhead). A refused workload is not a completed uncertainty interval.
+All indicative wall-clock screening targets (point <=10 s, B=24 <=180 s,
+B=200 <=1200 s) were met on this VM, but B=200 refused for scientific reasons.
+The hosted measurements are not a dedicated physical-workstation guarantee.
+
+Separate n=50 point and B=24 profiles took 0.907 s and 24.986 s. The
+`_simulate_pairs` path accounted for 0.815/22.524 s cumulative (~90% in each),
+with 0.717/20.078 s self time, and sorting within that path 0.096/2.402 s.
+Covariance work accounted for 0.011/0.338 s cumulative. Profiled calls were
+faster than the corresponding unprofiled medians, so no reliable profiler
+overhead or acceleration ratio can be inferred. The earlier concurrent 283 s
+measurement is not a controlled baseline. No production optimization is
+justified by a demonstrated performance failure; retain exact arithmetic,
+calibration and RNG semantics. Revisit simulation transformations only if
+a real target machine or workload fails the runtime requirement.
+
+### Operational disposition
+
+The mathematical/installed calculations passed the bounded observed cases.
+The supported provisional admission domain remains **fitted**, not generating,
+ARR shape in [-0.8, 0.6] at each H and n in [20, 60], with the existing
+variance, cutoff and bootstrap gates. This is not a claim that every
+generating parameter or input within a continuous domain has low refusal.
+
+- **Low-refusal screen met:** retained n=60, generating k=-0.3 and 0 cells,
+  both cutoffs/seeds, under the proposed 10% criterion. These are sampled
+  generating laws, not an extension of the mathematical admission domain.
+- **High-refusal:** n=20 and n=30, generating k=+0.3, at both cutoffs/seeds
+  (lower Wilson bounds exceed 10%). No gate relaxation or seed substitution.
+- **Indeterminate:** other sampled cells/cutoffs under the 10% screen.
+  In particular even 0/20 gives upper Wilson 16.1%; every new n=30/50 paired
+  stability cell is indeterminate under the 5% upper-bound target. The
+  retained n=20, k=+0.3 paired cell also misses this bound.
+- **Selected-H bootstrap:** the declared zero-failure 80% pilot shows limited
+  publication. Numerical correctness of refusal is verified, but no
+  satisfactory general availability or nominal coverage qualification.
+  The 50% conditional example is not evidence of an unconditional interval.
+- **Runtime:** screening criteria met on the observed hosted VM; dedicated
+  machine performance remains unassessed, not failed. No new performance
+  code or production restriction is warranted on this evidence.
+
+Keep the accepted direct calibration, selected-H and bootstrap implementation
+unchanged. If a wider reliability claim is needed, predeclare adequately powered
+independent cells near the short-record positive-shape boundary; assess domain
+admission and bootstrap publication separately before considering an alternative
+failure-conditioning policy. Do not retrospectively enlarge this finite study,
+infer native defaults or silently convert refusal into success.
+
+### Quality and acceptance boundary
+
+The original hosted log recorded **1,028 tests passed, one warning** and
+successful wheel/sdist, distribution and clean installed CLI checks. However,
+the temporary workflow piped quality commands through `tee` without explicit
+`pipefail`: despite its green overall status, raw logs recorded 5 Ruff lint
+violations, 3 unformatted files and 18 strict Pyright errors in the new audit
+tooling/tests. This is not a passed quality gate. The corrective commit
+`40d4e364a048df214788d25c6c85f4dc6ec6057f` fixes the reported findings and
+removes the temporary workflow; the permanent CI policy and production source
+are unchanged. Validate the corrected PR head with the standard 3.11 job.
+The numerical study is bound to its executed revision, not the later
+formatting/type/refactor-only revision; retain both references and avoid
+repeating the 49-minute frozen study absent a verified numerical code change
+or material audit finding.
+
+## Remaining acceptance
+
+- Verify corrected-head standard Python 3.11 quality, tests, build and installed
+  checks; obtain independent scientific review of the bounded domain, failure
+  conditioning, arithmetic and interpretation. Coordinate final 3.14/platform
+  validation through #1, avoiding duplicate full runs.
+- Operational criteria that failed or remain indeterminate are explicit above.
+  Any broader reliability target or hardware-specific guarantee is a separate
+  proposed study, not permission to relax the current gates.
+- Per the owner decision on #1 dated 30 November 2026, native Flike comparison
+  and qualification are deferred, not an acceptance dependency for the current
+  independent mathematical/software delivery. Preserve the native criteria
+  and unresolved questions separately. No native equivalence or default inferred.
