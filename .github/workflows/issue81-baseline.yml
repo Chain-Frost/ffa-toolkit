@@ -1,0 +1,42 @@
+name: Issue 81 baseline profile (validation only)
+
+on:
+  push:
+    branches: [validation/issue-81-baseline]
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 7b4f7aa01ca63a10d298d611d5c5be69c650edd4
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e './baseline[dev]'
+      - name: Profile exact baseline output stages
+        shell: bash
+        run: |
+          set -euo pipefail
+          lscpu
+          for spec in 'ln-fixed-zero 1600 .99' 'ln-estimated-zero 3200 .01' 'gev-fixed-positive 96 .99' 'lp3-fixed-negative 96 .01' 'gumbel-estimated-zero 64 .99' 'gev-estimated-positive 64 .01' 'lp3-shape-positive 64 .99' 'gp-estimated-negative 64 .99'; do
+            read -r family draws p <<< "$spec"
+            python scripts/benchmark_bayesian_outputs.py --repo baseline --head 7b4f7aa01ca63a10d298d611d5c5be69c650edd4 --case "$family" --draws "$draws" --probability "$p" --profile
+          done
+          python scripts/benchmark_bayesian_outputs.py --repo baseline --head 7b4f7aa01ca63a10d298d611d5c5be69c650edd4 --case gev-fixed-positive --draws 96 --stage probability --profile
