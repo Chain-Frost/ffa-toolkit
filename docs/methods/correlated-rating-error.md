@@ -1,7 +1,8 @@
 # Shared log-multiplicative rating epochs
 
 **Method ID:** `correlated-rating-error`. Independent explicitly configured
-fixed-log-SD lognormal posterior, version `explicit-shared-rating-lognormal-posterior/1`.
+fixed or estimated-log-SD lognormal posterior, versions `explicit-shared-rating-lognormal-posterior/1`
+and `explicit-shared-rating-lognormal-posterior/2` respectively.
 Native Flike compatibility is not established.
 
 ## Purpose and mathematical model
@@ -34,7 +35,9 @@ All keys are explicit, including `precision: {"mode":"not_assessed"}`.
   source label, physical discharge unit, year convention, classification and
   positive reference discharge. The recorded flows are measured, not corrected.
 - Fixed scale: non-null `fixed_log_sd`; supplied prior in the single
-  `lognormal.mean_loge_flow` coordinate.
+  `lognormal.mean_loge_flow` coordinate. Estimated scale: null `fixed_log_sd`,
+  supplied joint Gaussian prior and Normal proposal in ordered coordinates
+  `lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow`, with full covariance.
 - Rating: literal `shared-log-multiplicative-epoch/1`, source description,
   epoch identifiers, unique source-record labels and an exhaustive partition
   of every CSV year (even missing/excluded); scenario IDs, positive weights and
@@ -53,7 +56,7 @@ All keys are explicit, including `precision: {"mode":"not_assessed"}`.
 The schema refuses unknown or duplicated keys, invalid weights, omitted or
 overlapping membership, nonpositive or unrepresentable transformed flows or
 censor bounds, historical/grouped or zero-threshold pairings, native flags,
-estimated scale and precision-audit requests. Optional frequency plots are
+and precision-audit requests. Optional frequency plots are
 not admitted because observed measured and modelled true discharge require
 distinct graphical semantics. The numerical report still gives distinct
 expected-parameter, posterior-mean/median, predictive, interval and probability
@@ -114,3 +117,47 @@ model, not an identification of the native anchored discharge-zone
 multiplier. Native grouping/anchors/defaults, settings-matched validation,
 other families, historical/grouped rating and precision acceptance remain
 outstanding under #10, #9, #5 and native qualification.
+
+
+## Estimated-scale mathematical admission
+
+Let mu and eta be the free coordinates, with true log-flow SD exp(eta).
+The full Gaussian prior is proper and positive in both coordinates. For a
+finite scenario vector, each exact positive measured-flow density is at
+most 1/(y sqrt(2 pi) exp(eta)); censor probabilities are bounded by one.
+Thus the likelihood is bounded by a finite constant times exp(-k eta)
+where k is the exact count. A Gaussian prior integrates this bound and
+all polynomial/exponential moments in the source coordinates. The posterior
+normalizer is positive: the continuous lognormal admits every positive
+exact measurement and nondegenerate positive censor interval.
+
+The true design quantile is R exp(mu + z exp(eta)), z = Phi^-1(F).
+For z <= 0 its raw mean is finite by the same Gaussian bound. For z > 0
+the posterior raw mean diverges: restrict mu to any bounded nonempty
+interval and let eta tend to infinity. Exact terms decay only as exp(-eta);
+one-sided censor terms tend to 1/2, finite interval terms decay as exp(-eta).
+At least one positive-weight joint scenario provides such a lower bound.
+The Gaussian prior on this strip decays as exp(-O(eta^2)); the quantile grows
+as exp(z exp(eta)). Log10 quantile moments remain finite. Report the undefined
+upper mean explicitly, not a finite sample approximation. True quantiles,
+predictive probabilities, intervals and source-coordinate moments retain their
+existing distinct meanings. Unrepresentable numerical draws fail closed.
+
+For an independent reference use the existing three exact measurements and
+scenario vectors above, mu/eta prior and proposal mean (0.1, log(0.6)),
+covariance ((0.64, 0.04), (0.04, 0.1225)). For the mixed case retain the first
+measurement, right-censor the second at log(y)=0.7 and interval-censor the third
+between -0.2 and 0.5. The independent likelihood uses Normal(mu+b, exp(eta))
+densities in log(y) divided by y, and Normal tail/interval probabilities.
+Numerical integration uses tensor Gauss-Legendre nodes over mu in [-8,8],
+eta in [log(0.6)-4,log(0.6)+4], multiplied by the joint Normal prior.
+The 240/480-node-per-axis exact normalizers were 0.027676319956874085 and
+0.027676319960121203; the mixed 480/720 values were 0.023873311737214967 and
+0.02387331173721428. The domain truncation is a reference calculation, not
+a truncation of the actual prior. Posterior mean (mu,eta) is approximately
+(0.14076754259213914,-0.6347486447335592) and
+(0.3358658441802027,-0.503706007845218), respectively.
+For g equal to either coordinate, the reference SNIS variance coefficient
+is integral prior*(L/Z)^2*(g-E[g])^2. The test uses six reference SEs
+and an independently estimated normalization variance. These are
+synthetic regression criteria, not numerical precision admission.

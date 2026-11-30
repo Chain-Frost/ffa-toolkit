@@ -1,4 +1,4 @@
-"""Bounded independent fixed-log-SD posterior with explicit shared rating epochs.
+"""Bounded independent lognormal posterior with explicit shared rating epochs.
 
 The systematic source model is admitted once; epoch membership only partitions
 its existing rows. No historical, counted, native or zero-mass pairing is inferred.
@@ -28,6 +28,7 @@ from ffa_methods.rating_errors import (
 
 MEASUREMENT_LAW = "shared-log-multiplicative-epoch/1"
 METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/1"
+ESTIMATED_SCALE_METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/2"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -54,7 +55,7 @@ class RatingEpochMembership:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SharedRatingLognormalPosterior:
-    """Fixed log-SD, free log-mean, supplied Gaussian prior and joint scenario law.
+    """Fixed or estimated log-SD, supplied Gaussian prior and joint scenario law.
 
     All rows (including missing/excluded) must be assigned exactly once. Unit,
     year definition, source digest, and observation classification are inherited
@@ -74,9 +75,6 @@ class SharedRatingLognormalPosterior:
     def __post_init__(self) -> None:
         if self.measurement_law != MEASUREMENT_LAW:
             msg = "unsupported rating measurement law"
-            raise PosteriorBindingError(msg)
-        if self.annual_model.fixed_log_sd is None:
-            msg = "shared rating inference currently requires fixed log-flow SD"
             raise PosteriorBindingError(msg)
         if (
             not self.scenario_source.strip()
@@ -118,6 +116,10 @@ class SharedRatingLognormalPosterior:
     def coordinates(self) -> tuple[str, ...]:
         return self.annual_model.coordinates
 
+    @property
+    def method_version(self) -> str:
+        return ESTIMATED_SCALE_METHOD_VERSION if self.annual_model.fixed_log_sd is None else METHOD_VERSION
+
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
         """Unshifted true-flow kernel for flood-frequency outputs, not measured flow."""
         return self.annual_model.kernel(values)
@@ -131,7 +133,7 @@ class SharedRatingLognormalPosterior:
             log_likelihood=self.log_likelihood,
             log_prior=self.annual_model.prior.logpdf,
             source=(
-                f"{METHOD_VERSION}; {self.annual_model.target().source}; "
+                f"{self.method_version}; {self.annual_model.target().source}; "
                 f"measurement_law={self.measurement_law}; membership={self.membership}; "
                 f"scenario_source={self.scenario_source}; scenario_sha256={self.scenario_sha256}; "
                 f"scenario_ids={self.scenario_ids}; joint_scenarios={self.scenarios}; "
@@ -191,7 +193,7 @@ def execute_shared_rating_lognormal_posterior(
         provenance=RunProvenance(
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="correlated-rating-error",
-            method_version=METHOD_VERSION,
+            method_version=model.method_version,
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=model.annual_model.source_sha256,
