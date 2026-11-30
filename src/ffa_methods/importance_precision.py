@@ -1549,7 +1549,9 @@ def _audit_period_inverse(
                 reasons.append(reason)
         state = _aggregate(tuple(states))
         reason = "; ".join(reasons) or (
-            None if state == PrecisionState.CONDITIONAL_PASS else "strict return period endpoint criteria not established"
+            None
+            if state == PrecisionState.CONDITIONAL_PASS
+            else "strict return period endpoint criteria not established"
         )
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state, reason = PrecisionState.INDETERMINATE, str(exc)

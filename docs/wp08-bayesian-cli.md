@@ -216,3 +216,12 @@ non-exceedance level and ordered comparison parameters in the distinct
 ffa-precision-reference/4 ledger. Older route discriminators and
 serialization remain unchanged. See [the method note](work/wp06-estimated-design-inverse.md).
 Return-period inverse outputs remain unadmitted.
+
+For posterior return-period limits, select fixed_scale_censored_period_inverse
+or estimated_scale_period_inverse explicitly, matching the admitted model scale.
+These routes preserve their preceding inverse capabilities and add return-period
+limits at configured positive discharges, with tolerance in years. The distinct
+ffa-precision-reference/5 ledger identifies endpoint periods, fixed discharge,
+direct reciprocal/Normal-score intervals, complete probability bounds and
+per-stream checks. Existing /1-/4 report shapes are preserved when disabled.
+See [the period-limit method note](work/wp06-return-period-inverse.md).

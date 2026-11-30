@@ -22,6 +22,7 @@ from ffa_methods.estimated_scale_reference import (
     estimated_scale_reference,
     reciprocal_probability_reference,
 )
+from ffa_methods.return_period_reference import estimated_scale_return_period_reference
 
 
 def _controls(level: int = 0, extent: int = 4) -> EstimatedScaleControls:
@@ -324,3 +325,33 @@ def test_estimated_design_indicator_unresolved_draw_and_direct_survival() -> Non
 def test_estimated_design_reference_identity_refusal(q: float, p: float | None) -> None:
     with pytest.raises(CensoredReferenceError, match="design endpoint requires"):
         EstimatedScaleRequest(kind=EstimatedScaleKind.DESIGN_CDF, argument=q, non_exceedance=p)
+
+
+def test_correlated_return_period_reference_contains_independent_probabilities() -> None:
+    # Independent eta-first split-location Gauss-Legendre integration
+    # at orders 64/96/128/192, with both exact densities and all censor factors.
+    cases = (
+        (2.0, 4.0, False, "0.012549736931297557", "0.445316111275312"),
+        (5.0, 100.0, True, "0.3660658995394131", "0.000022975312459378334"),
+    )
+    controls = EstimatedScaleControls(extent=6, dyadic_level=1, maximum_cells=576, maximum_cell_terms=7000)
+    for lower, upper, survival, low, high in cases:
+        reference = estimated_scale_return_period_reference(
+            _mixed(), controls, discharge=2.0, lower=lower, upper=upper, survival=survival
+        )
+        assert reference.survival == survival
+        assert reference.discharge == 2.0
+        assert reference.evidence.normalizer.contains(Decimal("0.04558181890491387"))
+        assert tuple(endpoint.return_period for endpoint in reference.endpoints) == (lower, upper)
+        for endpoint, oracle in zip(reference.endpoints, (low, high), strict=True):
+            assert endpoint.probability is not None
+            assert endpoint.probability.contains(Decimal(oracle))
+            assert endpoint.indicator.request.survival == survival
+
+
+@pytest.mark.parametrize(("lower", "upper"), [(1.0, 2.0), (2.0, 2.0), (3.0, 2.0), (2.0, inf)])
+def test_return_period_endpoint_support_refusal(lower: float, upper: float) -> None:
+    with pytest.raises(CensoredReferenceError, match="strictly greater than one"):
+        estimated_scale_return_period_reference(
+            _mixed(), _controls(), discharge=2.0, lower=lower, upper=upper, survival=False
+        )

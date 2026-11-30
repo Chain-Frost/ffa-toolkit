@@ -609,3 +609,14 @@ reference cells retain both possibilities. Full omitted-tail probability
 bounds, complement tightening, strict orientation and simultaneous
 replicate containment remain required. Return-period inverses are
 not admitted by this increment.
+
+### Posterior return-period inverse precision (separate candidate)
+
+See [the return-period inverse specification](work/wp06-return-period-inverse.md).
+The new explicit fixed_scale_censored_period_inverse and estimated_scale_period_inverse
+routes add posterior return-period probability limits at a fixed discharge,
+not the reciprocal of expected AEP. Endpoint units are years. Bound the
+exact reciprocal Normal score, compare the two original lognormal coordinates,
+and require the same complete strict endpoint and independent replicate
+containment. Previous routes and ledger schemas stay unchanged. No wider
+model admission or native qualification.

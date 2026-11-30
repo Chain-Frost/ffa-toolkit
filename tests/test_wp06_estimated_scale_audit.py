@@ -258,7 +258,8 @@ def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -
     assert bound is not None
     assert bound.ratio_eligible
     assert all(isinstance(item.request, EstimatedScaleRequest) for item in bound.reference.values)
-    assert {item.request.kind for item in bound.reference.values if isinstance(item.request, EstimatedScaleRequest)} == {
+    kinds = {item.request.kind for item in bound.reference.values if isinstance(item.request, EstimatedScaleRequest)}
+    assert kinds == {
         EstimatedScaleKind.MEAN_MU,
         EstimatedScaleKind.MEAN_ETA,
         EstimatedScaleKind.EXP_ETA,
@@ -737,3 +738,116 @@ def test_estimated_design_inverse_aggregate_budget_and_route_refusal() -> None:
         assert tuple(attempt.seed for attempt in refused.attempts) == plan.seeds
         assert refused.states == (PrecisionState.INDETERMINATE,) * 3
         assert all("aggregate estimated-scale inverse" in str(attempt.reason) for attempt in refused.attempts)
+
+
+def test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance() -> None:
+    model, proposal, provenance, plan = _inputs()
+    plan = replace(
+        _design_inverse_plan(plan),
+        return_period_inverse=True,
+        minimum_side_count=4,
+        minimum_side_ess=4.0,
+        estimated_scale_reference_controls=EstimatedScaleControls(
+            extent=6, dyadic_level=3, maximum_cells=27648, maximum_cell_terms=131374
+        ),
+    )
+    requests = (
+        PrecisionRequest(
+            meaning=ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+            discharge=4.0,
+            interval_mass=0.8,
+            side="lower",
+            absolute_tolerance=0.22,
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+            discharge=4.0,
+            interval_mass=0.8,
+            side="upper",
+            absolute_tolerance=0.25,
+        ),
+    )
+    audit = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == 3
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 2
+    assert isclose(audit.critical_value, -NormalDist().inv_cdf(plan.alpha / 16), rel_tol=1e-14, abs_tol=0.0)
+    reservation = audit.inverse_reference_reservation
+    assert reservation is not None
+    assert (reservation.cells, reservation.cell_terms) == (27648, 131374)
+    assert audit.estimated_scale_reference is not None
+    assert audit.estimated_scale_reference.reference.reserved_cell_terms == 18690
+    cases = (
+        (3.7727926671645857, 3.7991462366388498, "0.014249534912436138", "0.386878924529088"),
+        (4.502214840792863, 4.486210380617866, "0.31898652623308954", "0.02814616598897068"),
+    )
+    for index, (population, primary, low, high) in enumerate(cases):
+        first = audit.attempts[0].outputs[index]
+        assert first.estimate is not None and isclose(first.estimate, primary, rel_tol=1e-12, abs_tol=0.0)
+        assert first.window is not None and first.window.contains(population)
+        reference = first.return_period_reference
+        assert reference is not None and reference.discharge == 4.0
+        assert reference.survival == (index == 1)
+        assert reference.evidence.reserved_cell_terms == 55956
+        assert reference.evidence.normalizer == audit.estimated_scale_reference.reference.normalizer
+        target = Decimal(1 - requests[index].inverse_level if reference.survival else requests[index].inverse_level)
+        for side, (endpoint, oracle) in enumerate(zip(reference.endpoints, (low, high), strict=True)):
+            bounds = endpoint.probability
+            assert bounds is not None and bounds.contains(Decimal(oracle))
+            below = (side == 0) != reference.survival
+            assert bounds.upper < target if below else bounds.lower > target
+            for attempt in audit.attempts[1:]:
+                output = attempt.outputs[index]
+                assert output.return_period_reference == reference
+                checked = output.return_period_endpoint_checks[side]
+                assert checked.return_period == endpoint.return_period
+                assert checked.state == PrecisionState.CONDITIONAL_PASS
+                check = checked.scalar_check
+                assert check is not None and check.interval is not None
+                assert check.reference == bounds
+                assert Decimal(check.interval.lower) <= bounds.lower
+                assert bounds.upper <= Decimal(check.interval.upper)
+                assert Decimal(check.interval.upper) < target if below else Decimal(check.interval.lower) > target
+    assert replace(audit, attempts=audit.attempts[:-1]).states == (PrecisionState.INDETERMINATE,) * 2
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    with pytest.raises(ValueError, match="requires explicit full"):
+        replace(plan, estimated_scale_inverse=False)
+    for smaller in (replace(controls, maximum_cells=27647), replace(controls, maximum_cell_terms=131373)):
+        with patch.object(importance_precision, "independent_importance_sample") as sampler:
+            refused = audit_lognormal_precision(
+                model=model,
+                proposal=proposal,
+                provenance=provenance,
+                plan=replace(plan, estimated_scale_reference_controls=smaller),
+                requests=requests,
+            )
+        sampler.assert_not_called()
+        assert refused.attempted_count == 0
+        assert refused.states == (PrecisionState.INDETERMINATE,) * 2
+        assert tuple(attempt.seed for attempt in refused.attempts) == plan.seeds
+
+
+def test_return_period_sample_refuses_saturated_component_probability() -> None:
+    model, _, provenance, _ = _inputs()
+    request = PrecisionRequest(
+        meaning=ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+        discharge=2.0,
+        interval_mass=0.8,
+        side="upper",
+        absolute_tolerance=1.0,
+    )
+    particles = ImportanceParticles(
+        coordinates=model.coordinates,
+        draws=((-800.0, 0.0), (0.0, 0.0)),
+        log_likelihood=(0.0, 0.0),
+        log_prior=(0.0, 0.0),
+        log_proposal=(0.0, 0.0),
+        provenance=provenance,
+        proposal_description="synthetic saturated return period",
+        random_stream_description="deterministic test",
+    )
+    sample = importance_precision._inverse_sample  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(importance_precision.PrecisionUnavailableError, match="saturated or underflowed"):
+        sample(model, particles, request)
