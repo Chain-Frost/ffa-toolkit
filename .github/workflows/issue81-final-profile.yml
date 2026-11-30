@@ -1,0 +1,110 @@
+name: Issue 81 combined qualification and development profiling (validation only)
+on:
+  push:
+    branches: [validation/issue-81-final-profile]
+permissions:
+  contents: read
+jobs:
+  development_profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: b3309893ac728feeaf2f757205607957ab528f4b
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: f882ef93c34dd20d176e77c15320886c759ce4c9
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e './candidate[dev]'
+      - name: Build both exact wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in baseline candidate; do
+            (cd "$variant" && python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/dist-$variant")
+            python -m pip install --no-deps --target "$RUNNER_TEMP/wheel-$variant" "$RUNNER_TEMP/dist-$variant"/*.whl
+          done
+      - name: Installed report and precision stage comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir receipts
+          for case in ln-fixed-plot ln-reference-on ln-reference-off lp3-estimated-plot; do
+            for rep in 0 1 2; do
+              if [ "$rep" = 1 ]; then variants='candidate baseline'; else variants='baseline candidate'; fi
+              for variant in $variants; do
+                PYTHONPATH="$RUNNER_TEMP/wheel-$variant" python harness/scripts/validation_issue81_installed.py "$RUNNER_TEMP/wheel-$variant" "$PWD/baseline/docs/examples" "$case" | tee "receipts/$case-$rep-$variant.log"
+              done
+            done
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from statistics import median
+          groups = {}
+          for path in Path('receipts').glob('*.log'):
+              line = next(line for line in path.read_text().splitlines() if line.startswith('ISSUE81_WHEEL '))
+              value = json.loads(line.split(' ',1)[1])
+              groups.setdefault(value['case'], {}).setdefault(path.stem.rsplit('-',1)[1], []).append(value)
+          assert len(groups) == 4
+          for case, variants in groups.items():
+              before, after = variants['baseline'], variants['candidate']
+              assert len(before) == len(after) == 3
+              for field in ('hashes','input_sha256','settings_sha256','exit','numpy','scipy'):
+                  assert all(row[field] == before[0][field] for row in before+after), (case,field)
+              out = {'case': case, 'identical': True}
+              for variant, rows in variants.items():
+                  stages = set(rows[0]['stages'])
+                  assert all(set(row['stages']) == stages for row in rows)
+                  out[variant] = {'wall_median': median(r['wall_s'] for r in rows), 'wall_range':[min(r['wall_s'] for r in rows),max(r['wall_s'] for r in rows)], 'cpu_median':median(r['cpu_s'] for r in rows), 'rss_peak':max(r['peak_rss_bytes'] for r in rows), 'stages_median':{s:median(r['stages'][s][1] for r in rows) for s in stages}}
+              print('ISSUE81_INSTALLED_PAIR', json.dumps(out,sort_keys=True),flush=True)
+          PY
+      - name: Compare serial and two-process development-only scientific subset
+        shell: bash
+        run: python harness/scripts/validation_issue81_shards.py candidate "$RUNNER_TEMP/shard-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: development-profile-receipts
+          path: |
+            receipts/*.log
+            ${{ runner.temp }}/shard-results/*.log
+            ${{ runner.temp }}/shard-results/*.xml
+            ${{ runner.temp }}/shard-results/*.time
+          retention-days: 7
+  windows_combined:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: f882ef93c34dd20d176e77c15320886c759ce4c9
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -e '.[dev]'
+      - name: Full unchanged suite, exact combined candidate
+        env:
+          GITHUB_SHA: f882ef93c34dd20d176e77c15320886c759ce4c9
+        run: python -m pytest -s --durations=50
+      - run: python -m build --no-isolation
+      - run: python scripts/verify_distribution.py dist
+      - run: python scripts/smoke_installed.py dist
