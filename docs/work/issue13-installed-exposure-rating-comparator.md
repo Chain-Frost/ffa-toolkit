@@ -95,3 +95,30 @@ Record full actual and reference values, influence coefficients, error/
 tolerance and all failures, Python/NumPy/SciPy versions and checkout.
 Use focused hosted 3.11 then 3.14 checks, no duplicate combined full suite.
 No production merge or publication authorization.
+
+## Independent reference-only receipt and reproduction
+
+Before any Toolkit sampler execution, the independent Legendre reference
+calculation (Python 3.13.5, NumPy 2.3.5, SciPy 1.17.0) was checked at 128/256
+nodes per smooth segment. An initial unsplit calculation did not resolve
+influence coefficients to the frozen criterion (maximum differences
+0.05718 for exposure and 4.73e-6 for rating). Before sampling, subdivided
+the standard Normal integration box at even integer coordinates (panels
+at most two units wide) and at any indicator threshold, retaining both
+orders, extents and all numerical criteria. Refined maximum differences:
+5.55e-13 exposure, 4.67e-14 rating. Maximum normalized omitted-tail bound
+1.31e-10. No change to model, seeds, output targets or acceptance criteria.
+The resulting immutable values and coefficients are retained in
+tests/issue13_installed_reference_v1.json (commit
+5e021e5154571e5e924276ae0bb4cb4392748d22). This is a reference-only receipt,
+not a production comparison pass. The separately implemented adaptive
+scalar oracle checks those values and the conjugate rating mixture before
+invoking the actual CLI. Reproduce from an editable installed checkout:
+
+```console
+python -m pytest -q tests/test_issue13_installed_exposure_rating.py
+```
+
+Retain ISSUE13_INSTALLED_RECEIPT records and exact checkout identity. This
+additional comparison does not replace #70's clean-wheel qualification or
+#61/#71; only new focused tests are run at the separate endpoints.
