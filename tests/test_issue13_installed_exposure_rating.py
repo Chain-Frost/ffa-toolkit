@@ -197,9 +197,7 @@ class Reference:
     def inverse(self, b: float, *, period: bool = False) -> Metric:
         c = self.case
         t = self.coordinate_inverse(1 - b if period else b)
-        coeff = self.normalized(
-            lambda mu: (float(mu > t if period else mu <= t) - b) ** 2, squared=True, threshold=t
-        )
+        coeff = self.normalized(lambda mu: (float(mu > t if period else mu <= t) - b) ** 2, squared=True, threshold=t)
         return Metric(c.period(t) if period else c.q(t), coeff, b)
 
     def predictive_probability(self, q: float) -> float:
@@ -208,9 +206,7 @@ class Reference:
     def predictive(self) -> Metric:
         c = self.case
         target = 1 - P
-        root = float(
-            brentq(lambda t: self.predictive_probability(c.reference * exp(t)) - target, -16, 16, xtol=1e-12)
-        )
+        root = float(brentq(lambda t: self.predictive_probability(c.reference * exp(t)) - target, -16, 16, xtol=1e-12))
         q = c.reference * exp(root)
         coefficient = self.normalized(lambda mu: (c.aep(mu, q) - target) ** 2, squared=True)
         return Metric(q, coefficient, target)
@@ -318,7 +314,7 @@ def _settings(case: Case, seed: int) -> tuple[bytes, bytes]:
     return raw, json.dumps(settings, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 
-ROW_KEYS = {
+ROW_KEYS: dict[tuple[str, str | None, str | None], str] = {
     ("quantile_at_expected_parameters", None, None): "at_mean",
     ("posterior_mean_quantile", None, None): "design_mean",
     ("posterior_median_quantile", None, None): "design_median",
