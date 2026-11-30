@@ -128,9 +128,7 @@ class JointReference:
 
     def predictive(self, p: float) -> Metric:
         target = 1 - p if p > 0.5 else p
-        root = float(
-            brentq(lambda t: self.expectation(self.predictive_probability(t, p)) - target, -12, 12, xtol=1e-12)
-        )
+        root = float(brentq(lambda t: self.expectation(self.predictive_probability(t, p)) - target, -12, 12, xtol=1e-12))
         return Metric(exp(root), self.coefficient(self.predictive_probability(root, p), target), target)
 
     def design_probability(self, t: float, p: float) -> tuple[float, float]:
@@ -198,8 +196,7 @@ def _verify_references(
     )
     assert frozen["schema"] == "issue13-joint-independent-reference/1"
     assert set(coarse) == set(fine) == set(frozen["refined"]["metrics"]) == set(frozen["coarse"]["metrics"])
-    for key in ("coarse", "refined"):
-        ref = frozen[key]
+    for ref in (frozen["coarse"], frozen["refined"]):
         assert abs(first.z - ref["normalizer"]) < 5e-8
         assert abs(second.z - ref["normalizer"]) < 5e-8
         assert abs(second.z2 - ref["weight_second"]) < 5e-8
@@ -352,7 +349,9 @@ def _quantile_checks(
         result[name] = _comparison(metrics[name], estimate, actual=reference.design_probability(log(estimate), p)[0])
     q = output.predictive_quantile
     name = prefix + "predictive"
-    result[name] = _comparison(metrics[name], q, actual=reference.expectation(reference.predictive_probability(log(q), p)))
+    result[name] = _comparison(
+        metrics[name], q, actual=reference.expectation(reference.predictive_probability(log(q), p))
+    )
     return result
 
 
