@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 3ceb4d638cdd60e572a1a67bd26281431b41d774
+          ref: 2d8d698ecde3487eea7aa7ae8716d8289e55cd74
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install and verify exact production head
         run: |
-          test "$(git rev-parse HEAD)" = "3ceb4d638cdd60e572a1a67bd26281431b41d774"
+          test "$(git rev-parse HEAD)" = "2d8d698ecde3487eea7aa7ae8716d8289e55cd74"
           python -m pip install -e ".[dev]"
       - name: Quality and focused numerical/installed tests
         shell: bash
