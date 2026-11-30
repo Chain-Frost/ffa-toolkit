@@ -3,6 +3,7 @@
 from dataclasses import replace
 from decimal import Decimal
 from hashlib import sha256
+from math import isclose
 from statistics import NormalDist
 from unittest.mock import patch
 
@@ -503,7 +504,7 @@ def test_estimated_predictive_inverse_strict_reference_and_replicate_brackets() 
         PrecisionState.INDETERMINATE,
         PrecisionState.UNDEFINED,
     )
-    assert audit.critical_value == pytest.approx(-NormalDist().inv_cdf(plan.alpha / 24), rel=1e-14)
+    assert isclose(audit.critical_value, -NormalDist().inv_cdf(plan.alpha / 24), rel_tol=1e-14, abs_tol=0.0)
     reservation = audit.inverse_reference_reservation
     assert reservation is not None
     assert reservation.cells == 6912
@@ -518,7 +519,8 @@ def test_estimated_predictive_inverse_strict_reference_and_replicate_brackets() 
     )
     for index, (population, primary_estimate, low, high) in enumerate(cases):
         first = audit.attempts[0].outputs[index]
-        assert first.estimate == pytest.approx(primary_estimate, rel=1e-12)
+        assert first.estimate is not None
+        assert isclose(first.estimate, primary_estimate, rel_tol=1e-12, abs_tol=0.0)
         assert first.window is not None
         assert first.window.contains(population)
         reference = first.inverse_reference
