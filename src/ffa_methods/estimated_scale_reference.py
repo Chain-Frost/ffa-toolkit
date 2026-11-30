@@ -351,7 +351,9 @@ def _is_probability(request: EstimatedReferenceRequest) -> bool:
 
 def _design_work(requests: tuple[EstimatedReferenceRequest, ...]) -> int:
     design_requests = tuple(
-        request for request in requests if isinstance(request, EstimatedScaleRequest) and request.kind in _DESIGN_MOMENTS
+        request
+        for request in requests
+        if isinstance(request, EstimatedScaleRequest) and request.kind in _DESIGN_MOMENTS
     )
     # At most 129 bounded SF calls per distinct Normal inverse, plus
     # setup and analytic-tail terms per design moment. Period endpoints

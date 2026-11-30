@@ -64,6 +64,12 @@ from ffa_methods.importance_sampling import (
     independent_importance_sample,
 )
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
+from ffa_methods.return_period_reference import (
+    ReturnPeriodEndpoint,
+    ReturnPeriodInverseReference,
+    estimated_scale_return_period_reference,
+    fixed_scale_return_period_reference,
+)
 
 _NORMAL = NormalDist()
 _MEAN = ResultMeaning.POSTERIOR_MEAN_QUANTILE
@@ -186,8 +192,12 @@ def _request_reservation(
     fixed_scale_inverse: bool = False,
     estimated_scale_predictive_inverse: bool = False,
     estimated_scale_inverse: bool = False,
+    return_period_inverse: bool = False,
 ) -> tuple[int, int, int]:
     """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
+    if return_period_inverse and request.meaning == _PERIOD_LIMIT:
+        # Direct component survival, reciprocal, two directed indicator comparisons and weighted checks.
+        return 16, 0, 4
     if estimated and request.meaning == _AT_MEAN:
         # Two means and two deterministic transforms per stream. Each
         # inverse Normal reserves 129 point evaluations plus its transform.
@@ -232,6 +242,7 @@ class PrecisionPlan:
     fixed_scale_inverse: bool = False
     estimated_scale_predictive_inverse: bool = False
     estimated_scale_inverse: bool = False
+    return_period_inverse: bool = False
 
     def __post_init__(self) -> None:
         self._check_reference_routes()
@@ -279,6 +290,11 @@ class PrecisionPlan:
         ):
             msg = "estimated-scale inverse precision requires explicit estimated-scale reference controls"
             raise ValueError(msg)
+        if type(self.return_period_inverse) is not bool or (
+            self.return_period_inverse and not (self.fixed_scale_inverse or self.estimated_scale_inverse)
+        ):
+            msg = "return period inverse precision requires explicit full fixed- or estimated-scale inverse controls"
+            raise ValueError(msg)
         if self.estimated_scale_predictive_inverse and self.estimated_scale_inverse:
             msg = "choose exactly one estimated-scale inverse route"
             raise ValueError(msg)
@@ -312,6 +328,7 @@ class PrecisionPlan:
                 fixed_scale_inverse=self.fixed_scale_inverse,
                 estimated_scale_predictive_inverse=self.estimated_scale_predictive_inverse,
                 estimated_scale_inverse=self.estimated_scale_inverse,
+                return_period_inverse=self.return_period_inverse,
             )
             for item in requests
         )
@@ -712,6 +729,14 @@ class InverseEndpointCheck:
 
 
 @dataclass(frozen=True, slots=True)
+class ReturnPeriodEndpointCheck:
+    return_period: float
+    state: PrecisionState
+    scalar_check: ScalarCheck | None
+    reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class OutputCheck:
     request: PrecisionRequest
     state: PrecisionState
@@ -727,6 +752,8 @@ class OutputCheck:
         FixedScaleInverseReference | EstimatedScalePredictiveReference | EstimatedScaleDesignReference | None
     ) = None
     inverse_endpoint_checks: tuple[InverseEndpointCheck, ...] = ()
+    return_period_reference: ReturnPeriodInverseReference | None = None
+    return_period_endpoint_checks: tuple[ReturnPeriodEndpointCheck, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -919,6 +946,10 @@ def _audit_output(
     if isinstance(admission, (BoundFixedScaleReference, BoundEstimatedScaleReference)) and _bounded_inverse_admitted(
         request, admission, plan
     ):
+        if request.meaning == _PERIOD_LIMIT:
+            return _audit_period_inverse(
+                model, particles, request, admission, plan, critical, primary, is_primary=is_primary
+            )
         return _audit_bounded_inverse(
             model, particles, request, admission, plan, critical, primary, is_primary=is_primary
         )
@@ -1208,10 +1239,15 @@ def _strict_endpoint_state(reference: ReferenceBounds, target: float, *, below: 
 def _inverse_values(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
-    endpoint: InverseEndpoint | EstimatedScaleDesignEndpoint,
+    endpoint: InverseEndpoint | EstimatedScaleDesignEndpoint | ReturnPeriodEndpoint,
     *,
     survival: bool,
 ) -> tuple[float, ...]:
+    if isinstance(endpoint, ReturnPeriodEndpoint):
+        if endpoint.indicator.request.survival != survival:
+            msg = "return period endpoint survival identity mismatch"
+            raise PrecisionUnavailableError(msg)
+        return endpoint.indicator.sample_values(particles.draws, fixed_log_sd=model.fixed_log_sd)
     if isinstance(endpoint, EstimatedScaleDesignEndpoint):
         if endpoint.indicator.survival != survival:
             msg = "design endpoint survival identity mismatch"
@@ -1227,7 +1263,7 @@ def _inverse_values(
 def _inverse_endpoint_check(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
-    endpoint: InverseEndpoint | EstimatedScaleDesignEndpoint,
+    endpoint: InverseEndpoint | EstimatedScaleDesignEndpoint | ReturnPeriodEndpoint,
     plan: PrecisionPlan,
     critical: float,
     target: float,
@@ -1276,6 +1312,12 @@ def _inverse_sample(
         return SampleOutput(
             _positive(predictive_quantile(particles, request.inverse_level, model.kernel, direct_upper_tail=True)), ()
         )
+    if request.meaning == _PERIOD_LIMIT:
+        sample = _sample_output(model, particles, request)
+        if not isfinite(sample.estimate) or any(not isfinite(value) or value <= 1 for value in sample.values):
+            msg = "component return period is not finite and strictly greater than one"
+            raise PrecisionUnavailableError(msg)
+        return sample
     return _sample_quantile_output(model, particles, request)
 
 
@@ -1287,8 +1329,22 @@ def _estimated_design_requested(request: PrecisionRequest, plan: PrecisionPlan) 
     return plan.estimated_scale_inverse and request.meaning in (_MEDIAN, _QUANTILE_LIMIT)
 
 
+def _period_inverse_requested(request: PrecisionRequest, plan: PrecisionPlan) -> bool:
+    return plan.return_period_inverse and request.meaning == _PERIOD_LIMIT
+
+
+def _fixed_inverse_requested(request: PrecisionRequest, plan: PrecisionPlan) -> bool:
+    return (plan.fixed_scale_inverse and request.meaning in _FIXED_SCALE_INVERSES) or _period_inverse_requested(
+        request, plan
+    )
+
+
 def _estimated_inverse_requested(request: PrecisionRequest, plan: PrecisionPlan) -> bool:
-    return _estimated_predictive_requested(request, plan) or _estimated_design_requested(request, plan)
+    return (
+        _estimated_predictive_requested(request, plan)
+        or _estimated_design_requested(request, plan)
+        or _period_inverse_requested(request, plan)
+    )
 
 
 def _bounded_inverse_admitted(
@@ -1297,7 +1353,7 @@ def _bounded_inverse_admitted(
     plan: PrecisionPlan,
 ) -> bool:
     if isinstance(admission, BoundFixedScaleReference):
-        return plan.fixed_scale_inverse and request.meaning in _FIXED_SCALE_INVERSES
+        return _fixed_inverse_requested(request, plan)
     return _estimated_inverse_requested(request, plan)
 
 
@@ -1407,6 +1463,108 @@ def _audit_bounded_inverse(
         reason=reason,
         inverse_reference=reference,
         inverse_endpoint_checks=tuple(endpoint_checks),
+    )
+
+
+def _period_reference(
+    admission: BoundFixedScaleReference | BoundEstimatedScaleReference,
+    request: PrecisionRequest,
+    window: Bounds,
+    *,
+    survival: bool,
+) -> ReturnPeriodInverseReference:
+    discharge = _discharge(request)
+    if isinstance(admission, BoundFixedScaleReference):
+        return fixed_scale_return_period_reference(
+            admission.reference.inputs,
+            admission.reference.controls,
+            discharge=discharge,
+            lower=window.lower,
+            upper=window.upper,
+            survival=survival,
+            partition=admission.partition,
+        )
+    return estimated_scale_return_period_reference(
+        admission.reference.inputs,
+        admission.reference.controls,
+        discharge=discharge,
+        lower=window.lower,
+        upper=window.upper,
+        survival=survival,
+    )
+
+
+def _audit_period_inverse(
+    model: ClassifiedLognormalPosterior,
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    admission: BoundFixedScaleReference | BoundEstimatedScaleReference,
+    plan: PrecisionPlan,
+    critical: float,
+    primary: OutputCheck | None,
+    *,
+    is_primary: bool,
+) -> OutputCheck:
+    estimate: float | None = None
+    window = primary.window if primary is not None else None
+    reference = primary.return_period_reference if primary is not None else None
+    checks: list[ScalarCheck] = []
+    endpoints: list[ReturnPeriodEndpointCheck] = []
+    try:
+        estimate = _inverse_sample(model, particles, request).estimate
+        survival = request.inverse_level > 0.5
+        target = 1 - request.inverse_level if survival else request.inverse_level
+        if is_primary:
+            window = _window(estimate, request.absolute_tolerance)
+            reference = _period_reference(admission, request, window, survival=survival)
+        if window is None or reference is None:
+            return OutputCheck(
+                request,
+                PrecisionState.INDETERMINATE,
+                estimate,
+                None,
+                window,
+                reason="primary return period window or deterministic endpoint enclosure unavailable",
+                return_period_reference=reference,
+            )
+        states = [PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET]
+        reasons: list[str] = []
+        for index, endpoint in enumerate(reference.endpoints):
+            state, check, reason = _inverse_endpoint_check(
+                model,
+                particles,
+                endpoint,
+                plan,
+                critical,
+                target,
+                survival=survival,
+                below=(index == 0) != survival,
+                is_primary=is_primary,
+            )
+            states.append(state)
+            endpoints.append(ReturnPeriodEndpointCheck(endpoint.return_period, state, check, reason))
+            if check is not None:
+                checks.append(check)
+            if reason is not None:
+                reasons.append(reason)
+        state = _aggregate(tuple(states))
+        reason = "; ".join(reasons) or (
+            None if state == PrecisionState.CONDITIONAL_PASS else "strict return period endpoint criteria not established"
+        )
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        state, reason = PrecisionState.INDETERMINATE, str(exc)
+    except (ArithmeticError, ValueError) as exc:
+        state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
+    return OutputCheck(
+        request,
+        state,
+        estimate,
+        None,
+        window,
+        tuple(checks),
+        reason=reason,
+        return_period_reference=reference,
+        return_period_endpoint_checks=tuple(endpoints),
     )
 
 
@@ -1903,6 +2061,7 @@ def _fixed_scale_inverse_reservation(
         scalar_count=len({mapped for request in requests if (mapped := _censored_scalar_request(request)) is not None}),
         predictive_count=sum(request.meaning == _PREDICTIVE for request in requests),
         design_count=sum(request.meaning in (_MEDIAN, _QUANTILE_LIMIT) for request in requests),
+        period_count=sum(_period_inverse_requested(request, plan) for request in requests),
     )
 
 
@@ -1921,9 +2080,7 @@ def _prepare_censored_reference(
         if reservation.cells > controls.maximum_cells or reservation.cell_terms > controls.maximum_cell_terms:
             msg = "aggregate inverse reference cell or cell-term budget exceeded"
             raise PrecisionUnavailableError(msg)
-    if not reference_requests and not (
-        plan.fixed_scale_inverse and any(request.meaning in _FIXED_SCALE_INVERSES for request in requests)
-    ):
+    if not reference_requests and not any(_fixed_inverse_requested(request, plan) for request in requests):
         msg = "no requested censored precision route is admitted"
         raise PrecisionUnavailableError(msg)
     controls = replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio))
@@ -1948,6 +2105,7 @@ def _estimated_inverse_reservation(
     )
     predictive_pairs = sum(_estimated_predictive_requested(request, plan) for request in requests)
     design_pairs = sum(_estimated_design_requested(request, plan) for request in requests)
+    period_pairs = sum(_period_inverse_requested(request, plan) for request in requests)
     terms = estimated_scale_reference_terms(
         controls,
         reference_requests,
@@ -1959,8 +2117,11 @@ def _estimated_inverse_reservation(
         ),
         predictive_pairs=predictive_pairs,
         design_pairs=design_pairs,
+        period_pairs=period_pairs,
     )
-    return InverseReferenceReservation(cells=controls.cells * (1 + predictive_pairs + design_pairs), cell_terms=terms)
+    return InverseReferenceReservation(
+        cells=controls.cells * (1 + predictive_pairs + design_pairs + period_pairs), cell_terms=terms
+    )
 
 
 def _prepare_estimated_reference(
@@ -2080,8 +2241,7 @@ def audit_lognormal_precision(
             censored = selected
             reason = _reference_problem(
                 censored,
-                allow_inverse=plan.fixed_scale_inverse
-                and any(request.meaning in _FIXED_SCALE_INVERSES for request in requests),
+                allow_inverse=any(_fixed_inverse_requested(request, plan) for request in requests),
             )
         elif isinstance(selected, BoundEstimatedScaleReference):
             estimated = selected
@@ -2119,7 +2279,7 @@ def _failed_output(
     if (
         isinstance(admission, BoundFixedScaleReference)
         and _censored_scalar_request(request) is None
-        and not (plan.fixed_scale_inverse and request.meaning in _FIXED_SCALE_INVERSES)
+        and not _fixed_inverse_requested(request, plan)
     ):
         return _unavailable(request, model, "censored precision route is not admitted")
     if (

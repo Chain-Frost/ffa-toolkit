@@ -257,7 +257,8 @@ def test_estimated_scale_transforms_use_joint_mean_and_log_moment_references() -
     bound = audit.estimated_scale_reference
     assert bound is not None
     assert bound.ratio_eligible
-    assert {item.request.kind for item in bound.reference.values} == {
+    assert all(isinstance(item.request, EstimatedScaleRequest) for item in bound.reference.values)
+    assert {item.request.kind for item in bound.reference.values if isinstance(item.request, EstimatedScaleRequest)} == {
         EstimatedScaleKind.MEAN_MU,
         EstimatedScaleKind.MEAN_ETA,
         EstimatedScaleKind.EXP_ETA,
@@ -337,6 +338,8 @@ def test_estimated_scale_centered_sd_requires_complete_two_moment_intervals() ->
     )
     for index, probability in enumerate(probabilities):
         first, second = bound.reference.values[2 * index : 2 * index + 2]
+        assert isinstance(first.request, EstimatedScaleRequest)
+        assert isinstance(second.request, EstimatedScaleRequest)
         assert first.request.kind == EstimatedScaleKind.CENTERED_LOG_MEAN
         assert second.request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND
         assert first.request.non_exceedance == second.request.non_exceedance == probability
