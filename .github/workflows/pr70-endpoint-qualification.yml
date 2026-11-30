@@ -1,0 +1,62 @@
+# Isolated qualification receipt for PR #70. Do not merge this branch.
+# Both Windows jobs check out the original production commit, not the workflow commit.
+name: PR 70 combined endpoint qualification
+
+on:
+  push:
+    branches: [validation/pr70-combined-endpoints]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Qualification (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, python-version: '3.11'}
+          - {os: windows-latest, python-version: '3.14'}
+    steps:
+      - name: Checkout exact production head
+        uses: actions/checkout@v6
+        with:
+          ref: 8ab8d2eb6fa76eb37b954c5b23f895387a12c08b
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Verify production commit and patch
+        shell: pwsh
+        run: |
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne '8ab8d2eb6fa76eb37b954c5b23f895387a12c08b') { throw "Wrong production commit: $actual" }
+          git diff --check b17c0ef1e17305e72c5b355fad7c1c4984ee8367 HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tree = (git rev-parse "HEAD^{tree}").Trim()
+          if ($tree -ne '1566229645c16d03e690d1f0e1d88be92acc2605') { throw "Wrong production tree: $tree" }
+          Write-Output "Qualified production head: $actual; tree: $tree"
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development requirements
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: python -m ruff check .
+      - name: Ruff formatting
+        run: python -m ruff format --check .
+      - name: Strict Pyright
+        run: python -m pyright
+      - name: Pytest
+        run: python -m pytest
+      - name: Wheel and sdist
+        run: python -m build --no-isolation
+      - name: Distribution verification
+        run: python scripts/verify_distribution.py dist
+      - name: Installed wheel outside checkout
+        run: python scripts/smoke_installed.py dist
