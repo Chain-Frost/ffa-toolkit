@@ -1,0 +1,92 @@
+name: Issue 81 narrowed LP3 qualification (validation only)
+
+on:
+  push:
+    branches: [validation/issue-81-lp3]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.11'
+          - os: windows-latest
+            python: '3.14'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: db63fa8c22d65aabf59fb0cfe2f04020712ccaa0
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 06d6660b43e6338e04400fff9c8af18a51fda1d6
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e './candidate[dev]'
+      - name: Compare exact-tree checked-kernel workloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir receipts
+          for spec in 'gev-estimated-positive 128 .01 inverse' 'lp3-estimated-negative 128 .01 inverse' 'lp3-shape-positive 128 .99 inverse' 'lp3-estimated-zero 128 .99 quantile' 'gp-estimated-positive 128 .99 inverse' 'lp3-estimated-negative 128 .99 probability'; do
+            read -r family draws p stage <<< "$spec"
+            for rep in 0 1 2; do
+              if [ "$rep" = 1 ]; then variants='candidate baseline'; else variants='baseline candidate'; fi
+              for variant in $variants; do
+                if [ "$variant" = baseline ]; then sha='db63fa8c22d65aabf59fb0cfe2f04020712ccaa0'; else sha='06d6660b43e6338e04400fff9c8af18a51fda1d6'; fi
+                PYTHONPATH="$PWD/$variant/src" python candidate/scripts/benchmark_bayesian_outputs.py --repo "$variant" --head "$sha" --case "$family" --draws "$draws" --probability "$p" --stage "$stage" --repeats 1 | tee "receipts/$family-$stage-$rep-$variant.jsonl"
+              done
+            done
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from statistics import median
+          cases = {}
+          for path in sorted(Path('receipts').glob('*.jsonl')):
+              meta, result, summary = [json.loads(line) for line in path.read_text().splitlines()]
+              key = (meta['case'], meta['draws'], meta['p'], meta['stage'])
+              variant = path.stem.rsplit('-', 1)[1]
+              cases.setdefault(key, {'baseline': [], 'candidate': []})[variant].append((meta, result))
+          assert len(cases) == 6
+          for key, variants in cases.items():
+              before, after = variants['baseline'], variants['candidate']
+              assert len(before) == len(after) == 3
+              assert len({(m['input_sha256'], m['python'], m['numpy'], m['scipy']) for m, _ in before + after}) == 1
+              outputs = {(v['state'], v['output_sha256']) for _, v in before + after}
+              assert len(outputs) == 1, (key, outputs)
+              times = {k: [v['wall_s'] for _, v in rows] for k, rows in variants.items()}
+              print('ISSUE81_SCREEN', json.dumps({'case': key, 'median_s': {k: median(v) for k, v in times.items()}, 'range_s': {k: [min(v), max(v)] for k, v in times.items()}, 'speedup': median(times['baseline']) / median(times['candidate']), 'state': before[0][1]['state'], 'peak_rss_bytes': {k: [v['rss_peak_bytes'] for _, v in rows] for k, rows in variants.items()}, 'output_sha256': before[0][1]['output_sha256']}), flush=True)
+          PY
+      - name: Focused scientific and coordinate equivalence regressions
+        working-directory: candidate
+        run: python -m pytest -q tests/test_certified_coordinate_screen.py tests/test_wp06_estimated_scale.py tests/test_wp06_shape_contract.py tests/test_wp06_shape_reference.py tests/test_wp06_family_posterior.py tests/test_distributions.py tests/test_bayesian_outputs.py --durations=20
+      - name: Ruff lint
+        if: always() && matrix.os == 'ubuntu-latest'
+        working-directory: candidate
+        run: python -m ruff check .
+      - name: Ruff formatting
+        if: always() && matrix.os == 'ubuntu-latest'
+        working-directory: candidate
+        run: python -m ruff format --diff .
+      - name: Strict Pyright
+        if: always() && matrix.os == 'ubuntu-latest'
+        working-directory: candidate
+        run: python -m pyright
