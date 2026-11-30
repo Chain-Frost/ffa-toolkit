@@ -463,6 +463,7 @@ def _compare_one(key: str, ref: Reference, values: dict[str, float], metrics: di
         "status": status,
     }
 
+
 def _attempt(failures: list[str], stage: str, action: Callable[[], object]) -> None:
     try:
         action()
@@ -499,13 +500,13 @@ def _record_comparisons(
     stream["comparisons"] = comparisons
     if set(values) != set(metrics):
         failures.append("numerical comparison coverage differs from the frozen metric set")
-    for key in metrics:
+    for key, metric in metrics.items():
         try:
             comparisons[key] = _compare_one(key, reference, values, metrics)
         except (ArithmeticError, AssertionError, KeyError, ValueError) as exc:
             comparisons[key] = {
                 "sample": values.get(key),
-                "reference": metrics[key].value,
+                "reference": metric.value,
                 "status": "execution_error",
                 "reason": repr(exc),
             }
@@ -563,7 +564,9 @@ def _stream(
 
     _attempt(failures, "CLI", invoke)
     _attempt(
-        failures, "input snapshot", lambda: _check_snapshot(output / case.snapshot, raw, stream, "input_snapshot_sha256")
+        failures,
+        "input snapshot",
+        lambda: _check_snapshot(output / case.snapshot, raw, stream, "input_snapshot_sha256"),
     )
     _attempt(
         failures,
@@ -649,8 +652,7 @@ def test_issue13_installed_exposure_rating(case: Case, tmp_path: Path, capsys: p
         _verify_reference(case, first, second, coarse, fine)
         streams: list[Json] = []
         receipt["streams"] = streams
-        for seed in SEEDS:
-            streams.append(_stream(case, seed, tmp_path / str(seed), second, fine))
+        streams.extend(_stream(case, seed, tmp_path / str(seed), second, fine) for seed in SEEDS)
         assert all(stream["status"] == "pass" for stream in streams), streams
     except (ArithmeticError, AssertionError, ValueError) as exc:
         receipt["nonpass"] = repr(exc)
