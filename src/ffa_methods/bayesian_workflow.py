@@ -47,6 +47,7 @@ from ffa_methods.family_posterior import (
     LP3_MEAN,
     ClassifiedEstimatedScalePosterior,
     ClassifiedFixedFamilyPosterior,
+    ClassifiedFixedLocationPosterior,
     PosteriorFamily,
     exact_family_series,
     execute_estimated_scale_posterior,
@@ -81,12 +82,14 @@ BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
 FIXED_SHAPE_SCHEMA = "ffa-fixed-shape-bayesian/1"
+SCALE_ONLY_SCHEMA = "ffa-scale-only-family-bayesian/1"
 SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
 BAYESIAN_SCHEMAS = (
     BAYESIAN_SCHEMA,
     SHAPE_SCHEMA,
     ADDITIONAL_SCHEMA,
     FIXED_SHAPE_SCHEMA,
+    SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     SHARED_RATING_SCHEMA,
 )
@@ -573,7 +576,7 @@ def calculate_bayesian(
         return _calculate_shape(raw_ams, raw_settings, values)
     if values.get("schema_version") == ADDITIONAL_SCHEMA:
         return _calculate_additional(raw_ams, raw_settings, values)
-    if values.get("schema_version") == FIXED_SHAPE_SCHEMA:
+    if values.get("schema_version") in (FIXED_SHAPE_SCHEMA, SCALE_ONLY_SCHEMA):
         return _calculate_fixed_shape(raw_ams, raw_settings, values)
     return _calculate_lognormal(raw_ams, raw_settings, values)
 
@@ -1051,7 +1054,15 @@ def _fixed_shape_model(
         raise ValueError(msg)
     fixed_scale = _optional_number(v["fixed_log_scale"], name="fixed log scale")
     coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if family == PosteriorFamily.GEV else (LP3_MEAN, LP3_LOG_SD)
-    if fixed_scale is not None:
+    fixed_location = (
+        _number(v["fixed_location"], name="fixed location") if v["schema_version"] == SCALE_ONLY_SCHEMA else None
+    )
+    if fixed_location is not None:
+        if fixed_scale is not None:
+            msg = "scale-only family inference requires estimated log-scale, not fixed log-scale"
+            raise ValueError(msg)
+        coordinates = coordinates[1:]
+    elif fixed_scale is not None:
         coordinates = coordinates[:1]
     source = _text(v["source"], name="source")
     classification = _text(v["source_classification"], name="source classification")
@@ -1059,6 +1070,18 @@ def _fixed_shape_model(
     reference = _optional_number(v["reference_discharge"], name="reference discharge")
     shape = _number(v["fixed_shape"], name="fixed shape")
     prior = _prior(v["prior"], coordinates, family_label=family.value)
+    if fixed_location is not None:
+        return ClassifiedFixedLocationPosterior(
+            family=family,
+            series=series,
+            source=source,
+            source_classification=classification,
+            source_sha256=digest,
+            reference_discharge=reference,
+            fixed_shape=shape,
+            fixed_location=fixed_location,
+            prior=prior,
+        )
     if fixed_scale is None:
         return ClassifiedEstimatedScalePosterior(
             family=family,
@@ -1083,12 +1106,26 @@ def _fixed_shape_model(
     )
 
 
+def _fixed_location_annotations(
+    model: ClassifiedFixedFamilyPosterior | ClassifiedEstimatedScalePosterior,
+) -> tuple[tuple[str, ...], dict[str, str | int | float | bool | None]]:
+    if not isinstance(model, ClassifiedFixedLocationPosterior):
+        return (), {}
+    name = "GEV location" if model.family == PosteriorFamily.GEV else "LP3 log-flow mean"
+    return (
+        (f"{name}={model.fixed_location} is a fixed assumption, not an estimated parameter.",),
+        {"fixed_location": model.fixed_location},
+    )
+
+
 def _calculate_fixed_shape(
     data: bytes, raw_settings: bytes, values: dict[str, object]
 ) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
     fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_log_scale", "fixed_shape"}
-    v = _object(values, fields, name="fixed-shape Bayesian settings")
+    scale_only = values.get("schema_version") == SCALE_ONLY_SCHEMA
+    v = _object(values, fields | {"fixed_location"} if scale_only else fields, name="fixed-shape Bayesian settings")
     model = _fixed_shape_model(data, v)
+    fixed_location_warnings, fixed_location_settings = _fixed_location_annotations(model)
     if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "fixed-shape family output precision must be not_assessed"
         raise ValueError(msg)
@@ -1117,6 +1154,7 @@ def _calculate_fixed_shape(
         "Source classification, unit, year definition and prior provenance are caller assertions.",
         "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
         f"{shape_name}={model.fixed_shape} is a fixed assumption, not an estimated parameter.",
+        *fixed_location_warnings,
         "Local curvature and global weight gates do not establish coverage or output-specific precision.",
     ]
     if fixed_scale is not None:
@@ -1179,7 +1217,8 @@ def _calculate_fixed_shape(
         for j in range(i, len(model.coordinates))
     )
     settings: dict[str, str | int | float | bool | None] = {
-        "schema_version": FIXED_SHAPE_SCHEMA,
+        "schema_version": SCALE_ONLY_SCHEMA if scale_only else FIXED_SHAPE_SCHEMA,
+        **fixed_location_settings,
         "estimator": _text(v["estimator"], name="estimator"),
         "source": model.source,
         "source_format": _text(v["source_format"], name="source format"),

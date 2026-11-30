@@ -11,6 +11,7 @@ from ffa_methods.bayesian_workflow import (
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
     FIXED_SHAPE_SCHEMA,
+    SCALE_ONLY_SCHEMA,
     SHAPE_SCHEMA,
     SHARED_RATING_SCHEMA,
 )
@@ -128,6 +129,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             BAYESIAN_SCHEMA: "lognormal Bayesian",
             SHAPE_SCHEMA: "bounded-shape Bayesian",
             FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
+            SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
             ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
             EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
             SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",

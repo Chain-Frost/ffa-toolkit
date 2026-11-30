@@ -285,6 +285,38 @@ class ClassifiedEstimatedScalePosterior(_ClassifiedFamilyPosterior):
         return EstimatedScaleKernel(self._raw_kernel(*values))
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFixedLocationPosterior(ClassifiedEstimatedScalePosterior):
+    """Fixed location and shape, with a supplied Gaussian on log-scale only.
+
+    Share the estimated-scale moment classifier and certified moving-support kernel.
+    The fixed location is a declared assumption, never a zero-variance estimate.
+    """
+
+    fixed_location: float
+    version: ClassVar[str] = "explicit-fixed-location-family-posterior/1"
+
+    def __post_init__(self) -> None:
+        _ClassifiedFamilyPosterior.__post_init__(self)
+        if not isfinite(self.fixed_location):
+            msg = "fixed location/log-flow mean must be finite"
+            raise PosteriorBindingError(msg)
+
+    @property
+    def _scale_description(self) -> str:
+        return f"fixed_location={self.fixed_location}; estimated {self.coordinates}"
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return (GEV_LOG_SCALE,) if self.family == PosteriorFamily.GEV else (LP3_LOG_SD,)
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        if len(values) != 1 or not isfinite(values[0]):
+            msg = "scale-only family parameter vector must contain one finite log-scale"
+            raise PosteriorBindingError(msg)
+        return EstimatedScaleKernel(self._raw_kernel(self.fixed_location, values[0]))
+
+
 def exact_family_series(data: bytes, discharge_unit: str, year_definition: str) -> ObservationSeries:
     rows: list[AnnualObservation] = []
     for record in parse_ams_csv(data):
