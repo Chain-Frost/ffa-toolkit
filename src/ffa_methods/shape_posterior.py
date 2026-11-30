@@ -25,7 +25,7 @@ from ffa_methods.family_posterior import (
     ClassifiedFamilySource,
     PosteriorFamily,
 )
-from ffa_methods.gp_scale_kernel import FixedLocationGPKernel
+from ffa_methods.gp_scale_kernel import FixedLocationGPKernel, FreeLocationGPKernel
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -41,6 +41,8 @@ GEV_LATENT = (GEV_LOCATION, GEV_LOG_SCALE, "gev.logit_shape_fraction")
 LP3_LATENT = (LP3_MEAN, LP3_LOG_SD, "lp3.logit_skew_fraction")
 GP_FIXED_LOCATION_LATENT = ("gp.log_scale", "gp.logit_shape_fraction")
 GP_FIXED_LOCATION_COORDINATES = ("gp.log_scale", "gp.shape_xi")
+GP_FREE_LOCATION_LATENT = ("gp.log_location", "gp.log_scale", "gp.logit_shape_fraction")
+GP_FREE_LOCATION_COORDINATES = ("gp.log_location", "gp.log_scale", "gp.shape_xi")
 METHOD_VERSION = "bounded-shape-posterior/1"
 
 
@@ -77,7 +79,7 @@ class BoundedShapePrior:
     _log_det: float = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        if self.coordinates not in (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT) or not self.source.strip():
+        if self.coordinates not in (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT, GP_FREE_LOCATION_LATENT) or not self.source.strip():
             msg = "supply the ordered latent family coordinates and prior source"
             raise PosteriorBindingError(msg)
         dimension = len(self.coordinates)
@@ -334,6 +336,19 @@ class ClassifiedFixedLocationGPShapePosterior(_ClassifiedGPShapePosterior):
         self._validate_gp_values(values)
         eta, shape = values
         return FixedLocationGPKernel(GeneralizedPareto(self.fixed_location, eta, shape))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFreeLocationGPShapePosterior(_ClassifiedGPShapePosterior):
+    """Jointly estimate positive location, positive scale and physical EVT shape."""
+
+    latent_coordinates: ClassVar[tuple[str, ...]] = GP_FREE_LOCATION_LATENT
+    method_version: ClassVar[str] = "gp-free-location-bounded-shape-posterior/1"
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        self._validate_gp_values(values)
+        lam, eta, shape = values
+        return FreeLocationGPKernel(lam, eta, shape)
 
 
 @dataclass(frozen=True, slots=True)
