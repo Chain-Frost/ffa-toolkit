@@ -597,3 +597,15 @@ It retains the four-bound audit policy, full direct CDF/SF endpoint
 enclosures and predeclared aggregate grid budget. Posterior design and
 return-period inverses are not admitted by this route. No new model,
 tolerance, native equivalence or adaptive stopping policy is implied.
+
+### Estimated-scale posterior design inverse precision (separate candidate)
+
+See [the estimated-scale design inverse specification](work/wp06-estimated-design-inverse.md).
+The explicit estimated_scale_inverse route admits the predictive outputs
+of the narrower route and posterior design medians/equal-tail limits.
+The design indicator compares mu+Phi^-1(p) exp(eta) against the directed
+log-discharge threshold; ambiguous individual draws refuse. Unresolved
+reference cells retain both possibilities. Full omitted-tail probability
+bounds, complement tightening, strict orientation and simultaneous
+replicate containment remain required. Return-period inverses are
+not admitted by this increment.

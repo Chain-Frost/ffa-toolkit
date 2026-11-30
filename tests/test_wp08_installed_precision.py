@@ -292,3 +292,51 @@ def test_installed_estimated_predictive_inverse_report_identity() -> None:
     assert row["value"] == first.estimate
     assert row["precision_state"] == audit.states[0].value
     assert not any(row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE for row in rows)
+
+
+def test_installed_estimated_design_and_predictive_inverse_identities() -> None:
+    config = _settings("precision")
+    outputs = cast(dict[str, object], config["outputs"])
+    outputs["non_exceedance_probabilities"] = [0.9, 0.999]
+    precision = cast(dict[str, object], config["precision"])
+    controls = cast(dict[str, object], precision["reference_controls"])
+    controls.update(route="estimated_scale_inverse", maximum_cells=6912, maximum_cell_terms=33191)
+    template = cast(list[dict[str, object]], precision["requests"])[-1]
+    precision["requests"] = [
+        template | {"meaning": "posterior_median_quantile", "non_exceedance": 0.9, "absolute_tolerance": 0.8},
+        template | {"meaning": "posterior_predictive_quantile", "non_exceedance": 0.999, "absolute_tolerance": 12.0},
+        template,
+    ]
+    result, settings = calculate_from_bytes((EXAMPLES / "bayesian-precision-ams.csv").read_bytes(), _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.plan.estimated_scale_inverse
+    assert audit.completed_count == 3
+    assert audit.states[-1] == PrecisionState.UNDEFINED
+    document = report_document(result, settings=settings)
+    ledger = cast(dict[str, object], document["precision_audit"])
+    assert ledger["reference_schema"] == "ffa-precision-reference/4"
+    assert ledger["inverse_reference_reservation"] == {"cells": 6912, "cell_terms": 33191}
+    reference = cast(dict[str, object], ledger["deterministic_reference"])
+    assert reference["route"] == "estimated_scale_inverse"
+    attempts = cast(list[dict[str, object]], ledger["attempts"])
+    checked = cast(list[dict[str, object]], attempts[0]["outputs"])
+    design = cast(dict[str, object], checked[0]["inverse_reference"])
+    assert design["design_non_exceedance"] == 0.9
+    assert design["survival"] is False
+    for endpoint in cast(list[dict[str, object]], design["endpoints"]):
+        indicator = cast(dict[str, object], endpoint["indicator"])
+        assert isinstance(cast(dict[str, object], indicator["score"])["lower"], str)
+        assert isinstance(cast(dict[str, object], indicator["log_threshold"])["upper"], str)
+    predictive = cast(dict[str, object], checked[1]["inverse_reference"])
+    assert predictive["survival"] is True
+    rows = cast(list[dict[str, object]], document["results"])
+    for index, request in enumerate(audit.requests[:2]):
+        row = next(
+            row
+            for row in rows
+            if row["meaning"] == request.meaning and row["input_probability"] == request.non_exceedance
+        )
+        assert row["value"] == audit.attempts[0].outputs[index].estimate
+        assert row["precision_state"] == audit.states[index].value
+    assert not any(row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE for row in rows)

@@ -208,3 +208,11 @@ the ordered complete endpoint probabilities and per-stream decisions.
 The report evaluates predictive upper tails directly by survival.
 Other inverse requests retain their explicit unadmitted states; divergent
 upper design means remain undefined. See [the method note](work/wp06-estimated-predictive-inverse.md).
+
+The estimated_scale_inverse route selects both the above predictive
+inverse checks and estimated-scale posterior design medians/equal-tail
+limits. The design endpoint request retains the complete design
+non-exceedance level and ordered comparison parameters in the distinct
+ffa-precision-reference/4 ledger. Older route discriminators and
+serialization remain unchanged. See [the method note](work/wp06-estimated-design-inverse.md).
+Return-period inverse outputs remain unadmitted.

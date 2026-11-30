@@ -21,7 +21,7 @@ from ffa_methods.contracts import (
     ResultMeaning,
     RunProvenance,
 )
-from ffa_methods.estimated_inverse_reference import EstimatedScalePredictiveReference
+from ffa_methods.estimated_inverse_reference import EstimatedScaleDesignReference, EstimatedScalePredictiveReference
 from ffa_methods.estimated_scale_reference import EstimatedScaleControls, EstimatedScaleKind, EstimatedScaleRequest
 from ffa_methods.importance_estimated_reference import bound_estimated_scale_reference
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
@@ -617,3 +617,120 @@ def test_estimated_predictive_unresolved_probability_refusal() -> None:
     values = importance_precision._probability_values  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(importance_precision.PrecisionUnavailableError, match="saturated or underflowed"):
         values(model, particles, 2.0, survival=True)
+
+
+def _design_inverse_plan(plan: PrecisionPlan) -> PrecisionPlan:
+    return replace(
+        plan,
+        primary=replace(plan.primary, draw_count=400, minimum_effective_size=200, maximum_single_weight=0.01),
+        maximum_total_draws=1200,
+        alpha=0.05,
+        minimum_side_count=8,
+        minimum_side_ess=8.0,
+        estimated_scale_inverse=True,
+        estimated_scale_reference_controls=EstimatedScaleControls(
+            extent=6, dyadic_level=3, maximum_cells=36864, maximum_cell_terms=186651
+        ),
+    )
+
+
+def _design_inverse_requests() -> tuple[PrecisionRequest, ...]:
+    return (
+        PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEDIAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=0.6),
+        PrecisionRequest(
+            meaning=ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+            non_exceedance=0.9,
+            interval_mass=0.8,
+            side="lower",
+            absolute_tolerance=0.35,
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+            non_exceedance=0.9,
+            interval_mass=0.8,
+            side="upper",
+            absolute_tolerance=0.5,
+        ),
+    )
+
+
+def test_estimated_design_inverse_strict_reference_and_replicate_brackets() -> None:
+    model, proposal, provenance, plan = _inputs()
+    plan = _design_inverse_plan(plan)
+    requests = _design_inverse_requests()
+    audit = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == 3
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 3
+    assert isclose(audit.critical_value, -NormalDist().inv_cdf(plan.alpha / 24), rel_tol=1e-14, abs_tol=0.0)
+    reservation = audit.inverse_reference_reservation
+    assert reservation is not None
+    assert reservation.cells == 36864
+    assert reservation.cell_terms == 186651
+    bound = audit.estimated_scale_reference
+    assert bound is not None
+    assert bound.reference.reserved_cell_terms == 18690
+    cases = (
+        (7.201213417029973, 7.233579277080046, "0.16399533811789382", "0.8302148511599021"),
+        (6.471923388822171, 6.501496717936133, "0.02741023370371056", "0.2784682154281224"),
+        (8.070085425680325, 7.9771455242005365, "0.3327187142753883", "0.03516461576331893"),
+    )
+    for index, (population, primary_estimate, low, high) in enumerate(cases):
+        first = audit.attempts[0].outputs[index]
+        assert first.estimate is not None
+        assert isclose(first.estimate, primary_estimate, rel_tol=1e-12, abs_tol=0.0)
+        assert first.window is not None
+        assert first.window.contains(population)
+        reference = first.inverse_reference
+        assert isinstance(reference, EstimatedScaleDesignReference)
+        assert reference.survival == (index == 2)
+        assert reference.design_non_exceedance == 0.9
+        assert reference.evidence.reserved_cell_terms == 55827
+        assert reference.evidence.normalizer == bound.reference.normalizer
+        target = Decimal(1 - requests[index].inverse_level if reference.survival else requests[index].inverse_level)
+        for side, (endpoint, oracle) in enumerate(zip(reference.endpoints, (low, high), strict=True)):
+            assert endpoint.indicator.survival == reference.survival
+            probability = endpoint.probability
+            assert probability is not None
+            assert probability.contains(Decimal(oracle))
+            below = (side == 0) != reference.survival
+            assert probability.upper < target if below else probability.lower > target
+            for attempt in audit.attempts[1:]:
+                output = attempt.outputs[index]
+                assert output.inverse_reference == reference
+                checked = output.inverse_endpoint_checks[side]
+                assert checked.discharge == endpoint.discharge
+                assert checked.state == PrecisionState.CONDITIONAL_PASS
+                check = checked.scalar_check
+                assert check is not None
+                assert check.reference == probability
+                assert check.interval is not None
+                assert Decimal(check.interval.lower) <= probability.lower
+                assert probability.upper <= Decimal(check.interval.upper)
+                assert Decimal(check.interval.upper) < target if below else Decimal(check.interval.lower) > target
+    assert replace(audit, attempts=audit.attempts[:-1]).states == (PrecisionState.INDETERMINATE,) * 3
+
+
+def test_estimated_design_inverse_aggregate_budget_and_route_refusal() -> None:
+    model, proposal, provenance, plan = _inputs()
+    plan = _design_inverse_plan(plan)
+    requests = _design_inverse_requests()
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    with pytest.raises(ValueError, match="choose exactly one estimated-scale inverse"):
+        replace(plan, estimated_scale_predictive_inverse=True)
+    for smaller in (replace(controls, maximum_cells=36863), replace(controls, maximum_cell_terms=186650)):
+        with patch.object(importance_precision, "independent_importance_sample") as sampler:
+            refused = audit_lognormal_precision(
+                model=model,
+                proposal=proposal,
+                provenance=provenance,
+                plan=replace(plan, estimated_scale_reference_controls=smaller),
+                requests=requests,
+            )
+        sampler.assert_not_called()
+        assert refused.attempted_count == 0
+        assert tuple(attempt.seed for attempt in refused.attempts) == plan.seeds
+        assert refused.states == (PrecisionState.INDETERMINATE,) * 3
+        assert all("aggregate estimated-scale inverse" in str(attempt.reason) for attempt in refused.attempts)
