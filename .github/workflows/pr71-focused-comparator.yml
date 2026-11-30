@@ -1,0 +1,60 @@
+# Validation-only branch; never merge this workflow.
+name: PR 71 focused joint comparator
+on:
+  push:
+    branches: [validation/issue-13-pr71-focused]
+permissions:
+  contents: read
+jobs:
+  python311:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 63e5bb8a3cfec772c1d955124754d882dff8ac1d
+          persist-credentials: false
+      - name: Verify exact source head
+        run: |
+          test "$(git rev-parse HEAD)" = "63e5bb8a3cfec772c1d955124754d882dff8ac1d"
+          test "$(git rev-parse HEAD^{tree})" = "02bddaebc34d559306d819a52b9409b5c1d2feb3"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Focused quality and strict typing
+        run: |
+          python -m ruff check tests/test_issue13_joint_lognormal.py
+          python -m ruff format --check tests/test_issue13_joint_lognormal.py
+          python -m pyright tests/test_issue13_joint_lognormal.py
+      - name: Joint comparator
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python -m pytest -q tests/test_issue13_joint_lognormal.py
+  python314:
+    needs: python311
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 63e5bb8a3cfec772c1d955124754d882dff8ac1d
+          persist-credentials: false
+      - name: Verify exact source head
+        run: |
+          test "$(git rev-parse HEAD)" = "63e5bb8a3cfec772c1d955124754d882dff8ac1d"
+          test "$(git rev-parse HEAD^{tree})" = "02bddaebc34d559306d819a52b9409b5c1d2feb3"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Joint comparator
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python -m pytest -q tests/test_issue13_joint_lognormal.py
