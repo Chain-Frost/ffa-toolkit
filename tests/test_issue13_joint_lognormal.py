@@ -128,7 +128,10 @@ class JointReference:
 
     def predictive(self, p: float) -> Metric:
         target = 1 - p if p > 0.5 else p
-        root = float(brentq(lambda t: self.expectation(self.predictive_probability(t, p)) - target, -12, 12, xtol=1e-12))
+        def residual(t: float) -> float:
+            return self.expectation(self.predictive_probability(t, p)) - target
+
+        root = float(brentq(residual, -12, 12, xtol=1e-12))
         return Metric(exp(root), self.coefficient(self.predictive_probability(root, p), target), target)
 
     def design_probability(self, t: float, p: float) -> tuple[float, float]:
