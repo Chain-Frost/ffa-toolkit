@@ -1,0 +1,176 @@
+"""Regional prior source contract, independent density and installed posterior regressions."""
+
+import json
+from dataclasses import replace
+from hashlib import sha256
+from math import exp, log, pi, sqrt
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from ffa_methods.cli import main
+from ffa_methods.contracts import ResultMeaning
+from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_methods.lognormal_posterior import (
+    LOG_SD_COORDINATE,
+    MEAN_COORDINATE,
+    SOURCE_CLASSIFICATION,
+    ClassifiedLognormalPosterior,
+    bind_exact_lognormal_csv,
+)
+from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
+from ffa_methods.regional_prior import DISJOINT_GAUGES_POLICY, REGIONAL_LOGNORMAL_SCHEMA, RegionalPriorEvidence
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
+COORDINATES = (MEAN_COORDINATE, LOG_SD_COORDINATE)
+
+
+def _evidence() -> RegionalPriorEvidence:
+    return RegionalPriorEvidence(
+        prior=JointGaussianPrior(
+            coordinates=COORDINATES,
+            means=(-log(2), 0.0),
+            covariance=((0.16, 0.024), (0.024, 0.0144)),
+            source="synthetic joint density",
+            mode=LegacyPriorMode.REGIONAL,
+            site_in_regional_estimate=False,
+        ),
+        reference_discharge=2.0,
+        discharge_unit="m3/s",
+        analysed_gauge="local-001",
+        training_gauges=("training-001", "training-002"),
+        gauge_id_namespace="synthetic",
+        training_source="synthetic cohort v1",
+        overlap_policy=DISJOINT_GAUGES_POLICY,
+    )
+
+
+def _raw() -> tuple[bytes, bytes]:
+    return (
+        (EXAMPLES / "bayesian-censored-ams.csv").read_bytes(),
+        (EXAMPLES / "bayesian-regional-settings.json").read_bytes(),
+    )
+
+
+def _settings(raw: bytes) -> dict[str, object]:
+    return cast(dict[str, object], json.loads(raw))
+
+
+def test_correlated_density_reference_translation_and_raw_sd_jacobian() -> None:
+    evidence = _evidence()
+    effective = evidence.lognormal_prior(reference_discharge=1.0, discharge_unit="m3/s", coordinates=COORDINATES)
+    assert effective.means == (0.0, 0.0)
+    assert effective.covariance == evidence.prior.covariance
+    mu, eta = 0.2, -0.08
+    x, y, rho = mu / 0.4, eta / 0.12, 0.5
+    reference = -log(2 * pi * 0.4 * 0.12 * sqrt(1 - rho**2)) - (x * x - 2 * rho * x * y + y * y) / (2 * (1 - rho**2))
+    assert effective.logpdf((mu, eta)) == pytest.approx(reference, abs=2e-14)
+    assert evidence.prior.logpdf((mu - log(2), eta)) == pytest.approx(reference, abs=2e-14)
+    assert effective.logpdf_in_evaluator_coordinates(
+        (mu, exp(eta)),
+        transformations=(CoordinateTransform.IDENTITY, CoordinateTransform.RAW_POSITIVE_TO_LOG),
+    ) == pytest.approx(reference - eta, abs=2e-14)
+    independent = replace(effective, covariance=((0.16, 0.0), (0.0, 0.0144)))
+    assert abs(independent.logpdf((mu, eta)) - reference) > 0.1
+
+
+def test_unit_and_reference_invariance_of_bound_joint_model() -> None:
+    evidence = _evidence()
+
+    def bind(data: bytes, regional: RegionalPriorEvidence, reference: float, unit: str) -> ClassifiedLognormalPosterior:
+        return bind_exact_lognormal_csv(
+            data,
+            source="synthetic exact records",
+            discharge_unit=unit,
+            year_definition="calendar",
+            source_classification=SOURCE_CLASSIFICATION,
+            reference_discharge=reference,
+            fixed_log_sd=None,
+            prior=regional.lognormal_prior(reference_discharge=reference, discharge_unit=unit, coordinates=COORDINATES),
+            regional_evidence=regional,
+        )
+
+    first = bind(b"Year,AMS\n2000,1\n2001,2\n", evidence, 1.0, "m3/s")
+    # Coherent unit rescaling and a different reference; no implicit unit conversion.
+    scaled_evidence = replace(evidence, reference_discharge=2000.0, discharge_unit="L/s")
+    second = bind(b"Year,AMS\n2000,1000\n2001,2000\n", scaled_evidence, 4000.0, "L/s")
+    values = (0.2, -0.08)
+    translated = (values[0] - log(4), values[1])
+    assert second.prior.logpdf(translated) == pytest.approx(first.prior.logpdf(values), abs=2e-13)
+    assert second.log_likelihood(translated) == pytest.approx(first.log_likelihood(values) - 2 * log(1000), abs=2e-12)
+    assert second.kernel(translated).cdf(1500) == pytest.approx(first.kernel(values).cdf(1.5), abs=2e-14)
+    assert second.kernel(translated).ppf(0.9) == pytest.approx(1000 * first.kernel(values).ppf(0.9), rel=2e-14)
+
+
+def test_regional_cli_actual_posterior_and_source_custody(tmp_path: Path) -> None:
+    raw, settings = _raw()
+    result, report = calculate_from_bytes(raw, settings)
+    assert result.provenance.input_sha256 == sha256(raw).hexdigest()
+    assert result.provenance.settings_sha256 == sha256(settings).hexdigest()
+    assert report["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA
+    assert report["prior_mode"] == "regional"
+    means = cast(str, report["prior_means"])
+    assert json.loads(means) == pytest.approx([0.0, 0.0], abs=2e-16)
+    assert report["prior_covariance"] == "[[0.16,0.024],[0.024,0.0144]]"
+    original = cast(str, report["regional_prior_source"])
+    assert json.loads(original) == _settings(settings)["prior"]
+    assert result.parameters[0].mean == pytest.approx(-0.0002880384933485, abs=0.04)
+    assert result.parameters[1].mean == pytest.approx(-0.010156406669205, abs=0.02)
+    rows = {p.meaning: p.value for p in result.values}
+    assert rows[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY] == pytest.approx(0.363161965604434, abs=0.02)
+    assert rows[ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE] == pytest.approx(3.84626757278005, abs=0.25)
+    assert ResultMeaning.POSTERIOR_MEAN_QUANTILE not in rows
+    assert result.precision_audit is None
+    assert report["precision_status"] == "not_assessed"
+    ams, config, output = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "report"
+    ams.write_bytes(raw)
+    config.write_bytes(settings)
+    assert main(["fit", "--ams", str(ams), "--settings", str(config), "--output", str(output)]) == 0
+    assert (output / "source-ams.csv").read_bytes() == raw
+    assert (output / "source-settings.json").read_bytes() == settings
+    assert (output / "results.json").is_file()
+    assert (output / "results.csv").is_file()
+    assert (output / "report.txt").is_file()
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"mode": "default"}, "regional mode"),
+        ({"site_in_regional_estimate": None}, "analysed-gauge contribution"),
+        ({"site_in_regional_estimate": True}, "analysed-gauge contribution"),
+        ({"site_in_regional_estimate": 0}, "analysed-gauge contribution"),
+        ({"training_gauges": ["local-001"]}, "overlapping evidence"),
+        ({"training_gauges": ["a", "a"]}, "unique"),
+        ({"training_gauges": []}, "nonempty"),
+        ({"training_source": ""}, "nonempty"),
+        ({"overlap_policy": "assume_independent"}, "disjoint training gauges"),
+        ({"coordinates": [LOG_SD_COORDINATE, MEAN_COORDINATE]}, "ordered"),
+        ({"covariance": [[0.16, 0.05], [0.05, 0.0144]]}, "positive definite"),
+        ({"covariance": [[0.16, 0.024], [0.024000000000001, 0.0144]]}, "exactly symmetric"),
+        ({"discharge_unit": "L/s"}, "identical discharge units"),
+        ({"reference_discharge": 0}, "regional reference discharge"),
+    ],
+)
+def test_regional_prior_refuses_incompatible_laws(override: dict[str, object], message: str) -> None:
+    raw, settings = _raw()
+    config = _settings(settings)
+    prior = cast(dict[str, object], config["prior"])
+    prior.update(override)
+    with pytest.raises(ValueError, match=message):
+        calculate_from_bytes(raw, json.dumps(config).encode())
+
+
+def test_regional_schema_does_not_admit_legacy_settings_or_other_modes() -> None:
+    raw, settings = _raw()
+    with pytest.raises(ValueError, match="exact annual-source SHA-256"):
+        calculate_from_bytes(raw + b"\n", settings)
+    overrides: tuple[tuple[dict[str, object], str], ...] = (
+        ({"fixed_log_sd": 0}, "ordered estimated-scale"),
+        ({"precision": {"mode": "fixed_budget"}}, "not_assessed precision"),
+        ({"schema_version": "ffa-lognormal-bayesian/1"}, "keys must match"),
+    )
+    for override, message in overrides:
+        with pytest.raises(ValueError, match=message):
+            calculate_from_bytes(raw, json.dumps({**_settings(settings), **override}).encode())

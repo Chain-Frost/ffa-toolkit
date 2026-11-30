@@ -1,7 +1,7 @@
 """Explicit evidence for an independently supplied regional Gaussian prior."""
 
 from dataclasses import dataclass, replace
-from math import isfinite, log
+from math import isfinite, log, log1p
 
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode, PriorEvidenceError
 
@@ -76,5 +76,11 @@ class RegionalPriorEvidence:
             msg = "model reference discharge must be finite and positive"
             raise PriorEvidenceError(msg)
         mean, log_sd = self.prior.means
-        shift = log(self.reference_discharge) - log(reference_discharge)
+        # Nearby references must not lose their shift by subtracting large, rounded logarithms.
+        relative = (self.reference_discharge - reference_discharge) / reference_discharge
+        shift = (
+            log1p(relative)
+            if -0.5 <= relative <= 0.5
+            else log(self.reference_discharge) - log(reference_discharge)
+        )
         return replace(self.prior, means=(mean + shift, log_sd))
