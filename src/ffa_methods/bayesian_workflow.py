@@ -278,7 +278,7 @@ class AuditSettings:
 
 def _reference_controls(
     raw: object, *, fixed: bool, censored: bool, maximum_log_ratio: float
-) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool]:
+) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool, bool]:
     v = _object(
         raw,
         frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
@@ -299,12 +299,14 @@ def _reference_controls(
             ),
             None,
             v["route"] == "fixed_scale_censored_inverse",
+            False,
         )
-    if v["route"] == "estimated_scale" and not fixed:
+    if v["route"] in ("estimated_scale", "estimated_scale_predictive_inverse") and not fixed:
         return (
             None,
             EstimatedScaleControls(extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms),
             False,
+            v["route"] == "estimated_scale_predictive_inverse",
         )
     msg = "deterministic reference route must match the classified lognormal model and scale"
     raise ValueError(msg)
@@ -337,12 +339,12 @@ def _precision(
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    fixed_controls, estimated_controls, fixed_scale_inverse = (
+    fixed_controls, estimated_controls, fixed_scale_inverse, estimated_scale_predictive_inverse = (
         _reference_controls(
             v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
         )
         if reference_mode
-        else (None, None, False)
+        else (None, None, False, False)
     )
     requests = tuple(
         _precision_request(item, outputs, allow_location_mean=fixed or estimated_controls is not None)
@@ -369,6 +371,7 @@ def _precision(
         censored_reference_controls=fixed_controls,
         estimated_scale_reference_controls=estimated_controls,
         fixed_scale_inverse=fixed_scale_inverse,
+        estimated_scale_predictive_inverse=estimated_scale_predictive_inverse,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)
@@ -555,7 +558,7 @@ def calculate_bayesian(
                 p,
                 model.kernel,
                 interval_mass=outputs.interval_mass,
-                direct_upper_tail=audit_settings is not None and audit_settings.plan.fixed_scale_inverse,
+                direct_upper_tail=audit_settings is not None and audit_settings.plan.inverse_enabled,
                 mean_undefined_reason=(
                     "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
                     if model.fixed_log_sd is None and p > 0.5

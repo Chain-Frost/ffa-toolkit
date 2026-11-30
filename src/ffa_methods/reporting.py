@@ -459,6 +459,8 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     plan = asdict(audit.plan)
     if not audit.plan.fixed_scale_inverse:
         del plan["fixed_scale_inverse"]
+    if not audit.plan.estimated_scale_predictive_inverse:
+        del plan["estimated_scale_predictive_inverse"]
     if not versioned:
         del plan["estimated_scale_reference_controls"]
     ledger: dict[str, object] = {
@@ -475,7 +477,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "reserved_evaluations": audit.reserved_evaluations,
         "critical_value": audit.critical_value,
         "attempts": [
-            _precision_attempt_record(attempt, inverse=audit.plan.fixed_scale_inverse) for attempt in audit.attempts
+            _precision_attempt_record(attempt, inverse=audit.plan.inverse_enabled) for attempt in audit.attempts
         ],
         "replicate_spreads": audit.replicate_spreads,
         "attempted_count": audit.attempted_count,
@@ -488,7 +490,11 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         fixed = audit.censored_reference
         estimated = audit.estimated_scale_reference
         ledger["reference_schema"] = (
-            "ffa-precision-reference/2" if audit.plan.fixed_scale_inverse else "ffa-precision-reference/1"
+            "ffa-precision-reference/3"
+            if audit.plan.estimated_scale_predictive_inverse
+            else "ffa-precision-reference/2"
+            if audit.plan.fixed_scale_inverse
+            else "ffa-precision-reference/1"
         )
         reservation = audit.inverse_reference_reservation
         if reservation is not None:
@@ -496,7 +502,9 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         ledger["parameter_mean_coordinate"] = audit.model.coordinates[0]
         ledger["deterministic_reference"] = {
             "route": (
-                "estimated_scale"
+                "estimated_scale_predictive_inverse"
+                if audit.plan.estimated_scale_predictive_inverse
+                else "estimated_scale"
                 if audit.plan.estimated_scale_reference_controls is not None
                 else "fixed_scale_censored_inverse"
                 if audit.plan.fixed_scale_inverse

@@ -471,6 +471,31 @@ def _accumulate(
     return normalizer, totals, complements, reasons
 
 
+def estimated_scale_reference_terms(
+    controls: EstimatedScaleControls,
+    requests: tuple[EstimatedScaleRequest, ...],
+    *,
+    exact_count: int,
+    censor_count: int,
+    predictive_pairs: int = 0,
+) -> int:
+    """Reserve the initial grid and any planned pairs of predictive endpoints.
+
+    Each additional grid carries two bounded probabilities and their
+    complements, plus the same complete base/likelihood/tail work.
+    No endpoint discharge needs to be selected to reserve this work.
+    """
+    grids = 1 + predictive_pairs
+    request_count = len(requests) + 2 * predictive_pairs
+    complement_terms = sum(request.kind in _FLOW | _INDICATORS for request in requests) + 2 * predictive_pairs
+    return (
+        controls.cells * (grids * (1 + exact_count + censor_count) + request_count + complement_terms)
+        + grids * (2 * controls.axis_cells + exact_count + 2 * censor_count + 64)
+        + 8 * request_count
+        + _design_work(requests)
+    )
+
+
 def estimated_scale_reference(
     inputs: EstimatedScaleInputs,
     controls: EstimatedScaleControls,
@@ -481,15 +506,8 @@ def estimated_scale_reference(
     Cell terms are reserved before density or probability evaluation. The
     omitted region is enclosed analytically; never substitute a truncated target.
     """
-    complement_terms = sum(request.kind in _FLOW | _INDICATORS for request in requests)
-    reserved = (
-        controls.cells * (1 + len(inputs.exact_flows) + len(inputs.censor_events) + len(requests) + complement_terms)
-        + 2 * controls.axis_cells
-        + len(inputs.exact_flows)
-        + 2 * len(inputs.censor_events)
-        + 8 * len(requests)
-        + 64
-        + _design_work(requests)
+    reserved = estimated_scale_reference_terms(
+        controls, requests, exact_count=len(inputs.exact_flows), censor_count=len(inputs.censor_events)
     )
     if reserved > controls.maximum_cell_terms:
         msg = "estimated-scale reference exceeds declared cell-term budget"
