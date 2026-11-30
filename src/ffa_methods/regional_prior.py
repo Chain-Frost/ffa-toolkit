@@ -78,9 +78,5 @@ class RegionalPriorEvidence:
         mean, log_sd = self.prior.means
         # Nearby references must not lose their shift by subtracting large, rounded logarithms.
         relative = (self.reference_discharge - reference_discharge) / reference_discharge
-        shift = (
-            log1p(relative)
-            if -0.5 <= relative <= 0.5
-            else log(self.reference_discharge) - log(reference_discharge)
-        )
+        shift = log1p(relative) if -0.5 <= relative <= 0.5 else log(self.reference_discharge) - log(reference_discharge)
         return replace(self.prior, means=(mean + shift, log_sd))
