@@ -12,12 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: c1edd3110551dcbed6af57d6a3b2e62a6c5c9595
+          ref: f037b90ed4e6eda7b4fe5415cd733b9e9d9c2ee3
           persist-credentials: false
       - name: Verify exact source head
         run: |
-          test "$(git rev-parse HEAD)" = "c1edd3110551dcbed6af57d6a3b2e62a6c5c9595"
-          test "$(git rev-parse HEAD^{tree})" = "de8d5187e2e85639fc546e4ca67430e8cce0f614"
+          test "$(git rev-parse HEAD)" = "f037b90ed4e6eda7b4fe5415cd733b9e9d9c2ee3"
+          test "$(git rev-parse HEAD^{tree})" = "6f05ccdb896b109ac3e1272a1296575853abd66d"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -44,12 +44,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: c1edd3110551dcbed6af57d6a3b2e62a6c5c9595
+          ref: f037b90ed4e6eda7b4fe5415cd733b9e9d9c2ee3
           persist-credentials: false
       - name: Verify exact source head
         run: |
-          test "$(git rev-parse HEAD)" = "c1edd3110551dcbed6af57d6a3b2e62a6c5c9595"
-          test "$(git rev-parse HEAD^{tree})" = "de8d5187e2e85639fc546e4ca67430e8cce0f614"
+          test "$(git rev-parse HEAD)" = "f037b90ed4e6eda7b4fe5415cd733b9e9d9c2ee3"
+          test "$(git rev-parse HEAD^{tree})" = "6f05ccdb896b109ac3e1272a1296575853abd66d"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
