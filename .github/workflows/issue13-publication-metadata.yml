@@ -1,66 +1,94 @@
-# Metadata-only validation branch; never merge.
-name: Issue 13 publication DOI metadata
+# Optional read-only public archive identity audit; never merge.
+name: Issue 13 final publication archive identity
 on:
   push:
     branches: [validation/issue-13-publication-metadata]
 permissions:
   contents: read
 jobs:
-  metadata:
+  archive_identity:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - name: Inspect exact DOI metadata, no archive downloads
+      - name: Verify exact final publication archive, inspect metadata and hashes only
         run: |
           python -u - <<'PY'
+          import hashlib
+          import io
           import json
+          import re
           import urllib.request
-          import urllib.error
+          import urllib.parse
+          import zipfile
+          from pathlib import PurePosixPath
 
-          for record_id in (15208254, 14271026, 13928254):
-              doi = f"10.5281/zenodo.{record_id}"
-              for kind, url in (
-                  ("zenodo", f"https://zenodo.org/api/records/{record_id}"),
-                  ("datacite", f"https://api.datacite.org/dois/{doi}"),
-              ):
-                  receipt = {"requested_doi": doi, "api": kind, "url": url}
-                  try:
-                      req = urllib.request.Request(url, headers={
-                          "Accept": "application/json",
-                          "User-Agent": "FFA-Toolkit-publication-metadata-audit/1",
-                      })
-                      with urllib.request.urlopen(req, timeout=15) as response:
-                          receipt["http_status"] = response.status
-                          payload = response.read(2_000_001)
-                      if len(payload) > 2_000_000:
-                          raise ValueError("metadata response exceeds 2 MB")
-                      data = json.loads(payload)
-                      if kind == "zenodo":
-                          meta = data.get("metadata", {})
-                          receipt.update(
-                              record_id=data.get("id"), doi=data.get("doi"),
-                              conceptdoi=data.get("conceptdoi"),
-                              title=meta.get("title"), version=meta.get("version"),
-                              publication_date=meta.get("publication_date"),
-                              access_right=meta.get("access_right"),
-                              license=meta.get("license"),
-                              files=[{k: f.get(k) for k in ("key", "size", "checksum")} for f in data.get("files", [])],
-                          )
-                      else:
-                          meta = data.get("data", {}).get("attributes", {})
-                          receipt.update(
-                              doi=meta.get("doi"), titles=meta.get("titles"),
-                              publication_year=meta.get("publicationYear"),
-                              version=meta.get("version"), state=meta.get("state"),
-                              related_identifiers=meta.get("relatedIdentifiers"),
-                              rights_list=meta.get("rightsList"),
-                          )
-                  except urllib.error.HTTPError as exc:
-                      receipt.update(http_status=exc.code, error=type(exc).__name__)
-                  except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-                      receipt.update(error=type(exc).__name__, detail=str(exc)[:200])
-                  print("ISSUE13_PUBLICATION_METADATA " + json.dumps(receipt, sort_keys=True, allow_nan=False))
+          def get(url, limit):
+              request = urllib.request.Request(url, headers={"User-Agent": "FFA-Toolkit-publication-lineage-audit/1"})
+              with urllib.request.urlopen(request, timeout=45) as response:
+                  assert urllib.parse.urlparse(response.url).scheme == "https"
+                  data = response.read(limit + 1)
+              if len(data) > limit:
+                  raise ValueError("download exceeds frozen limit")
+              return data
+
+          record = json.loads(get("https://zenodo.org/api/records/15208255", 2_000_000))
+          assert record["id"] == 15208255
+          assert record["doi"] == "10.5281/zenodo.15208255"
+          assert record["conceptdoi"] == "10.5281/zenodo.15208254"
+          assert record["metadata"]["access_right"] == "open"
+          assert record["metadata"]["version"] == "v3.2"
+          files = record["files"]
+          assert len(files) == 1
+          f = files[0]
+          assert f["key"] == "jlerat/pyflood2022-v3.2.zip"
+          assert f["size"] == 17012703
+          assert f["checksum"] == "md5:1d55b3cd34e1df664d95945e21a18c70"
+          link = f["links"].get("content") or f["links"]["self"]
+          parsed = urllib.parse.urlparse(link)
+          assert parsed.scheme == "https" and parsed.hostname == "zenodo.org"
+          raw = get(link, f["size"])
+          assert len(raw) == f["size"]
+          assert hashlib.md5(raw, usedforsecurity=False).hexdigest() == f["checksum"].split(":")[1]
+          expected = {
+              "data/floods/flood_data_v5.zip": (1388679, "d739e149d92c9569b68250881098b83b226d1b47"),
+              "data/floods/flood_data_censored_v5.zip": (1384695, "d7bc53bb04975e2a7524fb588e9b2071cbba52de"),
+              "data/sites_info.csv": (73895, "75cdd56a08c6d075ac8974b746b28d478c3a6ec3"),
+          }
+          results = {}
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              infos = [i for i in z.infolist() if not i.is_dir()]
+              assert len(infos) <= 1000
+              assert len({i.filename for i in infos}) == len(infos)
+              assert all(not PurePosixPath(i.filename).is_absolute() and ".." not in PurePosixPath(i.filename).parts for i in infos)
+              assert sum(i.file_size for i in infos) <= 300_000_000
+              for suffix, (size, expected_sha) in expected.items():
+                  matches = [i for i in infos if i.filename == suffix or i.filename.endswith("/" + suffix)]
+                  assert len(matches) == 1, (suffix, len(matches))
+                  info = matches[0]
+                  assert info.file_size == size
+                  data = z.read(info)
+                  git_sha = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+                  results[suffix] = {
+                      "size": len(data),
+                      "git_blob_sha1": git_sha,
+                      "sha256": hashlib.sha256(data).hexdigest(),
+                      "matches_pinned": git_sha == expected_sha,
+                  }
+              code_suffixes = {".py", ".stan", ".r", ".rmd", ".ipynb", ".jl", ".cpp", ".f", ".f90", ".sh", ".ps1", ".bat"}
+              code_members = sorted(i.filename for i in infos if PurePosixPath(i.filename).suffix.lower() in code_suffixes)
+              fitting_candidates = sorted(i.filename for i in infos if re.search(r"(?:stan|mcmc|posterior|jackknife|fitting|fit_|model_spec|run_manifest)", i.filename, flags=re.I))
+              receipt = {
+                  "concept_doi": record["conceptdoi"], "version_doi": record["doi"],
+                  "version": record["metadata"]["version"], "publication_date": record["metadata"]["publication_date"],
+                  "record_license": record["metadata"].get("license"),
+                  "archive_size": len(raw), "archive_sha256": hashlib.sha256(raw).hexdigest(),
+                  "archive_md5": f["checksum"], "members": len(infos),
+                  "identities": results, "code_member_paths": code_members,
+                  "fitting_candidate_paths": fitting_candidates,
+              }
+          print("ISSUE13_FINAL_ARCHIVE_IDENTITY " + json.dumps(receipt, sort_keys=True, allow_nan=False))
+          assert all(v["matches_pinned"] for v in results.values()), "release differs from pinned source"
           PY
