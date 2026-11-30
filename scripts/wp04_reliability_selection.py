@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 import tracemalloc
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
@@ -25,6 +26,41 @@ from scripts.wp04_operational_audit import (
     write_json,
 )
 from scripts.wp04_operational_checks import candidate_errors, independent_score
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    class ProcessMemoryCounters(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("page_faults", wintypes.DWORD),
+            ("peak_working_set", ctypes.c_size_t),
+            ("working_set", ctypes.c_size_t),
+            ("quota_peak_paged", ctypes.c_size_t),
+            ("quota_paged", ctypes.c_size_t),
+            ("quota_peak_nonpaged", ctypes.c_size_t),
+            ("quota_nonpaged", ctypes.c_size_t),
+            ("pagefile", ctypes.c_size_t),
+            ("peak_pagefile", ctypes.c_size_t),
+        ]
+
+    def peak_resident_bytes() -> int:
+        counters = ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(counters)
+        query = ctypes.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
+        query.argtypes = (wintypes.HANDLE, ctypes.POINTER(ProcessMemoryCounters), wintypes.DWORD)
+        query.restype = wintypes.BOOL
+        if not query(wintypes.HANDLE(-1), ctypes.byref(counters), counters.cb):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return int(counters.peak_working_set)
+else:
+    import resource
+
+    def peak_resident_bytes() -> int:
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return int(rss) if sys.platform == "darwin" else int(rss) * 1024
+
 
 ARCHIVE = "35d3ecc68b087ef040c539d0c8043be6a6d91c384616747f98cbcb943cac2b47"
 MANIFEST = "62bf867d023ab7fa23925013f0298606bf30dea9adcf77201c3a9d499d1f9c56"
@@ -148,7 +184,14 @@ def profile(task: tuple[Path, Record, int, str]) -> None:
     peak = tracemalloc.get_traced_memory()[1] if mode == "profile" else None
     audit = bootstrap_audit(run, count, 1.0)
     write_json(
-        path / "audit.json", {**audit, "traced_peak_bytes": peak, "stage_a_cell": record.cell, "index": record.index}
+        path / "audit.json",
+        {
+            **audit,
+            "traced_peak_bytes": peak,
+            "peak_resident_bytes": peak_resident_bytes(),
+            "stage_a_cell": record.cell,
+            "index": record.index,
+        },
     )
 
 
