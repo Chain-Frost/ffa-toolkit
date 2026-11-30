@@ -234,12 +234,13 @@ def bayesian_quantile_rows(
         )
         and settings.get("source_format") == EXPOSURE_SOURCE_FORMAT
         and settings.get("source_classification") == EXPOSURE_CLASSIFICATION
-        and settings.get("single_threshold_plot_admitted") is True
+        and (
+            settings.get("single_threshold_plot_admitted") is True
+            or settings.get("multiple_threshold_plot_admitted") is True
+        )
     )
     if not (systematic or exposure) or result.provenance.method_id != "quantile-estimands":
-        msg = (
-            "Bayesian frequency plotting requires the admitted exact systematic or classified single-threshold workflow"
-        )
+        msg = "Bayesian frequency plotting requires the admitted exact systematic or classified threshold workflow"
         raise ValueError(msg)
     if exposure and (settings.get("fixed_log_sd") is None) != (
         result.provenance.method_version == ESTIMATED_METHOD_VERSION

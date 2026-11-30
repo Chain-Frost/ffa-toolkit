@@ -23,7 +23,7 @@ and both remaining counts. These counts must exhaust that membership; unmeasured
 remain exchangeable and are never assigned to particular years. No period can overlap another
 period or a separately listed annual row. Unlisted years are not inferred.
 
-The optional explicit plotting object declares monitored kind, common positive threshold, exact
+The single-threshold form of the optional plotting object declares monitored kind, common positive threshold, exact
 monitored and gauged year memberships. Set it to null if no supported plot is requested.
 It must describe the entire admitted source: fully gauged additional years have exact positive
 measurements; monitored years have measured exceedances and fully accounted below-threshold
@@ -31,7 +31,10 @@ observations/groups. Group and historical thresholds must equal the declared dec
 unmeasured exceedance counts, multiple thresholds, gaps, omitted rows, right/interval ranks and
 retained censored values outside the accepted plotting contract do not acquire positions.
 This uses #46's existing Stedinger et al. (1993) single-threshold implementation; the
-likelihood may admit cases for which that plotting law is not available.
+likelihood may admit cases for which that plotting law is not available. The alternative
+`historical_multiple_thresholds` declaration names existing historical IDs and gauged years.
+The [multiple-threshold example and risk-set equations](../methods/frequency-plots.md#historical-surveillance-at-several-thresholds)
+describe its narrower measurement and completeness requirements.
 
 The accepted fixed-scale settings supply fixed **log SD** (natural logarithm of the SD of
 ln(Q/reference)), explicit positive reference discharge, supplied Gaussian prior and an

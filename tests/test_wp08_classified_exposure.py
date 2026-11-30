@@ -19,6 +19,7 @@ from ffa_methods.lognormal_posterior import MEAN_COORDINATE
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
+MULTIPLE = EXAMPLES / "classified-multiple-thresholds.json"
 SOURCE = EXAMPLES / "classified-exposure.json"
 SETTINGS = EXAMPLES / "classified-exposure-settings.json"
 
@@ -34,6 +35,92 @@ def _records(document: dict[str, object], key: str) -> list[dict[str, object]]:
 def _parse(document: dict[str, object]) -> ExposureSource:
     raw = json.dumps(document).encode("utf-8")
     return parse_exposure_source(raw, sha256(raw).hexdigest())
+
+
+def test_multiple_threshold_risk_sets_and_independent_ranks() -> None:
+    settings = json.loads((EXAMPLES / "classified-multiple-thresholds-settings.json").read_bytes())
+    source = parse_exposure_source(MULTIPLE.read_bytes(), settings["source_sha256"])
+    high, low = source.risk_sets
+    all_years = frozenset((*range(1990, 1997), 2000, 2001, 2002))
+    assert high.eligible == all_years
+    assert not high.higher
+    assert high.exceedances == {1991, 1994, 2000}
+    assert high.cumulative_aep == Fraction(3, 10)
+    assert low.eligible == {1994, 1995, 1996, 2000, 2001, 2002}
+    assert low.higher == {1994, 2000}
+    assert low.eligible - low.higher == {1995, 1996, 2001, 2002}
+    assert low.exceedances == {1995, 2001}
+    assert low.cumulative_aep == Fraction(13, 20)
+    assert source.positions is not None
+    assert [(p.observation.source, str(p.observation.value), p.stratum_rank, p.aep) for p in source.positions] == [
+        ("historical-1991", "30.00", 1, Fraction(9, 160)),
+        ("historical-1994", "25.00", 2, Fraction(3, 20)),
+        ("gauged-2000", "22.00", 3, Fraction(39, 160)),
+        ("historical-1995", "15.00", 1, Fraction(87, 220)),
+        ("gauged-2001", "12.00", 2, Fraction(61, 110)),
+        ("gauged-2002", "5.00", 1, Fraction(33, 40)),
+    ]
+
+
+@pytest.mark.parametrize("case", ["missing-period", "missing-year", "unknown-year", "count", "equality", "right"])
+def test_multiple_threshold_refuses_unresolved_membership_or_order(case: str) -> None:
+    document = cast(dict[str, object], json.loads(MULTIPLE.read_bytes()))
+    plot = cast(dict[str, object], document["plotting"])
+    high = _records(document, "historical_periods")[0]
+    gauged = _records(document, "annual")[0]
+    if case == "missing-period":
+        plot["monitored_period_ids"] = ["low"]
+    elif case == "missing-year":
+        plot["gauged_years"] = [2000, 2002]
+    elif case == "unknown-year":
+        _records(high, "known_exceedances")[0]["year"] = None
+    elif case == "count":
+        high.update(count_at_or_below=2, count_above=1)
+    elif case == "equality":
+        gauged["value"] = "10.000"
+    else:
+        gauged.update(kind="right_censored", value=None, lower="15.00")
+    with pytest.raises((TypeError, ValueError)):
+        _parse(document)
+
+
+def test_multiple_threshold_empty_band_and_empty_denominator() -> None:
+    document = cast(dict[str, object], json.loads(MULTIPLE.read_bytes()))
+    high, low = _records(document, "historical_periods")
+    high["threshold"] = "100.00"
+    high.update(known_exceedances=[], remaining_years=[1990, 1991, 1992, 1993], count_at_or_below=4)
+    assert _parse(document).risk_sets[0].cumulative_aep == 0
+    high["threshold"] = "20.00"
+    low.update(
+        end_year=1994, remaining_years=[], known_exceedances=_records(low, "known_exceedances")[:1], count_at_or_below=0
+    )
+    document["annual"] = _records(document, "annual")[:1]
+    cast(dict[str, object], document["plotting"])["gauged_years"] = [2000]
+    with pytest.raises(ValueError, match="empty conditional risk set"):
+        _parse(document)
+
+
+def test_third_threshold_subtracts_eligible_floods_from_both_higher_bands() -> None:
+    document = cast(dict[str, object], json.loads(MULTIPLE.read_bytes()))
+    group = {
+        "id": "lowest",
+        "exposure": "historical",
+        "start_year": 1985,
+        "end_year": 1986,
+        "threshold": "8",
+        "count_at_or_below": 2,
+        "count_above": 0,
+    }
+    document["groups"] = [group]
+    cast(dict[str, object], document["plotting"])["monitored_period_ids"] = ["low", "lowest", "high"]
+    _records(document, "annual")[2]["value"] = "9.00"
+    parsed = _parse(document)
+    assert [risk.cumulative_aep for risk in parsed.risk_sets] == [Fraction(1, 4), Fraction(1, 2), Fraction(2, 3)]
+    last = parsed.risk_sets[-1]
+    assert last.eligible == {1985, 1986, 2000, 2001, 2002}
+    assert last.higher == {2000, 2001}
+    assert parsed.positions is not None
+    assert parsed.positions[-1].aep == Fraction(7, 12)
 
 
 def _model(source: ExposureSource, reference: float = 10.0) -> ClassifiedExposureLognormalPosterior:
@@ -342,7 +429,9 @@ def test_estimated_scale_installed_refuses_unadmitted_settings(tmp_path: Path, c
     settings = tmp_path / "settings.json"
     settings.write_text(json.dumps(document), encoding="utf-8")
     output = tmp_path / "refused"
-    assert main(["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output", str(output)]) == 2
+    with pytest.raises(SystemExit) as error:
+        main(["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output", str(output)])
+    assert error.value.code == 2
     assert not output.exists()
 
 
@@ -432,5 +521,7 @@ def test_estimated_scale_mixed_source_and_plot_refusal(tmp_path: Path) -> None:
     assert isclose(
         cast(float, aep["value"]), 0.3162600861855383, rel_tol=0, abs_tol=6 * sqrt(0.018581515924789318 / 3200)
     )
-    assert main([*args, str(refused), "--frequency-report"]) == 2
+    with pytest.raises(SystemExit) as error:
+        main([*args, str(refused), "--frequency-report"])
+    assert error.value.code == 2
     assert not refused.exists()

@@ -400,9 +400,8 @@ def _interval_bars(rows: tuple[QuantilePlotRow, ...], scale: PlotScale) -> list[
     return lines
 
 
-def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], *, single_threshold: bool = False) -> list[str]:
+def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str) -> list[str]:
     mass = next(row.point.confidence_level for row in rows if row.point.meaning == POSTERIOR_LIMIT)
-    observed_label = "Observed single-threshold positions" if single_threshold else "Observed Cunnane positions"
     lines = [
         '<circle cx="120" cy="522" r="4" fill="#202c39"/>',
         f'<text x="138" y="526">{observed_label}</text>',
@@ -494,9 +493,7 @@ def _deterministic_description(
     return QuantilePlotDescription("Annual maximum flood frequency", summary, explanation, tuple(legend))
 
 
-def _bayesian_description(
-    rows: tuple[QuantilePlotRow, ...], *, single_threshold: bool = False
-) -> QuantilePlotDescription:
+def _bayesian_description(rows: tuple[QuantilePlotRow, ...], observed_label: str) -> QuantilePlotDescription:
     return QuantilePlotDescription(
         "Bayesian annual maximum flood frequency",
         _BAYESIAN_LIMITS,
@@ -506,7 +503,7 @@ def _bayesian_description(
             "return-period rows remain in the numerical report, not the quantile plot. "
             "Missing or undefined outputs are not reconstructed."
         ),
-        tuple(_bayesian_legend(rows, single_threshold=single_threshold)),
+        tuple(_bayesian_legend(rows, observed_label)),
     )
 
 
@@ -518,7 +515,7 @@ def _quantile_svg(
     description: QuantilePlotDescription,
     fit_label: str,
     *,
-    single_threshold: bool = False,
+    stratified: bool = False,
 ) -> str:
     lines = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 705" role="img" aria-labelledby="title desc">',
@@ -534,7 +531,7 @@ def _quantile_svg(
     ]
     for point in observed:
         x, y = scale.xy(point)
-        rank_label = "stratum rank" if single_threshold else "rank"
+        rank_label = "stratum rank" if stratified else "rank"
         title = (
             f"Observed year {point.year}, {rank_label} {point.rank}, "
             f"F={point.non_exceedance!r}, Q={point.discharge!r} {unit}"
@@ -555,7 +552,7 @@ def _quantile_csv(
     scale: PlotScale,
     unit: str,
     *,
-    single_threshold: bool = False,
+    stratified: bool = False,
 ) -> str:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
@@ -564,7 +561,7 @@ def _quantile_csv(
             "series",
             "source_index",
             "year",
-            "stratum_rank" if single_threshold else "descending_rank",
+            "stratum_rank" if stratified else "descending_rank",
             "F",
             "AEP",
             "discharge",
@@ -703,7 +700,7 @@ def _quantile_html(
 
 def _admitted_positions(source: ExposureSource) -> tuple[ThresholdPosition, ...]:
     if source.positions is None:
-        msg = "frequency report requires an explicitly admitted single-threshold exposure declaration"
+        msg = "frequency report requires an explicitly admitted threshold exposure declaration"
         raise ValueError(msg)
     return source.positions
 
@@ -718,7 +715,7 @@ def _exposure_points(source: ExposureSource) -> tuple[PlotPoint, ...]:
     for position in _admitted_positions(source):
         observation = position.observation
         if observation.value is None:
-            msg = "single-threshold position must retain a measured source discharge"
+            msg = "threshold position must retain a measured source discharge"
             raise ValueError(msg)
         points.append(
             PlotPoint(
@@ -758,13 +755,30 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
                 observation.source,
                 observation.year,
                 str(observation.value),
-                "above" if position.above_threshold else "below",
+                position.stratum,
                 position.stratum_rank,
                 position.aep.numerator,
                 position.aep.denominator,
             )
         )
     return stream.getvalue()
+
+
+def _risk_table(source: ExposureSource) -> str:
+    def years(items: frozenset[int]) -> str:
+        return ", ".join(map(str, sorted(items))) or "none"
+
+    rows = "".join(
+        f"<tr><td>{risk.threshold}</td><td>{years(risk.eligible)}</td><td>{years(risk.higher)}</td>"
+        f"<td>{len(risk.eligible - risk.higher)}</td><td>{years(risk.exceedances)}</td>"
+        f"<td>{risk.cumulative_aep}</td></tr>"
+        for risk in source.risk_sets
+    )
+    return (
+        "<h3>Historical threshold risk sets</h3><table><thead><tr><th>Threshold</th><th>Eligible years</th>"
+        "<th>Higher floods in eligible years</th><th>Conditional denominator</th><th>New exceedance years</th>"
+        f"<th>Threshold AEP</th></tr></thead><tbody>{rows}</tbody></table>"
+    )
 
 
 def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> str:
@@ -779,7 +793,7 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
                 p.observation.source,
                 p.observation.year,
                 p.observation.value,
-                "above" if p.above_threshold else "below",
+                p.stratum,
                 p.stratum_rank,
                 p.aep,
             )
@@ -787,16 +801,23 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
         + "</tr>"
         for p in positions
     )
+    variant = "multiple-threshold" if source.risk_sets else "single-threshold"
+    citation = (
+        "Bulletin 17C, Appendix 5, equations 5-2 to 5-5"
+        if source.risk_sets
+        else "Stedinger, Vogel and Foufoula-Georgiou (1993), section 18.6.3, equations 18.6.11-12"
+    )
     return (
-        f"<h2>Classified single-threshold exposure</h2><p>{source.declared_year_count} declared years; "
+        f"<h2>Classified {variant} exposure</h2><p>{source.declared_year_count} declared years; "
         f"{len(positions)} measured peak markers. Year definition: {escape(year_definition)}. "
         "Unmeasured non-exceedance years contribute exposure but no fabricated markers. "
-        "Stedinger, Vogel and Foufoula-Georgiou (1993), section 18.6.3, equations 18.6.11-12; "
+        f"{citation}; "
         "within-stratum Cunnane positions. Source classification is caller-declared. "
         "Ranks use original decimal precision; exact-rational AEP fractions are recorded below "
         "and in exposure-positions.csv. The original period and group membership is in source-exposure.json.</p>"
         f"<table><thead><tr><th>Source index</th><th>Source ID</th><th>Year</th><th>Q ({escape(unit)})</th>"
         f"<th>Stratum</th><th>Stratum rank</th><th>Exact AEP</th></tr></thead><tbody>{rows}</tbody></table>"
+        + (_risk_table(source) if source.risk_sets else "")
     )
 
 
@@ -825,18 +846,21 @@ def _render_extended_frequency(
             raise ValueError(msg)
     if settings.get("schema_version") in BAYESIAN_PLOT_SCHEMAS:
         rows = bayesian_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
-        description = _bayesian_description(rows, single_threshold=exposure is not None)
+        observed_label = "Observed Cunnane positions"
+        if exposure is not None:
+            observed_label = (
+                "Observed multiple-threshold positions" if exposure.risk_sets else "Observed single-threshold positions"
+            )
+        description = _bayesian_description(rows, observed_label)
     else:
         rows = deterministic_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
         description = _deterministic_description(result, settings, rows)
     observed = _observed_points(raw_ams) if exposure is None else _exposure_points(exposure)
     scale = PlotScale.from_points((*observed, *(_model_plot_point(row) for row in rows)))
-    svg = _quantile_svg(
-        observed, rows, scale, unit, description, _fit_label(settings), single_threshold=exposure is not None
-    )
+    svg = _quantile_svg(observed, rows, scale, unit, description, _fit_label(settings), stratified=exposure is not None)
     files = {
         "frequency.svg": svg,
-        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit, single_threshold=exposure is not None),
+        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit, stratified=exposure is not None),
         "report.html": _quantile_html(
             svg, observed, rows, unit, year_definition, report_text, description, exposure=exposure
         ),

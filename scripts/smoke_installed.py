@@ -456,6 +456,31 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
                 raise RuntimeError(msg)
 
 
+def _check_multiple_thresholds_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    multiple = output / "multiple-threshold-report"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            "classified-multiple-thresholds.json",
+            "--settings",
+            "classified-multiple-thresholds-settings.json",
+            "--output",
+            str(multiple),
+            "--frequency-report",
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    with (multiple / "exposure-positions.csv").open(encoding="utf-8", newline="") as handle:
+        fractions = [(row["AEP_numerator"], row["AEP_denominator"]) for row in csv.DictReader(handle)]
+    if fractions != [("9", "160"), ("3", "20"), ("39", "160"), ("87", "220"), ("61", "110"), ("33", "40")]:
+        msg = "installed historical multiple-threshold coordinates disagree with the six exact reference positions"
+        raise RuntimeError(msg)
+
+
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
     plain, plotted = output / "exposure-plain", output / "exposure-frequency"
@@ -742,6 +767,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-shape-lp3-estimated.json",
              "classified-exposure.json", "classified-exposure-settings.json",
              "classified-exposure-estimated-settings.json",
+             "classified-multiple-thresholds.json", "classified-multiple-thresholds-settings.json",
              "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
@@ -780,6 +806,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
         _check_exposure_installed(console, output, env)
+        _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))

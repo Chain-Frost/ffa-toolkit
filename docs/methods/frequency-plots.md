@@ -360,31 +360,55 @@ mean quantile is divergent at F > 0.5 and is not drawn. The other calculated
 curves and pointwise intervals retain their actual numerical row identities.
 See [the model and independent reference](../work/installed-classified-exposure.md).
 
-### Further exposure plotting research (not yet admitted)
+### Historical surveillance at several thresholds
 
-USGS Bulletin 17C Appendix 5, equations 5-3 to 5-5, provides a multiple-threshold
-generalisation of the single-threshold construction. Hirsch and Stedinger (1987)
-also treat multiple thresholds (DOI 10.1029/WR023i004p00715; abstract inspected).
-Order thresholds high to low. For threshold T_j the eligible risk set contains
-only years with observation opportunities extending down to T_j; from that set
-remove measured floods exceeding the preceding higher threshold. If D_j is
-the number of eligible remaining years and k_j their measured peaks in the
-new stratum, the conditional exceedance fraction is k_j/D_j. Starting at p_0=0,
-set p_j = p_(j-1) + (1-p_(j-1))*k_j/D_j. Within the stratum, use the
-same Cunnane conditional rank scaled to (p_(j-1),p_j). The lower gauged
-stratum uses the remaining probability mass. Higher floods from a year
-outside the eligible risk set must not be subtracted from D_j. Nested eligible
-year sets, complete threshold membership, measured above-threshold peaks,
-explicit equality convention, and independent coordinate tests are required.
-Empty eligible strata, counts without magnitude, ambiguous retained values and
-mixed detection/selection mechanisms need explicit admission decisions.
-This is a research route, not a new plotting mode. General right/interval
-censoring needs a defined nonparametric estimator and display convention
-for bounds or nonunique ranks; no rank of the surviving exact sample is valid
-without a sampling-law argument. Keep all exposure and continue to refuse
-unsupported empirical plots.
+The optional `historical_multiple_thresholds` plot accepts disjoint historical periods with
+complete surveillance, a measured year and discharge for every historical exceedance, and
+explicitly listed, fully gauged exact systematic years. Name every historical period and
+counted historical group exactly once in `monitored_period_ids` and every gauged year in
+`gauged_years`. The floor for each historical year comes from its original period or group.
+A counted group can contribute years when every member was at or below its threshold.
+The plot reads the same classified records as the numerical likelihood.
 
-Source: [Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf), pp. 75–76,
-equations 5-3 to 5-5 (indexed full-text inspected; original PDF fetch and visual
-screenshot returned HTTP 403). No broader implementation is admitted from
-unverified extraction alone.
+Read thresholds from highest to lowest. At threshold T, include gauged years and historical
+years whose declared threshold is at or below T. Remove only the **eligible** years whose
+peaks exceeded the preceding threshold. Among the D remaining years, k measured peaks
+occupy the new band. If p is the preceding cumulative AEP, this band receives probability
+mass (1−p)k/D. Add that mass to p for the next threshold. Within each band, put descending
+rank i at p plus the band mass times (i−0.4)/(k+0.2). Gauged peaks below all thresholds
+share the final remaining mass by the same ranking rule. An empty band with D positive
+adds zero mass. D=0 leaves the conditional fraction undefined and the plot is refused.
+Equality at any threshold is refused. Equal magnitudes within a band use ascending year
+for presentation. Unknown-year measurements, unmeasured exceedances and general annual
+censoring have no admitted rank under this route.
+
+The HTML shows the eligible years, higher floods removed, conditional denominator,
+new exceedance years and exact threshold AEP. The CSV retains original source IDs,
+decimal discharges, band boundaries and exact fractions. Empirical positions serve
+as graphical comparisons. The statistical fit uses the source likelihood.
+
+| Threshold | Eligible years | Higher floods among them | D | k | Threshold AEP |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 20 | 10 | None | 10 | 3 | 3/10 |
+| 10 | 6 | 25 and 22 | 4 | 2 | 13/20 |
+
+In the packaged example the 30-unit flood occurred during surveillance at 20 and its
+year is outside the second risk set. The descending peaks 30, 25, 22, 15, 12 and 5
+have AEPs 9/160, 3/20, 39/160, 87/220, 61/110 and 33/40. Four historical
+non-exceedances contribute exposure without a marker. Run the example from the
+installed resources with the following command.
+
+```console
+ffa fit --ams classified-multiple-thresholds.json --settings classified-multiple-thresholds-settings.json --output threshold-report --frequency-report
+```
+
+Both original USGS PDFs were inspected. Bulletin 17C Appendix 5, pp. 75–76,
+equations 5–2 through 5–5 gives the recursion and defines the restriction on the
+denominator. It lists Cunnane's 0.40 alongside its default Weibull choice of 0.
+USGS SIR 2017–5038, Appendix 2, p. 68, figure 2–1, equations 2.1.2–2.1.5,
+gives the same construction. The toolkit retains its existing Cunnane convention.
+Hirsch and Stedinger's publisher abstract identifies the multiple-threshold appendix.
+Direct inspection of that 1987 appendix remains outstanding.
+[Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf#page=91),
+[USGS SIR 2017–5038](https://pubs.usgs.gov/sir/2017/5038/sir20175038.pdf#page=80),
+[Hirsch and Stedinger (1987)](https://doi.org/10.1029/WR023i004p00715).
