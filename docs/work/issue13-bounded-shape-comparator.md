@@ -100,3 +100,41 @@ Validation: focused hosted Python 3.11 quality/test, then Python 3.14
 same exact source tree. Avoid duplicate combined full suite; coordinator
 owns combined full quality/build/installed/platform gate. No merge
 authorization. Existing archived-result provenance gaps remain open.
+
+## Actual reference-only receipt
+
+The original specification was frozen at
+8bcb5a29c605b5e12d3193f31c64a98fe42944dc before calculation.
+[Hosted reference-only run 46344397981](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46344397981/job/141603206956)
+checked out exact source eb40057bcbfaab1d35403b8485725c3e8a909cc3,
+tree b87962cc00c744e851d6b839a3e88c5173e40a31. Pinned Ruff/format/strict
+Pyright passed; all three independent references passed refinement
+and the existing original-coordinate scalar crosscheck. CPython
+3.11.18, NumPy 2.4.6, SciPy 1.16.3. The earlier reference job stopped
+on a formatter diagnostic before calculation; no scientific change.
+
+| Case | Raw normalizer | Max absolute refinement difference | Max relative influence difference |
+| --- | ---: | ---: | ---: |
+| GEV | .026623014878148443 | 2.030e-6 | 8.232e-6 |
+| LP3 positive | .003840262404186396 | 6.819e-8 | 3.403e-8 |
+| LP3 negative | .008066158677271756 | 7.009e-8 | 2.575e-7 |
+
+All differences satisfy the predeclared absolute-plus-relative value
+criteria and 1% influence refinement criterion. The largest coarse
+conditional-axis normalized omitted-tail bound is 7.561e-9.
+The full 58 reference values and coefficients, including both
+refinements, are retained in tests/issue13_shape_reference_v1.json
+(commit cf9e15b68323c9c82abec655219dc725a2f18c82). The reference-only
+step does not call the Toolkit sampler; the existing independent
+scalar comparison is a crosscheck, not a substitute for this new
+inverse computation. The actual sampled test independently recomputes
+the reference and checks the frozen receipt before sampling.
+
+Reproduce:
+
+```console
+python -m pytest -q tests/test_issue13_bounded_shape.py
+```
+
+Retain all ISSUE13_SHAPE_RECEIPT records. Full combined-suite acceptance
+remains separate; validation-only branches must never be merged.
