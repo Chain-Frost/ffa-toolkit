@@ -24,10 +24,13 @@ def test_wilson_zero_and_empty_denominators() -> None:
     empty = wilson(0, 0)
     assert empty.estimate is empty.lower is empty.upper is None
     zero = wilson(0, 100)
-    assert zero.lower is not None and isclose(zero.lower, 0.0, rel_tol=0, abs_tol=1e-15)
-    assert zero.upper is not None and isclose(zero.upper, 0.0369934982069857, rel_tol=1e-6)
+    assert zero.lower is not None
+    assert isclose(zero.lower, 0.0, rel_tol=0, abs_tol=1e-15)
+    assert zero.upper is not None
+    assert isclose(zero.upper, 0.0369934982069857, rel_tol=1e-6)
     lower = wilson(34, 100).lower
-    assert lower is not None and isclose(lower, 0.254615, rel_tol=0, abs_tol=1e-6)
+    assert lower is not None
+    assert isclose(lower, 0.254615, rel_tol=0, abs_tol=1e-6)
     with pytest.raises(ValueError, match="events must"):
         wilson(2, 1)
 
@@ -86,5 +89,7 @@ def test_fitted_domain_refusal_retains_all_candidate_shapes() -> None:
     assert score == Score("domain", None)
     assert [row["h"] for row in rows] == list(range(5))
     k3, k4 = rows[3]["shape"], rows[4]["shape"]
-    assert isinstance(k3, float) and isclose(k3, 0.6415721295844794, rel_tol=0, abs_tol=1e-10)
-    assert isinstance(k4, float) and isclose(k4, 0.7128094235530067, rel_tol=0, abs_tol=1e-10)
+    assert isinstance(k3, float)
+    assert isclose(k3, 0.6415721295844794, rel_tol=0, abs_tol=1e-10)
+    assert isinstance(k4, float)
+    assert isclose(k4, 0.7128094235530067, rel_tol=0, abs_tol=1e-10)
