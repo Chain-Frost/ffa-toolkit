@@ -7,25 +7,28 @@ an issue is active merely because it is listed. The package/import names remain 
 Installed deterministic paths include fixed-H GEV L/LH with fitted-support reporting, ordinary
 L-moment Gumbel, lognormal, LP3 and explicit fixed/free-location GP, provisional selected-H GEV
 and explicit parametric bootstrap. Bounded Bayesian workflows include fixed/estimated-scale lognormal,
-bounded estimated-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP annual maxima.
-Optional frequency reports for consecutive exact positive annual maxima cover these installed fits
-and completed bootstrap intervals.
+fixed- and bounded estimated-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP annual maxima.
+Bounded fixed-scale classified historical/grouped exposure and joint shared-rating lognormal are
+installed; the latter refuses plots. Optional frequency reports cover admitted consecutive exact
+positive annual maxima, completed bootstrap intervals and classified single-threshold exposure.
+Opt-in bounded systematic lognormal precision controls and inverse endpoints are installed.
 
-Accepted baseline: `b17c0ef1e17305e72c5b355fad7c1c4984ee8367`. [Main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46242014911) passed 1,014 tests
-(one warning per lane) on Ubuntu Python 3.11/3.14 and Windows Python 3.14, including applicable
-quality, build, distribution and installed-wheel checks. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for dated receipts and
-ownership. This is not final delivery or native qualification.
+Accepted integration #70: `b3309893ac728feeaf2f757205607957ab528f4b`, tree `1439fb75bb3c85cd87aa51d8e4489dbcb6da2b1f`; [post-merge CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46423929967) passed all three lanes. Performance #83 subsequently integrated #82 at `163ca0604cb1473a5cda13c41b93cb4e52712ab4`, tree `8e959fed77ad67ea5905cf8e5b2de7f6ac169759`; [combined review and endpoint qualification](https://github.com/Chain-Frost/ffa-toolkit/pull/83#issuecomment-7292511158) passed 1,346 tests on Ubuntu 3.11 and Windows 3.14. [Post-merge main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46517820887) was in progress at this checkpoint; see #1 for subsequent disposition.
+This is not final delivery or native qualification.
 
 ## Remaining software requirements
 
-- Complete operational qualification of the provisional direct Wang calibration, selected H and declared bootstrap.
-- The bounded lognormal Bayesian installed workflow (#6) is accepted. Install admitted internal
-  precision controls and qualify inverse endpoints (#5); broader precision and adaptive stopping remain open.
-- Install fixed-shape GEV/LP3 adapters and extend admitted family/prior combinations (#8).
-  Complete historical/grouped exposure (#9) and joint shared-rating inference (#10).
-- Extend report and plot coverage to the remaining workflows and uncertainty/exposure conventions.
-- Complete independent whole-cohort external comparisons, archive identity review and a settings-matched
-  posterior comparator without committing external raw archives or records.
+- Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
+- Extend the admitted quantity-specific precision to wider models and practical enclosures (#5);
+  adaptive stopping requires separately verified policy.
+- Admit free GP location/shape (#62), remaining family/parameter combinations and supplied
+  regional priors (#63/#8); extend historical/grouped exposure (#9) and joint rating (#10).
+- Extend historical/censored and other supported reports (#7); install explicit low-flow screening
+  and separate analyst-approved censor treatment (#84).
+- Preserve the five accepted independent synthetic comparators and publication-data lineage;
+  obtain genuinely matched published fitting provenance and permitted evidence (#13).
+- Resolve or explicitly disposition no-prior/default, zero-threshold and unknown-year historical
+  requirements under #1, #63 and #9; unsupported settings remain fail-closed.
 - Complete the outstanding workflows and final installed acceptance in the
   [supported-calculation matrix](initial-delivery-matrix.md). The matrix records accepted components,
   installed coverage, linked owners and explicit unresolved scope decisions.
@@ -62,8 +65,8 @@ A build or green workflow does not authorize a release or publication.
 ## Work-package issues
 
 Use the linked issues and [active work register](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for current activation and acceptance.
-#3/#4/#6/#11/#12 and planning #14 are closed; #29 is deferred. Remaining delivery issues are
-#2/#5/#7/#8/#9/#10/#13 and parent #1. See [agent work scopes](agent-work-scopes.md).
+#3/#4/#6/#11/#12, planning #14 and performance #81 are closed; #29 is deferred. Remaining delivery issues are
+#2/#5/#7/#8/#9/#10/#13/#62/#63/#84 and parent #1. See [agent work scopes](agent-work-scopes.md).
 
 - [Complete independent mathematical CLI delivery](https://github.com/Chain-Frost/ffa-toolkit/issues/1)
 - [Standardized LH diagnostics, optimized H and declared uncertainty](https://github.com/Chain-Frost/ffa-toolkit/issues/2)
@@ -80,3 +83,7 @@ Use the linked issues and [active work register](https://github.com/Chain-Frost/
 - [Complete read-only independent external validation](https://github.com/Chain-Frost/ffa-toolkit/issues/13)
 - [Reconcile supported calculations and final installed acceptance](https://github.com/Chain-Frost/ffa-toolkit/issues/14)
 - [Hosted CI and branch-rule enforcement](https://github.com/Chain-Frost/ffa-toolkit/issues/15) (complete)
+- [GP free location and shape](https://github.com/Chain-Frost/ffa-toolkit/issues/62)
+- [Remaining family/prior/exposure combinations](https://github.com/Chain-Frost/ffa-toolkit/issues/63)
+- [Bayesian performance](https://github.com/Chain-Frost/ffa-toolkit/issues/81) (integrated)
+- [Installed low-flow screening and analyst-approved treatment](https://github.com/Chain-Frost/ffa-toolkit/issues/84)
