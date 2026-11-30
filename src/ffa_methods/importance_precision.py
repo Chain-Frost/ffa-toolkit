@@ -31,7 +31,10 @@ from ffa_methods.censored_reference import (
 )
 from ffa_methods.contracts import EvidenceStatus, ObservationKind, ResultMeaning, RunProvenance
 from ffa_methods.estimated_inverse_reference import (
+    EstimatedScaleDesignEndpoint,
+    EstimatedScaleDesignReference,
     EstimatedScalePredictiveReference,
+    estimated_scale_design_reference,
     estimated_scale_predictive_reference,
 )
 from ffa_methods.estimated_scale_log_moments import centered_log10_sd_reference
@@ -182,6 +185,7 @@ def _request_reservation(
     estimated: bool,
     fixed_scale_inverse: bool = False,
     estimated_scale_predictive_inverse: bool = False,
+    estimated_scale_inverse: bool = False,
 ) -> tuple[int, int, int]:
     """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
     if estimated and request.meaning == _AT_MEAN:
@@ -195,8 +199,11 @@ def _request_reservation(
         # bounded reference/replicate transforms. The grid separately
         # reserves the certified inverse Normal and omitted-tail work.
         return 12, 8, 4
-    if estimated_scale_predictive_inverse and request.meaning == _PREDICTIVE:
+    if (estimated_scale_predictive_inverse or estimated_scale_inverse) and request.meaning == _PREDICTIVE:
         return 260, 0, 4
+    if estimated_scale_inverse and request.meaning in (_MEDIAN, _QUANTILE_LIMIT):
+        # Raw inverse, two directed log-space comparisons and their weighted checks.
+        return 16, 0, 4
     if fixed_scale_inverse and request.meaning in _FIXED_SCALE_INVERSES:
         # Both sides of both endpoint intervals enter the simultaneous check.
         return (260 if request.meaning == _PREDICTIVE else 6), 0, 4
@@ -224,6 +231,7 @@ class PrecisionPlan:
     estimated_scale_reference_controls: EstimatedScaleControls | None = None
     fixed_scale_inverse: bool = False
     estimated_scale_predictive_inverse: bool = False
+    estimated_scale_inverse: bool = False
 
     def __post_init__(self) -> None:
         self._check_reference_routes()
@@ -266,13 +274,21 @@ class PrecisionPlan:
         ):
             msg = "estimated-scale predictive inverse precision requires explicit estimated-scale reference controls"
             raise ValueError(msg)
+        if type(self.estimated_scale_inverse) is not bool or (
+            self.estimated_scale_inverse and self.estimated_scale_reference_controls is None
+        ):
+            msg = "estimated-scale inverse precision requires explicit estimated-scale reference controls"
+            raise ValueError(msg)
+        if self.estimated_scale_predictive_inverse and self.estimated_scale_inverse:
+            msg = "choose exactly one estimated-scale inverse route"
+            raise ValueError(msg)
         if self.censored_reference_controls is not None and self.estimated_scale_reference_controls is not None:
             msg = "choose exactly one deterministic reference route"
             raise ValueError(msg)
 
     @property
     def inverse_enabled(self) -> bool:
-        return self.fixed_scale_inverse or self.estimated_scale_predictive_inverse
+        return self.fixed_scale_inverse or self.estimated_scale_predictive_inverse or self.estimated_scale_inverse
 
     @property
     def seeds(self) -> tuple[int, ...]:
@@ -295,6 +311,7 @@ class PrecisionPlan:
                 estimated=self.estimated_scale_reference_controls is not None,
                 fixed_scale_inverse=self.fixed_scale_inverse,
                 estimated_scale_predictive_inverse=self.estimated_scale_predictive_inverse,
+                estimated_scale_inverse=self.estimated_scale_inverse,
             )
             for item in requests
         )
@@ -706,7 +723,9 @@ class OutputCheck:
     centering_mean: float | None = None
     integration_interval: Bounds | None = None
     reference_interval: ReferenceBounds | None = None
-    inverse_reference: FixedScaleInverseReference | EstimatedScalePredictiveReference | None = None
+    inverse_reference: (
+        FixedScaleInverseReference | EstimatedScalePredictiveReference | EstimatedScaleDesignReference | None
+    ) = None
     inverse_endpoint_checks: tuple[InverseEndpointCheck, ...] = ()
 
 
@@ -1187,8 +1206,17 @@ def _strict_endpoint_state(reference: ReferenceBounds, target: float, *, below: 
 
 
 def _inverse_values(
-    model: ClassifiedLognormalPosterior, particles: ImportanceParticles, endpoint: InverseEndpoint, *, survival: bool
+    model: ClassifiedLognormalPosterior,
+    particles: ImportanceParticles,
+    endpoint: InverseEndpoint | EstimatedScaleDesignEndpoint,
+    *,
+    survival: bool,
 ) -> tuple[float, ...]:
+    if isinstance(endpoint, EstimatedScaleDesignEndpoint):
+        if endpoint.indicator.survival != survival:
+            msg = "design endpoint survival identity mismatch"
+            raise PrecisionUnavailableError(msg)
+        return endpoint.indicator.sample_values(particles.draws)
     if endpoint.location_threshold is None:
         return _probability_values(model, particles, endpoint.discharge, survival=survival)
     return posterior_design_indicators(
@@ -1199,7 +1227,7 @@ def _inverse_values(
 def _inverse_endpoint_check(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
-    endpoint: InverseEndpoint,
+    endpoint: InverseEndpoint | EstimatedScaleDesignEndpoint,
     plan: PrecisionPlan,
     critical: float,
     target: float,
@@ -1251,8 +1279,16 @@ def _inverse_sample(
     return _sample_quantile_output(model, particles, request)
 
 
+def _estimated_predictive_requested(request: PrecisionRequest, plan: PrecisionPlan) -> bool:
+    return (plan.estimated_scale_predictive_inverse or plan.estimated_scale_inverse) and request.meaning == _PREDICTIVE
+
+
+def _estimated_design_requested(request: PrecisionRequest, plan: PrecisionPlan) -> bool:
+    return plan.estimated_scale_inverse and request.meaning in (_MEDIAN, _QUANTILE_LIMIT)
+
+
 def _estimated_inverse_requested(request: PrecisionRequest, plan: PrecisionPlan) -> bool:
-    return plan.estimated_scale_predictive_inverse and request.meaning == _PREDICTIVE
+    return _estimated_predictive_requested(request, plan) or _estimated_design_requested(request, plan)
 
 
 def _bounded_inverse_admitted(
@@ -1271,8 +1307,17 @@ def _bounded_inverse_reference(
     window: Bounds,
     *,
     survival: bool,
-) -> FixedScaleInverseReference | EstimatedScalePredictiveReference:
+) -> FixedScaleInverseReference | EstimatedScalePredictiveReference | EstimatedScaleDesignReference:
     if isinstance(admission, BoundEstimatedScaleReference):
+        if request.meaning != _PREDICTIVE:
+            return estimated_scale_design_reference(
+                admission.reference.inputs,
+                admission.reference.controls,
+                lower=window.lower,
+                upper=window.upper,
+                survival=survival,
+                design_non_exceedance=_level(request.non_exceedance),
+            )
         return estimated_scale_predictive_reference(
             admission.reference.inputs,
             admission.reference.controls,
@@ -1784,7 +1829,7 @@ class PrecisionAudit:
 
     @property
     def inverse_reference_reservation(self) -> InverseReferenceReservation | None:
-        if self.plan.estimated_scale_predictive_inverse:
+        if self.plan.estimated_scale_predictive_inverse or self.plan.estimated_scale_inverse:
             return _estimated_inverse_reservation(self.model, self.plan, self.requests)
         if self.plan.fixed_scale_inverse:
             return _fixed_scale_inverse_reservation(self.model, self.plan, self.requests)
@@ -1901,7 +1946,8 @@ def _estimated_inverse_reservation(
     reference_requests = tuple(
         dict.fromkeys(mapped for request in requests for mapped in _estimated_reference_requests(model, request))
     )
-    pairs = sum(_estimated_inverse_requested(request, plan) for request in requests)
+    predictive_pairs = sum(_estimated_predictive_requested(request, plan) for request in requests)
+    design_pairs = sum(_estimated_design_requested(request, plan) for request in requests)
     terms = estimated_scale_reference_terms(
         controls,
         reference_requests,
@@ -1911,9 +1957,10 @@ def _estimated_inverse_reservation(
             in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
             for row in model.series.annual
         ),
-        predictive_pairs=pairs,
+        predictive_pairs=predictive_pairs,
+        design_pairs=design_pairs,
     )
-    return InverseReferenceReservation(cells=controls.cells * (1 + pairs), cell_terms=terms)
+    return InverseReferenceReservation(cells=controls.cells * (1 + predictive_pairs + design_pairs), cell_terms=terms)
 
 
 def _prepare_estimated_reference(
@@ -1929,7 +1976,7 @@ def _prepare_estimated_reference(
     reference_requests = tuple(
         dict.fromkeys(mapped for request in requests for mapped in _estimated_reference_requests(model, request))
     )
-    if plan.estimated_scale_predictive_inverse:
+    if plan.estimated_scale_predictive_inverse or plan.estimated_scale_inverse:
         reservation = _estimated_inverse_reservation(model, plan, requests)
         if reservation.cells > controls.maximum_cells or reservation.cell_terms > controls.maximum_cell_terms:
             msg = "aggregate estimated-scale inverse reference cell or cell-term budget exceeded"

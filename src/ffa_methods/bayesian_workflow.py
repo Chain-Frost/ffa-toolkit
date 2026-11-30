@@ -278,7 +278,7 @@ class AuditSettings:
 
 def _reference_controls(
     raw: object, *, fixed: bool, censored: bool, maximum_log_ratio: float
-) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool, bool]:
+) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool, bool, bool]:
     v = _object(
         raw,
         frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
@@ -300,13 +300,15 @@ def _reference_controls(
             None,
             v["route"] == "fixed_scale_censored_inverse",
             False,
+            False,
         )
-    if v["route"] in ("estimated_scale", "estimated_scale_predictive_inverse") and not fixed:
+    if v["route"] in ("estimated_scale", "estimated_scale_predictive_inverse", "estimated_scale_inverse") and not fixed:
         return (
             None,
             EstimatedScaleControls(extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms),
             False,
             v["route"] == "estimated_scale_predictive_inverse",
+            v["route"] == "estimated_scale_inverse",
         )
     msg = "deterministic reference route must match the classified lognormal model and scale"
     raise ValueError(msg)
@@ -339,12 +341,18 @@ def _precision(
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    fixed_controls, estimated_controls, fixed_scale_inverse, estimated_scale_predictive_inverse = (
+    (
+        fixed_controls,
+        estimated_controls,
+        fixed_scale_inverse,
+        estimated_scale_predictive_inverse,
+        estimated_scale_inverse,
+    ) = (
         _reference_controls(
             v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
         )
         if reference_mode
-        else (None, None, False, False)
+        else (None, None, False, False, False)
     )
     requests = tuple(
         _precision_request(item, outputs, allow_location_mean=fixed or estimated_controls is not None)
@@ -372,6 +380,7 @@ def _precision(
         estimated_scale_reference_controls=estimated_controls,
         fixed_scale_inverse=fixed_scale_inverse,
         estimated_scale_predictive_inverse=estimated_scale_predictive_inverse,
+        estimated_scale_inverse=estimated_scale_inverse,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)

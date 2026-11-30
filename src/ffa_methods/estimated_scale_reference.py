@@ -17,6 +17,7 @@ from ffa_methods.censored_reference import (
     _point,  # pyright: ignore[reportPrivateUsage]
     _probability,  # pyright: ignore[reportPrivateUsage]
 )
+from ffa_methods.estimated_scale_design import EstimatedDesignIndicator, estimated_design_indicator
 from ffa_methods.estimated_scale_log_moments import CenteredLogMoment
 from ffa_methods.estimated_scale_transforms import normal_quantile_reference
 
@@ -70,6 +71,8 @@ class EstimatedScaleKind(StrEnum):
     CENTERED_LOG_MEAN = "centered_log_mean"
     CENTERED_LOG_SECOND = "centered_log_second"
     LOWER_DESIGN_MEAN = "lower_design_mean"
+    DESIGN_CDF = "design_cdf"
+    DESIGN_SF = "design_sf"
 
 
 _MEANS = frozenset((EstimatedScaleKind.MEAN_MU, EstimatedScaleKind.MEAN_ETA))
@@ -79,7 +82,9 @@ _FLOW = frozenset((EstimatedScaleKind.EXPECTED_F, EstimatedScaleKind.EXPECTED_AE
 _INDICATORS = frozenset((EstimatedScaleKind.MU_CDF, EstimatedScaleKind.MU_SF))
 _ETA = frozenset((EstimatedScaleKind.MEAN_ETA, EstimatedScaleKind.EXP_ETA, EstimatedScaleKind.CENTERED_SECOND_ETA))
 _LOG_MOMENTS = frozenset((EstimatedScaleKind.CENTERED_LOG_MEAN, EstimatedScaleKind.CENTERED_LOG_SECOND))
-_DESIGN_MOMENTS = _LOG_MOMENTS | {EstimatedScaleKind.LOWER_DESIGN_MEAN}
+_DESIGN_INDICATORS = frozenset((EstimatedScaleKind.DESIGN_CDF, EstimatedScaleKind.DESIGN_SF))
+_PROBABILITIES = _FLOW | _INDICATORS | _DESIGN_INDICATORS
+_DESIGN_MOMENTS = _LOG_MOMENTS | _DESIGN_INDICATORS | {EstimatedScaleKind.LOWER_DESIGN_MEAN}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -102,8 +107,11 @@ class EstimatedScaleRequest:
                 msg = "finite lower design mean requires probability in (0,0.5] and no argument"
                 raise CensoredReferenceError(msg)
             return
+        if self.kind in _DESIGN_INDICATORS:
+            self._check_design_indicator()
+            return
         if self.non_exceedance is not None:
-            msg = "only centered log moments or finite lower design means take a design probability"
+            msg = "only centered log moments, finite lower design means or design endpoints take a design probability"
             raise CensoredReferenceError(msg)
         self._check_scalar()
 
@@ -116,6 +124,18 @@ class EstimatedScaleRequest:
             or not 0 < self.non_exceedance < 1
         ):
             msg = "centered log moment requires a finite natural-log center and a probability in (0,1)"
+            raise CensoredReferenceError(msg)
+
+    def _check_design_indicator(self) -> None:
+        if (
+            self.argument is None
+            or not isfinite(self.argument)
+            or self.argument <= 0
+            or self.non_exceedance is None
+            or not isfinite(self.non_exceedance)
+            or not 0 < self.non_exceedance < 1
+        ):
+            msg = "design endpoint requires positive finite discharge and design probability in (0,1)"
             raise CensoredReferenceError(msg)
 
     def _check_scalar(self) -> None:
@@ -313,7 +333,7 @@ class _LowerDesignMean:
         return ReferenceBounds(Decimal(0), a.mul(rms, a.sqrt(mass)).upper)
 
 
-_DesignMoment = CenteredLogMoment | _LowerDesignMean
+_DesignMoment = CenteredLogMoment | _LowerDesignMean | EstimatedDesignIndicator
 
 
 def _design_work(requests: tuple[EstimatedScaleRequest, ...]) -> int:
@@ -321,6 +341,25 @@ def _design_work(requests: tuple[EstimatedScaleRequest, ...]) -> int:
     # At most 129 bounded SF calls per distinct Normal inverse, plus
     # setup and analytic-tail terms per design moment.
     return 129 * len({request.non_exceedance for request in design_requests}) + 64 * len(design_requests)
+
+
+def _prepare_design_moment(
+    inputs: EstimatedScaleInputs, request: EstimatedScaleRequest, score: ReferenceBounds
+) -> _DesignMoment:
+    if request.kind == EstimatedScaleKind.LOWER_DESIGN_MEAN:
+        if score.upper > 0:
+            msg = "nonpositive Normal score is not established for a finite lower design mean"
+            raise CensoredReferenceError(msg)
+        return _LowerDesignMean(_point(inputs.reference_discharge), score)
+    argument = request.argument
+    if argument is None:
+        msg = "design reference argument is incomplete"
+        raise CensoredReferenceError(msg)
+    if request.kind in _DESIGN_INDICATORS:
+        return estimated_design_indicator(
+            inputs.reference_discharge, argument, score, survival=request.kind == EstimatedScaleKind.DESIGN_SF
+        )
+    return CenteredLogMoment(_point(argument), score, request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND)
 
 
 def _prepare_design_moments(
@@ -338,20 +377,7 @@ def _prepare_design_moments(
             raise CensoredReferenceError(msg)
         if probability not in scores:
             scores[probability] = normal_quantile_reference(probability)
-        score = scores[probability]
-        if request.kind == EstimatedScaleKind.LOWER_DESIGN_MEAN:
-            if score.upper > 0:
-                msg = "nonpositive Normal score is not established for a finite lower design mean"
-                raise CensoredReferenceError(msg)
-            moments.append(_LowerDesignMean(_point(inputs.reference_discharge), score))
-        else:
-            center = request.argument
-            if center is None:
-                msg = "centered log moment identity is incomplete"
-                raise CensoredReferenceError(msg)
-            moments.append(
-                CenteredLogMoment(_point(center), score, request.kind == EstimatedScaleKind.CENTERED_LOG_SECOND)
-            )
+        moments.append(_prepare_design_moment(inputs, request, scores[probability]))
     return tuple(moments)
 
 
@@ -379,6 +405,8 @@ def _integrand(
 def _tail(
     a: _Arithmetic, base: _Base, request: EstimatedScaleRequest, mass: ReferenceBounds, moment: _DesignMoment | None
 ) -> ReferenceBounds:
+    if isinstance(moment, EstimatedDesignIndicator):
+        return mass
     if moment is not None:
         return moment.omitted_tail(a, base.mean, base.variance, mass)
     if request.kind in _FLOW | _INDICATORS:
@@ -449,7 +477,7 @@ def _accumulate(
 ) -> tuple[ReferenceBounds, list[ReferenceBounds], list[ReferenceBounds | None], list[str | None]]:
     normalizer = _ZERO
     totals = [_ZERO for _ in requests]
-    complements = [_ZERO if request.kind in _FLOW | _INDICATORS else None for request in requests]
+    complements = [_ZERO if request.kind in _PROBABILITIES else None for request in requests]
     reasons: list[str | None] = [None for _ in requests]
     for x in panels:
         for y in panels:
@@ -478,21 +506,26 @@ def estimated_scale_reference_terms(
     exact_count: int,
     censor_count: int,
     predictive_pairs: int = 0,
+    design_pairs: int = 0,
 ) -> int:
-    """Reserve the initial grid and any planned pairs of predictive endpoints.
+    """Reserve the initial grid and any planned pairs of inverse endpoints.
 
     Each additional grid carries two bounded probabilities and their
     complements, plus the same complete base/likelihood/tail work.
     No endpoint discharge needs to be selected to reserve this work.
     """
-    grids = 1 + predictive_pairs
-    request_count = len(requests) + 2 * predictive_pairs
-    complement_terms = sum(request.kind in _FLOW | _INDICATORS for request in requests) + 2 * predictive_pairs
+    pairs = predictive_pairs + design_pairs
+    grids = 1 + pairs
+    request_count = len(requests) + 2 * pairs
+    complement_terms = sum(request.kind in _PROBABILITIES for request in requests) + 2 * pairs
     return (
         controls.cells * (grids * (1 + exact_count + censor_count) + request_count + complement_terms)
         + grids * (2 * controls.axis_cells + exact_count + 2 * censor_count + 64)
         + 8 * request_count
         + _design_work(requests)
+        # Each design pair includes a shared certified score and two endpoints,
+        # plus independent retained comparison parameters for the sampled draws.
+        + (129 + 2 * 64 + 160) * design_pairs
     )
 
 
