@@ -1,0 +1,41 @@
+name: Issue 81 Windows 3.14 qualification (validation only)
+
+on:
+  push:
+    branches: [validation/issue-81-windows314]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: db63fa8c22d65aabf59fb0cfe2f04020712ccaa0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -e ".[dev]"
+      - name: Verify exact head and complete scientific suite
+        shell: pwsh
+        run: |
+          $actual = git rev-parse HEAD
+          if ($actual -ne "db63fa8c22d65aabf59fb0cfe2f04020712ccaa0") { throw "unexpected checkout" }
+          git rev-parse 'HEAD^{tree}'
+          python -m pip freeze
+          $env:GITHUB_SHA = $actual
+          python -m pytest -s --durations=50
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: python -m build --no-isolation
+      - run: python scripts/verify_distribution.py dist
+      - run: python scripts/smoke_installed.py dist
