@@ -197,3 +197,14 @@ reference interval and independent replicate checks remain required.
 The estimated-scale upper raw design mean remains undefined for p>0.5.
 This is not the quantile at the expected parameters, a posterior median,
 or an integrated predictive quantile. See [the finite lower mean method note](work/wp06-estimated-scale-lower-means.md).
+
+Select reference_controls.route = "estimated_scale_predictive_inverse"
+with the existing fixed_budget_reference/1 precision mode to request
+estimated-scale predictive quantile precision explicitly. The two-dimensional
+cell and cell-term limits then reserve the initial reference plus both
+endpoint probabilities and complements in a separate grid per requested
+predictive inverse. The distinct ffa-precision-reference/3 ledger preserves
+the ordered complete endpoint probabilities and per-stream decisions.
+The report evaluates predictive upper tails directly by survival.
+Other inverse requests retain their explicit unadmitted states; divergent
+upper design means remain undefined. See [the method note](work/wp06-estimated-predictive-inverse.md).

@@ -587,3 +587,13 @@ improvements, and adaptive stopping under a separately justified
 policy remain WP06 tasks. New model bindings owned under #8/#9/#10
 do not inherit this qualification. Agent F independently checks
 posterior outputs; coordinator owns integration and endpoint CI.
+
+### Estimated-scale predictive inverse precision (separate candidate)
+
+See [the estimated-scale predictive inverse specification](work/wp06-estimated-predictive-inverse.md).
+The explicit estimated_scale_predictive_inverse route extends the existing
+estimated-scale systematic lognormal reference only to predictive quantiles.
+It retains the four-bound audit policy, full direct CDF/SF endpoint
+enclosures and predeclared aggregate grid budget. Posterior design and
+return-period inverses are not admitted by this route. No new model,
+tolerance, native equivalence or adaptive stopping policy is implied.

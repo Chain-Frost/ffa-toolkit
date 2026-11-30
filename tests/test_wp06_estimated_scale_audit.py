@@ -4,6 +4,7 @@ from dataclasses import replace
 from decimal import Decimal
 from hashlib import sha256
 from statistics import NormalDist
+from unittest.mock import patch
 
 import pytest
 
@@ -19,6 +20,7 @@ from ffa_methods.contracts import (
     ResultMeaning,
     RunProvenance,
 )
+from ffa_methods.estimated_inverse_reference import EstimatedScalePredictiveReference
 from ffa_methods.estimated_scale_reference import EstimatedScaleControls, EstimatedScaleKind, EstimatedScaleRequest
 from ffa_methods.importance_estimated_reference import bound_estimated_scale_reference
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
@@ -462,3 +464,156 @@ def test_finite_lower_mean_refuses_lost_positive_sample_contributions() -> None:
     lost = replace(particles, draws=((0.0, 0.0), (1.0, 0.0)), log_likelihood=(-1000.0, 0.0))
     with pytest.raises(importance_precision.PrecisionUnavailableError, match="positive target weight lost"):
         sample(model, lost, request)
+
+
+def _predictive_requests() -> tuple[PrecisionRequest, ...]:
+    return (
+        PrecisionRequest(
+            meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.1, absolute_tolerance=0.15
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.999, absolute_tolerance=12.0
+        ),
+        PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEDIAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0),
+        PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0),
+    )
+
+
+def _predictive_plan(plan: PrecisionPlan) -> PrecisionPlan:
+    return replace(
+        plan,
+        estimated_scale_predictive_inverse=True,
+        estimated_scale_reference_controls=EstimatedScaleControls(
+            extent=6, dyadic_level=2, maximum_cells=6912, maximum_cell_terms=32774
+        ),
+    )
+
+
+def test_estimated_predictive_inverse_strict_reference_and_replicate_brackets() -> None:
+    model, proposal, provenance, plan = _inputs()
+    plan = _predictive_plan(plan)
+    requests = _predictive_requests()
+    audit = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == 3
+    assert audit.states == (
+        PrecisionState.CONDITIONAL_PASS,
+        PrecisionState.CONDITIONAL_PASS,
+        PrecisionState.INDETERMINATE,
+        PrecisionState.UNDEFINED,
+    )
+    assert audit.critical_value == pytest.approx(-NormalDist().inv_cdf(plan.alpha / 24), rel=1e-14)
+    reservation = audit.inverse_reference_reservation
+    assert reservation is not None
+    assert reservation.cells == 6912
+    assert reservation.cell_terms == 32774
+    bound = audit.estimated_scale_reference
+    assert bound is not None
+    assert bound.ratio_eligible
+    assert bound.reference.reserved_cell_terms == 4770
+    cases = (
+        (0.5535351784990095, 0.5619874508380731, "0.05776533047122537", "0.15117228474532232"),
+        (46.310957013289396, 46.41005196960327, "0.0024997087345137465", "0.0004670448409345976"),
+    )
+    for index, (population, primary_estimate, low, high) in enumerate(cases):
+        first = audit.attempts[0].outputs[index]
+        assert first.estimate == pytest.approx(primary_estimate, rel=1e-12)
+        assert first.window is not None
+        assert first.window.contains(population)
+        reference = first.inverse_reference
+        assert isinstance(reference, EstimatedScalePredictiveReference)
+        assert reference.survival == (index == 1)
+        assert reference.evidence.reserved_cell_terms == 14002
+        assert reference.evidence.normalizer == bound.reference.normalizer
+        target = Decimal(1 - requests[index].inverse_level if reference.survival else requests[index].inverse_level)
+        for side, (endpoint, oracle) in enumerate(zip(reference.endpoints, (low, high), strict=True)):
+            probability = endpoint.probability
+            assert probability is not None
+            assert probability.contains(Decimal(oracle))
+            below = (side == 0) != reference.survival
+            assert probability.upper < target if below else probability.lower > target
+            for attempt in audit.attempts[1:]:
+                output = attempt.outputs[index]
+                assert output.inverse_reference == reference
+                checked = output.inverse_endpoint_checks[side]
+                assert checked.discharge == endpoint.discharge
+                assert checked.state == PrecisionState.CONDITIONAL_PASS
+                check = checked.scalar_check
+                assert check is not None
+                assert check.reference == probability
+                assert check.interval is not None
+                assert Decimal(check.interval.lower) <= probability.lower
+                assert probability.upper <= Decimal(check.interval.upper)
+                assert Decimal(check.interval.upper) < target if below else Decimal(check.interval.lower) > target
+    assert all(attempt.outputs[-1].estimate is None for attempt in audit.attempts)
+    incomplete = replace(audit, attempts=audit.attempts[:-1])
+    assert incomplete.states == (PrecisionState.INDETERMINATE,) * len(requests)
+
+
+def test_estimated_predictive_aggregate_budget_refuses_before_draws() -> None:
+    model, proposal, provenance, plan = _inputs()
+    plan = _predictive_plan(plan)
+    controls = plan.estimated_scale_reference_controls
+    assert controls is not None
+    requests = _predictive_requests()
+    for smaller in (replace(controls, maximum_cells=6911), replace(controls, maximum_cell_terms=32773)):
+        with patch.object(importance_precision, "independent_importance_sample") as sampler:
+            audit = audit_lognormal_precision(
+                model=model,
+                proposal=proposal,
+                provenance=provenance,
+                plan=replace(plan, estimated_scale_reference_controls=smaller),
+                requests=requests,
+            )
+        sampler.assert_not_called()
+        assert audit.attempted_count == 0
+        assert tuple(attempt.seed for attempt in audit.attempts) == plan.seeds
+        assert audit.states == (PrecisionState.INDETERMINATE,) * 3 + (PrecisionState.UNDEFINED,)
+        assert all("aggregate estimated-scale inverse" in str(attempt.reason) for attempt in audit.attempts)
+
+
+def test_estimated_predictive_ratio_and_failed_stream_refusal() -> None:
+    model, proposal, provenance, plan = _inputs()
+    plan = _predictive_plan(plan)
+    requests = _predictive_requests()
+    with pytest.raises(ValueError, match="requires explicit estimated-scale"):
+        replace(plan, estimated_scale_reference_controls=None)
+    # A valid but deliberately narrow proposal cannot establish ratio admission.
+    narrow = replace(proposal, covariance=((0.0005, 0.0), (0.0, 0.002)))
+    audit = audit_lognormal_precision(
+        model=model, proposal=narrow, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.attempted_count == 0
+    assert audit.states == (PrecisionState.INDETERMINATE,) * 3 + (PrecisionState.UNDEFINED,)
+    assert audit.estimated_scale_reference is not None
+    assert not audit.estimated_scale_reference.ratio_eligible
+    with patch.object(importance_precision, "independent_importance_sample", side_effect=ValueError("failed stream")):
+        failed = audit_lognormal_precision(
+            model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+        )
+    assert failed.attempted_count == 3
+    assert failed.completed_count == 0
+    assert failed.states == (
+        PrecisionState.EXECUTION_FAILED,
+        PrecisionState.EXECUTION_FAILED,
+        PrecisionState.INDETERMINATE,
+        PrecisionState.UNDEFINED,
+    )
+
+
+def test_estimated_predictive_unresolved_probability_refusal() -> None:
+    model, _, provenance, _ = _inputs()
+    particles = ImportanceParticles(
+        coordinates=model.coordinates,
+        draws=((-800.0, 0.0), (0.0, 0.0)),
+        log_likelihood=(0.0, 0.0),
+        log_prior=(0.0, 0.0),
+        log_proposal=(0.0, 0.0),
+        provenance=provenance,
+        proposal_description="synthetic extreme probability fixture",
+        random_stream_description="deterministic test",
+    )
+    values = importance_precision._probability_values  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(importance_precision.PrecisionUnavailableError, match="saturated or underflowed"):
+        values(model, particles, 2.0, survival=True)

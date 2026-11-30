@@ -7,6 +7,7 @@ from math import exp, inf
 import pytest
 
 from ffa_methods.censored_reference import CensoredReferenceError, CensorEvent, ReferenceBounds
+from ffa_methods.estimated_inverse_reference import estimated_scale_predictive_reference
 from ffa_methods.estimated_scale_log_moments import centered_log10_sd_reference
 from ffa_methods.estimated_scale_reference import (
     EstimatedScaleControls,
@@ -246,3 +247,30 @@ def test_finite_lower_design_mean_reference_and_full_tail() -> None:
 def test_lower_design_mean_reference_rejects_undefined_scope(probability: float | None) -> None:
     with pytest.raises(CensoredReferenceError, match="finite lower design mean"):
         EstimatedScaleRequest(kind=EstimatedScaleKind.LOWER_DESIGN_MEAN, non_exceedance=probability)
+
+
+def test_estimated_predictive_endpoints_against_correlated_reference() -> None:
+    # Full prior-coordinate independent Gauss-Hermite integration, orders
+    # 64/96/128/192, of both exact densities and all three censor factors.
+    cases = (
+        (0.2, 0.5, False, "0.05886303835176779", "0.2530213632534273"),
+        (15.0, 50.0, True, "0.005881582098064003", "0.00024224856168963385"),
+    )
+    controls = EstimatedScaleControls(extent=6, dyadic_level=1, maximum_cells=576, maximum_cell_terms=6000)
+    for lower, upper, survival, low, high in cases:
+        result = estimated_scale_predictive_reference(_mixed(), controls, lower=lower, upper=upper, survival=survival)
+        assert result.survival == survival
+        assert result.evidence.omitted_mass.upper > 0
+        assert result.evidence.normalizer.contains(Decimal("0.04558181890491387"))
+        assert tuple(endpoint.discharge for endpoint in result.endpoints) == (lower, upper)
+        for endpoint, expected in zip(result.endpoints, (low, high), strict=True):
+            assert endpoint.location_threshold is None
+            assert endpoint.probability is not None
+            assert endpoint.probability.contains(Decimal(expected))
+            assert endpoint.probability.lower > 0
+
+
+@pytest.mark.parametrize(("lower", "upper"), [(0.0, 1.0), (1.0, 1.0), (2.0, 1.0), (1.0, inf)])
+def test_estimated_predictive_invalid_endpoint_refusal(lower: float, upper: float) -> None:
+    with pytest.raises(CensoredReferenceError, match="positive ordered endpoints"):
+        estimated_scale_predictive_reference(_mixed(), _controls(), lower=lower, upper=upper, survival=True)
