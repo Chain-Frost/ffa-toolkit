@@ -131,7 +131,9 @@ def test_invalid_approval_refuses(
 def test_changed_source_and_report_refuse(screened: tuple[bytes, bytes, bytes]) -> None:
     source, settings, report = screened
     with pytest.raises(ValueError, match="SHA-256"):
-        prepare_approved_source(source.replace(b'"1.00"', b'"1.00000000000000001"'), settings, report, _decision(report))
+        prepare_approved_source(
+            source.replace(b'"1.00"', b'"1.00000000000000001"'), settings, report, _decision(report)
+        )
     tampered = _object(report)
     tampered["candidate_years"] = [2000]
     raw = _json(tampered)
@@ -178,9 +180,7 @@ def _independent_posterior_mean() -> float:
     exact = (20, 40, 75, 120, 170, 190, 250, 300, 500)
 
     def density(mu: float) -> float:
-        log_density = float(norm.logpdf(mu)) + sum(
-            float(norm.logpdf(log(q / 100), loc=mu)) - log(q) for q in exact
-        )
+        log_density = float(norm.logpdf(mu)) + sum(float(norm.logpdf(log(q / 100), loc=mu)) - log(q) for q in exact)
         log_density += 2 * float(norm.logcdf(log(10 / 100), loc=mu))
         # A fixed harmless scaling keeps the independent integration well conditioned.
         return exp(log_density + 60)

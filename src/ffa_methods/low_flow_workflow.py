@@ -36,9 +36,7 @@ from ffa_methods.reporting import validate_output_path
 SCREEN_SCHEMA = "ffa-low-flow-screen/1"
 DECISION_SCHEMA = "ffa-low-flow-decision/1"
 METHOD = "usgs-mgbt-1.0.7-mgbt17c"
-SOURCE_FIELDS = (
-    "schema_version source source_classification discharge_unit year_definition annual groups historical_periods plotting"
-)
+SOURCE_FIELDS = "schema_version source source_classification discharge_unit year_definition annual groups historical_periods plotting"
 ROW_FIELDS = "id year kind value lower upper reason"
 
 
@@ -167,7 +165,9 @@ def calculate_screening(raw_source: bytes, raw_settings: bytes) -> Screening:
             "existing_excluded_years": audit.existing_excluded_years,
             "missing_years": [row.year for row in observations if row.kind == ObservationKind.MISSING],
             "zero_years": [row.year for row in observations if row.value == 0],
-            "exact_zero_years": [row.year for row in observations if row.kind == ObservationKind.EXACT and row.value == 0],
+            "exact_zero_years": [
+                row.year for row in observations if row.kind == ObservationKind.EXACT and row.value == 0
+            ],
             "statistics": asdict(reference.statistics),
             "decision": asdict(reference.decision),
             "absolute_error_estimates": reference.absolute_error_estimates,
