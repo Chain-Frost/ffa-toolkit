@@ -12,12 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ca7cdd0c63c83a4bec93942dbc3f9ea8797e19c3
+          ref: 324d3476027f71251549d4752cc275e3286a667c
           persist-credentials: false
       - name: Verify exact source
         run: |
-          test "$(git rev-parse HEAD)" = "ca7cdd0c63c83a4bec93942dbc3f9ea8797e19c3"
-          test "$(git rev-parse HEAD^{tree})" = "a098acc9f05155faa8c1a4bd60e9ed6f41c2ca49"
+          test "$(git rev-parse HEAD)" = "324d3476027f71251549d4752cc275e3286a667c"
+          test "$(git rev-parse HEAD^{tree})" = "8e71ea58b988760f44e83d5f79c18dca4dfcd784"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
