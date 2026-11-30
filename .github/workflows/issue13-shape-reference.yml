@@ -1,0 +1,53 @@
+# Reference-only validation branch; never merge.
+name: Bounded-shape reference-only qualification
+on:
+  push:
+    branches: [validation/issue-13-bounded-shape-reference]
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: bffa736b1471ca9fa6da21c7b314a265045779a6
+          persist-credentials: false
+      - name: Verify exact source
+        run: |
+          test "$(git rev-parse HEAD)" = "bffa736b1471ca9fa6da21c7b314a265045779a6"
+          test "$(git rev-parse HEAD^{tree})" = "3045f0c4f1eafeac31e13c1ee87e20d5b7c64c2a"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned dev dependencies
+        id: install
+        run: python -m pip install -e ".[dev]"
+      - name: Focused quality
+        shell: bash
+        run: |
+          status=0
+          python -m ruff check tests/test_issue13_bounded_shape.py || status=1
+          python -m ruff format --check tests/test_issue13_bounded_shape.py || status=1
+          python -m pyright tests/test_issue13_bounded_shape.py || status=1
+          exit "$status"
+      - name: Reference-only integration (no sampler)
+        if: steps.install.outcome == 'success'
+        run: |
+          python -u - <<'PY'
+          import json
+          from tests.test_issue13_bounded_shape import CASES, reference_receipt
+          failures = []
+          for case in CASES:
+              try:
+                  _, _, receipt = reference_receipt(case)
+                  print("ISSUE13_SHAPE_REFERENCE " + json.dumps(receipt, sort_keys=True, allow_nan=False))
+              except (ArithmeticError, AssertionError, ValueError) as exc:
+                  failures.append((case.name, repr(exc)))
+                  print("REFERENCE_FAILURE", case.name, repr(exc))
+          if failures:
+              raise SystemExit(str(failures))
+          PY
