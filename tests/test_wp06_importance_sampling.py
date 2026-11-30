@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Callable
+from fractions import Fraction
 from random import getstate
 
 import pytest
@@ -381,3 +382,59 @@ def test_concentrated_weights_trigger_explicit_quality_gate() -> None:
             controls=_controls(draws=800, minimum_ess=500, max_weight=0.02),
             provenance=_provenance(),
         )
+
+
+@pytest.mark.parametrize("dimension", range(2, 9))
+@pytest.mark.parametrize("last", [2.0, math.nextafter(2.0, 0.0)])
+def test_exact_proposal_pivots_reject_false_rounded_spd(dimension: int, last: float) -> None:
+    # Embed the problematic pair at the end of a full-dimensional matrix.
+    # det = 2 * last - 4, independently evaluated in the stored coordinates.
+    assert 2 * Fraction(last) - 4 <= 0
+    rows = [[float(i == j) for j in range(dimension)] for i in range(dimension)]
+    rows[-2][-2] = rows[-2][-1] = rows[-1][-2] = 2.0
+    rows[-1][-1] = last
+    with pytest.raises(SamplingError, match="positive definite"):
+        ExplicitNormalProposal(
+            coordinates=tuple(f"x{i}" for i in range(dimension)),
+            means=(0.0,) * dimension,
+            covariance=tuple(tuple(row) for row in rows),
+            source="synthetic: exact singular or indefinite covariance",
+        )
+
+
+def test_proposal_rejects_asymmetric_stored_covariance_even_within_old_tolerance() -> None:
+    with pytest.raises(SamplingError, match="symmetric"):
+        ExplicitNormalProposal(
+            coordinates=("x", "y"),
+            means=(0.0, 0.0),
+            covariance=((1.0, 0.5), (math.nextafter(0.5, math.inf), 1.0)),
+            source="synthetic: unequal stored off-diagonal entries",
+        )
+
+
+def test_proposal_preserves_resolved_near_singular_pair() -> None:
+    # Exact Cholesky factors are 1, 1 and 2**-26; no cancellation in
+    # the density at the mean. This does not qualify arbitrary tail solves.
+    last = math.nextafter(1.0, math.inf)
+    assert Fraction(last) - 1 == Fraction(1, 2**52)
+    proposal = ExplicitNormalProposal(
+        coordinates=("x", "y"),
+        means=(0.0, 0.0),
+        covariance=((1.0, 1.0), (1.0, last)),
+        source="synthetic: independently resolved positive conditional variance",
+    )
+    expected = -math.log(2.0 * math.pi) + 26 * math.log(2.0)
+    assert math.isclose(proposal.logpdf((0.0, 0.0)), expected, rel_tol=0.0, abs_tol=1e-14)
+
+
+def test_proposal_preserves_mixed_scale_diagonal_covariance() -> None:
+    small = math.ulp(0.0)
+    large = 2.0**1023
+    proposal = ExplicitNormalProposal(
+        coordinates=("small", "large"),
+        means=(0.0, 0.0),
+        covariance=((small, 0.0), (0.0, large)),
+        source="synthetic: finite mixed-scale diagonal covariance",
+    )
+    expected = -math.log(2.0 * math.pi) - 0.5 * math.fsum((math.log(small), math.log(large)))
+    assert math.isclose(proposal.logpdf((0.0, 0.0)), expected, rel_tol=0.0, abs_tol=1e-13)

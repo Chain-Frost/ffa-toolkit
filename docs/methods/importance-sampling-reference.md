@@ -311,3 +311,38 @@ issues #5, #6, #8 and #9). Native settings-matched comparisons remain
 separate external qualification. No native runs, new dependencies or
 third-party code/data are introduced. Sustainable Use License 1.0 is
 unchanged.
+
+## Explicit proposal covariance admission
+
+A full-dimensional Gaussian requires an exactly symmetric positive-definite
+covariance in its stored binary64 coordinates. The explicit proposal constructor
+now certifies this before rounded Cholesky factorization: interpret the stored
+entries as exact dyadic rationals and perform exact Schur elimination (equivalent
+to LDL transpose). Each successive conditional variance must be strictly
+positive; this is Sylvester's criterion expressed as positive pivots. No
+regularization or implicit choice of one triangle of an asymmetric matrix is
+permitted. Additionally reject a conditional variance whose square root rounds
+to zero (at or below half the least positive binary64 subnormal, squared).
+The existing floating-factor, marginal coordinate resolution, normalization,
+draw and log-density checks remain. The exact check runs once per construction,
+not per importance draw.
+
+Issue #97 demonstrated that the matrix with rows (2,2) and (2,d) can have
+a positive rounded Cholesky remainder even when d=2 or its immediate
+binary64 predecessor. Its exact determinant is respectively zero or
+-2**-51. Both are refused, including when embedded in larger matrices.
+The existing explicit proposal factor and seed schedule are unchanged for
+matrices admitted by the new gate. Strict symmetry replaces the former
+relative symmetry check because the supplied covariance, not a silently
+selected triangle, defines the proposal. The curvature builder already
+constructs symmetric covariance and scales the two triangles identically.
+Explicit exposure/rating settings and the additional-family prior-as-proposal
+path all reach this constructor. The independent prior factorization and
+curvature-Hessian checks are separate contracts.
+
+This admission certificate does **not** establish an accurate rounded
+triangular factor or log-density solve for every ill-conditioned positive
+matrix. In particular an exact positive pivot may be much smaller than the
+rounded remainder. Assess those cases, conditional factor/residual accuracy,
+and related prior-factorization limits separately under #97; do not enlarge
+numerical admission or infer native defaults from this correction.

@@ -8,6 +8,7 @@ not choose a mode, Hessian, prior, vendor setting or proposal default.
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from math import fsum, hypot, isfinite, log, pi, sqrt, ulp
 from random import Random
 from sys import version
@@ -21,6 +22,32 @@ LogDensity: TypeAlias = Callable[[tuple[float, ...]], float]
 
 class SamplingError(ValueError):
     """Invalid explicit sampling configuration or an unrepresentable result."""
+
+
+def _require_exact_covariance(covariance: tuple[tuple[float, ...], ...]) -> None:
+    """Certify SPD of the stored binary64 entries, without rounded pivots."""
+    n = len(covariance)
+    if any(covariance[i][j] != covariance[j][i] for i in range(n) for j in range(i)):
+        msg = "proposal covariance must be exactly symmetric"
+        raise SamplingError(msg)
+    # Exact Schur elimination is LDL^T without square roots. Positive pivots
+    # are necessary and sufficient for SPD. Work is once per construction.
+    schur = [[Fraction(value) for value in row] for row in covariance]
+    # A conditional standard deviation at or below half the least subnormal
+    # rounds to zero in binary64 (the midpoint rounds to even).
+    min_variance = (Fraction(ulp(0.0)) / 2) ** 2
+    for i in range(n):
+        pivot = schur[i][i]
+        if pivot <= 0:
+            msg = "proposal covariance must be positive definite"
+            raise SamplingError(msg)
+        if pivot <= min_variance:
+            msg = "proposal conditional standard deviation is not representable"
+            raise SamplingError(msg)
+        for j in range(i + 1, n):
+            ratio = schur[j][i] / pivot
+            for k in range(j, n):
+                schur[k][j] -= schur[k][i] * ratio
 
 
 def _covariance_factor(covariance: tuple[tuple[float, ...], ...]) -> tuple[tuple[float, ...], ...]:
@@ -109,14 +136,7 @@ class ExplicitNormalProposal:
         ):
             msg = "proposal requires source, unique coordinates, finite means and full finite covariance"
             raise SamplingError(msg)
-        if any(
-            abs(self.covariance[i][j] - self.covariance[j][i])
-            > 1e-12 * max(abs(self.covariance[i][j]), abs(self.covariance[j][i]))
-            for i in range(n)
-            for j in range(i)
-        ):
-            msg = "proposal covariance must be symmetric"
-            raise SamplingError(msg)
+        _require_exact_covariance(self.covariance)
         lower = _covariance_factor(self.covariance)
         for index, mean in enumerate(self.means):
             # A Normal coordinate is not faithfully representable when one
