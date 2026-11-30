@@ -1630,6 +1630,15 @@ def _fixed_moment_reference(admission: BoundFixedScaleReference, identity: Refer
     return value.bounds
 
 
+def _fixed_model_design_offset(model: ClassifiedLognormalPosterior, request: PrecisionRequest) -> ReferenceBounds:
+    if model.fixed_log_sd is None:
+        msg = "fixed-scale design transform requires known scale"
+        raise PrecisionUnavailableError(msg)
+    return fixed_scale_log_design_offset_reference(
+        model.reference_discharge, model.fixed_log_sd, _level(request.non_exceedance)
+    )
+
+
 def _audit_fixed_scale_transform(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
@@ -1647,12 +1656,7 @@ def _audit_fixed_scale_transform(
     try:
         (identity,) = _fixed_reference_requests(model, request, plan)
         coordinate = _fixed_moment_reference(admission, identity)
-        if model.fixed_log_sd is None:
-            msg = "fixed-scale design transform requires known scale"
-            raise PrecisionUnavailableError(msg)
-        offset = fixed_scale_log_design_offset_reference(
-            model.reference_discharge, model.fixed_log_sd, _level(request.non_exceedance)
-        )
+        offset = _fixed_model_design_offset(model, request)
         kind: Literal["raw_mean", "at_mean", "log_mean"] = (
             "raw_mean" if request.meaning == _MEAN else "at_mean" if request.meaning == _AT_MEAN else "log_mean"
         )
@@ -1669,9 +1673,17 @@ def _audit_fixed_scale_transform(
             )
             return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
         if window is None:
-            msg = "primary precision window unavailable"
-            raise PrecisionUnavailableError(msg)
+            return OutputCheck(
+                request,
+                PrecisionState.INDETERMINATE,
+                estimate,
+                None,
+                window,
+                reason="primary precision window unavailable",
+                reference_interval=reference,
+            )
         if request.meaning == _AT_MEAN:
+
             def transform(interval: Bounds) -> Bounds:
                 return _discharge_interval(
                     fixed_scale_design_moment_reference(offset, _decimal_interval(interval), kind="at_mean")
@@ -2019,8 +2031,15 @@ def _audit_fixed_scale_sd(
             )
             return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
         if window is None:
-            msg = "primary precision window unavailable"
-            raise PrecisionUnavailableError(msg)
+            return OutputCheck(
+                request,
+                PrecisionState.INDETERMINATE,
+                estimate,
+                None,
+                window,
+                reason="primary precision window unavailable",
+                reference_interval=reference,
+            )
         return _centered_sd_replicate(particles, request, sample, references, reference, window, plan, critical)
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state, reason = PrecisionState.INDETERMINATE, str(exc)

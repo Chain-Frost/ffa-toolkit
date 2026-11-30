@@ -34,7 +34,7 @@ from ffa_methods.contracts import (
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
-from ffa_methods.importance_precision import Attempt
+from ffa_methods.importance_precision import Attempt, PrecisionPlan
 
 ReportScalar: TypeAlias = str | int | float | bool | None
 
@@ -449,6 +449,23 @@ def _precision_attempt_record(attempt: Attempt, *, inverse: bool, period: bool) 
     return record
 
 
+def _precision_plan_record(plan: PrecisionPlan, *, versioned: bool) -> dict[str, object]:
+    record = asdict(plan)
+    if not plan.fixed_scale_inverse:
+        del record["fixed_scale_inverse"]
+    if not plan.estimated_scale_predictive_inverse:
+        del record["estimated_scale_predictive_inverse"]
+    if not plan.estimated_scale_inverse:
+        del record["estimated_scale_inverse"]
+    if not plan.return_period_inverse:
+        del record["return_period_inverse"]
+    if not plan.fixed_scale_moments:
+        del record["fixed_scale_moments"]
+    if not versioned:
+        del record["estimated_scale_reference_controls"]
+    return record
+
+
 def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     audit = result.precision_audit
     if audit is None:
@@ -459,19 +476,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     versioned = (
         audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
     )
-    plan = asdict(audit.plan)
-    if not audit.plan.fixed_scale_inverse:
-        del plan["fixed_scale_inverse"]
-    if not audit.plan.estimated_scale_predictive_inverse:
-        del plan["estimated_scale_predictive_inverse"]
-    if not audit.plan.estimated_scale_inverse:
-        del plan["estimated_scale_inverse"]
-    if not audit.plan.return_period_inverse:
-        del plan["return_period_inverse"]
-    if not audit.plan.fixed_scale_moments:
-        del plan["fixed_scale_moments"]
-    if not versioned:
-        del plan["estimated_scale_reference_controls"]
+    plan = _precision_plan_record(audit.plan, versioned=versioned)
     ledger: dict[str, object] = {
         "scope": "selected_output_fixed_budget_audit",
         "state_applies_to": "audit primary estimates, not the whole report",
