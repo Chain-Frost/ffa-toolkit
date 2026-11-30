@@ -45,6 +45,14 @@ This guard applies to bound evaluations, independently of sample weight. Inverse
 use the existing WP03 conditional quantiles. Finite-sample raw-quantile aggregation and output
 precision admission remain outside the estimated-scale binding.
 
+For LP3, a 24-digit Decimal screening interval may be used first, but only when its
+exact rational propagation certifies the same support and nonzero rounded binary64
+coordinate as the nested original 80-digit interval. Otherwise execute the original
+80-digit path, including refusal. GEV retains its original scale enclosure. The
+32-spacing guard is applied unchanged; the screening is not a relaxed tolerance.
+See [certified coordinate screening](work/certified-coordinate-screen.md) for the
+nested-enclosure argument and benchmark evidence.
+
 ## Propriety, moments and precision
 
 All admitted standardized densities have a finite maximum M at fixed shape. Let n be the
