@@ -1,0 +1,62 @@
+# Validation-only combined qualification. Do not merge this branch.
+name: PR 80 consolidated qualification
+
+on:
+  push:
+    branches: [validation/pr80-consolidated]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Consolidated (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python-version: '3.11', scope: focused}
+          - {os: windows-latest, python-version: '3.14', scope: full}
+    steps:
+      - name: Checkout exact production head
+        uses: actions/checkout@v6
+        with:
+          ref: b4c0c101fdfb741e2445eb47a1b5c48d091ddb35
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Verify production commit, tree and patch
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "b4c0c101fdfb741e2445eb47a1b5c48d091ddb35"
+          test "$(git rev-parse 'HEAD^{tree}')" = "47ad525a372ab6fb0a7cef2bbd57c006ebc1fe4a"
+          git diff --check 4c158fa423c700b60e8bc67668138a72ca38e178 HEAD
+          echo "Qualified production head: $(git rev-parse HEAD); tree: $(git rev-parse 'HEAD^{tree}')"
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development requirements
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: python -m ruff check .
+      - name: Ruff formatting
+        run: python -m ruff format --check .
+      - name: Strict Pyright
+        run: python -m pyright
+      - name: Focused combined precision and comparator regressions
+        if: matrix.scope == 'focused'
+        run: python -m pytest -s tests/test_estimated_scale_reference.py tests/test_fixed_scale_transforms.py tests/test_return_period_indicators.py tests/test_wp06_bound_censor_reference.py tests/test_wp06_estimated_scale_audit.py tests/test_wp08_installed_precision.py tests/test_issue13_joint_lognormal.py tests/test_issue13_installed_exposure_rating.py tests/test_issue13_bounded_shape.py tests/test_issue13_additional_family.py tests/test_wp04_operational_reference.py
+      - name: Full combined regression suite
+        if: matrix.scope == 'full'
+        run: python -m pytest -s
+      - name: Build wheel and sdist
+        run: python -m build --no-isolation
+      - name: Verify distribution
+        run: python scripts/verify_distribution.py dist
+      - name: Clean installed wheel
+        run: python scripts/smoke_installed.py dist
