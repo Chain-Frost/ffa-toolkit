@@ -1,0 +1,63 @@
+# Validation-only branch; never merge this workflow.
+name: PR 74 installed exposure and rating comparator
+on:
+  push:
+    branches: [validation/issue-13-pr74-focused]
+permissions:
+  contents: read
+jobs:
+  python311:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: c1edd3110551dcbed6af57d6a3b2e62a6c5c9595
+          persist-credentials: false
+      - name: Verify exact source head
+        run: |
+          test "$(git rev-parse HEAD)" = "c1edd3110551dcbed6af57d6a3b2e62a6c5c9595"
+          test "$(git rev-parse HEAD^{tree})" = "de8d5187e2e85639fc546e4ca67430e8cce0f614"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Focused Ruff and strict typing
+        shell: bash
+        run: |
+          status=0
+          python -m ruff check tests/test_issue13_installed_exposure_rating.py || status=1
+          python -m ruff format --check tests/test_issue13_installed_exposure_rating.py || status=1
+          python -m pyright tests/test_issue13_installed_exposure_rating.py || status=1
+          exit "$status"
+      - name: Actual CLI comparator
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python -m pytest -q tests/test_issue13_installed_exposure_rating.py
+  python314:
+    needs: python311
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: c1edd3110551dcbed6af57d6a3b2e62a6c5c9595
+          persist-credentials: false
+      - name: Verify exact source head
+        run: |
+          test "$(git rev-parse HEAD)" = "c1edd3110551dcbed6af57d6a3b2e62a6c5c9595"
+          test "$(git rev-parse HEAD^{tree})" = "de8d5187e2e85639fc546e4ca67430e8cce0f614"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Actual CLI comparator
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python -m pytest -q tests/test_issue13_installed_exposure_rating.py
