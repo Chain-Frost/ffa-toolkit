@@ -32,17 +32,19 @@ def fraction(events: int, total: int) -> Json:
     return asdict(wilson(events, total))
 
 
-def pairs(a: list[Score], b: list[Score]) -> Json:
+def pairs(a: list[Score], b: list[Score], *, compare_seeds: bool = False) -> Json:
     paired = list(zip(a, b, strict=True))
     joint = [(x, y) for x, y in paired if x.category == y.category == "admitted"]
     discord = sum((x.category == "admitted") != (y.category == "admitted") for x, y in paired)
     disagreements = sum(x.selected != y.selected for x, y in joint)
     limits = wilson(disagreements, len(joint))
-    return {
+    result: Json = {
         "admission_disagreement": fraction(discord, len(paired)),
         "selected_h_disagreement": asdict(limits),
-        "stable_screen": disagreements == 0 and limits.upper is not None and limits.upper <= 0.05,
     }
+    if compare_seeds:
+        result["stable_screen"] = disagreements == 0 and limits.upper is not None and limits.upper <= 0.05
+    return result
 
 
 def first_three_candidate(values: tuple[float, ...], row: Json) -> Json:
@@ -128,7 +130,7 @@ def selection_cell(root: Path, n: int, j: int, shape: float) -> Json:
         "shape": shape,
         "patterns": dict(patterns),
         "streams": summaries,
-        "seed_pairs": {str(c): pairs(streams[SEEDS[0], c], streams[SEEDS[1], c]) for c in CUTOFFS},
+        "seed_pairs": {str(c): pairs(streams[SEEDS[0], c], streams[SEEDS[1], c], compare_seeds=True) for c in CUTOFFS},
         "cutoff_pairs": {str(s): pairs(streams[s, CUTOFFS[0]], streams[s, CUTOFFS[1]]) for s in SEEDS},
     }
 
@@ -289,6 +291,13 @@ def main() -> None:
     else:
         result = profiles(source)
     write_json(Path(args.output), result)
+    if args.stage == "first-three":
+        checks = [
+            c["within_tolerances"] is True
+            for case in cast(list[Json], result)
+            for c in cast(list[Json], case["candidates"])
+        ]
+        require(len(checks) == 720 and all(checks), f"{checks.count(False)} candidate tolerance violations; see output")
 
 
 if __name__ == "__main__":
