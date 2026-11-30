@@ -639,9 +639,7 @@ def calculate_bayesian(
     return _calculate_lognormal(raw_ams, raw_settings, values)
 
 
-def _calculate_lognormal(
-    raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
-) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+def _lognormal_settings(raw_ams: bytes, values: dict[str, object]) -> tuple[dict[str, object], bool]:
     regional = values.get("schema_version") == REGIONAL_LOGNORMAL_SCHEMA
     fields = _FIELDS | {"source_sha256"} if regional else _FIELDS
     v = _object(values, fields, name="Bayesian settings")
@@ -658,6 +656,13 @@ def _calculate_lognormal(
         if v["precision"] != {"mode": "not_assessed"}:
             msg = "regional prior workflow requires not_assessed precision"
             raise ValueError(msg)
+    return v, regional
+
+
+def _calculate_lognormal(
+    raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    v, regional = _lognormal_settings(raw_ams, values)
     model = _model(raw_ams, v)
     proposal_settings = _proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
