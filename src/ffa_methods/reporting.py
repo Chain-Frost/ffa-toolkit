@@ -519,9 +519,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
             "log_ratio_upper": None if gp is None else gp.log_ratio_upper,
             "ratio_reason": None if gp is None else gp.ratio_reason,
         }
-        return {
-            "precision_audit": json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False))
-        }
+        return {"precision_audit": json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False))}
     if versioned:
         fixed = audit.censored_reference
         estimated = audit.estimated_scale_reference

@@ -27,10 +27,53 @@ jobs:
         run: python -m ruff check .
       - name: Ruff format
         if: always()
-        run: python -m ruff format --diff .
+        run: python -m ruff format --check .
       - name: Strict Pyright
         if: always()
         run: python -m pyright
       - name: GP and additional-family focused tests
         if: always()
         run: python -m pytest -q tests/test_gp_precision.py tests/test_wp06_additional_posterior.py --durations=10
+      - name: Build and exercise isolated installed GP precision CLI
+        if: always()
+        shell: bash
+        run: |
+          python -m build --wheel --no-isolation
+          export GP_TEST_DIR="$RUNNER_TEMP/gp-wheel-check"
+          mkdir -p "$GP_TEST_DIR"
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "tests")
+          from test_gp_precision import _moving_settings
+          raw, settings = _moving_settings()
+          root = Path(os.environ["GP_TEST_DIR"])
+          (root / "ams.csv").write_bytes(raw)
+          (root / "settings.json").write_bytes(json.dumps(settings).encode())
+          PY
+          python -m venv "$GP_TEST_DIR/venv"
+          "$GP_TEST_DIR/venv/bin/python" -m pip install dist/*.whl
+          cd "$GP_TEST_DIR"
+          venv/bin/ffa fit --ams ams.csv --settings settings.json --output report
+          venv/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+          import ffa_methods
+          assert Path(ffa_methods.__file__).resolve().is_relative_to(Path("venv").resolve())
+          doc = json.loads(Path("report/results.json").read_text())
+          audit = doc["precision_audit"]
+          assert audit["reference_schema"] == "ffa-precision-reference/7"
+          assert audit["state"] == "conditional_pass"
+          assert audit["completed_count"] == 3
+          assert [a["seed"] for a in audit["attempts"]] == [87, 51, 123]
+          assert Path("report/source-settings.json").read_bytes() == Path("settings.json").read_bytes()
+          assert Path("report/source-ams.csv").read_bytes() == Path("ams.csv").read_bytes()
+          meanings = ("expected_annual_exceedance_probability", "expected_non_exceedance_probability")
+          for index, request in enumerate(audit["requests"]):
+              rows = [r for r in doc["results"] if r["meaning"] == request["meaning"]]
+              assert len(rows) == 1 and rows[0]["precision_state"] == "conditional_pass"
+              assert rows[0]["value"] == audit["attempts"][0]["outputs"][index]["estimate"]
+          print("Installed wheel GP precision CLI replay accepted:", audit["state"], audit["states"])
+          PY

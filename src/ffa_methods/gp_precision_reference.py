@@ -106,9 +106,7 @@ class _GP:
         right = _ZERO if upper is None else self.sf(a, upper, scale)
         return _probability(a.sub(left, right))
 
-    def probability(
-        self, a: _Arithmetic, request: GPProbabilityRequest, scale: ReferenceBounds
-    ) -> ReferenceBounds:
+    def probability(self, a: _Arithmetic, request: GPProbabilityRequest, scale: ReferenceBounds) -> ReferenceBounds:
         sf = self.sf(a, request.discharge, scale)
         return sf if request.survival else _probability(a.sub(_ONE, sf))
 

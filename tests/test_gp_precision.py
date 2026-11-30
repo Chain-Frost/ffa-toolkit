@@ -69,9 +69,7 @@ def test_independent_probability_enclosure(shape: float, normalizer: str, aep: s
     assert ref.reserved_cell_terms == controls.maximum_cell_terms
     assert ref.values[0].bounds.upper - ref.values[0].bounds.lower < Decimal("0.1")
     with pytest.raises(CensoredReferenceError, match="cell-term"):
-        gp_probability_reference(
-            model, replace(controls, maximum_cell_terms=controls.maximum_cell_terms - 1), requests
-        )
+        gp_probability_reference(model, replace(controls, maximum_cell_terms=controls.maximum_cell_terms - 1), requests)
 
 
 def test_direct_rare_tail_reference() -> None:
@@ -151,9 +149,7 @@ def test_installed_moving_support_precision_replay() -> None:
         row = next(row for row in rows if row["meaning"] == meaning.value)
         assert row["precision_state"] == "conditional_pass"
         assert row["value"] == audit.attempts[0].outputs[i].estimate
-    assert all(
-        row["precision_state"] == "not_assessed" for row in rows if row["meaning"] not in (AEP.value, CDF.value)
-    )
+    assert all(row["precision_state"] == "not_assessed" for row in rows if row["meaning"] not in (AEP.value, CDF.value))
 
 
 def test_budget_and_unsupported_routes() -> None:

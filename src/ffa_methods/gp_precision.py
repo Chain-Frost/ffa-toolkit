@@ -203,7 +203,9 @@ def audit_gp_probability_precision(
     reason: str | None = None
     try:
         reference = gp_probability_reference(
-            model, replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio)), identities
+            model,
+            replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio)),
+            identities,
         )
         reason = reference.ratio_reason
     except (CensoredReferenceError, ArithmeticError) as exc:
@@ -218,5 +220,14 @@ def audit_gp_probability_precision(
     else:
         attempts = _attempts(model, provenance, plan, requests, reference, critical)
     return PrecisionAudit(
-        model, proposal, provenance, plan, requests, None, reserved, critical, attempts, gp_probability_reference=reference
+        model,
+        proposal,
+        provenance,
+        plan,
+        requests,
+        None,
+        reserved,
+        critical,
+        attempts,
+        gp_probability_reference=reference,
     )

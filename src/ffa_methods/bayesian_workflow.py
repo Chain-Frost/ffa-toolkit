@@ -991,9 +991,7 @@ def _calculate_additional(
         msg = "Gumbel output precision must be not_assessed"
         raise ValueError(msg)
     audit_settings = _precision(v["precision"], sampling, outputs, fixed=False, censored=False, gp=True)
-    run = execute_additional_posterior(
-        model, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
-    )
+    run = execute_additional_posterior(model, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest())
     audit = (
         None
         if audit_settings is None
