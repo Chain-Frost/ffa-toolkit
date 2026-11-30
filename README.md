@@ -19,15 +19,20 @@ ffa fit --ams docs/examples/ordinary-ams.csv --settings docs/examples/ordinary-s
 ffa fit --ams docs/examples/bayesian-fixed-ams.csv --settings docs/examples/bayesian-fixed-settings.json --output bayesian-result
 ```
 
-The examples use generated annual maxima. The CLI also offers provisional selected-H GEV and
-explicit parametric bootstrap. The optional [static frequency report](docs/methods/frequency-plots.md)
-covers fixed-H GEV and ordinary L-moment point fits. The installed calculation path supports explicit-settings,
-complete positive annual maxima, fixed-H GEV L/LH fitting and ordinary Gumbel, LN2, LP3 and fixed/free-location GP L-moment fits. See [ordinary L-moment guidance](docs/methods/l-moments.md). Other mathematical components include five
-distribution kernels, ordinary L-moment estimators, likelihoods, priors, shared rating errors, low-flow
-screening, importance proposals and sampling, and weighted Bayesian outputs. Internal components are
-not all available through the CLI. The explicit lognormal Bayesian workflow supports supplied Gaussian priors and classified systematic annual records, subject to the [workflow scope and acceptance](docs/wp08-bayesian-cli.md). Unsupported workflows fail explicitly. See the
-[supported-calculation matrix](docs/initial-delivery-matrix.md) for the installed boundary,
-remaining workflow requirements and independent acceptance criteria.
+The examples use generated annual maxima. Installed deterministic paths include fixed-H GEV L/LH,
+ordinary Gumbel, LN2, LP3 and fixed/free-location GP L-moment fits for complete positive annual
+maxima, provisional selected-H GEV and explicit parametric bootstrap. The explicit Bayesian workflow
+supports fixed/estimated-scale lognormal, bounded estimated-shape GEV/LP3, Gumbel and fixed-location/
+fixed-shape GP annual-maximum models with supplied named Gaussian priors and admitted classified
+systematic records. Optional [static frequency reports](docs/methods/frequency-plots.md) cover admitted
+consecutive exact positive annual maxima for these fits and completed bootstrap intervals.
+See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
+[supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
+
+Historical/grouped exposure, shared-rating posterior integration, fixed-shape GEV/LP3 adapters,
+installed reference precision controls, inverse-output qualification, wider reports and independent
+posterior comparisons remain active requirements. Internal components are not all installed
+workflows. Unsupported workflows fail explicitly. The [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) records current assignments.
 
 Mathematical verification and native Flike qualification are separate. No native equivalence is claimed.
 The reference compatibility profile is Flike 5.0.306.0 / file3.10; it is not a certification.

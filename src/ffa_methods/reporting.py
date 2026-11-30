@@ -12,6 +12,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
+from decimal import Decimal
 from hashlib import sha256
 from io import StringIO
 from math import isfinite
@@ -30,9 +31,11 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
+from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
+from ffa_methods.importance_precision import Attempt
 
 ReportScalar: TypeAlias = str | int | float | bool | None
 
@@ -427,6 +430,23 @@ def _fitted_support_text(support: GEVFittedSupport | None) -> list[str]:
     return lines
 
 
+def _precision_decimal(value: object) -> str:
+    """Preserve exact finite Decimal enclosure endpoints in the versioned ledger."""
+    if isinstance(value, Decimal) and value.is_finite():
+        return str(value)
+    msg = "precision ledger contains an unsupported or nonfinite value"
+    raise TypeError(msg)
+
+
+def _precision_attempt_record(attempt: Attempt, *, inverse: bool) -> dict[str, object]:
+    record = cast(dict[str, object], asdict(attempt))
+    if not inverse:
+        for output in cast(tuple[dict[str, object], ...], record["outputs"]):
+            del output["inverse_reference"]
+            del output["inverse_endpoint_checks"]
+    return record
+
+
 def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     audit = result.precision_audit
     if audit is None:
@@ -434,34 +454,83 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     if audit.provenance != result.provenance:
         msg = "precision audit provenance does not identify the analysis result"
         raise ValueError(msg)
-    if audit.plan.estimated_scale_reference_controls is not None:
-        msg = "estimated-scale deterministic precision reference is internal; installed serialization is not admitted"
-        raise ValueError(msg)
+    versioned = (
+        audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
+    )
     plan = asdict(audit.plan)
-    del plan["estimated_scale_reference_controls"]
-    return {
-        "precision_audit": {
-            "scope": "selected_output_fixed_budget_audit",
-            "state_applies_to": "audit primary estimates, not the whole report",
-            "state": audit.state.value,
-            "states": [state.value for state in audit.states],
-            "requests": [asdict(request) for request in audit.requests],
-            "plan": plan,
-            "admission": None if audit.admission is None else asdict(audit.admission),
-            "proposal_coordinates": audit.proposal.coordinates,
-            "proposal_means": audit.proposal.means,
-            "proposal_covariance": audit.proposal.covariance,
-            "reserved_evaluations": audit.reserved_evaluations,
-            "critical_value": audit.critical_value,
-            "attempts": [asdict(attempt) for attempt in audit.attempts],
-            "replicate_spreads": audit.replicate_spreads,
-            "attempted_count": audit.attempted_count,
-            "completed_count": audit.completed_count,
-            "failed_count": audit.failed_count,
-            "not_attempted_count": audit.not_attempted_count,
-            "indeterminate_count": audit.indeterminate_count,
-        }
+    if not audit.plan.fixed_scale_inverse:
+        del plan["fixed_scale_inverse"]
+    if not versioned:
+        del plan["estimated_scale_reference_controls"]
+    ledger: dict[str, object] = {
+        "scope": "selected_output_fixed_budget_audit",
+        "state_applies_to": "audit primary estimates, not the whole report",
+        "state": audit.state.value,
+        "states": [state.value for state in audit.states],
+        "requests": [asdict(request) for request in audit.requests],
+        "plan": plan,
+        "admission": None if audit.admission is None else asdict(audit.admission),
+        "proposal_coordinates": audit.proposal.coordinates,
+        "proposal_means": audit.proposal.means,
+        "proposal_covariance": audit.proposal.covariance,
+        "reserved_evaluations": audit.reserved_evaluations,
+        "critical_value": audit.critical_value,
+        "attempts": [
+            _precision_attempt_record(attempt, inverse=audit.plan.fixed_scale_inverse) for attempt in audit.attempts
+        ],
+        "replicate_spreads": audit.replicate_spreads,
+        "attempted_count": audit.attempted_count,
+        "completed_count": audit.completed_count,
+        "failed_count": audit.failed_count,
+        "not_attempted_count": audit.not_attempted_count,
+        "indeterminate_count": audit.indeterminate_count,
     }
+    if versioned:
+        fixed = audit.censored_reference
+        estimated = audit.estimated_scale_reference
+        ledger["reference_schema"] = (
+            "ffa-precision-reference/2" if audit.plan.fixed_scale_inverse else "ffa-precision-reference/1"
+        )
+        reservation = audit.inverse_reference_reservation
+        if reservation is not None:
+            ledger["inverse_reference_reservation"] = asdict(reservation)
+        ledger["parameter_mean_coordinate"] = audit.model.coordinates[0]
+        ledger["deterministic_reference"] = {
+            "route": (
+                "estimated_scale"
+                if audit.plan.estimated_scale_reference_controls is not None
+                else "fixed_scale_censored_inverse"
+                if audit.plan.fixed_scale_inverse
+                else "fixed_scale_censored"
+            ),
+            "fixed_scale": None if fixed is None else asdict(fixed.reference),
+            "estimated_scale": None if estimated is None else asdict(estimated.reference),
+            "ratio_eligible": (
+                estimated.ratio_eligible
+                if estimated is not None
+                else fixed.reference.ratio_eligible
+                if fixed is not None
+                else None
+            ),
+            "log_ratio_upper": (
+                estimated.log_ratio_upper
+                if estimated is not None
+                else fixed.reference.log_ratio_upper
+                if fixed is not None
+                else None
+            ),
+            "ratio_reason": (
+                estimated.ratio_reason
+                if estimated is not None
+                else fixed.reference.ratio_reason
+                if fixed is not None
+                else None
+            ),
+        }
+        # Normalize the extended ledger, including all nested Decimal intervals,
+        # without any float conversion. Legacy audit objects retain their shape.
+        ledger = cast(dict[str, object], json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False)))
+    return {"precision_audit": ledger}
 
 
 def _reported_precision_state(result: AnalysisResult, index: int, value: object) -> str:
@@ -494,12 +563,19 @@ def _precision_labels(
                 continue
             record["precision_state"] = _reported_precision_state(result, index, point.value)
             break
+    _parameter_precision_labels(result, parameters)
+
+
+def _parameter_precision_labels(result: AnalysisResult, parameters: list[dict[str, object]]) -> None:
+    audit = result.precision_audit
     for parameter in parameters:
         parameter["mean_precision_state"] = "not_assessed"
-    if audit is not None and len(parameters) == 1:
+    if audit is not None and (len(parameters) == 1 or audit.plan.estimated_scale_reference_controls is not None):
         for index, request in enumerate(audit.requests):
             if request.meaning == "parameter_mean":
-                parameters[0]["mean_precision_state"] = _reported_precision_state(result, index, parameters[0]["mean"])
+                for parameter in parameters:
+                    if parameter["coordinate"] == audit.model.coordinates[0]:
+                        parameter["mean_precision_state"] = _reported_precision_state(result, index, parameter["mean"])
                 break
 
 
@@ -742,7 +818,9 @@ def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object
     }
 
 
-def _write_source_inputs(staging: Path, result: AnalysisResult, source_inputs: tuple[bytes, bytes]) -> None:
+def _write_source_inputs(
+    staging: Path, result: AnalysisResult, source_inputs: tuple[bytes, bytes], *, schema: object
+) -> None:
     ams, settings = source_inputs
     if (
         sha256(ams).hexdigest() != result.provenance.input_sha256
@@ -750,7 +828,8 @@ def _write_source_inputs(staging: Path, result: AnalysisResult, source_inputs: t
     ):
         msg = "source snapshot bytes do not match analysis provenance"
         raise ValueError(msg)
-    (staging / "source-ams.csv").write_bytes(ams)
+    filename = "source-exposure.json" if schema == EXPOSURE_SETTINGS_SCHEMA else "source-ams.csv"
+    (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
 
 
@@ -825,7 +904,7 @@ def write_report_bundle(
         for filename, content in files.items():
             (staging / filename).write_text(content, encoding="utf-8", newline="\n")
         if source_inputs is not None:
-            _write_source_inputs(staging, result, source_inputs)
+            _write_source_inputs(staging, result, source_inputs, schema=settings.get("schema_version"))
         validate_output_path(destination)
         staging.rename(target)
     finally:

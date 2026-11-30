@@ -8,11 +8,21 @@ from math import isfinite
 from typing import cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning, ResultPoint
+from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_SOURCE_FORMAT
+from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION
+from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
 
 BAYESIAN_PLOT_SCHEMA = "ffa-lognormal-bayesian/1"
 BOUNDED_SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_PLOT_SCHEMA = "ffa-gumbel-gp-bayesian/1"
-BAYESIAN_PLOT_SCHEMAS = (BAYESIAN_PLOT_SCHEMA, BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA)
+FIXED_SHAPE_PLOT_SCHEMA = "ffa-fixed-shape-bayesian/1"
+BAYESIAN_PLOT_SCHEMAS = (
+    BAYESIAN_PLOT_SCHEMA,
+    BOUNDED_SHAPE_SCHEMA,
+    ADDITIONAL_PLOT_SCHEMA,
+    FIXED_SHAPE_PLOT_SCHEMA,
+    EXPOSURE_SETTINGS_SCHEMA,
+)
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
 POSTERIOR_LIMIT = ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT
 POSTERIOR_CONSTRUCTION = "WP06 left-continuous weighted empirical inverse CDF; Flike interpolation unverified"
@@ -48,7 +58,7 @@ class QuantilePlotRow:
 
 
 def _posterior_requests(settings: Mapping[str, object]) -> tuple[tuple[float, ...], float]:
-    if settings.get("schema_version") in (BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA):
+    if settings.get("schema_version") in (BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA):
         raw = settings.get("outputs")
         if not isinstance(raw, str):
             msg = "family Bayesian report requires its recorded outputs"
@@ -172,6 +182,25 @@ def _check_group(group: tuple[QuantilePlotRow, ...], *, f: float, mass: float, m
         raise ValueError(msg)
 
 
+def _check_fixed_shape_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    if settings.get("schema_version") != FIXED_SHAPE_PLOT_SCHEMA:
+        return
+    fixed = settings.get("fixed_log_scale")
+    shape = settings.get("fixed_shape")
+    expected_version = (
+        "explicit-estimated-scale-family-posterior/1" if fixed is None else "explicit-fixed-family-posterior/1"
+    )
+    if (
+        "fixed_log_scale" not in settings
+        or (fixed is not None and (type(fixed) not in (int, float) or not isfinite(cast(float, fixed))))
+        or type(shape) not in (int, float)
+        or not isfinite(cast(float, shape))
+        or result.provenance.method_version != expected_version
+    ):
+        msg = "fixed-shape plot assumptions do not match the executed binding"
+        raise ValueError(msg)
+
+
 def bayesian_quantile_rows(
     result: AnalysisResult,
     *,
@@ -181,21 +210,34 @@ def bayesian_quantile_rows(
 ) -> tuple[QuantilePlotRow, ...]:
     """Select only design quantiles and their actual pointwise posterior limits."""
     identity = (settings.get("schema_version"), settings.get("estimator"), result.provenance.method_version)
-    if (
+    systematic = (
         identity
-        not in (
+        in (
             (BAYESIAN_PLOT_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
             (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gumbel_bayesian", "gumbel-fixed-location-gp-posterior/1"),
+            (FIXED_SHAPE_PLOT_SCHEMA, "gev_bayesian", "explicit-fixed-family-posterior/1"),
+            (FIXED_SHAPE_PLOT_SCHEMA, "lp3_bayesian", "explicit-fixed-family-posterior/1"),
+            (FIXED_SHAPE_PLOT_SCHEMA, "gev_bayesian", "explicit-estimated-scale-family-posterior/1"),
+            (FIXED_SHAPE_PLOT_SCHEMA, "lp3_bayesian", "explicit-estimated-scale-family-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gp_annual_maxima_bayesian", "gumbel-fixed-location-gp-posterior/1"),
         )
-        or settings.get("source_format") != "year_ams_csv"
-        or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE
-        or result.provenance.method_id != "quantile-estimands"
-    ):
-        msg = "Bayesian frequency plotting requires the admitted exact systematic Year,AMS workflow"
+        and settings.get("source_format") == "year_ams_csv"
+        and settings.get("source_classification") == BAYESIAN_PLOT_SOURCE
+    )
+    exposure = (
+        identity == (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION)
+        and settings.get("source_format") == EXPOSURE_SOURCE_FORMAT
+        and settings.get("source_classification") == EXPOSURE_CLASSIFICATION
+        and settings.get("single_threshold_plot_admitted") is True
+    )
+    if not (systematic or exposure) or result.provenance.method_id != "quantile-estimands":
+        msg = (
+            "Bayesian frequency plotting requires the admitted exact systematic or classified single-threshold workflow"
+        )
         raise ValueError(msg)
+    _check_fixed_shape_plot_identity(result, settings)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
         msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"
@@ -208,8 +250,14 @@ def bayesian_quantile_rows(
             msg = "unsupported Bayesian plot estimand"
             raise ValueError(msg)
         row = _plot_row(point, record, index, unit, requested)
-        if settings.get("schema_version") == ADDITIONAL_PLOT_SCHEMA and row.precision_state != "not_assessed":
-            msg = "Gumbel/GP plot precision must remain unassessed"
+        if (
+            settings.get("schema_version") in (ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA)
+            and row.precision_state != "not_assessed"
+        ):
+            msg = "Fixed-shape and Gumbel/GP plot precision must remain unassessed"
+            raise ValueError(msg)
+        if exposure and row.precision_state != "not_assessed":
+            msg = "classified exposure plot precision must remain unassessed"
             raise ValueError(msg)
         groups[row.f].append(row)
     for f, rows in groups.items():

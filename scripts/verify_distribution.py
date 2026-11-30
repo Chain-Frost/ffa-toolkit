@@ -10,6 +10,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/method-registry.json", "ffa_methods/resources/method-registry.json"),
     ("docs/references.md", "ffa_methods/resources/references.md"),
+    ("docs/methods/correlated-rating-error.md", "ffa_methods/resources/methods/correlated-rating-error.md"),
+    ("docs/examples/bayesian-shared-rating-ams.csv", "ffa_methods/resources/examples/bayesian-shared-rating-ams.csv"),
+    (
+        "docs/examples/bayesian-shared-rating-settings.json",
+        "ffa_methods/resources/examples/bayesian-shared-rating-settings.json",
+    ),
     ("docs/wp08-bayesian-cli.md", "ffa_methods/resources/wp08-bayesian-cli.md"),
     ("docs/compatibility-contract.md", "ffa_methods/resources/compatibility-contract.md"),
     ("docs/distribution-kernels.md", "ffa_methods/resources/distribution-kernels.md"),
@@ -27,6 +33,11 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/examples/ordinary-settings.json", "ffa_methods/resources/examples/ordinary-settings.json"),
     ("docs/examples/ordinary-ams.csv", "ffa_methods/resources/examples/ordinary-ams.csv"),
     ("docs/methods/l-moments.md", "ffa_methods/resources/methods/l-moments.md"),
+    ("docs/examples/bayesian-precision-ams.csv", "ffa_methods/resources/examples/bayesian-precision-ams.csv"),
+    (
+        "docs/examples/bayesian-precision-settings.json",
+        "ffa_methods/resources/examples/bayesian-precision-settings.json",
+    ),
     ("docs/examples/bayesian-fixed-ams.csv", "ffa_methods/resources/examples/bayesian-fixed-ams.csv"),
     ("docs/examples/bayesian-fixed-settings.json", "ffa_methods/resources/examples/bayesian-fixed-settings.json"),
     (
@@ -45,6 +56,32 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/wp06-additional-family-posterior.md", "ffa_methods/resources/wp06-additional-family-posterior.md"),
     ("docs/examples/bayesian-gev-plot.json", "ffa_methods/resources/examples/bayesian-gev-plot.json"),
     ("docs/examples/bayesian-lp3-plot.json", "ffa_methods/resources/examples/bayesian-lp3-plot.json"),
+    ("docs/examples/bayesian-fixed-shape-ams.csv", "ffa_methods/resources/examples/bayesian-fixed-shape-ams.csv"),
+    (
+        "docs/examples/bayesian-fixed-shape-gev-fixed.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-gev-fixed.json",
+    ),
+    (
+        "docs/examples/bayesian-fixed-shape-gev-estimated.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-gev-estimated.json",
+    ),
+    (
+        "docs/examples/bayesian-fixed-shape-lp3-fixed.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-fixed.json",
+    ),
+    (
+        "docs/examples/bayesian-fixed-shape-lp3-estimated.json",
+        "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-estimated.json",
+    ),
+    ("docs/examples/classified-exposure.json", "ffa_methods/resources/examples/classified-exposure.json"),
+    (
+        "docs/examples/classified-exposure-settings.json",
+        "ffa_methods/resources/examples/classified-exposure-settings.json",
+    ),
+    (
+        "docs/work/installed-classified-exposure.md",
+        "ffa_methods/resources/work/installed-classified-exposure.md",
+    ),
 )
 BLOCKED_COMPONENTS = frozenset({"reference", "legacy-candidates", "private-evidence", "local-evidence"})
 BLOCKED_SUFFIXES = (".fld", ".fid", ".7z")

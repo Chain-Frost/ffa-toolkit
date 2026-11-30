@@ -500,15 +500,9 @@ def _value(
     return ReferenceValue(request, bounds)
 
 
-def fixed_scale_reference(
+def _reserve(
     inputs: FixedScaleReferenceInputs, controls: ReferenceControls, requests: tuple[ReferenceRequest, ...]
-) -> FixedScaleReference:
-    """Enclose the normalized model and scalar functionals, without a stochastic pass.
-
-    Reserve a bound on cell terms before evaluation. Every event/functional
-    cell uses at most four point survival evaluations, each with at most
-    192 series terms. No adaptive subdivision or random draw is used.
-    """
+) -> int:
     reserved = (
         controls.cells * (1 + len(inputs.censor_events) + len(requests))
         + len(inputs.exact_flows)
@@ -522,6 +516,52 @@ def fixed_scale_reference(
     if len(set(requests)) != len(requests):
         msg = "duplicate reference requests"
         raise CensoredReferenceError(msg)
+    return reserved
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedFixedScaleReference:
+    """Audit-local immutable partition with complete input and control identity.
+
+    Reuse only within an already reserved schedule. Each evaluation retains
+    the original logical cell-term reservation and a fresh Decimal context.
+    This is working storage, not serialized reference evidence.
+    """
+
+    inputs: FixedScaleReferenceInputs
+    controls: ReferenceControls
+    base: _Base
+    cells: tuple[_Cell, ...]
+    tail: ReferenceBounds
+    normalizer: ReferenceBounds
+    log_ratio_upper: Decimal | None
+    ratio_reason: str | None
+
+    def evaluate(self, requests: tuple[ReferenceRequest, ...]) -> FixedScaleReference:
+        reserved = _reserve(self.inputs, self.controls, requests)
+        a = _Arithmetic()
+        values = tuple(
+            _value(a, self.base, request, self.cells, self.tail, self.normalizer, self.controls.extent)
+            for request in requests
+        )
+        return FixedScaleReference(
+            self.inputs,
+            self.controls,
+            self.base.mean,
+            self.base.variance,
+            self.normalizer,
+            self.log_ratio_upper,
+            self.ratio_reason,
+            reserved,
+            values,
+        )
+
+
+def prepare_fixed_scale_reference(
+    inputs: FixedScaleReferenceInputs, controls: ReferenceControls, requests: tuple[ReferenceRequest, ...]
+) -> PreparedFixedScaleReference:
+    """Reserve the initial calculation before constructing its immutable partition."""
+    _reserve(inputs, controls, requests)
     try:
         a = _Arithmetic()
         base = _base(a, inputs)
@@ -536,5 +576,16 @@ def fixed_scale_reference(
         upper, reason = _ratio_upper(a, inputs, base, normalizer, controls)
     except (DecimalException, CensoredReferenceError) as exc:
         upper, reason = None, f"normalized ratio enclosure unresolved: {exc}"
-    values = tuple(_value(a, base, request, cells, tail, normalizer, controls.extent) for request in requests)
-    return FixedScaleReference(inputs, controls, base.mean, base.variance, normalizer, upper, reason, reserved, values)
+    return PreparedFixedScaleReference(inputs, controls, base, cells, tail, normalizer, upper, reason)
+
+
+def fixed_scale_reference(
+    inputs: FixedScaleReferenceInputs, controls: ReferenceControls, requests: tuple[ReferenceRequest, ...]
+) -> FixedScaleReference:
+    """Enclose the normalized model and scalar functionals, without a stochastic pass.
+
+    Reserve a bound on cell terms before evaluation. Every event/functional
+    cell uses at most four point survival evaluations, each with at most
+    192 series terms. No adaptive subdivision or random draw is used.
+    """
+    return prepare_fixed_scale_reference(inputs, controls, requests).evaluate(requests)

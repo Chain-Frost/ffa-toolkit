@@ -1,5 +1,6 @@
 """Install and exercise the wheel from a clean venv outside the checkout."""
 
+import csv
 import json
 import os
 import subprocess
@@ -31,6 +32,7 @@ def _check_installed_method_pages(console: Path, output: Path, env: dict[str, st
         "mgb-low-flow-screen",
         "legacy-zero-threshold",
         "censored-historical-likelihood",
+        "correlated-rating-error",
         "quantile-estimands",
         "importance-sampling-reference",
         "lh-moments-gev",
@@ -316,6 +318,34 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_precision_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    ams = output / "bayesian-precision-ams.csv"
+    settings = output / "bayesian-precision-settings.json"
+    destination = output / "bayesian-precision-report"
+    _invoke(
+        [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    doc = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+    audit = doc["precision_audit"]
+    reference = audit["deterministic_reference"]["estimated_scale"]
+    if (
+        audit["reference_schema"] != "ffa-precision-reference/1"
+        or not audit["deterministic_reference"]["ratio_eligible"]
+        or audit["completed_count"] != 3
+        or [attempt["seed"] for attempt in audit["attempts"]] != [51, 52, 53]
+        or not float(reference["normalizer"]["lower"]) <= 0.5 <= float(reference["normalizer"]["upper"])
+        or audit["states"][-1] != "undefined"
+        or any(point["meaning"] == "posterior_mean_quantile" for point in doc["results"])
+        or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+    ):
+        msg = "installed deterministic precision controls lost reference identity or complete audit schedule"
+        raise RuntimeError(msg)
+
+
 def _check_classified_plot_request(
     kind: str, args: list[str], destination: Path, output: Path, env: dict[str, str]
 ) -> None:
@@ -377,6 +407,117 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
         ):
             msg = "additional-family plotting changed source snapshots"
             raise RuntimeError(msg)
+
+
+def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Run all four packaged fixed-shape settings through the actual installed executable."""
+    ams = output / "bayesian-fixed-shape-ams.csv"
+    for kind in ("gev-fixed", "gev-estimated", "lp3-fixed", "lp3-estimated"):
+        settings = output / f"bayesian-fixed-shape-{kind}.json"
+        destination = output / f"fixed-shape-{kind}"
+        args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)]
+        _invoke([*args, "--frequency-report"], cwd=output, env=env, expected_code=0)
+        doc = json.loads((destination / "results.json").read_bytes())
+        if (
+            doc["method_qualification"] != "not_established_by_formatter"
+            or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+            or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+        ):
+            msg = "installed fixed-shape provenance, source custody or precision state differs"
+            raise RuntimeError(msg)
+        means = [
+            row["input_non_exceedance_probability"]
+            for row in doc["results"]
+            if row["meaning"] == "posterior_mean_quantile"
+        ]
+        if means != ([0.2] if kind == "lp3-estimated" else [0.2, 0.9]):
+            msg = "installed fixed-shape design mean admission differs"
+            raise RuntimeError(msg)
+        for name in ("frequency.svg", "frequency-coordinates.csv", "report.html"):
+            if not (destination / name).is_file():
+                msg = f"installed fixed-shape frequency report missing {name}"
+                raise RuntimeError(msg)
+        with (destination / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+            coordinates = list(csv.DictReader(stream))
+        for row in coordinates:
+            if row["series"] == "observed":
+                continue
+            canonical = doc["results"][int(row["result_row"]) - 1]
+            if (
+                row["meaning"] != canonical["meaning"]
+                or float(row["discharge"]) != canonical["value"]
+                or float(row["F"]) != canonical["input_non_exceedance_probability"]
+                or row["precision_state"] != canonical["precision_state"]
+            ):
+                msg = "installed fixed-shape plot row differs from the numerical report"
+                raise RuntimeError(msg)
+
+
+def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
+    plain, plotted = output / "exposure-plain", output / "exposure-frequency"
+    args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    for path in plain.iterdir():
+        if path.read_bytes() != (plotted / path.name).read_bytes():
+            msg = f"classified exposure plotting changed numerical report or source snapshot: {path.name}"
+            raise RuntimeError(msg)
+    doc = json.loads((plain / "results.json").read_text(encoding="utf-8"))
+    aep = next(point for point in doc["results"] if point["meaning"] == "expected_annual_exceedance_probability")
+    if (
+        doc["method_qualification"] != "not_established_by_formatter"
+        or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+        or (plain / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (plain / "source-settings.json").read_bytes() != settings.read_bytes()
+        or aep["precision_state"] != "not_assessed"
+        or not isclose(aep["value"], 0.2835482191623322, rel_tol=0, abs_tol=0.019754)
+    ):
+        msg = "installed classified exposure reference, provenance or precision state differs"
+        raise RuntimeError(msg)
+    for name in ("frequency.svg", "frequency-coordinates.csv", "report.html", "exposure-positions.csv"):
+        if not (plotted / name).is_file():
+            msg = f"classified exposure installed report missing {name}"
+            raise RuntimeError(msg)
+
+
+def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the byte-pinned example against independent true-flow references."""
+    ams = output / "bayesian-shared-rating-ams.csv"
+    config = output / "bayesian-shared-rating-settings.json"
+    target = output / "bayesian-shared-rating-report"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(config)]
+    _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+    doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+    if (
+        doc["provenance"]["method_id"] != "correlated-rating-error"
+        or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(config.read_bytes()).hexdigest()
+        or doc["settings"]["prediction_quantity"] != "true_discharge"
+        or doc["settings"]["measurement_law"] != "shared-log-multiplicative-epoch/1"
+        or (target / "source-ams.csv").read_bytes() != ams.read_bytes()
+        or (target / "source-settings.json").read_bytes() != config.read_bytes()
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+    ):
+        msg = "installed rating report identity, source snapshots or precision labels differ"
+        raise RuntimeError(msg)
+    points = {row["meaning"]: row["value"] for row in doc["results"]}
+    aep = points["expected_annual_exceedance_probability"]
+    if not (
+        abs(aep - 0.21565466861111127) <= 6 * sqrt(0.02254063937341085 / 4000)
+        and 2.726356950510948 <= points["posterior_predictive_quantile"] <= 2.915868538192662
+    ):
+        msg = "installed rating example disagrees with independent true-flow reference"
+        raise RuntimeError(msg)
+    refused = output / "bayesian-shared-rating-plot-refused"
+    _invoke([*args, "--output", str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
+    if refused.exists():
+        msg = "unsupported shared rating frequency plot created a report bundle"
+        raise RuntimeError(msg)
 
 
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:
@@ -560,10 +701,16 @@ from importlib.resources import files
 from pathlib import Path
 root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
+             "bayesian-precision-ams.csv", "bayesian-precision-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
-             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json"):
+             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
+             "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
+             "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
+             "bayesian-fixed-shape-lp3-estimated.json",
+             "classified-exposure.json", "classified-exposure-settings.json",
+             "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
@@ -597,7 +744,11 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
+        _check_precision_installed(console, output, env)
         _check_additional_installed(console, output, env)
+        _check_fixed_shape_installed(console, output, env)
+        _check_exposure_installed(console, output, env)
+        _check_shared_rating_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )

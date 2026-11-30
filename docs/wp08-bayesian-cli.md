@@ -1,5 +1,7 @@
 # Explicit lognormal Bayesian file-to-report workflow
 
+**Current acceptance (29 November 2026):** #6 is closed for the bounded installed explicit lognormal workflow. #48/#52 added admitted bounded-shape and additional-family workflows; #51 completed their exact-record reports. #53/#55 accepted internal precision routes, not installed controls. The 30 November grouped candidate adds bounded installed fixed-shape, historical/grouped and shared-rating paths (#57, #56/#64, #58/#67) and opt-in precision controls/inverses/finite lower means (#59/#65/#68/#69). Their standalone receipts are recorded in the source PRs; combined-tree qualification is pending. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
+
 Tracking: [#6](https://github.com/Chain-Frost/ffa-toolkit/issues/6).
 This implementation composes the existing WP06 target, curvature proposal,
 explicit gamma scaling, weighted sampler and WP08 reports.
@@ -41,10 +43,24 @@ All nested settings keys are explicit; no hidden defaults are selected.
 - `precision`: either {"mode":"not_assessed"} or an explicit fixed_budget
   object as in the fixed example. Requests identify a meaning, tolerance in
   that output's unit, and all applicable axes; unused axes are JSON null.
-  Parameter mean requests apply to the single known-scale free coordinate.
+  Legacy parameter mean requests apply to the single known-scale free coordinate.
+  Under the versioned estimated-scale mode, `parameter_mean` identifies only
+  the location coordinate (`lognormal.mean_loge_flow`), recorded in the ledger;
+  the log-SD parameter mean remains unassessed.
   Exactly reflected records can use the bounded reflection route for eligible requested scalars.
-  Inverse acceptance still requires independent endpoint probability bounds. The general fixed-scale
-  censor enclosure controls are available through the internal audit only.
+  Inverse acceptance still requires independent endpoint probability bounds.
+  The explicit versioned mode `fixed_budget_reference/1` additionally requires
+  a `reference_controls` object with exactly these keys:
+  `route` (`fixed_scale_censored`, `fixed_scale_censored_inverse` or `estimated_scale`), integer
+  `extent`, `dyadic_level`, `maximum_cells` and `maximum_cell_terms`.
+  The fixed route requires known log-SD and at least one included censor;
+  the estimated route requires free log-SD. The existing `maximum_log_ratio`
+  sets the ratio ceiling. Neither route grants admission to new exposure,
+  rating or family bindings. The controls select the accepted internal
+  deterministic reference routes, including estimated-coordinate transforms
+  and centered log10 design SD. Unsupported, undefined and indeterminate
+  results retain their explicit states. The cell-term budget is separate
+  from the stochastic scalar-evaluation budget. No adaptive refinement.
   No adaptive stopping. The declared total draw and scalar-evaluation budgets
   reserve a report run in addition to the unchanged audit schedule (the audit
   replays the same primary seed; independent seeds are never pooled). The
@@ -60,6 +76,18 @@ also show parameter-mean precision states. The ledger shows whether the primary
 replay was attempted. A conditional
 pass applies only to the audited primary estimate; a different numerical
 result path cannot inherit it. Unrequested outputs remain not_assessed.
+The top-level settings and report schema versions remain /1. The new opt-in
+mode adds a `precision_audit.reference_schema` discriminator
+(`ffa-precision-reference/1`, or `/2` for the fixed-scale inverse route) and complete deterministic reference records
+with Decimal endpoints encoded as exact strings, including nested scalar
+checks, normalizer and omitted-tail bounds. A refused reference retains
+the plan, every scheduled attempt and reason. Fixed-budget legacy reports
+retain their existing shape. Selected estimated-scale log moments use the
+accepted direct log-space primary replay arithmetic when available,
+regardless of acceptance state; other outputs retain the existing primary
+path and cannot inherit a conditional pass if estimates differ.
+Numerical integration intervals are not posterior probability limits or
+bootstrap sampling uncertainty.
 Existing deterministic report schemas and contents are retained. Existing
 destinations, parent traversal, symbolic links and Windows reparse points are
 rejected before calculation and checked again at publication. Publish into an
@@ -109,9 +137,24 @@ existing binding tests also integrate the independent reference with the
 actual proposal. Under the full Gaussian estimated-log-SD prior, for F>0.5
 the design quantile's posterior mean diverges; the CLI omits it explicitly
 without calculating a finite simulated replacement. Other estimated/censored
-precision remains unadmitted for this asymmetric example.
+precision is unassessed in the existing example, which does not select
+the versioned deterministic-reference mode.
 
 ## Example and acceptance
+
+The opt-in [precision settings](examples/bayesian-precision-settings.json)
+and [single left-censored annual maximum](examples/bayesian-precision-ams.csv)
+use narrow independent Gaussian priors, a deliberately broad local proposal
+and 40 draws per stream, with synthetic criteria only. The reference flow
+is 2 m3/s. Conditional integration over eta gives the normalizer 1/2,
+location mean -0.0007803205570087061 and expected AEP at the threshold
+0.49968702530850073. See the independently derived
+[centered SD regression](work/wp06-estimated-scale-sd-audit.md).
+Run the same fit command as above, substituting these two paths; inspect
+the ledger rather than assuming a pass. The undefined upper design mean
+is retained as an explicit refusal, never a finite result.
+The synthetic configuration is included in wheel/sdist and exercised by
+the clean installed-wheel smoke.
 
 The four files under [examples](examples/) are generated mathematical data,
 also included in wheel and sdist. Run both command examples from
@@ -122,10 +165,98 @@ settings and input, fixed-budget acceptance and existing output rejection.
 See [PR #37](https://github.com/Chain-Frost/ffa-toolkit/pull/37) for exact-head
 acceptance evidence.
 
-## Integration coordination
+## Historical integration coordination
 
 Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32/#34/#35 update the registry, #35 updates the calculation matrix, and #36 updates the CLI, formatter, packaging, installed smoke and guidance. Reconcile these shared files against the actual latest main before validation. Preserve #36's deterministic-only plot admission, the Bayesian output-specific audit and both sets of example resources and tests. No existing branch or main has been overwritten.
 
 The same installed `ffa fit` and source-snapshot reporting path also accepts [bounded estimated-shape GEV and LP3 settings](wp06-estimated-shape.md).
 
 The same installed route additionally accepts [Gumbel and fixed-location/fixed-shape GP annual-maximum settings](wp06-additional-family-posterior.md). Both use an explicit supplied Gaussian prior proposal and unassessed output-specific precision; the GP route is not POT.
+
+
+
+## Fixed-scale censored inverse audit (opt-in)
+
+Select `fixed_scale_censored_inverse` instead of `fixed_scale_censored`
+in the `fixed_budget_reference/1` precision reference_controls object.
+Only fixed-scale classified systematic lognormal with censoring is
+admitted for the new predictive and design median/limit requests.
+For this route, maximum_cells and maximum_cell_terms bound the
+aggregate initial and primary endpoint grids. The report selects
+direct survival inversion in the upper predictive tail and writes
+the versioned `ffa-precision-reference/2` audit ledger. Each inverse
+request retains both ordered discharge endpoints, complete independent
+probability enclosures, exact Decimal strings and per-stream checks.
+A conditional pass is a numerical integration decision, not a
+posterior interval or a native compatibility result. See
+[WP06 output precision](wp06-output-precision.md) for the strict
+criteria and remaining admissions.
+
+The separately reviewed finite lower design mean increment uses the existing
+estimated-scale deterministic reference settings for explicitly requested
+posterior_mean_quantile at non-exceedance p<=0.5. The complete raw-discharge
+reference interval and independent replicate checks remain required.
+The estimated-scale upper raw design mean remains undefined for p>0.5.
+This is not the quantile at the expected parameters, a posterior median,
+or an integrated predictive quantile. See [the finite lower mean method note](work/wp06-estimated-scale-lower-means.md).
+
+## Fixed-shape GEV and LP3
+
+Use `ffa-fixed-shape-bayesian/1`, estimator `gev_bayesian` or `lp3_bayesian`.
+Replace the lognormal `fixed_log_sd` field with `fixed_shape` and `fixed_log_scale`.
+A number fixes log-scale (GEV ln(scale), LP3 ln(SD of ln(Q/reference))); explicit null estimates it.
+GEV takes a null reference and EVT xi > -1; LP3 takes a positive physical reference in source units,
+and |skew| < 2, excluding the nonzero near-normal approximation band. Shape zero is exact.
+The prior is supplied in the exact ordered free coordinates: GEV location then log-scale if free;
+LP3 natural-log mean then log-SD if free. The full covariance is required. No scale Jacobian
+is applied to a prior already in log-scale; exact LP3 density includes the separate 1/Q Jacobian.
+
+The examples below use consecutive exact synthetic years, including tied flows. They are not
+engineering recommendations or Flike defaults. The same schema accepts the classified systematic CSV
+with left/right/interval censoring, missing and excluded rows. A classified input must not request
+empirical graphics. Original source and settings bytes and hashes travel with the report.
+
+```console
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-gev-fixed.json --output gev-fixed --frequency-report
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-gev-estimated.json --output gev-estimated --frequency-report
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-lp3-fixed.json --output lp3-fixed --frequency-report
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-fixed-shape-lp3-estimated.json --output lp3-estimated --frequency-report
+```
+
+All runs explicitly use the existing local-curvature proposal, gamma and seeded sampler. The
+only admitted precision mode is `not_assessed`; global weight checks are not precision admission.
+The report separates expected-parameter, posterior mean/median and predictive quantiles and
+pointwise posterior limits. For estimated-scale LP3, the raw design mean exists only when the
+standardized log-flow quantile is nonpositive. At nonzero skew the cutoff is the Gamma CDF
+(or survival for negative skew) at its mean. Requests in the unresolved numerical neighborhood
+of that cutoff fail explicitly; zero skew uses the exact F=0.5 cutoff. Every positive raw
+predictive moment diverges under the full Gaussian estimated-log-scale law, even though predictive
+quantiles exist. GEV log10 moments are not admitted without population positivity of the
+design quantile; signed raw quantiles are retained. Finite output representability and inherited
+support guards still apply. See the [one-dimensional references](wp06-fixed-family-posterior.md)
+and [two-dimensional references and moment proof](wp06-estimated-scale.md).
+Further prior/exposure combinations, free GP location/shape (#8), quantity-specific precision (#5)
+and historical/rating inference (#9/#10) remain separate.
+
+## Classified historical and grouped exposure
+
+The separately versioned fixed-log-SD candidate accepts byte-pinned classified exposure JSON
+through the same `--ams` source argument, with no native interpretation or output-specific
+precision admission. See [the source/settings contract](work/installed-classified-exposure.md).
+The bundled example is `classified-exposure.json` with `classified-exposure-settings.json`.
+~~~console
+ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
+~~~
+The optional plot is limited to explicitly verified single-threshold exposure and preserves
+the exact decimal/rational positions separately from binary64 graph coordinates. The byte-exact
+source snapshot is named `source-exposure.json`.
+
+## Shared-rating lognormal schema (issue #10)
+
+The separate `ffa-shared-rating-lognormal-bayesian/1` schema binds a fixed-log-SD
+systematic lognormal posterior to the declared whole-record joint rating scenario
+law, with an explicit supplied Normal proposal, byte-pinned annual CSV and
+source/settings snapshots. It reports true-discharge estimands and refuses
+frequency plots and precision-audit requests. See the bundled
+[shared rating method page](methods/correlated-rating-error.md) for the complete
+configuration, synthetic example, independent references and limitations.

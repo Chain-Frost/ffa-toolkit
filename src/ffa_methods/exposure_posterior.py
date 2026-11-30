@@ -1,0 +1,213 @@
+"""Explicit lognormal posterior for disjoint classified annual-maximum exposure.
+
+This is an internal binding, not a native project reader or an installed schema.
+All exposure and source classifications are supplied by the caller.
+"""
+
+from dataclasses import dataclass
+from math import isfinite
+from re import fullmatch
+
+from ffa_methods import __version__
+from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
+from ffa_methods.contracts import (
+    CensorGroup,
+    DistributionKernel,
+    EvidenceStatus,
+    ExposureKind,
+    ObservationKind,
+    ObservationSeries,
+    RunProvenance,
+)
+from ffa_methods.distributions import LogCoordinates, Lognormal
+from ffa_methods.importance_sampling import (
+    ExplicitNormalProposal,
+    ExplicitPosteriorTarget,
+    ExplicitSamplingControls,
+    IndependentSamplingResult,
+    independent_importance_sample,
+)
+from ffa_methods.likelihood import HistoricalPeriod, LikelihoodResult, exposure_intervals, log_likelihood
+from ffa_methods.likelihood_integration import (
+    _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
+)
+from ffa_methods.lognormal_posterior import (
+    MEAN_COORDINATE,
+    PosteriorBindingError,
+    _check_row,  # pyright: ignore[reportPrivateUsage]  # same systematic row admission
+)
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+
+EXPOSURE_CLASSIFICATION = "caller_asserted_disjoint_classified_annual_maximum_exposure"
+METHOD_VERSION = "explicit-classified-exposure-lognormal-posterior/1"
+
+
+def _validate_group(group: CensorGroup) -> None:
+    if group.exposure not in (ExposureKind.SYSTEMATIC, ExposureKind.HISTORICAL):
+        msg = "counted exposure must be explicitly classified"
+        raise PosteriorBindingError(msg)
+    if group.threshold <= 0 or not isfinite(group.threshold):
+        msg = "lognormal grouped threshold must be strictly positive and finite"
+        raise PosteriorBindingError(msg)
+    if any(
+        type(value) is not int
+        for value in (group.start_year, group.end_year, group.count_at_or_below, group.count_above)
+    ):
+        msg = "grouped exposure requires integer endpoints and both integer counts"
+        raise PosteriorBindingError(msg)
+
+
+def _validate_period(period: HistoricalPeriod) -> None:
+    if period.threshold <= 0 or not isfinite(period.threshold):
+        msg = "lognormal historical perception threshold must be strictly positive and finite"
+        raise PosteriorBindingError(msg)
+    if any(type(value) is not int for value in (period.start_year, period.end_year, period.unmeasured_exceedances)):
+        msg = "historical exposure requires integer endpoints and unmeasured count"
+        raise PosteriorBindingError(msg)
+    if any(type(year) is not int for year, _ in period.known_exceedances):
+        msg = "historical measured exceedances require exact integer year labels"
+        raise PosteriorBindingError(msg)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedLognormalExposure:
+    """Typed, caller-asserted evidence with no guessed exposure or native flags.
+
+    Each group has a complete count-only period. Each HistoricalPeriod declares
+    a complete monitored span, known year-labelled peaks and unmeasured counts.
+    Unlisted years outside declared spans supply no inferred exposure. A source
+    digest identifies caller-supplied evidence, not independently parsed bytes.
+    """
+
+    series: ObservationSeries
+    historical_periods: tuple[HistoricalPeriod, ...]
+    source: str
+    source_sha256: str
+    source_classification: str
+
+    def __post_init__(self) -> None:
+        if (
+            self.source_classification != EXPOSURE_CLASSIFICATION
+            or not self.source.strip()
+            or fullmatch(r"[0-9a-f]{64}", self.source_sha256) is None
+            or not self.series.year_definition
+            or not self.series.year_definition.strip()
+        ):
+            msg = "explicit exposure source, SHA-256, classification and year definition are required"
+            raise PosteriorBindingError(msg)
+        if self.series.source_file_version is not None or self.series.zero_threshold is not None:
+            msg = "native source formats and unidentified zero-threshold laws are not admitted"
+            raise PosteriorBindingError(msg)
+        if self.series.discharge_unit.strip() in {"years", "probability"}:
+            msg = "discharge_unit must name a physical flow unit"
+            raise PosteriorBindingError(msg)
+        self._validate_records()
+
+    def _validate_records(self) -> None:
+        for row in self.series.annual:
+            if type(row.year) is not int:
+                msg = "annual observations require integer year labels"
+                raise PosteriorBindingError(msg)
+            _check_row(row)
+        for group in self.series.groups:
+            _validate_group(group)
+        for period in self.historical_periods:
+            _validate_period(period)
+        labels = (
+            *(group.source_record for group in self.series.groups),
+            *(period.source_record for period in self.historical_periods),
+        )
+        if any(label is None or not label.strip() for label in labels) or len(set(labels)) != len(labels):
+            msg = "grouped and historical periods require unique nonempty source-record identities"
+            raise PosteriorBindingError(msg)
+        exposure_intervals(self.series, self.historical_periods)
+        if not (
+            self.series.groups
+            or self.historical_periods
+            or any(row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in self.series.annual)
+        ):
+            msg = "posterior binding requires informative classified exposure"
+            raise PosteriorBindingError(msg)
+
+    def evaluate(self, kernel: DistributionKernel) -> LikelihoodResult:
+        """Retain the independent likelihood's annual, group and historical terms."""
+        return log_likelihood(kernel, self.series, historical_periods=self.historical_periods)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedExposureLognormalPosterior:
+    """Known log-flow SD, inferred log-flow mean, and an explicit Gaussian prior.
+
+    This distinct binding must not be passed to exact/systematic-only precision
+    admission. It reuses the existing continuous likelihood and sampler.
+    """
+
+    evidence: ClassifiedLognormalExposure
+    reference_discharge: float
+    fixed_log_sd: float
+    prior: JointGaussianPrior
+
+    def __post_init__(self) -> None:
+        LogCoordinates(0.0, self.fixed_log_sd, reference_discharge=self.reference_discharge)
+        if self.prior.mode != LegacyPriorMode.SUPPLIED or self.prior.coordinates != self.coordinates:
+            msg = "a supplied Gaussian prior must use the exact free lognormal mean coordinate"
+            raise PosteriorBindingError(msg)
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return (MEAN_COORDINATE,)
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        if len(values) != 1 or not isfinite(values[0]):
+            msg = "known-scale lognormal binding requires one finite mean coordinate"
+            raise PosteriorBindingError(msg)
+        return _as_shared_kernel(
+            Lognormal(LogCoordinates(values[0], self.fixed_log_sd, reference_discharge=self.reference_discharge))
+        )
+
+    def evaluate(self, values: tuple[float, ...]) -> LikelihoodResult:
+        return self.evidence.evaluate(self.kernel(values))
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        return self.evaluate(values).log_value
+
+    def target(self) -> ExplicitPosteriorTarget:
+        return ExplicitPosteriorTarget(
+            coordinates=self.coordinates,
+            log_likelihood=self.log_likelihood,
+            log_prior=self.prior.logpdf,
+            source=(
+                f"{METHOD_VERSION}; {self.evidence.source}; sha256={self.evidence.source_sha256}; "
+                f"{self.evidence.source_classification}; unit={self.evidence.series.discharge_unit}; "
+                f"year_definition={self.evidence.series.year_definition}; reference={self.reference_discharge}; "
+                f"fixed_log_sd={self.fixed_log_sd}; supplied prior={self.prior.source}; "
+                f"prior means={self.prior.means}; covariance={self.prior.covariance}"
+            ),
+        )
+
+
+def execute_exposure_lognormal_posterior(
+    model: ClassifiedExposureLognormalPosterior,
+    *,
+    proposal: ExplicitNormalProposal,
+    sampling: ExplicitSamplingControls,
+    settings_sha256: str | None = None,
+) -> IndependentSamplingResult:
+    """Run actual importance sampling using the explicitly supplied proposal."""
+    if settings_sha256 is not None and fullmatch(r"[0-9a-f]{64}", settings_sha256) is None:
+        msg = "settings SHA-256 must be a lowercase hexadecimal digest"
+        raise PosteriorBindingError(msg)
+    return independent_importance_sample(
+        proposal=proposal,
+        target=model.target(),
+        controls=sampling,
+        provenance=RunProvenance(
+            compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
+            method_id="importance-sampling-reference",
+            method_version=METHOD_VERSION,
+            package_version=__version__,
+            evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
+            input_sha256=model.evidence.source_sha256,
+            settings_sha256=settings_sha256,
+        ),
+    )

@@ -1,0 +1,112 @@
+{
+  "schema_version": "ffa-shared-rating-lognormal-bayesian/1",
+  "estimator": "shared_rating_lognormal_bayesian",
+  "source_format": "year_ams_csv",
+  "source": "synthetic:three measured annual maxima",
+  "source_sha256": "b617fef9fef13807481756ed258d616e6961d8d4698e1785c68609c632fea112",
+  "source_classification": "caller_asserted_classified_systematic_annual_maxima",
+  "discharge_unit": "m3/s",
+  "year_definition": "calendar year",
+  "reference_discharge": 1,
+  "fixed_log_sd": -0.5108256237659907,
+  "prior": {
+    "mode": "supplied",
+    "source": "synthetic:explicit Gaussian prior",
+    "coordinates": [
+      "lognormal.mean_loge_flow"
+    ],
+    "means": [
+      0.1
+    ],
+    "covariance": [
+      [
+        0.64
+      ]
+    ]
+  },
+  "proposal": {
+    "law": "normal",
+    "source": "synthetic:prior proposal",
+    "coordinates": [
+      "lognormal.mean_loge_flow"
+    ],
+    "means": [
+      0.1
+    ],
+    "covariance": [
+      [
+        0.64
+      ]
+    ]
+  },
+  "rating": {
+    "measurement_law": "shared-log-multiplicative-epoch/1",
+    "scenario_source": "synthetic:two correlated vectors",
+    "epochs": [
+      {
+        "identifier": "A",
+        "source_record": "synthetic:survey-A",
+        "years": [
+          2001,
+          2002
+        ]
+      },
+      {
+        "identifier": "B",
+        "source_record": "synthetic:survey-B",
+        "years": [
+          2003
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "identifier": "scenario-1",
+        "weight": 0.35,
+        "offsets": [
+          {
+            "epoch": "A",
+            "log_error": -0.35
+          },
+          {
+            "epoch": "B",
+            "log_error": 0.1
+          }
+        ]
+      },
+      {
+        "identifier": "scenario-2",
+        "weight": 0.65,
+        "offsets": [
+          {
+            "epoch": "A",
+            "log_error": 0.45
+          },
+          {
+            "epoch": "B",
+            "log_error": -0.3
+          }
+        ]
+      }
+    ]
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 4000,
+    "random_seed": 87,
+    "minimum_effective_size": 1000,
+    "maximum_single_weight": 0.002
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.9
+    ],
+    "discharges": [
+      2
+    ],
+    "interval_mass": 0.8
+  },
+  "precision": {
+    "mode": "not_assessed"
+  }
+}

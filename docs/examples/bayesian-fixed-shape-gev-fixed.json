@@ -1,0 +1,63 @@
+{
+  "schema_version": "ffa-fixed-shape-bayesian/1",
+  "estimator": "gev_bayesian",
+  "source_format": "year_ams_csv",
+  "source": "synthetic exact annual maxima with tied years",
+  "source_classification": "caller_asserted_classified_systematic_annual_maxima",
+  "discharge_unit": "m3/s",
+  "year_definition": "synthetic calendar year",
+  "reference_discharge": null,
+  "fixed_shape": 0.2,
+  "fixed_log_scale": 0,
+  "prior": {
+    "mode": "supplied",
+    "source": "synthetic named Gaussian; illustrative only",
+    "coordinates": [
+      "gev.location"
+    ],
+    "means": [
+      3
+    ],
+    "covariance": [
+      [
+        0.0625
+      ]
+    ]
+  },
+  "proposal": {
+    "start": [
+      3
+    ],
+    "gamma": 1.5,
+    "scales": [
+      0.25
+    ],
+    "initial_step": 0.01,
+    "max_refinements": 8,
+    "max_iterations": 30,
+    "gradient_tolerance": 0.00001,
+    "mode_tolerance": 0.00001,
+    "curvature_tolerance": 0.0001,
+    "max_condition": 100000
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 256,
+    "random_seed": 87,
+    "minimum_effective_size": 40,
+    "maximum_single_weight": 0.08
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.2,
+      0.9
+    ],
+    "discharges": [
+      4
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": {
+    "mode": "not_assessed"
+  }
+}

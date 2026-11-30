@@ -207,3 +207,42 @@ def test_centered_log_reference_request_validation() -> None:
             EstimatedScaleRequest(kind=kind, argument=center, non_exceedance=probability)
     with pytest.raises(CensoredReferenceError, match="only centered log moments"):
         EstimatedScaleRequest(kind=EstimatedScaleKind.MEAN_MU, non_exceedance=0.9)
+
+
+def test_finite_lower_design_mean_reference_and_full_tail() -> None:
+    # Independent prior-coordinate tensor Gauss-Legendre integration
+    # at orders 64,96,128,192, including the exact and three censor factors.
+    cases = ((0.001, 0.05084409295314997), (0.2, 0.4515097088512131), (0.5, 1.0392823266641158))
+    requests = tuple(
+        EstimatedScaleRequest(kind=EstimatedScaleKind.LOWER_DESIGN_MEAN, non_exceedance=p) for p, _ in cases
+    )
+    controls = EstimatedScaleControls(extent=6, dyadic_level=1, maximum_cells=576, maximum_cell_terms=10000)
+    result = estimated_scale_reference(_mixed(), controls, requests)
+    _check(result, tuple(q for _, q in cases))
+    assert result.omitted_mass.upper > 0
+    assert all(item.bounds is not None and item.bounds.lower > 0 for item in result.values)
+    # Exercise unit conversion without changing the likelihood's log ratios.
+    inputs = _mixed()
+    scaled = replace(
+        inputs,
+        reference_discharge=2.0,
+        exact_flows=tuple(2 * q for q in inputs.exact_flows),
+        censor_events=tuple(
+            CensorEvent(
+                lower=None if event.lower is None else 2 * event.lower,
+                upper=None if event.upper is None else 2 * event.upper,
+            )
+            for event in inputs.censor_events
+        ),
+    )
+    converted = estimated_scale_reference(scaled, controls, requests)
+    _check(converted, tuple(2 * q for _, q in cases))
+    # The omitted box must not be treated as truncated posterior support.
+    small = estimated_scale_reference(inputs, replace(controls, extent=2), (requests[0],))
+    _check(small, (cases[0][1],))
+
+
+@pytest.mark.parametrize("probability", [None, 0.0, 0.5000000000000001, 0.9, 1.0, inf])
+def test_lower_design_mean_reference_rejects_undefined_scope(probability: float | None) -> None:
+    with pytest.raises(CensoredReferenceError, match="finite lower design mean"):
+        EstimatedScaleRequest(kind=EstimatedScaleKind.LOWER_DESIGN_MEAN, non_exceedance=probability)

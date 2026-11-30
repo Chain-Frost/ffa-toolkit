@@ -3,16 +3,22 @@
 from dataclasses import replace
 from decimal import Decimal
 from hashlib import sha256
+from math import erfc, exp, fsum, log, pi, sqrt
+from statistics import NormalDist
+from unittest.mock import patch
 
 import pytest
 
-from ffa_methods import importance_precision
+from ffa_methods import censored_reference, importance_precision
+from ffa_methods.censored_inverse_reference import fixed_scale_inverse_reference, posterior_design_indicators
 from ffa_methods.censored_reference import (
     CensoredReferenceError,
     ReferenceBounds,
     ReferenceControls,
     ReferenceKind,
     ReferenceRequest,
+    fixed_scale_reference,
+    prepare_fixed_scale_reference,
 )
 from ffa_methods.contracts import (
     AnnualObservation,
@@ -247,3 +253,173 @@ def test_censored_sampler_failure_preserves_schedule_and_unsupported_state(monke
     assert result.failed_count == 1
     assert result.states == (PrecisionState.EXECUTION_FAILED, PrecisionState.INDETERMINATE)
     assert result.attempts[1].reason == "synthetic scheduled failure"
+
+
+def _inverse_oracle(discharge: float, request: PrecisionRequest) -> float:
+    """Independent beta-law posterior and Simpson mixture integration."""
+    threshold = log(discharge / 2)
+    survival = request.inverse_level > 0.5
+    if request.meaning != ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE:
+        assert request.non_exceedance is not None
+        threshold -= NormalDist().inv_cdf(request.non_exceedance)
+        tail = erfc(threshold / sqrt(2)) / 2
+        return tail**2 if survival else 1 - tail**2
+
+    def integrand(location: float) -> float:
+        prior = exp(-(location**2) / 2) / sqrt(2 * pi)
+        censor = erfc(location / sqrt(2)) / 2
+        argument = threshold - location if survival else location - threshold
+        return 2 * prior * censor * erfc(argument / sqrt(2)) / 2
+
+    panels = 2048
+    step = 24 / panels
+    return (
+        step
+        / 3
+        * fsum((1 if i in (0, panels) else 4 if i % 2 else 2) * integrand(-12 + i * step) for i in range(panels + 1))
+    )
+
+
+def _inverse_requests() -> tuple[PrecisionRequest, ...]:
+    return (
+        PrecisionRequest(
+            meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.1, absolute_tolerance=0.07
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.999, absolute_tolerance=12
+        ),
+        PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEDIAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=0.8),
+        PrecisionRequest(
+            meaning=ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+            non_exceedance=0.9,
+            interval_mass=0.8,
+            side="lower",
+            absolute_tolerance=0.4,
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+            non_exceedance=0.9,
+            interval_mass=0.8,
+            side="upper",
+            absolute_tolerance=3.0,
+        ),
+    )
+
+
+def test_fixed_scale_inverse_independent_endpoint_checks() -> None:
+    model, proposal, provenance, plan = _audit_inputs()
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    plan = replace(
+        plan,
+        fixed_scale_inverse=True,
+        maximum_scalar_evaluations=3_000_000,
+        censored_reference_controls=replace(controls, dyadic_level=6, maximum_cells=6144, maximum_cell_terms=30_000),
+    )
+    requests = _inverse_requests()
+    original = censored_reference._partition  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    with patch.object(censored_reference, "_partition", wraps=original) as partition:
+        audit = importance_precision.audit_lognormal_precision(
+            model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+        )
+    assert partition.call_count == 1
+    assert audit.censored_reference is not None
+    assert audit.censored_reference.partition is None
+    assert audit.completed_count == 3
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * len(requests)
+    assert audit.critical_value == -NormalDist().inv_cdf(plan.alpha / 40)
+    reservation = audit.inverse_reference_reservation
+    assert reservation is not None
+    assert reservation.cells == 6144
+    assert reservation.cell_terms <= 30_000
+    for index, request in enumerate(requests):
+        primary = audit.attempts[0].outputs[index]
+        evidence = primary.inverse_reference
+        window = primary.window
+        assert evidence is not None
+        assert window is not None
+        assert evidence.survival == (request.inverse_level > 0.5)
+        level = 1 - request.inverse_level if evidence.survival else request.inverse_level
+        for endpoint_index, endpoint in enumerate(evidence.endpoints):
+            bounds = endpoint.probability
+            assert bounds is not None
+            oracle = _inverse_oracle(endpoint.discharge, request)
+            assert bounds.contains(Decimal.from_float(oracle))  # noqa: FURB164
+            below = (endpoint_index == 0) != evidence.survival
+            assert float(bounds.upper) < level if below else float(bounds.lower) > level
+            for attempt in audit.attempts[1:]:
+                checked = attempt.outputs[index].inverse_endpoint_checks[endpoint_index]
+                assert checked.discharge == endpoint.discharge
+                assert checked.state == PrecisionState.CONDITIONAL_PASS
+                check = checked.scalar_check
+                assert check is not None
+                assert check.interval is not None
+                assert check.reference == bounds
+                assert float(bounds.lower) >= check.interval.lower
+                assert float(bounds.upper) <= check.interval.upper
+                assert check.interval.upper < level if below else check.interval.lower > level
+    incomplete = replace(audit, attempts=audit.attempts[:-1])
+    assert incomplete.states == (PrecisionState.INDETERMINATE,) * len(requests)
+
+
+def test_inverse_aggregate_budget_refusal_and_indicator_resolution() -> None:
+    model, proposal, provenance, plan = _audit_inputs()
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    plan = replace(plan, fixed_scale_inverse=True)
+    request = _inverse_requests()[1]
+    audit = importance_precision.audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=(request,)
+    )
+    assert audit.attempted_count == 0
+    assert audit.states == (PrecisionState.INDETERMINATE,)
+    assert tuple(attempt.seed for attempt in audit.attempts) == plan.seeds
+    assert all("aggregate inverse reference" in str(attempt.reason) for attempt in audit.attempts)
+    threshold = ReferenceBounds(Decimal(0), Decimal(1))
+    assert posterior_design_indicators((-1, 2), threshold, survival=True) == (0, 1)
+    assert posterior_design_indicators((-1, 2), threshold, survival=False) == (1, 0)
+    with pytest.raises(CensoredReferenceError, match="unresolved"):
+        posterior_design_indicators((0.5,), threshold, survival=False)
+
+
+def test_inverse_reference_strict_orientation() -> None:
+    check = importance_precision._strict_endpoint_state  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert check(ReferenceBounds(Decimal("0.1"), Decimal("0.4")), 0.5, below=True) == PrecisionState.CONDITIONAL_PASS
+    assert check(ReferenceBounds(Decimal("0.4"), Decimal("0.6")), 0.5, below=True) == PrecisionState.INDETERMINATE
+    assert check(ReferenceBounds(Decimal("0.5"), Decimal("0.5")), 0.5, below=True) == PrecisionState.CRITERIA_NOT_MET
+    assert check(ReferenceBounds(Decimal("0.6"), Decimal("0.7")), 0.5, below=False) == PrecisionState.CONDITIONAL_PASS
+
+
+def test_prepared_partition_exact_replay_and_identity() -> None:
+    model, proposal, _, plan = _audit_inputs()
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    controls = replace(controls, dyadic_level=2)
+    bound = bound_fixed_scale_reference(model=model, proposal=proposal, controls=controls, requests=())
+    inputs = bound.reference.inputs
+    requests = (
+        ReferenceRequest(kind=ReferenceKind.MEAN_MU),
+        ReferenceRequest(kind=ReferenceKind.EXPECTED_AEP, argument=2.0),
+    )
+    prepared = prepare_fixed_scale_reference(inputs, controls, requests)
+    assert prepared.evaluate(requests) == fixed_scale_reference(inputs, controls, requests)
+    for p, survival in ((None, False), (None, True), (0.9, False), (0.9, True)):
+        expected = fixed_scale_inverse_reference(
+            inputs, controls, lower=2.0, upper=5.0, survival=survival, design_non_exceedance=p
+        )
+        actual = fixed_scale_inverse_reference(
+            inputs, controls, lower=2.0, upper=5.0, survival=survival, design_non_exceedance=p, partition=prepared
+        )
+        assert actual == expected
+    with pytest.raises(CensoredReferenceError, match="same inputs and controls"):
+        fixed_scale_inverse_reference(
+            replace(inputs, reference_discharge=3.0),
+            controls,
+            lower=2.0,
+            upper=5.0,
+            survival=True,
+            design_non_exceedance=None,
+            partition=prepared,
+        )
+    with pytest.raises(CensoredReferenceError, match="duplicate reference requests"):
+        prepared.evaluate((requests[0], requests[0]))

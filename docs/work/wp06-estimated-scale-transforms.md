@@ -1,5 +1,7 @@
 # Estimated-scale lognormal transform enclosures — issue #5
 
+**Acceptance update (29 November 2026):** #45 was accepted via [#53](https://github.com/Chain-Frost/ffa-toolkit/pull/53) at `703f0c7e9ca96db54bbbc0efbc2f6cb038bb5746` (internal transformed reference audit). Earlier candidate narrative and receipts remain historical evidence. Installed controls and broader inverse-output qualification remain #5 work.
+
 This independent follow-up is stacked on PR #41 at
 `8c56fa19aa84d674a4c0615790de2b37be8c7da6`.
 It provides outward-rounded reference primitives and a candidate opt-in
