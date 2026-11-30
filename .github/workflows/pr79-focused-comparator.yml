@@ -1,0 +1,63 @@
+# Validation-only branch; never merge.
+name: PR 79 additional-family posterior comparator
+on:
+  push:
+    branches: [validation/issue-13-pr79-focused]
+permissions:
+  contents: read
+jobs:
+  python311:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: c5566a83bdab9e309e56b1652d7586e46b041580
+          persist-credentials: false
+      - name: Verify exact source head
+        run: |
+          test "$(git rev-parse HEAD)" = "c5566a83bdab9e309e56b1652d7586e46b041580"
+          test "$(git rev-parse HEAD^{tree})" = "ac1c76612a1413a727ae165c6106b2325fad69da"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Focused Ruff and strict typing
+        shell: bash
+        run: |
+          status=0
+          python -m ruff check tests/test_issue13_additional_family.py || status=1
+          python -m ruff format --check tests/test_issue13_additional_family.py || status=1
+          python -m pyright tests/test_issue13_additional_family.py || status=1
+          exit "$status"
+      - name: Actual additional-family sampler comparator
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python -m pytest -q tests/test_issue13_additional_family.py
+  python314:
+    needs: python311
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: c5566a83bdab9e309e56b1652d7586e46b041580
+          persist-credentials: false
+      - name: Verify exact source head
+        run: |
+          test "$(git rev-parse HEAD)" = "c5566a83bdab9e309e56b1652d7586e46b041580"
+          test "$(git rev-parse HEAD^{tree})" = "ac1c76612a1413a727ae165c6106b2325fad69da"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Actual additional-family sampler comparator
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python -m pytest -q tests/test_issue13_additional_family.py
