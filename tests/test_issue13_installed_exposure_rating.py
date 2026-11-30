@@ -340,7 +340,6 @@ def _row_identity(row: Json) -> tuple[str, str | None, str | None]:
     )
 
 
-
 def _row_value(row: Json) -> tuple[str, float]:
     key = ROW_KEYS[_row_identity(row)]
     value = cast(float, row["value"])
@@ -374,7 +373,7 @@ def _validate_report_context(doc: Json, case: Case, raw: bytes, settings: bytes)
     assert provenance["settings_sha256"] == sha256(settings).hexdigest()
     assert doc["legacy_comparison_status"] == "not_established_by_formatter"
     reported = cast(Json, doc["settings"])
-    assert reported["precision_status"] == "not_assessed"
+    assert reported["precision_status"] == "not_assessed", "unexpected precision_status"
     if case.name == "rating":
         assert reported["prediction_quantity"] == "true_discharge"
     else:
@@ -432,43 +431,37 @@ def _comparison_value(
     return value
 
 
-def _compare(ref: Reference, values: dict[str, float], metrics: dict[str, Metric]) -> dict[str, Json]:
-    assert set(values) == set(metrics)
-    comparisons: dict[str, Json] = {}
-    for key, value in values.items():
-        metric = metrics[key]
-        if metric.influence is None:
-            plug, low, high = _plugin_bounds(ref.case, key, metrics, values)
-            tol = 5e-8 * (1 + abs(plug))
-            status = "pass" if low <= value <= high and abs(value - plug) <= tol else "mismatch"
-            comparisons[key] = {
-                "sample": value,
-                "reference": metric.value,
-                "plugin": plug,
-                "window": (low, high),
-                "tolerance": tol,
-                "error": abs(value - plug),
-                "status": status,
-            }
-            continue
-        actual = _comparison_value(key, value, ref, values, metrics)
-        target = metric.value if metric.probability is None else metric.probability
-        tol = metric.tolerance(ref.case.draws)
-        if metric.probability is not None and tol >= min(target, 1 - target):
-            status = "indeterminate"
-        else:
-            status = "pass" if abs(actual - target) <= tol else "mismatch"
-        comparisons[key] = {
+def _compare_one(key: str, ref: Reference, values: dict[str, float], metrics: dict[str, Metric]) -> Json:
+    value, metric = values[key], metrics[key]
+    if metric.influence is None:
+        plug, low, high = _plugin_bounds(ref.case, key, metrics, values)
+        tol = 5e-8 * (1 + abs(plug))
+        status = "pass" if low <= value <= high and abs(value - plug) <= tol else "mismatch"
+        return {
             "sample": value,
             "reference": metric.value,
-            "comparison_target": target,
-            "comparison_value": actual,
-            "error": abs(actual - target),
+            "plugin": plug,
+            "window": (low, high),
             "tolerance": tol,
+            "error": abs(value - plug),
             "status": status,
         }
-    return comparisons
-
+    actual = _comparison_value(key, value, ref, values, metrics)
+    target = metric.value if metric.probability is None else metric.probability
+    tol = metric.tolerance(ref.case.draws)
+    if metric.probability is not None and tol >= min(target, 1 - target):
+        status = "indeterminate"
+    else:
+        status = "pass" if abs(actual - target) <= tol else "mismatch"
+    return {
+        "sample": value,
+        "reference": metric.value,
+        "comparison_target": target,
+        "comparison_value": actual,
+        "error": abs(actual - target),
+        "tolerance": tol,
+        "status": status,
+    }
 
 def _attempt(failures: list[str], stage: str, action: Callable[[], object]) -> None:
     try:
@@ -497,10 +490,26 @@ def _record_diagnostics(doc: Json, case: Case, stream: Json, failures: list[str]
             failures.append(f"diagnostic {name}: {diagnostics[name]!r} violates the frozen criterion")
 
 
-def _record_comparisons(doc: Json, reference: Reference, metrics: dict[str, Metric], stream: Json) -> None:
+def _record_comparisons(
+    doc: Json, reference: Reference, metrics: dict[str, Metric], stream: Json, failures: list[str]
+) -> None:
     values = _extract_values(doc)
     stream["sample_values"] = values
-    stream["comparisons"] = _compare(reference, values, metrics)
+    comparisons: dict[str, Json] = {}
+    stream["comparisons"] = comparisons
+    if set(values) != set(metrics):
+        failures.append("numerical comparison coverage differs from the frozen metric set")
+    for key in metrics:
+        try:
+            comparisons[key] = _compare_one(key, reference, values, metrics)
+        except (ArithmeticError, AssertionError, KeyError, ValueError) as exc:
+            comparisons[key] = {
+                "sample": values.get(key),
+                "reference": metrics[key].value,
+                "status": "execution_error",
+                "reason": repr(exc),
+            }
+            failures.append(f"comparison {key}: {exc!r}")
 
 
 def _record_report(
@@ -520,7 +529,7 @@ def _record_report(
     stream["report_text"] = report.decode("utf-8")
     doc = cast(Json, json.loads(report))
     _attempt(failures, "report context", lambda: _validate_report_context(doc, case, raw, settings))
-    _attempt(failures, "numerical comparisons", lambda: _record_comparisons(doc, reference, metrics, stream))
+    _attempt(failures, "numerical comparisons", lambda: _record_comparisons(doc, reference, metrics, stream, failures))
     _attempt(failures, "diagnostics", lambda: _record_diagnostics(doc, case, stream, failures))
 
 
@@ -562,7 +571,9 @@ def _stream(
         lambda: _check_snapshot(output / "source-settings.json", settings, stream, "settings_snapshot_sha256"),
     )
     _attempt(
-        failures, "report collection", lambda: _record_report(output, case, raw, settings, reference, metrics, stream, failures)
+        failures,
+        "report collection",
+        lambda: _record_report(output, case, raw, settings, reference, metrics, stream, failures),
     )
     checks = cast(dict[str, Json], stream.get("comparisons", {}))
     if checks:
@@ -637,9 +648,9 @@ def test_issue13_installed_exposure_rating(case: Case, tmp_path: Path, capsys: p
         }
         _verify_reference(case, first, second, coarse, fine)
         streams: list[Json] = []
+        receipt["streams"] = streams
         for seed in SEEDS:
             streams.append(_stream(case, seed, tmp_path / str(seed), second, fine))
-        receipt["streams"] = streams
         assert all(stream["status"] == "pass" for stream in streams), streams
     except (ArithmeticError, AssertionError, ValueError) as exc:
         receipt["nonpass"] = repr(exc)
