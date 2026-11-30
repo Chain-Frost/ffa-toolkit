@@ -161,6 +161,19 @@ For g equal to either coordinate, the reference SNIS variance coefficient
 is integral prior*(L/Z)^2*(g-E[g])^2. The test uses six reference SEs
 and an independently estimated normalization variance. These are
 synthetic regression criteria, not numerical precision admission.
+For the exact no-error and single-first-scenario limits, 480-node references
+are Z=0.022754733191069396 and 0.009521055126390173; mean coordinates are
+(0.27230939104161694,-0.5712878688556523) and
+(0.43441701061550064,-0.44248106045005026). The actual sampler tests also
+check all distinct covariance entries against independently integrated
+centered-moment influence coefficients. For the correlated exact case,
+F=0.9 predictive q=2.6033493078205097; inverting the population predictive
+CDF at 0.9 plus/minus six reference CDF SEs brackets it at
+[2.471304938019021,2.7600209866982035]. Log10 design mean and SD are
+0.3713396625712507 and 0.18189177950712973. The clean installed-wheel smoke
+derives the estimated settings from the same packaged source and checks the
+source/settings byte identities, both coordinates, omitted divergent mean,
+and independent predictive/AEP references.
 
 
 ## Bounded classified exposure and shared rating (internal candidate)

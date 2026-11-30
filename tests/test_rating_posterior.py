@@ -331,10 +331,14 @@ def test_estimated_scale_actual_sampler_and_normalizer(mixed: bool) -> None:
         z, ess_fraction = 0.02387331173721428, 0.5551988911030626
         means = (0.3358658441802027, -0.503706007845218)
         coefficients = (0.14175513770507114, 0.15204114350725634)
+        covariance = (0.14417709328383632, 0.01820968420912196, 0.09708690177007082)
+        covariance_coefficients = (0.0377007298782848, 0.013178757347101736, 0.025011685675538728)
     else:
         z, ess_fraction = 0.027676319960121203, 0.4000086079991695
         means = (0.14076754259213914, -0.6347486447335592)
         coefficients = (0.10536886046384272, 0.2741856402285541)
+        covariance = (0.10365975965441479, 0.011317702192904847, 0.0997066360864789)
+        covariance_coefficients = (0.02306958038892522, 0.008932912552476316, 0.04953838083052767)
     particles = run.particles
     normalizer = (
         fsum(
@@ -346,7 +350,53 @@ def test_estimated_scale_actual_sampler_and_normalizer(mixed: bool) -> None:
     assert abs(normalizer - z) <= 6 * z * sqrt((1 / ess_fraction - 1) / controls.draw_count)
     for parameter, expected, coefficient in zip(run.moments.parameters, means, coefficients, strict=True):
         assert abs(parameter.mean - expected) <= 6 * sqrt(coefficient / controls.draw_count)
+    actual_covariance = (run.moments.covariance[0][0], run.moments.covariance[0][1], run.moments.covariance[1][1])
+    for actual, expected, coefficient in zip(actual_covariance, covariance, covariance_coefficients, strict=True):
+        assert abs(actual - expected) <= 6 * sqrt(coefficient / controls.draw_count)
     assert particles.coordinates == (MEAN_COORDINATE, LOG_SD_COORDINATE)
     assert particles.provenance.method_version == "explicit-shared-rating-lognormal-posterior/2"
     assert run.moments.effective_sample_size >= controls.minimum_effective_size
     assert run.moments.largest_weight <= controls.maximum_single_weight
+
+
+@pytest.mark.parametrize("identity", [False, True])
+def test_estimated_scale_actual_single_scenario_and_identity_posteriors(identity: bool) -> None:
+    model = _estimated_model()
+    scenario = (
+        JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+        if identity
+        else replace(SCENARIOS[0], weight=1.0)
+    )
+    model = replace(model, scenarios=(scenario,), scenario_ids=("single",))
+    prior = model.annual_model.prior
+    proposal = ExplicitNormalProposal(
+        coordinates=prior.coordinates, means=prior.means, covariance=prior.covariance, source="synthetic:prior proposal"
+    )
+    controls = replace(_controls(), maximum_single_weight=0.004)
+    run = execute_shared_rating_lognormal_posterior(model, proposal=proposal, sampling=controls)
+    if identity:
+        z, ess_fraction = 0.022754733191069396, 0.43124186815069504
+        means = (0.27230939104161694, -0.5712878688556523)
+        coefficients = (0.10528527930672166, 0.17362422805857708)
+        covariance = (0.10011376810715965, 0.0005953234027032683, 0.08627417941226008)
+        covariance_coefficients = (0.02016519957194323, 0.0074423959832505965, 0.022902324193850587)
+    else:
+        z, ess_fraction = 0.009521055126390173, 0.4611624951740037
+        means = (0.43441701061550064, -0.44248106045005026)
+        coefficients = (0.1398607420596488, 0.11950221024935809)
+        covariance = (0.12122234544827043, -0.0029167965360910528, 0.0738196685338873)
+        covariance_coefficients = (0.029980410592801477, 0.008808309844441652, 0.013532550229544426)
+    particles = run.particles
+    normalizer = (
+        fsum(
+            exp(a + b - c)
+            for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / controls.draw_count
+    )
+    assert abs(normalizer - z) <= 6 * z * sqrt((1 / ess_fraction - 1) / controls.draw_count)
+    for parameter, expected, coefficient in zip(run.moments.parameters, means, coefficients, strict=True):
+        assert abs(parameter.mean - expected) <= 6 * sqrt(coefficient / controls.draw_count)
+    actual_covariance = (run.moments.covariance[0][0], run.moments.covariance[0][1], run.moments.covariance[1][1])
+    for actual, expected, coefficient in zip(actual_covariance, covariance, covariance_coefficients, strict=True):
+        assert abs(actual - expected) <= 6 * sqrt(coefficient / controls.draw_count)
