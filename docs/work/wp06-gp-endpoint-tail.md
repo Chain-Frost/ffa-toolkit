@@ -110,3 +110,7 @@ existing additional-family and #93 frozen actual-sampler criteria.
 These synthetic tolerances are regression criteria, not universal
 engineering precision bounds. Run applicable static checks and focused
 tests before independent review. No candidate acceptance claimed yet.
+
+## First actual combined verification
+
+[Run 46539658223](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46539658223), job 142274704546, combined #104 `c234b588576b750bdc4f3a24f6a96ce44d7af20e` with #93 `8e492634a101e06466b1382b4ff29ba8d1f89c5f` in validation-only #95. Ubuntu CPython 3.11.18: 31 focused tests passed in 27.67 s, including all new endpoint tests and unchanged #93 moving-support precision and additional-family regressions. The three actual SF results were `4.3563141094845155e-143`, `1.7316911442644435e-16` and `6.174929285035406e-71`; log survival and density each matched the frozen rounded values exactly. Whole-tree lint/format flagged one blank line and one expression parenthesis; strict typing flagged the float/int narrowing branch. Correct these by testing for the tuple interval directly, preserving all numeric behavior. No tolerance or resource changes. Final combined head validation and independent review remain separate. #95 must never merge.

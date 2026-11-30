@@ -11,7 +11,6 @@ from ffa_methods.estimated_scale_kernel import (
 )
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 
-
 _ENDPOINT_PRECISION = 80
 
 
@@ -76,7 +75,7 @@ class FixedLocationGPKernel:
 
     def _standardized(self, discharge: float) -> tuple[float, Bounds | None]:
         bounds = self._coordinate_bounds(discharge)
-        if isinstance(bounds, float):
+        if not isinstance(bounds, tuple):
             return bounds, None
         z = self._resolved_standardized(*bounds)
         return z, bounds if isfinite(z) else None
