@@ -3,7 +3,7 @@
 import json
 from dataclasses import replace
 from hashlib import sha256
-from math import exp, log, pi, sqrt
+from math import exp, isclose, log, pi, sqrt
 from pathlib import Path
 from typing import cast
 
@@ -65,12 +65,13 @@ def test_correlated_density_reference_translation_and_raw_sd_jacobian() -> None:
     mu, eta = 0.2, -0.08
     x, y, rho = mu / 0.4, eta / 0.12, 0.5
     reference = -log(2 * pi * 0.4 * 0.12 * sqrt(1 - rho**2)) - (x * x - 2 * rho * x * y + y * y) / (2 * (1 - rho**2))
-    assert effective.logpdf((mu, eta)) == pytest.approx(reference, abs=2e-14)
-    assert evidence.prior.logpdf((mu - log(2), eta)) == pytest.approx(reference, abs=2e-14)
-    assert effective.logpdf_in_evaluator_coordinates(
+    assert isclose(effective.logpdf((mu, eta)), reference, abs_tol=2e-14, rel_tol=0.0)
+    assert isclose(evidence.prior.logpdf((mu - log(2), eta)), reference, abs_tol=2e-14, rel_tol=0.0)
+    transformed = effective.logpdf_in_evaluator_coordinates(
         (mu, exp(eta)),
         transformations=(CoordinateTransform.IDENTITY, CoordinateTransform.RAW_POSITIVE_TO_LOG),
-    ) == pytest.approx(reference - eta, abs=2e-14)
+    )
+    assert isclose(transformed, reference - eta, abs_tol=2e-14, rel_tol=0.0)
     independent = replace(effective, covariance=((0.16, 0.0), (0.0, 0.0144)))
     assert abs(independent.logpdf((mu, eta)) - reference) > 0.1
 
@@ -97,10 +98,12 @@ def test_unit_and_reference_invariance_of_bound_joint_model() -> None:
     second = bind(b"Year,AMS\n2000,1000\n2001,2000\n", scaled_evidence, 4000.0, "L/s")
     values = (0.2, -0.08)
     translated = (values[0] - log(4), values[1])
-    assert second.prior.logpdf(translated) == pytest.approx(first.prior.logpdf(values), abs=2e-13)
-    assert second.log_likelihood(translated) == pytest.approx(first.log_likelihood(values) - 2 * log(1000), abs=2e-12)
-    assert second.kernel(translated).cdf(1500) == pytest.approx(first.kernel(values).cdf(1.5), abs=2e-14)
-    assert second.kernel(translated).ppf(0.9) == pytest.approx(1000 * first.kernel(values).ppf(0.9), rel=2e-14)
+    assert isclose(second.prior.logpdf(translated), first.prior.logpdf(values), abs_tol=2e-13, rel_tol=0.0)
+    assert isclose(
+        second.log_likelihood(translated), first.log_likelihood(values) - 2 * log(1000), abs_tol=2e-12, rel_tol=0.0
+    )
+    assert isclose(second.kernel(translated).cdf(1500), first.kernel(values).cdf(1.5), abs_tol=2e-14, rel_tol=0.0)
+    assert isclose(second.kernel(translated).ppf(0.9), 1000 * first.kernel(values).ppf(0.9), rel_tol=2e-14, abs_tol=0.0)
 
 
 def test_regional_cli_actual_posterior_and_source_custody(tmp_path: Path) -> None:
@@ -111,15 +114,19 @@ def test_regional_cli_actual_posterior_and_source_custody(tmp_path: Path) -> Non
     assert report["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA
     assert report["prior_mode"] == "regional"
     means = cast(str, report["prior_means"])
-    assert json.loads(means) == pytest.approx([0.0, 0.0], abs=2e-16)
+    parsed_means = cast(list[float], json.loads(means))
+    assert len(parsed_means) == 2
+    assert all(isclose(mean, 0.0, abs_tol=2e-16, rel_tol=0.0) for mean in parsed_means)
     assert report["prior_covariance"] == "[[0.16,0.024],[0.024,0.0144]]"
     original = cast(str, report["regional_prior_source"])
     assert json.loads(original) == _settings(settings)["prior"]
-    assert result.parameters[0].mean == pytest.approx(-0.0002880384933485, abs=0.04)
-    assert result.parameters[1].mean == pytest.approx(-0.010156406669205, abs=0.02)
+    assert isclose(result.parameters[0].mean, -0.0002880384933485, abs_tol=0.04, rel_tol=0.0)
+    assert isclose(result.parameters[1].mean, -0.010156406669205, abs_tol=0.02, rel_tol=0.0)
     rows = {p.meaning: p.value for p in result.values}
-    assert rows[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY] == pytest.approx(0.363161965604434, abs=0.02)
-    assert rows[ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE] == pytest.approx(3.84626757278005, abs=0.25)
+    assert isclose(
+        rows[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY], 0.363161965604434, abs_tol=0.02, rel_tol=0.0
+    )
+    assert isclose(rows[ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE], 3.84626757278005, abs_tol=0.25, rel_tol=0.0)
     assert ResultMeaning.POSTERIOR_MEAN_QUANTILE not in rows
     assert result.precision_audit is None
     assert report["precision_status"] == "not_assessed"
