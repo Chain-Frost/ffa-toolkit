@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from itertools import combinations_with_replacement
 from math import erfc, exp, fsum, isfinite, log, pi, sqrt
 from pathlib import Path
+from typing import TypedDict, cast
 
 import numpy as np
 import pytest
@@ -218,7 +219,7 @@ class Reference:
             **{f"cov_{i}_{j}": self.scalar(centered[i] * centered[j]) for i, j in PAIRS},
             "expected_f": f,
             "expected_aep": aep,
-            "at_mean": Metric(_plugin(self.case, *(m.reference for m in means)), 0.0),
+            "at_mean": Metric(_plugin(self.case, means[0].reference, means[1].reference, means[2].reference), 0.0),
             "design_lower": self.design(0.1),
             "design_median": self.design(0.5),
             "design_upper": self.design(0.9),
@@ -333,10 +334,12 @@ def _outputs(
         direct_upper_tail=True,
     )
     means = tuple(x.mean for x in run.moments.parameters)
-    plug = _plugin(case, *means)
+    plug = _plugin(case, means[0], means[1], means[2])
     value = output.at_expected_parameters
     tol = 3e-7 * (1 + abs(plug))
-    checks["at_mean"] = Check(metrics["at_mean"].reference, value, plug, value, tol, "pass" if abs(value - plug) <= tol else "mismatch")
+    checks["at_mean"] = Check(
+        metrics["at_mean"].reference, value, plug, value, tol, "pass" if abs(value - plug) <= tol else "mismatch"
+    )
     for key, estimate in (
         ("design_lower", output.probability_limits[0]),
         ("design_median", output.median_of_quantiles),
@@ -345,7 +348,9 @@ def _outputs(
         probability, _ = reference.design_probability(reference.coordinate(estimate))
         checks[key] = _check(metrics[key], estimate, comparison=probability)
     q = output.predictive_quantile
-    checks["predictive"] = _check(metrics["predictive"], q, comparison=reference.expectation(reference.survival(reference.coordinate(q))))
+    checks["predictive"] = _check(
+        metrics["predictive"], q, comparison=reference.expectation(reference.survival(reference.coordinate(q)))
+    )
     if case.gev:
         assert output.mean_of_quantiles is not None
         checks["raw_mean"] = _check(metrics["raw_mean"], output.mean_of_quantiles)
@@ -361,7 +366,9 @@ def _outputs(
         checks["log_mean"] = _check(metrics["log_mean"], log_mean)
         centered = variance + (log_mean - metrics["log_mean"].reference) ** 2
         checks["log_var"] = _check(metrics["log_var"], variance, comparison=centered)
-        lower = fsum(w * model.kernel(draw).ppf(0.1) for w, draw in zip(run.particles.weights, run.particles.draws, strict=True))
+        lower = fsum(
+            w * model.kernel(draw).ppf(0.1) for w, draw in zip(run.particles.weights, run.particles.draws, strict=True)
+        )
         checks["lower_raw_mean"] = _check(metrics["lower_raw_mean"], lower)
 
 
@@ -373,7 +380,9 @@ def _stream(case: Case, seed: int, reference: Reference, metrics: dict[str, Metr
         run = execute_shape_posterior(
             model,
             gamma=1.0,
-            sampling=ExplicitSamplingControls(draw_count=DRAWS, random_seed=seed, minimum_effective_size=300, maximum_single_weight=0.03),
+            sampling=ExplicitSamplingControls(
+                draw_count=DRAWS, random_seed=seed, minimum_effective_size=300, maximum_single_weight=0.03
+            ),
         )
         support = tuple(_supported(case, draw) for draw in run.particles.draws)
         mismatches = sum(ok != isfinite(ll) for ok, ll in zip(support, run.particles.log_likelihood, strict=True))
@@ -393,13 +402,21 @@ def _stream(case: Case, seed: int, reference: Reference, metrics: dict[str, Metr
         checks["expected_f"] = _check(metrics["expected_f"], probability.expected_non_exceedance)
         checks["expected_aep"] = _check(metrics["expected_aep"], probability.expected_aep)
         _outputs(case, run, reference, metrics, checks)
-        receipt["status"] = "pass" if not mismatches and not zeros and set(checks) == set(metrics) and all(
-            c.status == "pass" for c in checks.values()
-        ) else "nonpass"
+        passed = not mismatches and not zeros and set(checks) == set(metrics)
+        receipt["status"] = "pass" if passed and all(c.status == "pass" for c in checks.values()) else "nonpass"
     except (ArithmeticError, AssertionError, ValueError) as exc:
         receipt["reason"] = repr(exc)
     receipt["comparisons"] = {name: asdict(check) for name, check in checks.items()}
     return receipt
+
+
+class FrozenCase(TypedDict):
+    refined: dict[str, dict[str, float]]
+
+
+class FrozenReference(TypedDict):
+    schema: str
+    cases: dict[str, FrozenCase]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
@@ -421,7 +438,10 @@ def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str]) -
     try:
         ref, metrics, reference = reference_receipt(case)
         receipt["reference"] = reference
-        frozen = json.loads(Path(__file__).with_name("issue13_shape_reference_v1.json").read_text(encoding="utf-8"))
+        frozen = cast(
+            FrozenReference, json.loads(Path(__file__).with_name("issue13_shape_reference_v1.json").read_text("utf-8"))
+        )
+        assert frozen["schema"] == "issue13-bounded-shape-reference/1"
         # Frozen reference-only data were produced before actual sampling.
         expected = frozen["cases"][case.name]["refined"]
         assert set(metrics) == set(expected)
