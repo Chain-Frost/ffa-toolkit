@@ -154,3 +154,7 @@ from the actual audit primary replay; every audit uses the existing
 supplied-prior sampler. Source provenance and exact primary report
 identity are retained. No acceptance yet; complete focused actual
 execution, review and endpoint qualification.
+
+### Deterministic complementary enclosure intersection
+
+The first focused run (46519998133) passed 15/17 tests; the frozen installed moving-support audit remained indeterminate and the old invalid-mode refusal-message regression failed. Where both expected CDF and direct AEP at the same discharge are independently enclosed, intersect each interval with the directed complement of the other original interval. The expectations sum exactly to one; intersection retains the true value, uses no extra cell integrands, does not alter stochastic coverage, and cannot replace direct rare-tail evaluation. Single-output intervals are unchanged. No seeds, tolerances, reference budget, acceptance thresholds or expected pass states are changed. The next hosted run must demonstrate full containment.

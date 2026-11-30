@@ -395,6 +395,9 @@ def _precision(
         }
     )
     reference_mode = isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == REFERENCE_PRECISION_MODE
+    if gp and not reference_mode:
+        msg = "GP precision must be not_assessed or fixed_budget_reference/1"
+        raise ValueError(msg)
     if reference_mode:
         keys = keys | {"reference_controls"}
     v = _object(cast(object, raw), keys, name="precision")
@@ -404,9 +407,6 @@ def _precision(
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
     gp_controls = None
     if gp:
-        if not reference_mode:
-            msg = "GP precision requires explicit deterministic reference controls"
-            raise ValueError(msg)
         ref = _object(
             v["reference_controls"],
             frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
