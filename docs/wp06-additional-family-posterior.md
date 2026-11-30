@@ -49,8 +49,12 @@ Missing/excluded years remain in the classified input. For the GP kernel,
 enclose exp(eta) as in the existing estimated-scale kernel; compare the
 standardized bounds with the exact upper endpoint before rounding.
 Refuse unresolved interior coordinates and distances within 32 binary64
-spacings of the endpoint. Use the log1p ratio form for the exponential
-limit; forward-check finite conditional quantiles in the smaller log tail.
+spacings of the endpoint. For the cancellation-prone negative-shape tail,
+retain the original rational coordinate enclosure through the endpoint
+residual and certify the rounded log survival and density as described in
+[the #98 correction](work/wp06-gp-endpoint-tail.md). Use the log1p ratio
+form away from cancellation, including the exponential limit; forward-check
+finite conditional quantiles in the smaller log tail.
 These are representability checks, not integration-precision claims.
 
 ## Propriety and proposal
