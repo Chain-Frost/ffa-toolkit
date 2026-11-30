@@ -76,10 +76,7 @@ def points(report: Json) -> list[Json]:
 
 
 def diagnostics(report: Json) -> dict[str, float]:
-    return {
-        cast(str, row["name"]): cast(float, row["value"])
-        for row in cast(list[Json], report["diagnostics"])
-    }
+    return {cast(str, row["name"]): cast(float, row["value"]) for row in cast(list[Json], report["diagnostics"])}
 
 
 def settings_selected(seed: int = 7, cutoff: float = 1.96) -> Json:
@@ -153,7 +150,9 @@ def run_case(path: Path, values: tuple[float, ...], settings: Json, *, mode: str
     profiler = cProfile.Profile() if mode == "profile" else None
     started = perf_counter()
     if mode == "fresh":
-        process = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        process = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        )
         status, stdout, stderr = process.returncode, process.stdout, process.stderr
     else:
         status, stdout, stderr = invoke_warm(args, profiler)
@@ -181,10 +180,11 @@ def candidate_from_report(
     z = residual / sqrt(variance)
     lo, hi = abs(residual) / sqrt(fields["variance_upper"]), abs(residual) / sqrt(fields["variance_lower"])
     schur = fields["kurtosis_variance"] - fields["skew_kurtosis_covariance"] ** 2 / fields["skew_variance"]
-    errors: list[str] = []
-    for name in ("sample_skew", "sample_kurtosis", "fitted_skew", "fitted_kurtosis"):
-        if abs(fields[name] - cast(float, getattr(ref, name))) > 1e-9:
-            errors.append(f"H={h} {name} mismatch")
+    errors = [
+        f"H={h} {name} mismatch"
+        for name in ("sample_skew", "sample_kurtosis", "fitted_skew", "fitted_kurtosis")
+        if abs(fields[name] - cast(float, getattr(ref, name))) > 1e-9
+    ]
     if abs(ref.sample_skew - ref.fitted_skew) > 1e-9 or abs(z - fields["z"]) > 1e-9:
         errors.append(f"H={h} skew matching or z mismatch")
     if abs(schur - variance) / variance > 1e-9 or lo <= cutoff < hi:
@@ -257,11 +257,11 @@ def screen_cell(path: Path, n: int, i: int) -> Json:
         info = eligibility(values)
         eligible += int(bool(info["eligible"]))
         write_json(path / f"record-{index:02d}.json", {"values": values, **info})
-        for seed, cutoff in scores:
+        for (seed, cutoff), stream_scores in scores.items():
             target = path / f"record-{index:02d}-{seed}-{cutoff}"
             run = run_case(target, values, settings_selected(seed, cutoff))
             actual, issues = score_installed(run, values, cutoff)
-            scores[seed, cutoff].append(actual)
+            stream_scores.append(actual)
             if actual.category == "admitted" and not info["eligible"]:
                 issues.append("ineligible record admitted")
             if index == 0:
@@ -334,6 +334,28 @@ def ledger_errors(settings: Json, ledger: list[Json], failed: int, count: int) -
     return errors
 
 
+def publication_errors(report: Json, exit_status: int, status: object, tolerance: float) -> list[str]:
+    sides = [point["probability_limit_side"] for point in points(report)]
+    if status == "refused":
+        return (
+            []
+            if exit_status == 2 and sides == [None]
+            else ["refused interval did not preserve only the point fit with exit 2"]
+        )
+    if status != "completed":
+        return ["unexpected bootstrap status"]
+    if exit_status != 0 or sides != [None, "lower", "upper"]:
+        return ["published interval has incorrect exit or rows"]
+    diag = diagnostics(report)
+    errors: list[str] = []
+    for side, point in zip(("lower", "upper"), points(report)[1:], strict=True):
+        estimate = cast(float, point["value"])
+        lo, hi = (diag[f"bootstrap_f=0.9_{side}_mc_{bound}"] for bound in ("lower", "upper"))
+        if max(abs(estimate - lo), abs(estimate - hi)) > tolerance:
+            errors.append(f"{side} endpoint precision exceeded")
+    return errors
+
+
 def bootstrap_audit(run: Run, count: int, tolerance: float) -> Json:
     if run.report is None:
         return {"status": "outer_refusal", "reason": run.stderr, "errors": [] if run.status == 2 else ["bad exit"]}
@@ -341,32 +363,21 @@ def bootstrap_audit(run: Run, count: int, tolerance: float) -> Json:
     settings = report_settings(report)
     status = settings["bootstrap_status"]
     if status == "unavailable_without_selected_fit":
-        errors = [] if settings["bootstrap_attempted"] == 0 and not points(report) and run.status == 0 else ["bad no-pass report"]
+        errors = (
+            []
+            if settings["bootstrap_attempted"] == 0 and not points(report) and run.status == 0
+            else ["bad no-pass report"]
+        )
         return {"status": "no_pass", "errors": errors}
     ledger = bootstrap_ledger(report)
     failed = sum(row["failure_stage"] is not None for row in ledger)
-    errors = []
+    errors: list[str] = []
     if len(ledger) != count or settings["bootstrap_attempted"] != count or settings["bootstrap_failed"] != failed:
         errors.append("incomplete or inconsistent attempt ledger")
     if settings["bootstrap_successful"] != count - failed:
         errors.append("inconsistent successful count")
     errors.extend(ledger_errors(settings, ledger, failed, count))
-    sides = [point["probability_limit_side"] for point in points(report)]
-    if status == "refused":
-        if run.status != 2 or sides != [None]:
-            errors.append("refused interval did not preserve only the point fit with exit 2")
-    elif status == "completed":
-        if run.status != 0 or sides != [None, "lower", "upper"]:
-            errors.append("published interval has incorrect exit or rows")
-        else:
-            diag = diagnostics(report)
-            for side, point in zip(("lower", "upper"), points(report)[1:], strict=True):
-                estimate = cast(float, point["value"])
-                lo, hi = (diag[f"bootstrap_f=0.9_{side}_mc_{bound}"] for bound in ("lower", "upper"))
-                if max(abs(estimate - lo), abs(estimate - hi)) > tolerance:
-                    errors.append(f"{side} endpoint precision exceeded")
-    else:
-        errors.append("unexpected bootstrap status")
+    errors.extend(publication_errors(report, run.status, status, tolerance))
     return {
         "status": status,
         "refusal_code": settings.get("bootstrap_refusal_code"),
@@ -385,14 +396,22 @@ def compare_replay(run: Run, expected: Json, ledger: list[Json], point: float, c
     if not points(report) or points(report)[0]["value"] != point:
         errors.append("point fit changed under bootstrap")
     settings = report_settings(report)
-    actual = settings.get("bootstrap_refusal_code") if settings["bootstrap_status"] == "refused" else settings["bootstrap_status"]
+    actual = (
+        settings.get("bootstrap_refusal_code")
+        if settings["bootstrap_status"] == "refused"
+        else settings["bootstrap_status"]
+    )
     if expected["status"] != actual:
         errors.append("publication gate differs from independent replay")
     if actual == expected["status"] == "completed":
         diag = diagnostics(report)
         endpoints = cast(list[tuple[float, float, float]], expected["endpoints"])
         for side, p, reference in zip(("lower", "upper"), points(report)[1:], endpoints, strict=True):
-            measured = (cast(float, p["value"]), diag[f"bootstrap_f=0.9_{side}_mc_lower"], diag[f"bootstrap_f=0.9_{side}_mc_upper"])
+            measured = (
+                cast(float, p["value"]),
+                diag[f"bootstrap_f=0.9_{side}_mc_lower"],
+                diag[f"bootstrap_f=0.9_{side}_mc_upper"],
+            )
             if any(not isclose(a, b, abs_tol=1e-8, rel_tol=0) for a, b in zip(measured, reference, strict=True)):
                 errors.append(f"{side} independent endpoint mismatch")
     return errors
@@ -427,10 +446,18 @@ def bootstrap(root: Path) -> None:
     for count in (4, 24, 48, 200):
         expected = prefixes.get(str(count), {"status": "failure_fraction"})
         errors.extend(f"B={count}: {error}" for error in compare_replay(runs[count], expected, ledger, point, count))
-    if runs[200].report is not None and runs[48].report is not None:
-        if bootstrap_ledger(runs[200].report)[:48] != bootstrap_ledger(runs[48].report):
-            errors.append("48/200 installed attempt prefix mismatch")
-    if {k: v["status"] for k, v in prefixes.items()} != {"4": "endpoint_count", "24": "completed", "48": "failure_fraction"}:
+    report_200, report_48 = runs[200].report, runs[48].report
+    if (
+        report_200 is not None
+        and report_48 is not None
+        and bootstrap_ledger(report_200)[:48] != bootstrap_ledger(report_48)
+    ):
+        errors.append("48/200 installed attempt prefix mismatch")
+    if {k: v["status"] for k, v in prefixes.items()} != {
+        "4": "endpoint_count",
+        "24": "completed",
+        "48": "failure_fraction",
+    }:
         errors.append("previously accepted 4/24/48 publication outcomes changed")
     write_json(root / "replay-comparison.json", {"errors": errors})
 
@@ -442,7 +469,9 @@ def coverage(root: Path) -> None:
     outcomes: Counter[str] = Counter()
     for index in range(20):
         values = synthetic_record(rng, 50, 0.0)
-        run = run_case(root / f"outer-{index:02d}", values, with_bootstrap(settings_selected(), 48, seed=2026120400 + index))
+        run = run_case(
+            root / f"outer-{index:02d}", values, with_bootstrap(settings_selected(), 48, seed=2026120400 + index)
+        )
         audit = bootstrap_audit(run, 48, 1.0)
         outcomes[str(audit["status"])] += 1
         if audit["status"] == "completed" and run.report is not None:
@@ -468,7 +497,13 @@ def coverage(root: Path) -> None:
 
 def time_summary(runs: list[Run]) -> Json:
     seconds = [run.seconds for run in runs]
-    return {"seconds": seconds, "median": median(seconds), "min": min(seconds), "max": max(seconds), "exits": [r.status for r in runs]}
+    return {
+        "seconds": seconds,
+        "median": median(seconds),
+        "min": min(seconds),
+        "max": max(seconds),
+        "exits": [r.status for r in runs],
+    }
 
 
 def benchmark(root: Path) -> None:
@@ -482,7 +517,10 @@ def benchmark(root: Path) -> None:
     run_case(root / "bootstrap-warmup", values, settings_selected(), mode="warm")
     config = with_bootstrap(settings_selected(), 24, confidence=0.5, failures=0.25, tolerance=2.0)
     warm = [run_case(root / f"bootstrap-warm-{i}", values, config, mode="warm") for i in range(2)]
-    write_json(root / "bootstrap-timing.json", {"warm": time_summary(warm), "audits": [bootstrap_audit(r, 24, 2.0) for r in warm]})
+    write_json(
+        root / "bootstrap-timing.json",
+        {"warm": time_summary(warm), "audits": [bootstrap_audit(r, 24, 2.0) for r in warm]},
+    )
     run_case(root / "point-profile", values, settings_selected(), mode="profile")
     profiled = run_case(root / "bootstrap-profile", values, config, mode="profile")
     write_json(root / "bootstrap-profile-audit.json", bootstrap_audit(profiled, 24, 2.0))
@@ -494,7 +532,9 @@ def metadata(wheel: Path, source_sha: str, notes: Path) -> Json:
         msg = "git is required for source provenance"
         raise ValueError(msg)
     head = subprocess.run([git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    dirty = subprocess.run([git, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=True)
+    dirty = subprocess.run(
+        [git, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=True
+    )
     if dirty.stdout.strip():
         msg = "commit tracked changes before running the qualification protocol"
         raise ValueError(msg)
@@ -543,9 +583,17 @@ def main() -> int:
     info = metadata(cast(Path, args.wheel), cast(str, args.source_sha), cast(Path, args.hardware_notes))
     root.mkdir()
     write_json(root / "metadata.json", info)
-    stages = {"covariance": covariance, "screen": screen, "bootstrap": bootstrap, "coverage": coverage, "benchmark": benchmark}
+    stages = {
+        "covariance": covariance,
+        "screen": screen,
+        "bootstrap": bootstrap,
+        "coverage": coverage,
+        "benchmark": benchmark,
+    }
     stages[cast(str, args.stage)](root)
-    manifest = {str(p.relative_to(root)): sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
+    manifest = {
+        str(p.relative_to(root)): sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()
+    }
     write_json(root / "manifest.json", manifest)
     print(f"Stage executed; inspect audits and refusals before qualification: {root}")
     return 0

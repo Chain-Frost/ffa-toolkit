@@ -132,14 +132,15 @@ def prefix_endpoints(draws: list[float], settings: BootstrapSettings) -> dict[st
     lo, hi = endpoint_reference(draws, tail), endpoint_reference(draws, 1 - tail)
     if lo is None or hi is None:
         return {"status": "endpoint_count", "failed": failed}
-    if max(abs(point - bound) for point, lower, upper in (lo, hi) for bound in (lower, upper)) > settings.endpoint_tolerance:
+    if (
+        max(abs(point - bound) for point, lower, upper in (lo, hi) for bound in (lower, upper))
+        > settings.endpoint_tolerance
+    ):
         return {"status": "endpoint_precision", "failed": failed}
     return {"status": "completed", "failed": failed, "endpoints": (lo, hi)}
 
 
-def _replay_prefixes(
-    rows: list[dict[str, object]], attempts: list[dict[str, object]]
-) -> dict[str, dict[str, object]]:
+def _replay_prefixes(rows: list[dict[str, object]], attempts: list[dict[str, object]]) -> dict[str, dict[str, object]]:
     prefixes: dict[str, dict[str, object]] = {}
     for settings in (
         BootstrapSettings(4, 42, 0.8, 0.0, 1.0),

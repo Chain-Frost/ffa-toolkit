@@ -52,18 +52,14 @@ def choose(n: int, k: int) -> int:
 
 def rank_weight(n: int, h: int, r: int, i: int) -> float:
     """Direct signed ordered-subset rank weights, not production gap weights."""
-    return sum(
-        (-1) ** j * comb(r - 1, j) * choose(i, h + r - j - 1) * choose(n - 1 - i, j)
-        for j in range(r)
-    ) / (r * comb(n, h + r))
+    return sum((-1) ** j * comb(r - 1, j) * choose(i, h + r - j - 1) * choose(n - 1 - i, j) for j in range(r)) / (
+        r * comb(n, h + r)
+    )
 
 
 def rank_moments(record: tuple[float, ...], h: int) -> tuple[float, ...]:
     ordered = sorted(record)
-    return tuple(
-        fsum(x * rank_weight(len(record), h, r, i) for i, x in enumerate(ordered))
-        for r in range(1, 5)
-    )
+    return tuple(fsum(x * rank_weight(len(record), h, r, i) for i, x in enumerate(ordered)) for r in range(1, 5))
 
 
 def maximum_mean(shape: float, size: int) -> float:
@@ -92,8 +88,7 @@ def population_moments(shape: float, h: int) -> tuple[float, ...]:
         )
 
     return tuple(
-        fsum((-1) ** j * comb(r - 1, j) * expected_order(h + r - j, h + r) for j in range(r)) / r
-        for r in range(1, 5)
+        fsum((-1) ** j * comb(r - 1, j) * expected_order(h + r - j, h + r) for j in range(r)) / r for r in range(1, 5)
     )
 
 
@@ -112,7 +107,9 @@ def candidate_reference(record: tuple[float, ...], h: int, shape: float) -> Cand
     u1, u2, u3, u4 = population_moments(shape, h)
     scale = second / u2
     location = first - scale * u1
-    return CandidateReference(third / second, fourth / second, u3 / u2, u4 / u2, arr_quantile(0.9, shape, location, scale))
+    return CandidateReference(
+        third / second, fourth / second, u3 / u2, u4 / u2, arr_quantile(0.9, shape, location, scale)
+    )
 
 
 def same_draw_variance(n: int, shape: float, h: int, seed: int) -> float:
