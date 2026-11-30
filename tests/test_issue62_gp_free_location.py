@@ -79,9 +79,7 @@ def _score(shape: float) -> float:
 
 
 def _panels(radius: int, boundaries: list[float]) -> list[float]:
-    return sorted(
-        {float(x) for x in range(-radius, radius + 1, 2)} | {x for x in boundaries if -radius < x < radius}
-    )
+    return sorted({float(x) for x in range(-radius, radius + 1, 2)} | {x for x in boundaries if -radius < x < radius})
 
 
 @dataclass(frozen=True)
@@ -159,21 +157,20 @@ def test_executed_free_location_gp(shape: float) -> None:
     assert particles.provenance.method_version == model.method_version
     assert any(like == -inf for like in particles.log_likelihood)
     assert all(abs(lp - lq) <= 1e-10 for lp, lq in zip(particles.log_prior, particles.log_proposal, strict=True))
-    z = fsum(
-        exp(ll + lp - lq)
-        for ll, lp, lq in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
-    ) / DRAWS
+    z = (
+        fsum(
+            exp(ll + lp - lq)
+            for ll, lp, lq in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / DRAWS
+    )
 
     def evidence(g: Grid) -> tuple[float, float]:
         return g.evidence, float(np.sum(g.mass * g.likelihood**2)) - g.evidence**2
 
     _check(evidence(coarse), evidence(fine), z)
-    for i, name in enumerate(("lam", "eta")):
-        _check(
-            coarse.statistic(getattr(coarse, name)),
-            fine.statistic(getattr(fine, name)),
-            run.moments.parameters[i].mean,
-        )
+    for i, (low, high) in enumerate(((coarse.lam, fine.lam), (coarse.eta, fine.eta))):
+        _check(coarse.statistic(low), fine.statistic(high), run.moments.parameters[i].mean)
     probability = probability_outputs(particles, 4.0, model.kernel, interval_mass=MASS)
     _check(
         coarse.statistic(_law(shape, coarse.mu, coarse.eta, 4.0)[1]),
@@ -196,11 +193,10 @@ def test_executed_free_location_gp(shape: float) -> None:
         (0.05, 0.5, 0.95),
         strict=True,
     ):
-        def event(g: Grid) -> Array:
-            return np.asarray(g.mu + np.exp(g.eta) * _score(shape) <= q, dtype=np.float64)
-
         a, b = _grid(shape, 10, 24, design_cut=q), _grid(shape, 12, 32, design_cut=q)
-        _check(a.statistic(event(a)), b.statistic(event(b)), target)
+        left = np.asarray(a.mu + np.exp(a.eta) * _score(shape) <= q, dtype=np.float64)
+        right = np.asarray(b.mu + np.exp(b.eta) * _score(shape) <= q, dtype=np.float64)
+        _check(a.statistic(left), b.statistic(right), target)
     q = quantile.predictive_quantile
     a, b = _grid(shape, 10, 24, query=q), _grid(shape, 12, 32, query=q)
     _check(a.statistic(_law(shape, a.mu, a.eta, q)[1]), b.statistic(_law(shape, b.mu, b.eta, q)[1]), 1 - P)

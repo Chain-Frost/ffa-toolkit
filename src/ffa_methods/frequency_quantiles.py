@@ -201,6 +201,20 @@ def _check_fixed_shape_plot_identity(result: AnalysisResult, settings: Mapping[s
         raise ValueError(msg)
 
 
+def _check_gp_free_location_plot_identity(settings: Mapping[str, object]) -> None:
+    if settings.get("estimator") == "gp_free_location_annual_maxima_bayesian":
+        shape = settings.get("fixed_shape")
+        if (
+            "fixed_location" not in settings
+            or settings["fixed_location"] is not None
+            or type(shape) not in (int, float)
+            or not isfinite(cast(float, shape))
+            or cast(float, shape) <= -1
+        ):
+            msg = "free-location GP plot assumptions do not match the executed binding"
+            raise ValueError(msg)
+
+
 def bayesian_quantile_rows(
     result: AnalysisResult,
     *,
@@ -243,17 +257,7 @@ def bayesian_quantile_rows(
         )
         raise ValueError(msg)
     _check_fixed_shape_plot_identity(result, settings)
-    if settings.get("estimator") == "gp_free_location_annual_maxima_bayesian":
-        shape = settings.get("fixed_shape")
-        if (
-            "fixed_location" not in settings
-            or settings["fixed_location"] is not None
-            or type(shape) not in (int, float)
-            or not isfinite(cast(float, shape))
-            or cast(float, shape) <= -1
-        ):
-            msg = "free-location GP plot assumptions do not match the executed binding"
-            raise ValueError(msg)
+    _check_gp_free_location_plot_identity(settings)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
         msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"
