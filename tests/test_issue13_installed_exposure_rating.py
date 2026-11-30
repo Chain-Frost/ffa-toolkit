@@ -54,10 +54,10 @@ class Case:
 
     @property
     def log_flows(self) -> tuple[float, ...]:
-        values = (13, 8, 6, 3, 15) if self.name == "exposure" else (
-            1.2214027581601699,
-            2.225540928492468,
-            0.9048374180359595,
+        values = (
+            (13, 8, 6, 3, 15)
+            if self.name == "exposure"
+            else (1.2214027581601699, 2.225540928492468, 0.9048374180359595)
         )
         return tuple(log(q / self.reference) for q in values)
 
@@ -67,8 +67,7 @@ class Case:
         if self.name == "exposure":
             return exp(-0.5 * fsum((y - mu) ** 2 for y in ys)) * _sf(mu) ** 5
         return fsum(
-            weight
-            * exp(-0.5 * fsum(((y - e - mu) / self.sigma) ** 2 for y, e in zip(ys, errors, strict=True)))
+            weight * exp(-0.5 * fsum(((y - e - mu) / self.sigma) ** 2 for y, e in zip(ys, errors, strict=True)))
             for weight, errors in RATING_SCENARIOS
         )
 
@@ -141,9 +140,7 @@ class Reference:
         self.tail = 2e6 * exp(8) * _sf(radius - 4) / self.z**2
         assert self.tail < 5e-8
 
-    def integral(
-        self, h: Scalar, *, squared: bool = False, threshold: float | None = None
-    ) -> tuple[float, float]:
+    def integral(self, h: Scalar, *, squared: bool = False, threshold: float | None = None) -> tuple[float, float]:
         c = self.case
 
         def fn(z: float) -> float:
@@ -184,18 +181,18 @@ class Reference:
         return Metric(center, self.normalized(lambda mu: (h(mu) - center) ** 2, squared=True))
 
     def cdf(self, threshold: float, *, survival: bool = False) -> float:
-        return self.normalized(
-            lambda mu: float(mu > threshold if survival else mu <= threshold), threshold=threshold
-        )
+        return self.normalized(lambda mu: float(mu > threshold if survival else mu <= threshold), threshold=threshold)
 
     def coordinate_inverse(self, b: float) -> float:
         c = self.case
-        return float(brentq(
-            lambda t: self.cdf(t) - b,
-            c.prior_mean - c.prior_sd * self.radius,
-            c.prior_mean + c.prior_sd * self.radius,
-            xtol=1e-12,
-        ))
+        return float(
+            brentq(
+                lambda t: self.cdf(t) - b,
+                c.prior_mean - c.prior_sd * self.radius,
+                c.prior_mean + c.prior_sd * self.radius,
+                xtol=1e-12,
+            )
+        )
 
     def inverse(self, b: float, *, period: bool = False) -> Metric:
         c = self.case
@@ -211,9 +208,9 @@ class Reference:
     def predictive(self) -> Metric:
         c = self.case
         target = 1 - P
-        root = float(brentq(
-            lambda t: self.predictive_probability(c.reference * exp(t)) - target, -16, 16, xtol=1e-12
-        ))
+        root = float(
+            brentq(lambda t: self.predictive_probability(c.reference * exp(t)) - target, -16, 16, xtol=1e-12)
+        )
         q = c.reference * exp(root)
         coefficient = self.normalized(lambda mu: (c.aep(mu, q) - target) ** 2, squared=True)
         return Metric(q, coefficient, target)
@@ -274,7 +271,9 @@ def _rating_mixture(case: Case, metrics: dict[str, Metric]) -> None:
     assert abs(tail - (1 - P)) <= 5e-8
 
 
-def _verify_reference(case: Case, first: Reference, second: Reference, coarse: dict[str, Metric], fine: dict[str, Metric]) -> None:
+def _verify_reference(
+    case: Case, first: Reference, second: Reference, coarse: dict[str, Metric], fine: dict[str, Metric]
+) -> None:
     frozen = cast(Json, json.loads(Path(__file__).with_name("issue13_installed_reference_v1.json").read_text("utf-8")))
     assert frozen["schema"] == "issue13-installed-reference/1"
     row = cast(dict[str, Json], frozen["cases"])[case.name]
@@ -339,9 +338,10 @@ PERIOD_KEYS = {"return_period", "period_lower", "period_upper"}
 
 
 def _row_value(row: Json, case: Case) -> tuple[str, float]:
-    identity = cast(tuple[str, str | None, str | None], (
-        row["meaning"], row["probability_limit_side"], row["log10_moment_kind"]
-    ))
+    identity = cast(
+        tuple[str, str | None, str | None],
+        (row["meaning"], row["probability_limit_side"], row["log10_moment_kind"]),
+    )
     key = ROW_KEYS[identity]
     assert row["precision_state"] == "not_assessed"
     if key in PROBABILITY_KEYS | PERIOD_KEYS:
@@ -389,7 +389,9 @@ def _report_values(doc: Json, case: Case, raw: bytes, settings: bytes) -> dict[s
     return values
 
 
-def _plugin_bounds(case: Case, key: str, metrics: dict[str, Metric], values: dict[str, float]) -> tuple[float, float, float]:
+def _plugin_bounds(
+    case: Case, key: str, metrics: dict[str, Metric], values: dict[str, float]
+) -> tuple[float, float, float]:
     if key == "at_mean":
         m = metrics["mean"]
         d = m.tolerance(case.draws)
@@ -400,7 +402,9 @@ def _plugin_bounds(case: Case, key: str, metrics: dict[str, Metric], values: dic
     return 1 / values["expected_aep"], 1 / (a.value + d), 1 / (a.value - d)
 
 
-def _comparison_value(key: str, value: float, ref: Reference, values: dict[str, float], metrics: dict[str, Metric]) -> float:
+def _comparison_value(
+    key: str, value: float, ref: Reference, values: dict[str, float], metrics: dict[str, Metric]
+) -> float:
     c = ref.case
     if key in ("variance", "log_variance"):
         center = "mean" if key == "variance" else "log_mean"
@@ -424,8 +428,15 @@ def _compare(ref: Reference, values: dict[str, float], metrics: dict[str, Metric
             plug, low, high = _plugin_bounds(ref.case, key, metrics, values)
             tol = 5e-8 * (1 + abs(plug))
             status = "pass" if low <= value <= high and abs(value - plug) <= tol else "mismatch"
-            comparisons[key] = {"sample": value, "reference": metric.value, "plugin": plug, "window": (low, high),
-                                "tolerance": tol, "error": abs(value - plug), "status": status}
+            comparisons[key] = {
+                "sample": value,
+                "reference": metric.value,
+                "plugin": plug,
+                "window": (low, high),
+                "tolerance": tol,
+                "error": abs(value - plug),
+                "status": status,
+            }
             continue
         actual = _comparison_value(key, value, ref, values, metrics)
         target = metric.value if metric.probability is None else metric.probability
@@ -504,7 +515,7 @@ def test_issue13_installed_exposure_rating(case: Case, tmp_path: Path, capsys: p
             stream: Json
             try:
                 stream = _stream(case, seed, tmp_path / str(seed), second, fine)
-            except (ArithmeticError, AssertionError, ValueError, SystemExit) as exc:
+            except (ArithmeticError, AssertionError, KeyError, OSError, TypeError, ValueError, SystemExit) as exc:
                 stream = {"seed": seed, "status": "execution_error", "reason": repr(exc)}
             streams.append(stream)
         receipt["streams"] = streams
