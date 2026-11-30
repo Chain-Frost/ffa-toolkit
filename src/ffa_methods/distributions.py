@@ -16,8 +16,8 @@ from scipy.special import log_ndtr, ndtr
 from scipy.stats import gamma, genextreme, genpareto, gumbel_r, norm
 
 
-class _FrozenContinuous(Protocol):
-    """Only the SciPy frozen-distribution operations needed by the kernels."""
+class _ContinuousLaw(Protocol):
+    """Scalar statistic-space law operations needed by the kernels."""
 
     def support(self) -> tuple[float, float]: ...
     def logpdf(self, value: float) -> float: ...
@@ -27,6 +27,65 @@ class _FrozenContinuous(Protocol):
     def sf(self, value: float) -> float: ...
     def ppf(self, probability: float) -> float: ...
     def isf(self, probability: float) -> float: ...
+
+
+class _ScipyDistribution(Protocol):
+    """Parameterized scalar operations of the selected SciPy continuous laws."""
+
+    def support(self, *shapes: float, loc: float, scale: float) -> tuple[float, float]: ...
+
+    def logpdf(self, value: float, *shapes: float, loc: float, scale: float) -> float: ...
+
+    def logcdf(self, value: float, *shapes: float, loc: float, scale: float) -> float: ...
+
+    def logsf(self, value: float, *shapes: float, loc: float, scale: float) -> float: ...
+
+    def cdf(self, value: float, *shapes: float, loc: float, scale: float) -> float: ...
+
+    def sf(self, value: float, *shapes: float, loc: float, scale: float) -> float: ...
+
+    def ppf(self, probability: float, *shapes: float, loc: float, scale: float) -> float: ...
+
+    def isf(self, probability: float, *shapes: float, loc: float, scale: float) -> float: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _ScipyLaw:
+    """Bind scalar parameters without constructing a SciPy frozen distribution.
+
+    These selected laws' public parameterized operations perform the same
+    evaluation as their frozen wrappers. No probability, support or tail
+    approximation is introduced; no per-particle SciPy object is retained.
+    """
+
+    distribution: _ScipyDistribution
+    shapes: tuple[float, ...] = ()
+    location: float = 0.0
+    scale: float = 1.0
+
+    def support(self) -> tuple[float, float]:
+        return self.distribution.support(*self.shapes, loc=self.location, scale=self.scale)
+
+    def logpdf(self, value: float) -> float:
+        return self.distribution.logpdf(value, *self.shapes, loc=self.location, scale=self.scale)
+
+    def logcdf(self, value: float) -> float:
+        return self.distribution.logcdf(value, *self.shapes, loc=self.location, scale=self.scale)
+
+    def logsf(self, value: float) -> float:
+        return self.distribution.logsf(value, *self.shapes, loc=self.location, scale=self.scale)
+
+    def cdf(self, value: float) -> float:
+        return self.distribution.cdf(value, *self.shapes, loc=self.location, scale=self.scale)
+
+    def sf(self, value: float) -> float:
+        return self.distribution.sf(value, *self.shapes, loc=self.location, scale=self.scale)
+
+    def ppf(self, probability: float) -> float:
+        return self.distribution.ppf(probability, *self.shapes, loc=self.location, scale=self.scale)
+
+    def isf(self, probability: float) -> float:
+        return self.distribution.isf(probability, *self.shapes, loc=self.location, scale=self.scale)
 
 
 def _finite(value: float, name: str) -> None:
@@ -157,7 +216,7 @@ class LogCoordinates:
 class _ContinuousKernel:
     """Scalar evaluation contract. Outside-support queries are not parameter errors."""
 
-    def _frozen(self) -> _FrozenContinuous:
+    def _law(self) -> _ContinuousLaw:
         raise NotImplementedError
 
     def _to_statistic(self, discharge: float) -> float:
@@ -174,45 +233,45 @@ class _ContinuousKernel:
         return False
 
     def support(self) -> tuple[float, float]:
-        lower, upper = self._frozen().support()
+        lower, upper = self._law().support()
         return self._from_statistic(float(lower)), self._from_statistic(float(upper))
 
     def logpdf(self, discharge: float) -> float:
         discharge = _point(discharge)
         if math.isinf(discharge) or (self._is_log_flow and discharge <= 0.0):
             return -math.inf
-        return float(self._frozen().logpdf(self._to_statistic(discharge))) + self._log_jacobian(discharge)
+        return float(self._law().logpdf(self._to_statistic(discharge))) + self._log_jacobian(discharge)
 
     def logcdf(self, discharge: float) -> float:
         discharge = _point(discharge)
         if self._is_log_flow and discharge <= 0.0:
             return -math.inf
-        return float(self._frozen().logcdf(self._to_statistic(discharge)))
+        return float(self._law().logcdf(self._to_statistic(discharge)))
 
     def logsf(self, discharge: float) -> float:
         discharge = _point(discharge)
         if self._is_log_flow and discharge <= 0.0:
             return 0.0
-        return float(self._frozen().logsf(self._to_statistic(discharge)))
+        return float(self._law().logsf(self._to_statistic(discharge)))
 
     def cdf(self, discharge: float) -> float:
         discharge = _point(discharge)
         if self._is_log_flow and discharge <= 0.0:
             return 0.0
-        return float(self._frozen().cdf(self._to_statistic(discharge)))
+        return float(self._law().cdf(self._to_statistic(discharge)))
 
     def sf(self, discharge: float) -> float:
         discharge = _point(discharge)
         if self._is_log_flow and discharge <= 0.0:
             return 1.0
-        return float(self._frozen().sf(self._to_statistic(discharge)))
+        return float(self._law().sf(self._to_statistic(discharge)))
 
     def ppf(self, probability: float) -> float:
-        value = float(self._frozen().ppf(_probability(probability)))
+        value = float(self._law().ppf(_probability(probability)))
         return self._from_statistic(value)
 
     def isf(self, probability: float) -> float:
-        value = float(self._frozen().isf(_probability(probability)))
+        value = float(self._law().isf(_probability(probability)))
         return self._from_statistic(value)
 
 
@@ -238,8 +297,10 @@ class _LogFlowKernel(_ContinuousKernel):
 class Lognormal(_LogFlowKernel):
     log: LogCoordinates
 
-    def _frozen(self) -> _FrozenContinuous:
-        return cast(_FrozenContinuous, norm(loc=self.log.natural_mean, scale=math.exp(self.log.natural_log_sd)))
+    def _law(self) -> _ContinuousLaw:
+        return _ScipyLaw(
+            cast(_ScipyDistribution, norm), location=self.log.natural_mean, scale=math.exp(self.log.natural_log_sd)
+        )
 
     def _z(self, discharge: float) -> float:
         discharge = _point(discharge)
@@ -448,8 +509,8 @@ class _GammaPearson3:
     def _gamma_scale(self) -> float:
         return (self.sd / 2.0) * abs(self.skew)
 
-    def _gamma(self) -> _FrozenContinuous:
-        return cast(_FrozenContinuous, gamma(self._shape))
+    def _gamma(self) -> _ContinuousLaw:
+        return _ScipyLaw(cast(_ScipyDistribution, gamma), (self._shape,))
 
     def _arg(self, value: float) -> float:
         sign = 1.0 if self.skew > 0.0 else -1.0
@@ -534,14 +595,14 @@ class LogPearsonIII(_LogFlowKernel):
             # Validate derived gamma parameters during construction.
             _ = _GammaPearson3(self.log.natural_mean, math.exp(self.log.natural_log_sd), self.skew)
 
-    def _frozen(self) -> _FrozenContinuous:
+    def _law(self) -> _ContinuousLaw:
         return self.log_flow_law()
 
-    def log_flow_law(self) -> _FrozenContinuous:
+    def log_flow_law(self) -> _ContinuousLaw:
         """Pearson III law in natural-log coordinates before the discharge transform."""
         mean, sd = self.log.natural_mean, math.exp(self.log.natural_log_sd)
         if abs(self.skew) < 1.6e-5:
-            return cast(_FrozenContinuous, norm(loc=mean, scale=sd))
+            return _ScipyLaw(cast(_ScipyDistribution, norm), location=mean, scale=sd)
         return _GammaPearson3(mean, sd, self.skew)
 
 
@@ -554,8 +615,8 @@ class Gumbel(_ContinuousKernel):
         _finite(self.location, "location")
         _scale(self.log_scale)
 
-    def _frozen(self) -> _FrozenContinuous:
-        return cast(_FrozenContinuous, gumbel_r(loc=self.location, scale=math.exp(self.log_scale)))
+    def _law(self) -> _ContinuousLaw:
+        return _ScipyLaw(cast(_ScipyDistribution, gumbel_r), location=self.location, scale=math.exp(self.log_scale))
 
 
 def gev_xi_to_scipy_c(xi: float) -> float:
@@ -610,10 +671,12 @@ class GEV(_ContinuousKernel):
             return math.log1p(-math.exp(-intensity))
         return math.log(-math.expm1(-intensity))
 
-    def _frozen(self) -> _FrozenContinuous:
-        return cast(
-            _FrozenContinuous,
-            genextreme(gev_xi_to_scipy_c(self.xi), loc=self.location, scale=math.exp(self.log_scale)),
+    def _law(self) -> _ContinuousLaw:
+        return _ScipyLaw(
+            cast(_ScipyDistribution, genextreme),
+            (gev_xi_to_scipy_c(self.xi),),
+            self.location,
+            math.exp(self.log_scale),
         )
 
 
@@ -630,6 +693,6 @@ class GeneralizedPareto(_ContinuousKernel):
         _scale(self.log_scale)
         _finite(self.xi, "xi")
 
-    def _frozen(self) -> _FrozenContinuous:
+    def _law(self) -> _ContinuousLaw:
         # Unlike GEV, SciPy's genpareto c has the same sign as xi.
-        return cast(_FrozenContinuous, genpareto(self.xi, loc=self.location, scale=math.exp(self.log_scale)))
+        return _ScipyLaw(cast(_ScipyDistribution, genpareto), (self.xi,), self.location, math.exp(self.log_scale))
