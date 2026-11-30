@@ -1,0 +1,34 @@
+# Validation-only branch; exclude from production integration.
+name: WP06 estimated design exact-head focused checks
+on:
+  push:
+    branches: [validation/issue-5-estimated-design-focused]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: c7540fc035c48dd6fc70fc51ecd47c90500c9eee
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned requirements and verify production head
+        run: |
+          test "$(git rev-parse HEAD)" = "c7540fc035c48dd6fc70fc51ecd47c90500c9eee"
+          python -m pip install -e ".[dev]"
+      - name: Focused numerical and installed integration checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m ruff check .
+          python -m ruff format --check .
+          python -m pyright
+          python -m pytest tests/test_estimated_scale_reference.py tests/test_wp06_estimated_scale_audit.py tests/test_wp08_installed_precision.py -k "estimated_design or estimated_predictive" --durations=10 -q
