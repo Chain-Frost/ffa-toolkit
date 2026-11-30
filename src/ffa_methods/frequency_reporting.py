@@ -775,7 +775,8 @@ def _risk_table(source: ExposureSource) -> str:
         for risk in source.risk_sets
     )
     return (
-        "<h3>Historical threshold risk sets</h3><table><thead><tr><th>Threshold</th><th>Eligible years</th>"
+        '<h3>Historical threshold risk sets</h3><table><thead><tr><th style="white-space:nowrap">Threshold</th>'
+        "<th>Eligible years</th>"
         "<th>Higher floods in eligible years</th><th>Conditional denominator</th><th>New exceedance years</th>"
         f"<th>Threshold AEP</th></tr></thead><tbody>{rows}</tbody></table>"
     )
