@@ -21,7 +21,7 @@ from ffa_methods.additional_posterior import execute_additional_posterior
 from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
-from tests.test_wp06_additional_posterior import _model, _reference
+from tests.test_wp06_additional_posterior import _model, _reference  # pyright: ignore[reportPrivateUsage]
 
 Array = NDArray[np.float64]
 DRAWS = 1600
@@ -128,11 +128,14 @@ class Reference:
         x, w = leggauss(order)
         self.nodes: Array = np.asarray(x, dtype=np.float64)
         self.weights: Array = np.asarray(w, dtype=np.float64)
-        v = radius * self.nodes[:, None]
+        # Resolve the narrow conditional design transition on the outer axis.
+        # Each fixed two-unit panel uses the full predeclared order.
+        left = np.arange(-radius, radius, 2, dtype=np.float64)[:, None]
+        v = (left + 1 + self.nodes[None, :]).reshape(-1, 1)
         self.eta = 0.16 * v
         self.mu_center = 3 + 0.25 * 0.45 * v
         self.mu_sd = 0.25 * sqrt(1 - 0.45**2)
-        self.outer_mass = radius * self.weights[:, None] * _phi(v)
+        self.outer_mass = np.tile(self.weights, radius)[:, None] * _phi(v)
         if case.gumbel:
             self.grid = self._gumbel_grid(np.full_like(v, -radius), np.full_like(v, radius))
         else:
@@ -357,10 +360,13 @@ def _plugin_check(metric: Metric, sample: float, expected: float) -> Check:
 
 def _parameters(case: Case, run: IndependentSamplingResult, metrics: dict[str, Metric]) -> dict[str, Check]:
     particles = run.particles
-    evidence = fsum(
-        exp(ll + lp - lq)
-        for ll, lp, lq in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
-    ) / DRAWS
+    evidence = (
+        fsum(
+            exp(ll + lp - lq)
+            for ll, lp, lq in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / DRAWS
+    )
     means = tuple(p.mean for p in run.moments.parameters)
     checks = {"evidence": _check(metrics["evidence"], evidence)}
     for i, mean in enumerate(means):
