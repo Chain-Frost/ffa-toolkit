@@ -38,6 +38,7 @@ def inverse_reference_reservation(
     scalar_count: int,
     predictive_count: int,
     design_count: int,
+    period_count: int = 0,
 ) -> InverseReferenceReservation:
     """Reserve the initial grid and every possible endpoint grid before drawing.
 
@@ -46,8 +47,8 @@ def inverse_reference_reservation(
     endpoint transforms. The grid evaluator may deduplicate requests, but
     that never reduces the predeclared reservation.
     """
-    grids = 1 + predictive_count + design_count
-    requests = scalar_count + 2 * predictive_count + 4 * design_count
+    grids = 1 + predictive_count + design_count + period_count
+    requests = scalar_count + 2 * predictive_count + 4 * (design_count + period_count)
     return InverseReferenceReservation(
         cells=controls.cells * grids,
         cell_terms=(
@@ -55,6 +56,7 @@ def inverse_reference_reservation(
             + grids * (exact_count + 2 * censor_count + 8)
             + 3 * requests
             + 160 * design_count
+            + 386 * period_count
         ),
     )
 
