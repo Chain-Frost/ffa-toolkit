@@ -33,10 +33,12 @@ retained censored values outside the accepted plotting contract do not acquire p
 This uses #46's existing Stedinger et al. (1993) single-threshold implementation; the
 likelihood may admit cases for which that plotting law is not available.
 
-The settings supply fixed **log SD** (natural logarithm of the SD of ln(Q/reference)), explicit
-positive reference discharge, supplied Gaussian prior and an explicit Gaussian proposal in
-`lognormal.mean_loge_flow`, plus sampler RNG, seed, draw and weight controls and requested
-outputs. Precision must be null (not assessed); no rating/estimated-scale/further-family switches.
+The accepted fixed-scale settings supply fixed **log SD** (natural logarithm of the SD of
+ln(Q/reference)), explicit positive reference discharge, supplied Gaussian prior and an
+explicit Gaussian proposal in `lognormal.mean_loge_flow`, plus sampler RNG, seed, draw and
+weight controls and requested outputs. The estimated-scale candidate below extends the same
+schema with an explicit null fixed_log_sd and two-coordinate prior/proposal. Precision must
+be null (not assessed); no rating or further-family switches.
 The posterior uses the existing likelihood, sampler and output bridge without inventing defaults.
 
 ## Synthetic reference and replay
@@ -56,8 +58,9 @@ The installed candidate command is:
 ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
 ```
 
-Broader posterior families, estimated scale, rating integration, precision admission and native
-interpretation remain separate work. No publication or native qualification is implied.
+Broader posterior families, estimated-scale candidate qualification, rating integration,
+precision admission and native interpretation remain separate work. No publication or native
+qualification is implied.
 
 The normalized report records the declared and informative year counts and the original source IDs
 of every likelihood term. The ledger is evaluated at the posterior mean log-location, not an
@@ -66,7 +69,8 @@ byte-identical `source-exposure.json` snapshot. The settings bytes are independe
 retained in `source-settings.json`. The plots add `exposure-positions.csv`, containing exact-rational
 AEP and decimal discharge with source ID and stratum rank, plus the ordinary SVG, coordinate CSV
 and HTML. Both numeric and graphical reports retain distinct output estimands and unassessed
-numerical precision. Qualification of the changed combined tree and independent review remain pending.
+numerical precision. The fixed-scale contribution was integrated through #70; qualification of the new
+estimated-scale candidate and independent review remain pending.
 
 
 ## Estimated log-SD continuation (Assignment K; Refs #9/#7)

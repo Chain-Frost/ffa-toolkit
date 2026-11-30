@@ -403,13 +403,22 @@ def test_estimated_scale_mixed_source_and_plot_refusal(tmp_path: Path) -> None:
     assert parsed.declared_year_count == 13
     assert parsed.informative_year_count == 11
     assert parsed.positions is None
-    assert parsed.term_identities == ("exact", "left", "right", "interval", "missing", "excluded", "group", "historical")
+    assert parsed.term_identities == (
+        "exact",
+        "left",
+        "right",
+        "interval",
+        "missing",
+        "excluded",
+        "group",
+        "historical",
+    )
     template = EXAMPLES / "classified-exposure-estimated-settings.json"
     config = cast(dict[str, object], json.loads(template.read_bytes()))
     config.update(
         source_sha256=sha256(raw).hexdigest(),
         reference_discharge=2.0,
-        outputs={"non_exceedance_probabilities": [], "discharges": [float(flow(0.5))], "interval_mass": 0.9},
+        outputs={"non_exceedance_probabilities": [0.5], "discharges": [float(flow(0.5))], "interval_mass": 0.9},
     )
     settings = tmp_path / "mixed-settings.json"
     settings.write_text(json.dumps(config), encoding="utf-8")

@@ -241,6 +241,11 @@ def bayesian_quantile_rows(
             "Bayesian frequency plotting requires the admitted exact systematic or classified single-threshold workflow"
         )
         raise ValueError(msg)
+    if exposure and (settings.get("fixed_log_sd") is None) != (
+        result.provenance.method_version == ESTIMATED_METHOD_VERSION
+    ):
+        msg = "classified exposure plot scale setting and method identity must agree"
+        raise ValueError(msg)
     _check_fixed_shape_plot_identity(result, settings)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
