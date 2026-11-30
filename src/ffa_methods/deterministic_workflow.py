@@ -29,7 +29,7 @@ from ffa_methods.contracts import (
 )
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh
-from ffa_methods.estimators.gev_lh_calibration import evaluate_candidate_h
+from ffa_methods.estimators.gev_lh_calibration import LHCalibrationStreams, evaluate_candidate_h
 from ffa_methods.estimators.ordinary_lmoments import (
     OrdinaryLMomentFit,
     fit_gp_lmoments,
@@ -427,9 +427,10 @@ def _calculate_selected_gev(
                 warnings=(*report.warnings, "Bootstrap unavailable because the original record has no selected fit."),
             )
         else:
+            streams = LHCalibrationStreams(len(records), seed) if bootstrap.replications > 1 else None
 
             def refit(record: tuple[float, ...]) -> BootstrapRefit:
-                replicate, selected_h = evaluate_candidate_h(record, critical_z=critical_z, seed=seed)
+                replicate, selected_h = evaluate_candidate_h(record, critical_z=critical_z, seed=seed, streams=streams)
                 if selected_h is None:
                     msg = "no bootstrap candidate passed the declared cutoff"
                     raise ValueError(msg)
