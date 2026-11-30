@@ -111,7 +111,7 @@ def test_conditioning_split(flow: float, sf: float) -> None:
     assert isclose(kernel.sf(flow), sf, rel_tol=2e-15)
 
 
-@pytest.mark.parametrize("xi", [-2.0**-1022, 0.0, 2.0**-1022])
+@pytest.mark.parametrize("xi", [-(2.0**-1022), 0.0, 2.0**-1022])
 def test_near_zero_shape_and_subnormal_standardization(xi: float) -> None:
     kernel = FixedLocationGPKernel(GeneralizedPareto(0.0, 0.0, xi))
     assert kernel.logsf(5.0) == -5.0
