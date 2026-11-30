@@ -467,7 +467,8 @@ def test_fixed_censored_return_period_limits_use_direct_beta_reference() -> None
         first = audit.attempts[0].outputs[index]
         assert first.estimate is not None
         assert isclose(first.estimate, primary, rel_tol=1e-12, abs_tol=0.0)
-        assert first.window is not None and first.window.contains(population)
+        assert first.window is not None
+        assert first.window.contains(population)
         reference = first.return_period_reference
         assert reference is not None
         assert reference.discharge == 2.0
@@ -491,7 +492,8 @@ def test_fixed_censored_return_period_limits_use_direct_beta_reference() -> None
                 assert checked.return_period == endpoint.return_period
                 assert checked.state == PrecisionState.CONDITIONAL_PASS
                 check = checked.scalar_check
-                assert check is not None and check.interval is not None
+                assert check is not None
+                assert check.interval is not None
                 assert check.reference == bounds
                 assert Decimal(check.interval.lower) <= bounds.lower
                 assert bounds.upper <= Decimal(check.interval.upper)

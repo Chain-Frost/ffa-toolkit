@@ -784,17 +784,21 @@ def test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance()
     )
     for index, (population, primary, low, high) in enumerate(cases):
         first = audit.attempts[0].outputs[index]
-        assert first.estimate is not None and isclose(first.estimate, primary, rel_tol=1e-12, abs_tol=0.0)
-        assert first.window is not None and first.window.contains(population)
+        assert first.estimate is not None
+        assert isclose(first.estimate, primary, rel_tol=1e-12, abs_tol=0.0)
+        assert first.window is not None
+        assert first.window.contains(population)
         reference = first.return_period_reference
-        assert reference is not None and reference.discharge == 4.0
+        assert reference is not None
+        assert reference.discharge == 4.0
         assert reference.survival == (index == 1)
         assert reference.evidence.reserved_cell_terms == 55956
         assert reference.evidence.normalizer == audit.estimated_scale_reference.reference.normalizer
         target = Decimal(1 - requests[index].inverse_level if reference.survival else requests[index].inverse_level)
         for side, (endpoint, oracle) in enumerate(zip(reference.endpoints, (low, high), strict=True)):
             bounds = endpoint.probability
-            assert bounds is not None and bounds.contains(Decimal(oracle))
+            assert bounds is not None
+            assert bounds.contains(Decimal(oracle))
             below = (side == 0) != reference.survival
             assert bounds.upper < target if below else bounds.lower > target
             for attempt in audit.attempts[1:]:
@@ -804,7 +808,8 @@ def test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance()
                 assert checked.return_period == endpoint.return_period
                 assert checked.state == PrecisionState.CONDITIONAL_PASS
                 check = checked.scalar_check
-                assert check is not None and check.interval is not None
+                assert check is not None
+                assert check.interval is not None
                 assert check.reference == bounds
                 assert Decimal(check.interval.lower) <= bounds.lower
                 assert bounds.upper <= Decimal(check.interval.upper)

@@ -384,7 +384,8 @@ def test_installed_return_period_limits_preserve_years_and_discharge_identity(fi
     raw = b"Year,Kind,Value,Lower,Upper\n2000,left_censored,,,2\n"
     result, settings = calculate_from_bytes(raw, _encode(config))
     audit = result.precision_audit
-    assert audit is not None and audit.plan.return_period_inverse
+    assert audit is not None
+    assert audit.plan.return_period_inverse
     assert audit.completed_count == 3
     document = report_document(result, settings=settings)
     ledger = cast(dict[str, object], document["precision_audit"])
@@ -410,7 +411,8 @@ def test_installed_return_period_limits_preserve_years_and_discharge_identity(fi
         assert reference["discharge"] == discharge
         assert checked[index]["inverse_reference"] is None
         for endpoint in cast(list[dict[str, object]], reference["endpoints"]):
-            assert "return_period" in endpoint and "discharge" not in endpoint
+            assert "return_period" in endpoint
+            assert "discharge" not in endpoint
             indicator = cast(dict[str, object], endpoint["indicator"])
             assert isinstance(cast(dict[str, object], indicator["reciprocal"])["lower"], str)
             assert isinstance(cast(dict[str, object], indicator["score"])["upper"], str)
