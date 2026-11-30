@@ -22,17 +22,26 @@ ffa fit --ams docs/examples/bayesian-fixed-ams.csv --settings docs/examples/baye
 The examples use generated annual maxima. Installed deterministic paths include fixed-H GEV L/LH,
 ordinary Gumbel, LN2, LP3 and fixed/free-location GP L-moment fits for complete positive annual
 maxima, provisional selected-H GEV and explicit parametric bootstrap. The explicit Bayesian workflow
-supports fixed/estimated-scale lognormal, bounded estimated-shape GEV/LP3, Gumbel and fixed-location/
+supports fixed/estimated-scale lognormal, fixed- and bounded estimated-shape GEV/LP3, Gumbel and fixed-location/
 fixed-shape GP annual-maximum models with supplied named Gaussian priors and admitted classified
 systematic records. Optional [static frequency reports](docs/methods/frequency-plots.md) cover admitted
 consecutive exact positive annual maxima for these fits and completed bootstrap intervals.
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 
-Historical/grouped exposure, shared-rating posterior integration, fixed-shape GEV/LP3 adapters,
-installed reference precision controls, inverse-output qualification, wider reports and independent
-posterior comparisons remain active requirements. Internal components are not all installed
-workflows. Unsupported workflows fail explicitly. The [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) records current assignments.
+Installed bounded fixed-log-SD lognormal historical/grouped and shared-rating workflows use
+explicit classified source/settings or joint rating scenarios. Historical frequency plots are admitted
+only for the specified single-threshold exposure; shared-rating plots are refused. The opt-in
+systematic lognormal precision routes certify specified scalar, transformed and inverse quantities;
+other models do not inherit those certificates. Independent synthetic posterior comparisons and
+bounded selected-H/bootstrap operational evidence are integrated through #70; #83 optimises runtime
+without changing the scientific contracts. See the matrix for admissions and limitations.
+
+Further GP/free-parameter and regional-prior bindings, exposure/rating extensions, wider precision,
+censored reports, installed low-flow screening with analyst-approved treatment, operational reliability
+and genuinely matched published-result comparisons remain active requirements. Unspecified no-prior,
+zero-threshold and unknown-year historical laws remain unsupported pending explicit disposition.
+Internal components are not all installed workflows. Unsupported workflows fail explicitly. The [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) records current assignments.
 
 Mathematical verification and native Flike qualification are separate. No native equivalence is claimed.
 The reference compatibility profile is Flike 5.0.306.0 / file3.10; it is not a certification.
