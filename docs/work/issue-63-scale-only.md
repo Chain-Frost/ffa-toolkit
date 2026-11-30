@@ -1,0 +1,70 @@
+# Issue #63: fixed-location and fixed-shape GEV and LP3, estimated log-scale
+
+This is a separate supplied-prior candidate, not an expansion of the regional
+prior contract. Native compatibility and quantity-specific precision are not
+qualified. GP combinations remain with #62.
+
+## Coordinates and posterior
+
+Fix GEV location in the physical source unit and EVT shape xi > -1 (ARR shape
+is -xi). Fix LP3 log-flow mean in ln(Q/reference) and log-flow skew in the
+previously admitted domain. Estimate only eta = ln(scale) or ln(log-flow SD).
+Use a proper univariate Gaussian prior on eta, declared in the exact named
+coordinate. Its normalized density is used directly; a raw-scale density
+would require the additional 1/scale Jacobian. LP3 exact-flow density includes
+1/Q. Do not treat a fixed location as an estimated zero-variance coordinate.
+The existing moving-support and censor likelihood machinery is unchanged.
+
+For fixed admissible shape the standardized density is bounded; n exact
+observations imply a likelihood upper bound C exp(-n eta), including the
+constant exact-flow LP3 Jacobians. Censor probabilities are at most one.
+The proper Gaussian prior has finite exponential moments, so evidence is
+finite; it is positive because sufficiently large finite scale puts every
+finite observation and nonempty interval in the interior of support.
+The posterior has all finite moments of eta and all finite positive moments
+of scale. Support evaluation and numerical refusals are inherited unchanged.
+
+For GEV a design quantile is fixed location plus a fixed standardized score
+times exp(eta); all its absolute moments of positive order exist. Predictive
+absolute moments of order h > 0 require h*xi < 1 (all positive orders if
+xi <= 0). LP3 log design moments are finite, whereas raw positive design
+moments diverge for a strictly positive standardized score. For zero or
+negative score they are finite. Predictive positive raw moments diverge under
+the unbounded Gaussian log-scale prior: a positive-probability subset of the
+standardized distribution has score bounded below by a positive constant.
+At sufficiently large scale the likelihood of the fixed finite observations
+and finite intervals decays at most exponentially in eta; the double
+exponential raw-moment growth dominates that decay and the Gaussian prior.
+The existing fixed-shape estimated-scale output classifier is reused.
+GEV log10 design moments are not admitted by this candidate.
+
+## Installed settings and references
+
+The distinct schema is ffa-scale-only-family-bayesian/1. Supply fixed_location,
+fixed_shape and explicit null fixed_log_scale; prior, proposal and sampling
+vectors have exactly one ordered free coordinate. Use the existing exact or
+classified systematic annual-maximum source formats. Other schemas are
+unchanged. Only unassessed precision is supported. No new frequency plots,
+regional, historical/grouped or shared-rating admissions are implied.
+
+Run from repository root:
+
+    ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-scale-only-gev.json --output gev-scale
+    ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-scale-only-lp3.json --output lp3-scale
+
+The independent one-dimensional references use a Normal(0, 0.16^2) prior on
+eta, GEV location 3 or LP3 log-flow mean 0.5 and reference 2, two tied exact
+3.2 observations and one exact 3.5 observation. The mixed variant adds left
+3.4, right 2.9 and interval [2.8,3.6]. Direct GEV CDF/pdf and integer-shape-4
+Gamma CDF/pdf are integrated in eta over 9 and 12 prior SDs, with predictive
+quantile found by root solving the integrated CDF. These are independent
+quadrature checks, not certified bounds. Eight references are retained in
+tests/test_issue63_scale_only.py. The predeclared 1,024-draw seed-87 regression
+tolerances are 0.025 for eta mean, 0.012 for expected AEP at Q=4, and 0.25
+(GEV) or 0.65 (LP3) for the predictive F=0.9 quantile. They are not general
+integration error guarantees. Unit/reference transformations are checked
+with the likelihood data-coordinate Jacobian and translated prior.
+
+Further shape-estimated reduced-coordinate combinations (H, LH, SH) require
+their own explicit proper bounded shape laws and independent support,
+propriety and moment qualification. They are not admitted by this schema.

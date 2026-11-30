@@ -296,3 +296,7 @@ source/settings snapshots. It reports true-discharge estimands and refuses
 frequency plots and precision-audit requests. See the bundled
 [shared rating method page](methods/correlated-rating-error.md) for the complete
 configuration, synthetic example, independent references and limitations.
+
+## Fixed-location and fixed-shape, estimated scale (candidate)
+
+The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only candidate](work/issue-63-scale-only.md). This does not qualify regional priors, output-specific precision or frequency plots.

@@ -456,6 +456,31 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
                 raise RuntimeError(msg)
 
 
+def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Check the two packaged supplied-prior scale-only examples."""
+    ams = output / "bayesian-fixed-shape-ams.csv"
+    for family, reference, tolerance in (("gev", 0.2564915610616419, 0.012), ("lp3", 0.3556770120802124, 0.012)):
+        settings = output / f"bayesian-scale-only-{family}.json"
+        target = output / f"scale-only-{family}"
+        args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(target)]
+        _invoke(args, cwd=output, env=env, expected_code=0)
+        doc = json.loads((target / "results.json").read_bytes())
+        aep = next(p for p in doc["results"] if p["meaning"] == "expected_annual_exceedance_probability")
+        if (
+            doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or (target / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+            or doc["settings"]["fixed_log_scale"] is not None
+            or doc["settings"]["fixed_location"] != (3 if family == "gev" else 0.5)
+            or len(doc["parameters"]) != 1
+            or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+            or not isclose(aep["value"], reference, abs_tol=tolerance, rel_tol=0)
+        ):
+            msg = "installed scale-only posterior reference or source identity differs"
+            raise RuntimeError(msg)
+
+
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
     plain, plotted = output / "exposure-plain", output / "exposure-frequency"
@@ -709,6 +734,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
              "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
              "bayesian-fixed-shape-lp3-estimated.json",
+             "bayesian-scale-only-gev.json", "bayesian-scale-only-lp3.json",
              "classified-exposure.json", "classified-exposure-settings.json",
              "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
@@ -747,6 +773,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_precision_installed(console, output, env)
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
+        _check_scale_only_installed(console, output, env)
         _check_exposure_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_selected_h_installed(
