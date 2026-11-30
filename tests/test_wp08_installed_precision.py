@@ -65,6 +65,7 @@ def test_installed_estimated_reference_retains_whole_intervals_and_replay() -> N
     document = report_document(result, settings=report_settings)
     ledger = cast(dict[str, object], document["precision_audit"])
     assert ledger["reference_schema"] == "ffa-precision-reference/1"
+    assert "return_period_inverse" not in cast(dict[str, object], ledger["plan"])
     assert ledger["parameter_mean_coordinate"] == audit.model.coordinates[0]
     attempts = cast(list[dict[str, object]], ledger["attempts"])
     for attempt, typed in zip(attempts, audit.attempts, strict=True):
@@ -244,3 +245,256 @@ def test_installed_finite_lower_mean_audit_keeps_output_identity() -> None:
         assert row["value"] == checked.estimate
         assert row["precision_state"] == state.value
         assert checked.reference_interval is not None
+
+
+def test_installed_estimated_predictive_inverse_report_identity() -> None:
+    config = _settings("precision")
+    outputs = cast(dict[str, object], config["outputs"])
+    outputs["non_exceedance_probabilities"] = [0.9, 0.999]
+    precision = cast(dict[str, object], config["precision"])
+    controls = cast(dict[str, object], precision["reference_controls"])
+    controls.update(route="estimated_scale_predictive_inverse", maximum_cells=4608, maximum_cell_terms=18772)
+    template = cast(list[dict[str, object]], precision["requests"])[-1]
+    precision["requests"] = [
+        template
+        | {
+            "meaning": "posterior_predictive_quantile",
+            "non_exceedance": 0.999,
+            "absolute_tolerance": 12.0,
+        },
+        template,
+    ]
+    result, settings = calculate_from_bytes((EXAMPLES / "bayesian-precision-ams.csv").read_bytes(), _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.plan.estimated_scale_predictive_inverse
+    assert audit.completed_count == 3
+    assert audit.states[-1] == PrecisionState.UNDEFINED
+    first = audit.attempts[0].outputs[0]
+    assert first.inverse_reference is not None
+    document = report_document(result, settings=settings)
+    ledger = cast(dict[str, object], document["precision_audit"])
+    assert ledger["reference_schema"] == "ffa-precision-reference/3"
+    assert ledger["inverse_reference_reservation"] == {"cells": 4608, "cell_terms": 18772}
+    reference = cast(dict[str, object], ledger["deterministic_reference"])
+    assert reference["route"] == "estimated_scale_predictive_inverse"
+    attempts = cast(list[dict[str, object]], ledger["attempts"])
+    checked = cast(list[dict[str, object]], attempts[0]["outputs"])[0]
+    endpoint_reference = cast(dict[str, object], checked["inverse_reference"])
+    assert endpoint_reference["survival"] is True
+    endpoints = cast(list[dict[str, object]], endpoint_reference["endpoints"])
+    assert all(isinstance(cast(dict[str, object], e["probability"])["lower"], str) for e in endpoints)
+    rows = cast(list[dict[str, object]], document["results"])
+    row = next(
+        row
+        for row in rows
+        if row["meaning"] == ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE and row["input_probability"] == 0.999
+    )
+    assert row["value"] == first.estimate
+    assert row["precision_state"] == audit.states[0].value
+    assert not any(row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE for row in rows)
+
+
+def test_installed_estimated_design_and_predictive_inverse_identities() -> None:
+    config = _settings("precision")
+    outputs = cast(dict[str, object], config["outputs"])
+    outputs["non_exceedance_probabilities"] = [0.9, 0.999]
+    precision = cast(dict[str, object], config["precision"])
+    controls = cast(dict[str, object], precision["reference_controls"])
+    controls.update(route="estimated_scale_inverse", maximum_cells=6912, maximum_cell_terms=33191)
+    template = cast(list[dict[str, object]], precision["requests"])[-1]
+    precision["requests"] = [
+        template | {"meaning": "posterior_median_quantile", "non_exceedance": 0.9, "absolute_tolerance": 0.8},
+        template | {"meaning": "posterior_predictive_quantile", "non_exceedance": 0.999, "absolute_tolerance": 12.0},
+        template,
+    ]
+    result, settings = calculate_from_bytes((EXAMPLES / "bayesian-precision-ams.csv").read_bytes(), _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.plan.estimated_scale_inverse
+    assert audit.completed_count == 3
+    assert audit.states[-1] == PrecisionState.UNDEFINED
+    document = report_document(result, settings=settings)
+    ledger = cast(dict[str, object], document["precision_audit"])
+    assert ledger["reference_schema"] == "ffa-precision-reference/4"
+    assert ledger["inverse_reference_reservation"] == {"cells": 6912, "cell_terms": 33191}
+    reference = cast(dict[str, object], ledger["deterministic_reference"])
+    assert reference["route"] == "estimated_scale_inverse"
+    attempts = cast(list[dict[str, object]], ledger["attempts"])
+    checked = cast(list[dict[str, object]], attempts[0]["outputs"])
+    design = cast(dict[str, object], checked[0]["inverse_reference"])
+    assert design["design_non_exceedance"] == 0.9
+    assert design["survival"] is False
+    for endpoint in cast(list[dict[str, object]], design["endpoints"]):
+        indicator = cast(dict[str, object], endpoint["indicator"])
+        assert isinstance(cast(dict[str, object], indicator["score"])["lower"], str)
+        assert isinstance(cast(dict[str, object], indicator["log_threshold"])["upper"], str)
+    predictive = cast(dict[str, object], checked[1]["inverse_reference"])
+    assert predictive["survival"] is True
+    rows = cast(list[dict[str, object]], document["results"])
+    for index, request in enumerate(audit.requests[:2]):
+        row = next(
+            row
+            for row in rows
+            if row["meaning"] == request.meaning and row["input_probability"] == request.non_exceedance
+        )
+        assert row["value"] == audit.attempts[0].outputs[index].estimate
+        assert row["precision_state"] == audit.states[index].value
+    assert not any(row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE for row in rows)
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_installed_return_period_limits_preserve_years_and_discharge_identity(fixed: bool) -> None:
+    config = _settings("fixed" if fixed else "precision")
+    config["source_format"] = "classified_systematic_csv"
+    config["source"] = "synthetic single left censor at the reference discharge"
+    config["reference_discharge"] = 2.0
+    discharge = 2.0 if fixed else 4.0
+    if fixed:
+        cast(dict[str, object], config["proposal"])["gamma"] = 2.0
+    outputs = cast(dict[str, object], config["outputs"])
+    outputs["discharges"] = [discharge]
+    precision = cast(dict[str, object], config["precision"])
+    route = "fixed_scale_censored_period_inverse" if fixed else "estimated_scale_period_inverse"
+    cells, terms = (1536, 7994) if fixed else (6912, 34318)
+    precision.update(
+        mode="fixed_budget_reference/1",
+        maximum_log_ratio=8.0,
+        reference_controls={
+            "route": route,
+            "extent": 8 if fixed else 6,
+            "dyadic_level": 5 if fixed else 2,
+            "maximum_cells": cells,
+            "maximum_cell_terms": terms,
+        },
+    )
+    tolerances = (0.15, 10.0) if fixed else (0.22, 0.25)
+    precision["requests"] = [
+        {
+            "meaning": "return_period_monte_carlo_probability_limit",
+            "absolute_tolerance": tolerance,
+            "discharge": discharge,
+            "interval_mass": 0.8,
+            "side": side,
+            "non_exceedance": None,
+            "log_moment": None,
+        }
+        for side, tolerance in zip(("lower", "upper"), tolerances, strict=True)
+    ]
+    raw = b"Year,Kind,Value,Lower,Upper\n2000,left_censored,,,2\n"
+    result, settings = calculate_from_bytes(raw, _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.plan.return_period_inverse
+    assert audit.completed_count == 3
+    document = report_document(result, settings=settings)
+    ledger = cast(dict[str, object], document["precision_audit"])
+    assert ledger["reference_schema"] == "ffa-precision-reference/5"
+    assert ledger["inverse_reference_reservation"] == {"cells": cells, "cell_terms": terms}
+    assert cast(dict[str, object], ledger["deterministic_reference"])["route"] == route
+    rows = cast(list[dict[str, object]], document["results"])
+    attempts = cast(list[dict[str, object]], ledger["attempts"])
+    checked = cast(list[dict[str, object]], attempts[0]["outputs"])
+    for index, request in enumerate(audit.requests):
+        row = next(
+            row
+            for row in rows
+            if row["meaning"] == request.meaning
+            and row["input_discharge"] == discharge
+            and row["probability_limit_side"] == request.side
+        )
+        assert row["unit"] == "years"
+        assert row["reported_probability_level"] == 0.8
+        assert row["value"] == audit.attempts[0].outputs[index].estimate
+        assert row["precision_state"] == audit.states[index].value
+        reference = cast(dict[str, object], checked[index]["return_period_reference"])
+        assert reference["discharge"] == discharge
+        assert checked[index]["inverse_reference"] is None
+        for endpoint in cast(list[dict[str, object]], reference["endpoints"]):
+            assert "return_period" in endpoint
+            assert "discharge" not in endpoint
+            indicator = cast(dict[str, object], endpoint["indicator"])
+            assert isinstance(cast(dict[str, object], indicator["reciprocal"])["lower"], str)
+            assert isinstance(cast(dict[str, object], indicator["score"])["upper"], str)
+    period = next(row for row in rows if row["meaning"] == ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP)
+    assert period["precision_state"] == "not_assessed"
+
+
+def test_installed_fixed_scale_full_moment_identities() -> None:
+    config = _settings("fixed")
+    config["source_format"] = "classified_systematic_csv"
+    config["source"] = "synthetic single left censor at the reference discharge"
+    config["reference_discharge"] = 2.0
+    cast(dict[str, object], config["proposal"])["gamma"] = 2.0
+    cast(dict[str, object], config["outputs"])["discharges"] = [2.0]
+    precision = cast(dict[str, object], config["precision"])
+    precision.update(
+        mode="fixed_budget_reference/1",
+        maximum_log_ratio=8.0,
+        reference_controls={
+            "route": "fixed_scale_censored_full",
+            "extent": 8,
+            "dyadic_level": 6,
+            "maximum_cells": 1024,
+            "maximum_cell_terms": 6166,
+        },
+    )
+    template = cast(list[dict[str, object]], precision["requests"])[0]
+    precision["requests"] = [
+        template
+        | {
+            "meaning": "posterior_mean_quantile",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "absolute_tolerance": 0.6,
+        },
+        template
+        | {
+            "meaning": "quantile_at_expected_parameters",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "absolute_tolerance": 0.45,
+        },
+        template
+        | {
+            "meaning": "log10_quantile_posterior_moment",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "log_moment": "mean",
+            "absolute_tolerance": 0.08,
+        },
+        template
+        | {
+            "meaning": "log10_quantile_posterior_moment",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "log_moment": "standard_deviation",
+            "absolute_tolerance": 0.1,
+        },
+        template | {"meaning": "return_period_from_expected_aep", "discharge": 2.0, "absolute_tolerance": 0.4},
+    ]
+    raw = b"Year,Kind,Value,Lower,Upper\n2000,left_censored,,,2\n"
+    result, settings = calculate_from_bytes(raw, _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.plan.fixed_scale_moments
+    assert audit.completed_count == 3
+    document = report_document(result, settings=settings)
+    ledger = cast(dict[str, object], document["precision_audit"])
+    assert ledger["reference_schema"] == "ffa-precision-reference/6"
+    assert ledger["inverse_reference_reservation"] == {"cells": 1024, "cell_terms": 6166}
+    assert cast(dict[str, object], ledger["deterministic_reference"])["route"] == "fixed_scale_censored_full"
+    rows = cast(list[dict[str, object]], document["results"])
+    for index, request in enumerate(audit.requests):
+        row = next(
+            row
+            for row in rows
+            if row["meaning"] == request.meaning
+            and row.get("input_probability") == request.non_exceedance
+            and row.get("input_discharge") == request.discharge
+            and row.get("log10_moment_kind") == request.log_moment
+        )
+        checked = audit.attempts[0].outputs[index]
+        assert checked.reference_interval is not None
+        assert row["value"] == checked.estimate
+        assert row["precision_state"] == audit.states[index].value

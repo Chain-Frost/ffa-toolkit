@@ -55,6 +55,34 @@ def normal_quantile_reference(non_exceedance: float) -> ReferenceBounds:
     return ReferenceBounds(lower, upper)
 
 
+def reciprocal_normal_score_reference(period: float) -> tuple[ReferenceBounds, ReferenceBounds]:
+    """Enclose 1/t and Phi^-1(1/t) for the exact stored finite period t>1.
+
+    Invert the smaller tail directly. Do not round a reciprocal to binary64
+    or subtract a rounded near-one probability. Monotonicity lets the upper
+    tail-probability bound determine the lower positive score bound.
+    """
+    if not isfinite(period) or period <= 1:
+        msg = "return period endpoint must be finite and strictly greater than one"
+        raise CensoredReferenceError(msg)
+    a = _Arithmetic()
+    value = _point(period)
+    reciprocal = a.div(_point(1), value)
+    if period == 2:
+        return reciprocal, _point(0)
+    tail = reciprocal if period > 2 else a.div(a.sub(value, _point(1)), value)
+    if not 0 < tail.lower <= tail.upper < Decimal("0.5"):
+        msg = "return period reciprocal Normal tail is unresolved"
+        raise CensoredReferenceError(msg)
+    if a.sf(_point(_MAX_NORMAL_ARGUMENT)).upper > tail.lower:
+        msg = "return period Normal score bracket is unresolved"
+        raise CensoredReferenceError(msg)
+    lower = _search_tail(a, tail.upper, lower_bound=True)
+    upper = _search_tail(a, tail.lower, lower_bound=False)
+    score = ReferenceBounds(upper.copy_negate(), lower.copy_negate()) if period > 2 else ReferenceBounds(lower, upper)
+    return reciprocal, score
+
+
 def _reference_discharge(reference_discharge: float) -> ReferenceBounds:
     if not isfinite(reference_discharge) or reference_discharge <= 0:
         msg = "reference discharge must be positive and finite"

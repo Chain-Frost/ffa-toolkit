@@ -51,7 +51,7 @@ All nested settings keys are explicit; no hidden defaults are selected.
   Inverse acceptance still requires independent endpoint probability bounds.
   The explicit versioned mode `fixed_budget_reference/1` additionally requires
   a `reference_controls` object with exactly these keys:
-  `route` (`fixed_scale_censored`, `fixed_scale_censored_inverse` or `estimated_scale`), integer
+  `route` (the explicit reference routes listed below), integer
   `extent`, `dyadic_level`, `maximum_cells` and `maximum_cell_terms`.
   The fixed route requires known log-SD and at least one included censor;
   the estimated route requires free log-SD. The existing `maximum_log_ratio`
@@ -78,7 +78,7 @@ pass applies only to the audited primary estimate; a different numerical
 result path cannot inherit it. Unrequested outputs remain not_assessed.
 The top-level settings and report schema versions remain /1. The new opt-in
 mode adds a `precision_audit.reference_schema` discriminator
-(`ffa-precision-reference/1`, or `/2` for the fixed-scale inverse route) and complete deterministic reference records
+(`ffa-precision-reference/1` through `/6`, depending on the selected route) and complete deterministic reference records
 with Decimal endpoints encoded as exact strings, including nested scalar
 checks, normalizer and omitted-tail bounds. A refused reference retains
 the plan, every scheduled attempt and reason. Fixed-budget legacy reports
@@ -199,6 +199,42 @@ reference interval and independent replicate checks remain required.
 The estimated-scale upper raw design mean remains undefined for p>0.5.
 This is not the quantile at the expected parameters, a posterior median,
 or an integrated predictive quantile. See [the finite lower mean method note](work/wp06-estimated-scale-lower-means.md).
+
+Select reference_controls.route = "estimated_scale_predictive_inverse"
+with the existing fixed_budget_reference/1 precision mode to request
+estimated-scale predictive quantile precision explicitly. The two-dimensional
+cell and cell-term limits then reserve the initial reference plus both
+endpoint probabilities and complements in a separate grid per requested
+predictive inverse. The distinct ffa-precision-reference/3 ledger preserves
+the ordered complete endpoint probabilities and per-stream decisions.
+The report evaluates predictive upper tails directly by survival.
+Other inverse requests retain their explicit unadmitted states; divergent
+upper design means remain undefined. See [the method note](work/wp06-estimated-predictive-inverse.md).
+
+The estimated_scale_inverse route selects both the above predictive
+inverse checks and estimated-scale posterior design medians/equal-tail
+limits. The design endpoint request retains the complete design
+non-exceedance level and ordered comparison parameters in the distinct
+ffa-precision-reference/4 ledger. Older route discriminators and
+serialization remain unchanged. See [the method note](work/wp06-estimated-design-inverse.md).
+Return-period inverse outputs remain unadmitted.
+
+For posterior return-period limits, select fixed_scale_censored_period_inverse
+or estimated_scale_period_inverse explicitly, matching the admitted model scale.
+These routes preserve their preceding inverse capabilities and add return-period
+limits at configured positive discharges, with tolerance in years. The distinct
+ffa-precision-reference/5 ledger identifies endpoint periods, fixed discharge,
+direct reciprocal/Normal-score intervals, complete probability bounds and
+per-stream checks. Existing /1-/4 report shapes are preserved when disabled.
+See [the period-limit method note](work/wp06-return-period-inverse.md).
+
+For the complete admitted fixed-scale censored scalar and inverse set,
+select fixed_scale_censored_full explicitly. The reference ledger /6 adds
+the complete known-scale transformed moment admission, while preserving
+all previous inverse gates. Log-space audit estimates replay the same
+primary stream and replace only already-defined matching log moments.
+See [the method note](work/wp06-fixed-scale-moments.md); no other model
+inherits these precision criteria.
 
 ## Fixed-shape GEV and LP3
 

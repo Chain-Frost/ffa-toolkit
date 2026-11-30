@@ -2,8 +2,9 @@
 
 from dataclasses import replace
 from decimal import Decimal
+from fractions import Fraction
 from hashlib import sha256
-from math import erfc, exp, fsum, log, pi, sqrt
+from math import erfc, exp, fsum, isclose, log, pi, sqrt
 from statistics import NormalDist
 from unittest.mock import patch
 
@@ -423,3 +424,198 @@ def test_prepared_partition_exact_replay_and_identity() -> None:
         )
     with pytest.raises(CensoredReferenceError, match="duplicate reference requests"):
         prepared.evaluate((requests[0], requests[0]))
+
+
+def test_fixed_censored_return_period_limits_use_direct_beta_reference() -> None:
+    model, proposal, provenance, plan = _audit_inputs()
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    plan = replace(
+        plan,
+        fixed_scale_inverse=True,
+        return_period_inverse=True,
+        censored_reference_controls=replace(controls, dyadic_level=6, maximum_cells=3072, maximum_cell_terms=15162),
+    )
+    requests = (
+        PrecisionRequest(
+            meaning=ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+            discharge=2.0,
+            interval_mass=0.8,
+            side="lower",
+            absolute_tolerance=0.15,
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+            discharge=2.0,
+            interval_mass=0.8,
+            side="upper",
+            absolute_tolerance=10.0,
+        ),
+    )
+    audit = importance_precision.audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == 3
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 2
+    assert isclose(audit.critical_value, -NormalDist().inv_cdf(plan.alpha / 16), rel_tol=1e-14, abs_tol=0.0)
+    reservation = audit.inverse_reference_reservation
+    assert reservation is not None
+    assert (reservation.cells, reservation.cell_terms) == (3072, 15162)
+    for index, (population, primary) in enumerate(
+        ((1.4624752955742646, 1.461173230784279), (19.486832980505127, 19.99903316677823))
+    ):
+        first = audit.attempts[0].outputs[index]
+        assert first.estimate is not None
+        assert isclose(first.estimate, primary, rel_tol=1e-12, abs_tol=0.0)
+        assert first.window is not None
+        assert first.window.contains(population)
+        reference = first.return_period_reference
+        assert reference is not None
+        assert reference.discharge == 2.0
+        assert reference.survival == (index == 1)
+        assert first.inverse_reference is None
+        assert audit.censored_reference is not None
+        assert reference.evidence.normalizer == audit.censored_reference.reference.normalizer
+        target = Decimal(1 - requests[index].inverse_level if reference.survival else requests[index].inverse_level)
+        for side, endpoint in enumerate(reference.endpoints):
+            p = 1 / Fraction(endpoint.return_period)
+            oracle = 2 * p - p**2 if reference.survival else (1 - p) ** 2
+            assert endpoint.probability is not None
+            bounds = endpoint.probability
+            assert Fraction(bounds.lower) <= oracle <= Fraction(bounds.upper)
+            below = (side == 0) != reference.survival
+            assert bounds.upper < target if below else bounds.lower > target
+            for attempt in audit.attempts[1:]:
+                output = attempt.outputs[index]
+                assert output.return_period_reference == reference
+                checked = output.return_period_endpoint_checks[side]
+                assert checked.return_period == endpoint.return_period
+                assert checked.state == PrecisionState.CONDITIONAL_PASS
+                check = checked.scalar_check
+                assert check is not None
+                assert check.interval is not None
+                assert check.reference == bounds
+                assert Decimal(check.interval.lower) <= bounds.lower
+                assert bounds.upper <= Decimal(check.interval.upper)
+                assert Decimal(check.interval.upper) < target if below else Decimal(check.interval.lower) > target
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    for smaller in (replace(controls, maximum_cells=3071), replace(controls, maximum_cell_terms=15161)):
+        with patch.object(importance_precision, "independent_importance_sample") as sampler:
+            refused = importance_precision.audit_lognormal_precision(
+                model=model,
+                proposal=proposal,
+                provenance=provenance,
+                plan=replace(plan, censored_reference_controls=smaller),
+                requests=requests,
+            )
+        sampler.assert_not_called()
+        assert refused.attempted_count == 0
+        assert refused.states == (PrecisionState.INDETERMINATE,) * 2
+        assert tuple(attempt.seed for attempt in refused.attempts) == plan.seeds
+    old_route = importance_precision.audit_lognormal_precision(
+        model=model,
+        proposal=proposal,
+        provenance=provenance,
+        plan=replace(plan, return_period_inverse=False),
+        requests=requests,
+    )
+    assert old_route.attempted_count == 0
+    assert old_route.states == (PrecisionState.INDETERMINATE,) * 2
+
+
+def test_fixed_scale_full_route_scalar_moments_against_analytic_reference() -> None:
+    model, proposal, provenance, plan = _audit_inputs()
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    plan = replace(
+        plan,
+        fixed_scale_inverse=True,
+        return_period_inverse=True,
+        fixed_scale_moments=True,
+        censored_reference_controls=replace(controls, dyadic_level=8, maximum_cells=4096, maximum_cell_terms=24598),
+    )
+    requests = (
+        PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=0.6),
+        PrecisionRequest(
+            meaning=ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS, non_exceedance=0.9, absolute_tolerance=0.45
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+            non_exceedance=0.9,
+            log_moment="mean",
+            absolute_tolerance=0.08,
+        ),
+        PrecisionRequest(
+            meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+            non_exceedance=0.9,
+            log_moment="standard_deviation",
+            absolute_tolerance=0.10,
+        ),
+        PrecisionRequest(meaning=ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP, discharge=2.0, absolute_tolerance=0.4),
+    )
+    audit = importance_precision.audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=provenance, plan=plan, requests=requests
+    )
+    assert audit.completed_count == 3
+    assert audit.states == (PrecisionState.CONDITIONAL_PASS,) * 5
+    assert isclose(audit.critical_value, -NormalDist().inv_cdf(plan.alpha / 24), rel_tol=1e-14, abs_tol=0.0)
+    reservation = audit.inverse_reference_reservation
+    assert reservation is not None
+    assert (reservation.cells, reservation.cell_terms) == (4096, 24598)
+    bound = audit.censored_reference
+    assert bound is not None
+    assert bound.reference.reserved_cell_terms == 24598
+    assert len(bound.reference.values) == 4
+    expected = (
+        "5.69556394322275",
+        "4.0980414422184",
+        "0.6125763459723905",
+        "0.3585731852814924",
+        "3",
+    )
+    primary = (5.751079171711848, 4.12565229256654, 0.6154926231080742, 0.36391091001358616, 2.963806540227538)
+    for index, (oracle, replay) in enumerate(zip(expected, primary, strict=True)):
+        first = audit.attempts[0].outputs[index]
+        reference = first.reference_interval
+        assert reference is not None
+        assert reference.contains(Decimal(oracle))
+        assert first.estimate is not None
+        assert isclose(first.estimate, replay, rel_tol=1e-12, abs_tol=0.0)
+        window = first.window
+        assert window is not None
+        assert Decimal(window.lower) <= reference.lower <= reference.upper <= Decimal(window.upper)
+        for attempt in audit.attempts[1:]:
+            output = attempt.outputs[index]
+            assert output.reference_interval == reference
+            assert output.integration_interval is not None
+            assert window.contains(output.integration_interval.lower)
+            assert window.contains(output.integration_interval.upper)
+            assert len(output.scalar_checks) == (2 if index == 3 else 1)
+            for check in output.scalar_checks:
+                assert isinstance(check.reference, ReferenceBounds)
+                assert check.interval is not None
+                assert Decimal(check.interval.lower) <= check.reference.lower
+                assert check.reference.upper <= Decimal(check.interval.upper)
+    controls = plan.censored_reference_controls
+    assert controls is not None
+    with patch.object(importance_precision, "independent_importance_sample") as sampler:
+        refused = importance_precision.audit_lognormal_precision(
+            model=model,
+            proposal=proposal,
+            provenance=provenance,
+            plan=replace(plan, censored_reference_controls=replace(controls, maximum_cell_terms=24597)),
+            requests=requests,
+        )
+    sampler.assert_not_called()
+    assert refused.states == (PrecisionState.INDETERMINATE,) * 5
+    assert refused.attempted_count == 0
+    old_route = importance_precision.audit_lognormal_precision(
+        model=model,
+        proposal=proposal,
+        provenance=provenance,
+        plan=replace(plan, fixed_scale_moments=False),
+        requests=requests,
+    )
+    assert old_route.states == (PrecisionState.INDETERMINATE,) * 5
+    assert old_route.attempted_count == 0

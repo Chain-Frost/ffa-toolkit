@@ -1,0 +1,645 @@
+{
+  "schema": "issue13-bounded-shape-reference/1",
+  "specification": "8bcb5a29c605b5e12d3193f31c64a98fe42944dc",
+  "reference_source_head": "eb40057bcbfaab1d35403b8485725c3e8a909cc3",
+  "reference_source_tree": "b87962cc00c744e851d6b839a3e88c5173e40a31",
+  "reference_run": 46344397981,
+  "reference_job": 141603206956,
+  "method": "Independent eta/logit Gauss-Hermite and split conditional-location Gauss-Legendre; coarse 32/64 radius14, refined 56/96 radius16. Cross-check original-coordinate WP06 scalar quadrature. Actual reference-only hosted execution before actual Toolkit sampler invocation.",
+  "cases": {
+    "gev": {
+      "case": "gev",
+      "coarse": {
+        "at_mean": {
+          "influence": 0,
+          "probability": null,
+          "reference": 5.105321687812269
+        },
+        "cov_0_0": {
+          "influence": 0.004399711547635046,
+          "probability": null,
+          "reference": 0.0508566128785639
+        },
+        "cov_0_1": {
+          "influence": 0.0013290846441384489,
+          "probability": null,
+          "reference": 0.014149174586936259
+        },
+        "cov_0_2": {
+          "influence": 0.0006244573065456139,
+          "probability": null,
+          "reference": 0.008187670536424175
+        },
+        "cov_1_1": {
+          "influence": 0.0013899191568030093,
+          "probability": null,
+          "reference": 0.0232520287286535
+        },
+        "cov_1_2": {
+          "influence": 0.0003368868848638563,
+          "probability": null,
+          "reference": -0.0009261467594838212
+        },
+        "cov_2_2": {
+          "influence": 0.00022298794260317616,
+          "probability": null,
+          "reference": 0.011049043442892398
+        },
+        "design_lower": {
+          "influence": 0.13370223412177584,
+          "probability": 0.1,
+          "reference": 4.4538161873019595
+        },
+        "design_median": {
+          "influence": 0.3032350948405358,
+          "probability": 0.5,
+          "reference": 5.107559647648439
+        },
+        "design_upper": {
+          "influence": 0.06681247541063681,
+          "probability": 0.9,
+          "reference": 5.894673717636438
+        },
+        "evidence": {
+          "influence": 0.0001509289300069451,
+          "probability": null,
+          "reference": 0.026623014878148478
+        },
+        "expected_aep": {
+          "influence": 0.007853089622028504,
+          "probability": null,
+          "reference": 0.289477121446866
+        },
+        "expected_f": {
+          "influence": 0.007853089622028506,
+          "probability": null,
+          "reference": 0.7105228785531339
+        },
+        "mean_0": {
+          "influence": 0.05124293796735257,
+          "probability": null,
+          "reference": 2.98624955707169
+        },
+        "mean_1": {
+          "influence": 0.029671452813478584,
+          "probability": null,
+          "reference": -0.05980952610110704
+        },
+        "mean_2": {
+          "influence": 0.013724781632586478,
+          "probability": null,
+          "reference": -0.00027162698335811636
+        },
+        "predictive": {
+          "influence": 0.00292791544077244,
+          "probability": 0.09999999999999998,
+          "reference": 5.162205462258694
+        },
+        "raw_mean": {
+          "influence": 0.3383033417622044,
+          "probability": null,
+          "reference": 5.148065409517736
+        }
+      },
+      "normalizers": [
+        0.026623014878148478,
+        0.026623014878148443
+      ],
+      "numpy": "2.4.6",
+      "python": "3.11.18",
+      "refined": {
+        "at_mean": {
+          "influence": 0,
+          "probability": null,
+          "reference": 5.105321687812275
+        },
+        "cov_0_0": {
+          "influence": 0.004399711547647849,
+          "probability": null,
+          "reference": 0.050856612878563176
+        },
+        "cov_0_1": {
+          "influence": 0.0013290846441396877,
+          "probability": null,
+          "reference": 0.014149174586935988
+        },
+        "cov_0_2": {
+          "influence": 0.0006244573065455055,
+          "probability": null,
+          "reference": 0.00818767053642349
+        },
+        "cov_1_1": {
+          "influence": 0.0013899191568033402,
+          "probability": null,
+          "reference": 0.023252028728653992
+        },
+        "cov_1_2": {
+          "influence": 0.0003368868848638724,
+          "probability": null,
+          "reference": -0.0009261467594838903
+        },
+        "cov_2_2": {
+          "influence": 0.00022298794260315922,
+          "probability": null,
+          "reference": 0.011049043442892167
+        },
+        "design_lower": {
+          "influence": 0.13370223694374042,
+          "probability": 0.1,
+          "reference": 4.45381618990968
+        },
+        "design_median": {
+          "influence": 0.30323509484053734,
+          "probability": 0.5,
+          "reference": 5.1075595225567865
+        },
+        "design_upper": {
+          "influence": 0.06681302536468889,
+          "probability": 0.9,
+          "reference": 5.894675747518721
+        },
+        "evidence": {
+          "influence": 0.0001509289300069492,
+          "probability": null,
+          "reference": 0.026623014878148443
+        },
+        "expected_aep": {
+          "influence": 0.00785308962202865,
+          "probability": null,
+          "reference": 0.28947712144686727
+        },
+        "expected_f": {
+          "influence": 0.007853089622028638,
+          "probability": null,
+          "reference": 0.710522878553133
+        },
+        "mean_0": {
+          "influence": 0.05124293796734597,
+          "probability": null,
+          "reference": 2.9862495570716936
+        },
+        "mean_1": {
+          "influence": 0.029671452813478723,
+          "probability": null,
+          "reference": -0.05980952610110711
+        },
+        "mean_2": {
+          "influence": 0.013724781632586317,
+          "probability": null,
+          "reference": -0.00027162698335736154
+        },
+        "predictive": {
+          "influence": 0.0029279154414148475,
+          "probability": 0.09999999999999998,
+          "reference": 5.162205462248134
+        },
+        "raw_mean": {
+          "influence": 0.3383033417622026,
+          "probability": null,
+          "reference": 5.148065409517742
+        }
+      },
+      "scipy": "1.16.3",
+      "tail_bounds_over_z_squared": [
+        1.573020338504824e-10,
+        5.0361792037152535e-21
+      ]
+    },
+    "lp3-positive": {
+      "case": "lp3-positive",
+      "coarse": {
+        "at_mean": {
+          "influence": 0,
+          "probability": null,
+          "reference": 7.956514365872099
+        },
+        "cov_0_0": {
+          "influence": 0.005539793365300092,
+          "probability": null,
+          "reference": 0.04956673274388981
+        },
+        "cov_0_1": {
+          "influence": 0.0014965029043858978,
+          "probability": null,
+          "reference": 0.013092210870200313
+        },
+        "cov_0_2": {
+          "influence": 0.0007194579462690082,
+          "probability": null,
+          "reference": 0.007447234420557841
+        },
+        "cov_1_1": {
+          "influence": 0.0014220980332311066,
+          "probability": null,
+          "reference": 0.02290325444602143
+        },
+        "cov_1_2": {
+          "influence": 0.000353877784619716,
+          "probability": null,
+          "reference": -0.001339337279399538
+        },
+        "cov_2_2": {
+          "influence": 0.0002362573317985223,
+          "probability": null,
+          "reference": 0.010838823363630064
+        },
+        "design_lower": {
+          "influence": 0.08628653439973319,
+          "probability": 0.1,
+          "reference": 5.193543263398567
+        },
+        "design_median": {
+          "influence": 0.33577828738589915,
+          "probability": 0.5,
+          "reference": 7.95537331145328
+        },
+        "design_upper": {
+          "influence": 0.10016621311612041,
+          "probability": 0.9,
+          "reference": 12.782666879069346
+        },
+        "evidence": {
+          "influence": 0.000005060100745165703,
+          "probability": null,
+          "reference": 0.0038402624041864227
+        },
+        "expected_aep": {
+          "influence": 0.004143069652627668,
+          "probability": null,
+          "reference": 0.1663853562827725
+        },
+        "expected_f": {
+          "influence": 0.004143069652627669,
+          "probability": null,
+          "reference": 0.8336146437172276
+        },
+        "log_mean": {
+          "influence": 0.025033799563271376,
+          "probability": null,
+          "reference": 0.906999001605005
+        },
+        "log_var": {
+          "influence": 0.0010632608735101502,
+          "probability": null,
+          "reference": 0.02352747787174658
+        },
+        "lower_raw_mean": {
+          "influence": 0.05402571297011778,
+          "probability": null,
+          "reference": 0.7245069126534899
+        },
+        "mean_0": {
+          "influence": 0.06042609103192794,
+          "probability": null,
+          "reference": 0.08106847458120629
+        },
+        "mean_1": {
+          "influence": 0.03127731179722742,
+          "probability": null,
+          "reference": -0.029886138993031972
+        },
+        "mean_2": {
+          "influence": 0.014920631511836544,
+          "probability": null,
+          "reference": 0.9167479411608866
+        },
+        "predictive": {
+          "influence": 0.0022823926205370066,
+          "probability": 0.09999999999999998,
+          "reference": 8.279629469715587
+        }
+      },
+      "normalizers": [
+        0.0038402624041864227,
+        0.003840262404186396
+      ],
+      "numpy": "2.4.6",
+      "python": "3.11.18",
+      "refined": {
+        "at_mean": {
+          "influence": 0,
+          "probability": null,
+          "reference": 7.956514365872097
+        },
+        "cov_0_0": {
+          "influence": 0.005539793365268323,
+          "probability": null,
+          "reference": 0.04956673274388497
+        },
+        "cov_0_1": {
+          "influence": 0.0014965029043597252,
+          "probability": null,
+          "reference": 0.013092210870202656
+        },
+        "cov_0_2": {
+          "influence": 0.0007194579462641334,
+          "probability": null,
+          "reference": 0.007447234420556118
+        },
+        "cov_1_1": {
+          "influence": 0.0014220980332086183,
+          "probability": null,
+          "reference": 0.0229032544460196
+        },
+        "cov_1_2": {
+          "influence": 0.00035387778461519226,
+          "probability": null,
+          "reference": -0.0013393372793985747
+        },
+        "cov_2_2": {
+          "influence": 0.00023625733179811716,
+          "probability": null,
+          "reference": 0.010838823363629506
+        },
+        "design_lower": {
+          "influence": 0.08628653441917553,
+          "probability": 0.1,
+          "reference": 5.1935432635673395
+        },
+        "design_median": {
+          "influence": 0.3357782873858473,
+          "probability": 0.5,
+          "reference": 7.955373309863246
+        },
+        "design_upper": {
+          "influence": 0.10016621652455014,
+          "probability": 0.9,
+          "reference": 12.782666810885052
+        },
+        "evidence": {
+          "influence": 0.000005060100745162576,
+          "probability": null,
+          "reference": 0.003840262404186396
+        },
+        "expected_aep": {
+          "influence": 0.004143069652626124,
+          "probability": null,
+          "reference": 0.16638535628277132
+        },
+        "expected_f": {
+          "influence": 0.004143069652626124,
+          "probability": null,
+          "reference": 0.8336146437172287
+        },
+        "log_mean": {
+          "influence": 0.02503379956326997,
+          "probability": null,
+          "reference": 0.906999001605004
+        },
+        "log_var": {
+          "influence": 0.0010632608735098685,
+          "probability": null,
+          "reference": 0.0235274778717463
+        },
+        "lower_raw_mean": {
+          "influence": 0.054025712969668856,
+          "probability": null,
+          "reference": 0.7245069126534773
+        },
+        "mean_0": {
+          "influence": 0.06042609103184873,
+          "probability": null,
+          "reference": 0.08106847458120048
+        },
+        "mean_1": {
+          "influence": 0.031277311797153276,
+          "probability": null,
+          "reference": -0.029886138993028326
+        },
+        "mean_2": {
+          "influence": 0.014920631511823264,
+          "probability": null,
+          "reference": 0.9167479411608841
+        },
+        "predictive": {
+          "influence": 0.0022823926205364684,
+          "probability": 0.09999999999999998,
+          "reference": 8.279629469715555
+        }
+      },
+      "scipy": "1.16.3",
+      "tail_bounds_over_z_squared": [
+        7.560090709587844e-9,
+        2.42043733814767e-19
+      ]
+    },
+    "lp3-negative": {
+      "case": "lp3-negative",
+      "coarse": {
+        "at_mean": {
+          "influence": 0,
+          "probability": null,
+          "reference": 5.509708046783711
+        },
+        "cov_0_0": {
+          "influence": 0.003106909323490832,
+          "probability": null,
+          "reference": 0.04490681588624944
+        },
+        "cov_0_1": {
+          "influence": 0.0010153995482885033,
+          "probability": null,
+          "reference": 0.01199322704792683
+        },
+        "cov_0_2": {
+          "influence": 0.0005047663107461669,
+          "probability": null,
+          "reference": 0.006881139049510894
+        },
+        "cov_1_1": {
+          "influence": 0.0013528011851262824,
+          "probability": null,
+          "reference": 0.022267648193255902
+        },
+        "cov_1_2": {
+          "influence": 0.00033069279067499114,
+          "probability": null,
+          "reference": -0.0013557405576803782
+        },
+        "cov_2_2": {
+          "influence": 0.00021974483656691556,
+          "probability": null,
+          "reference": 0.010798013351230146
+        },
+        "design_lower": {
+          "influence": 0.1367933788986114,
+          "probability": 0.1,
+          "reference": 3.767145010978114
+        },
+        "design_median": {
+          "influence": 0.3213555745777665,
+          "probability": 0.5,
+          "reference": 5.471346563251758
+        },
+        "design_upper": {
+          "influence": 0.051981947366344435,
+          "probability": 0.9,
+          "reference": 8.438933671658509
+        },
+        "evidence": {
+          "influence": 0.000018570406959715147,
+          "probability": null,
+          "reference": 0.008066158676247291
+        },
+        "expected_aep": {
+          "influence": 0.007862135002818502,
+          "probability": null,
+          "reference": 0.1174779548738742
+        },
+        "expected_f": {
+          "influence": 0.007862135002818503,
+          "probability": null,
+          "reference": 0.8825220451261258
+        },
+        "log_mean": {
+          "influence": 0.018993176672788232,
+          "probability": null,
+          "reference": 0.7460325399105151
+        },
+        "log_var": {
+          "influence": 0.0005170161285929429,
+          "probability": null,
+          "reference": 0.018863006211479617
+        },
+        "lower_raw_mean": {
+          "influence": 0.02062767817146411,
+          "probability": null,
+          "reference": 0.552904799362705
+        },
+        "mean_0": {
+          "influence": 0.04391704048903916,
+          "probability": null,
+          "reference": -0.052597619252086794
+        },
+        "mean_1": {
+          "influence": 0.03034505844768056,
+          "probability": null,
+          "reference": -0.07301741937970395
+        },
+        "mean_2": {
+          "influence": 0.013896112872517232,
+          "probability": null,
+          "reference": -0.9021544448010309
+        },
+        "predictive": {
+          "influence": 0.006627553362936609,
+          "probability": 0.09999999999999998,
+          "reference": 5.8082709620194795
+        }
+      },
+      "normalizers": [
+        0.008066158676247291,
+        0.008066158677271756
+      ],
+      "numpy": "2.4.6",
+      "python": "3.11.18",
+      "refined": {
+        "at_mean": {
+          "influence": 0,
+          "probability": null,
+          "reference": 5.509708046502444
+        },
+        "cov_0_0": {
+          "influence": 0.0031069093565410364,
+          "probability": null,
+          "reference": 0.044906815917665516
+        },
+        "cov_0_1": {
+          "influence": 0.0010153995768895656,
+          "probability": null,
+          "reference": 0.011993227001441257
+        },
+        "cov_0_2": {
+          "influence": 0.0005047662869376167,
+          "probability": null,
+          "reference": 0.0068811389896809025
+        },
+        "cov_1_1": {
+          "influence": 0.0013528011515561644,
+          "probability": null,
+          "reference": 0.022267648278703072
+        },
+        "cov_1_2": {
+          "influence": 0.00033069280581620434,
+          "probability": null,
+          "reference": -0.0013557405469756276
+        },
+        "cov_2_2": {
+          "influence": 0.0002197448385477774,
+          "probability": null,
+          "reference": 0.01079801332356731
+        },
+        "design_lower": {
+          "influence": 0.13679337873575032,
+          "probability": 0.1,
+          "reference": 3.7671450118098675
+        },
+        "design_median": {
+          "influence": 0.32135557520073127,
+          "probability": 0.5,
+          "reference": 5.47134656884814
+        },
+        "design_upper": {
+          "influence": 0.05198196075115079,
+          "probability": 0.9,
+          "reference": 8.438933741742444
+        },
+        "evidence": {
+          "influence": 0.000018570407126559943,
+          "probability": null,
+          "reference": 0.008066158677271756
+        },
+        "expected_aep": {
+          "influence": 0.007862134922234495,
+          "probability": null,
+          "reference": 0.11747795544306122
+        },
+        "expected_f": {
+          "influence": 0.007862134922234493,
+          "probability": null,
+          "reference": 0.8825220445569388
+        },
+        "log_mean": {
+          "influence": 0.018993176750387954,
+          "probability": null,
+          "reference": 0.7460325399073945
+        },
+        "log_var": {
+          "influence": 0.0005170161286845085,
+          "probability": null,
+          "reference": 0.018863006205192503
+        },
+        "lower_raw_mean": {
+          "influence": 0.02062767798942875,
+          "probability": null,
+          "reference": 0.5529047995052497
+        },
+        "mean_0": {
+          "influence": 0.04391704023452204,
+          "probability": null,
+          "reference": -0.05259761918621634
+        },
+        "mean_1": {
+          "influence": 0.030345058678725445,
+          "probability": null,
+          "reference": -0.07301741950167003
+        },
+        "mean_2": {
+          "influence": 0.013896112924851812,
+          "probability": null,
+          "reference": -0.9021544447272453
+        },
+        "predictive": {
+          "influence": 0.006627553488908156,
+          "probability": 0.09999999999999998,
+          "reference": 5.808270964430576
+        }
+      },
+      "scipy": "1.16.3",
+      "tail_bounds_over_z_squared": [
+        1.7136230110993328e-9,
+        5.486332476487367e-20
+      ]
+    }
+  }
+}

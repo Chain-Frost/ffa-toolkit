@@ -7,6 +7,11 @@ from math import exp, inf
 import pytest
 
 from ffa_methods.censored_reference import CensoredReferenceError, CensorEvent, ReferenceBounds
+from ffa_methods.estimated_inverse_reference import (
+    estimated_scale_design_reference,
+    estimated_scale_predictive_reference,
+)
+from ffa_methods.estimated_scale_design import EstimatedDesignIndicator
 from ffa_methods.estimated_scale_log_moments import centered_log10_sd_reference
 from ffa_methods.estimated_scale_reference import (
     EstimatedScaleControls,
@@ -17,6 +22,7 @@ from ffa_methods.estimated_scale_reference import (
     estimated_scale_reference,
     reciprocal_probability_reference,
 )
+from ffa_methods.return_period_reference import estimated_scale_return_period_reference
 
 
 def _controls(level: int = 0, extent: int = 4) -> EstimatedScaleControls:
@@ -246,3 +252,106 @@ def test_finite_lower_design_mean_reference_and_full_tail() -> None:
 def test_lower_design_mean_reference_rejects_undefined_scope(probability: float | None) -> None:
     with pytest.raises(CensoredReferenceError, match="finite lower design mean"):
         EstimatedScaleRequest(kind=EstimatedScaleKind.LOWER_DESIGN_MEAN, non_exceedance=probability)
+
+
+def test_estimated_predictive_endpoints_against_correlated_reference() -> None:
+    # Full prior-coordinate independent Gauss-Hermite integration, orders
+    # 64/96/128/192, of both exact densities and all three censor factors.
+    cases = (
+        (0.2, 0.5, False, "0.05886303835176779", "0.2530213632534273"),
+        (15.0, 50.0, True, "0.005881582098064003", "0.00024224856168963385"),
+    )
+    controls = EstimatedScaleControls(extent=6, dyadic_level=1, maximum_cells=576, maximum_cell_terms=6000)
+    for lower, upper, survival, low, high in cases:
+        result = estimated_scale_predictive_reference(_mixed(), controls, lower=lower, upper=upper, survival=survival)
+        assert result.survival == survival
+        assert result.evidence.omitted_mass.upper > 0
+        assert result.evidence.normalizer.contains(Decimal("0.04558181890491387"))
+        assert tuple(endpoint.discharge for endpoint in result.endpoints) == (lower, upper)
+        for endpoint, expected in zip(result.endpoints, (low, high), strict=True):
+            assert endpoint.location_threshold is None
+            assert endpoint.probability is not None
+            assert endpoint.probability.contains(Decimal(expected))
+            assert endpoint.probability.lower > 0
+
+
+@pytest.mark.parametrize(("lower", "upper"), [(0.0, 1.0), (1.0, 1.0), (2.0, 1.0), (1.0, inf)])
+def test_estimated_predictive_invalid_endpoint_refusal(lower: float, upper: float) -> None:
+    with pytest.raises(CensoredReferenceError, match="positive ordered endpoints"):
+        estimated_scale_predictive_reference(_mixed(), _controls(), lower=lower, upper=upper, survival=True)
+
+
+def test_estimated_design_endpoints_against_correlated_reference() -> None:
+    # Independent conditional-prior mu quadrature, eta Gauss-Hermite.
+    cases = (
+        (0.1, 0.2, 0.5, False, "0.12266472752432336", "0.9768067876593839"),
+        (0.9, 3.0, 5.0, True, "0.6489579098151508", "0.17053471690268207"),
+        (0.5, 0.8, 1.2, False, "0.2419300257522817", "0.7377667779824156"),
+    )
+    controls = EstimatedScaleControls(extent=6, dyadic_level=1, maximum_cells=576, maximum_cell_terms=7000)
+    for p, lower, upper, survival, low, high in cases:
+        result = estimated_scale_design_reference(
+            _mixed(), controls, lower=lower, upper=upper, survival=survival, design_non_exceedance=p
+        )
+        assert result.design_non_exceedance == p
+        assert result.survival == survival
+        assert result.evidence.omitted_mass.upper > 0
+        assert result.evidence.normalizer.contains(Decimal("0.04558181890491387"))
+        assert tuple(endpoint.discharge for endpoint in result.endpoints) == (lower, upper)
+        for endpoint, expected in zip(result.endpoints, (low, high), strict=True):
+            assert endpoint.indicator.survival == survival
+            assert endpoint.probability is not None
+            assert endpoint.probability.contains(Decimal(expected))
+
+
+def test_estimated_design_indicator_unresolved_draw_and_direct_survival() -> None:
+    indicator = EstimatedDesignIndicator(
+        score=ReferenceBounds(Decimal(1), Decimal(1)),
+        log_threshold=ReferenceBounds(Decimal("0.9"), Decimal("1.1")),
+        survival=False,
+    )
+    assert indicator.sample_values(((-2.0, 0.0), (2.0, 0.0))) == (1.0, 0.0)
+    assert replace(indicator, survival=True).sample_values(((-2.0, 0.0), (2.0, 0.0))) == (0.0, 1.0)
+    with pytest.raises(CensoredReferenceError, match="sampled design indicator unresolved"):
+        indicator.sample_values(((0.0, 0.0),))
+    with pytest.raises(CensoredReferenceError, match="finite two-coordinate draws"):
+        indicator.sample_values(((0.0,),))
+    # At exactly p=.5 the scale term is identically zero, including extreme eta.
+    median = replace(indicator, score=ReferenceBounds(Decimal(0), Decimal(0)))
+    assert median.sample_values(((0.0, 1000.0), (2.0, -1000.0))) == (1.0, 0.0)
+
+
+@pytest.mark.parametrize(("q", "p"), [(0.0, 0.5), (1.0, 1.0), (inf, 0.9), (1.0, None)])
+def test_estimated_design_reference_identity_refusal(q: float, p: float | None) -> None:
+    with pytest.raises(CensoredReferenceError, match="design endpoint requires"):
+        EstimatedScaleRequest(kind=EstimatedScaleKind.DESIGN_CDF, argument=q, non_exceedance=p)
+
+
+def test_correlated_return_period_reference_contains_independent_probabilities() -> None:
+    # Independent eta-first split-location Gauss-Legendre integration
+    # at orders 64/96/128/192, with both exact densities and all censor factors.
+    cases = (
+        (2.0, 4.0, False, "0.012549736931297557", "0.445316111275312"),
+        (5.0, 100.0, True, "0.3660658995394131", "0.000022975312459378334"),
+    )
+    controls = EstimatedScaleControls(extent=6, dyadic_level=1, maximum_cells=576, maximum_cell_terms=7000)
+    for lower, upper, survival, low, high in cases:
+        reference = estimated_scale_return_period_reference(
+            _mixed(), controls, discharge=2.0, lower=lower, upper=upper, survival=survival
+        )
+        assert reference.survival == survival
+        assert reference.discharge == 2.0
+        assert reference.evidence.normalizer.contains(Decimal("0.04558181890491387"))
+        assert tuple(endpoint.return_period for endpoint in reference.endpoints) == (lower, upper)
+        for endpoint, oracle in zip(reference.endpoints, (low, high), strict=True):
+            assert endpoint.probability is not None
+            assert endpoint.probability.contains(Decimal(oracle))
+            assert endpoint.indicator.request.survival == survival
+
+
+@pytest.mark.parametrize(("lower", "upper"), [(1.0, 2.0), (2.0, 2.0), (3.0, 2.0), (2.0, inf)])
+def test_return_period_endpoint_support_refusal(lower: float, upper: float) -> None:
+    with pytest.raises(CensoredReferenceError, match="strictly greater than one"):
+        estimated_scale_return_period_reference(
+            _mixed(), _controls(), discharge=2.0, lower=lower, upper=upper, survival=False
+        )

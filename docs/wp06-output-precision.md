@@ -589,3 +589,47 @@ improvements, and adaptive stopping under a separately justified
 policy remain WP06 tasks. New model bindings owned under #8/#9/#10
 do not inherit this qualification. Agent F independently checks
 posterior outputs; coordinator owns integration and endpoint CI.
+
+### Estimated-scale predictive inverse precision (separate candidate)
+
+See [the estimated-scale predictive inverse specification](work/wp06-estimated-predictive-inverse.md).
+The explicit estimated_scale_predictive_inverse route extends the existing
+estimated-scale systematic lognormal reference only to predictive quantiles.
+It retains the four-bound audit policy, full direct CDF/SF endpoint
+enclosures and predeclared aggregate grid budget. Posterior design and
+return-period inverses are not admitted by this route. No new model,
+tolerance, native equivalence or adaptive stopping policy is implied.
+
+### Estimated-scale posterior design inverse precision (separate candidate)
+
+See [the estimated-scale design inverse specification](work/wp06-estimated-design-inverse.md).
+The explicit estimated_scale_inverse route admits the predictive outputs
+of the narrower route and posterior design medians/equal-tail limits.
+The design indicator compares mu+Phi^-1(p) exp(eta) against the directed
+log-discharge threshold; ambiguous individual draws refuse. Unresolved
+reference cells retain both possibilities. Full omitted-tail probability
+bounds, complement tightening, strict orientation and simultaneous
+replicate containment remain required. Return-period inverses are
+not admitted by this increment.
+
+### Posterior return-period inverse precision (separate candidate)
+
+See [the return-period inverse specification](work/wp06-return-period-inverse.md).
+The new explicit fixed_scale_censored_period_inverse and estimated_scale_period_inverse
+routes add posterior return-period probability limits at a fixed discharge,
+not the reciprocal of expected AEP. Endpoint units are years. Bound the
+exact reciprocal Normal score, compare the two original lognormal coordinates,
+and require the same complete strict endpoint and independent replicate
+containment. Previous routes and ledger schemas stay unchanged. No wider
+model admission or native qualification.
+
+### Full fixed-scale censored scalar precision (separate candidate)
+
+See [the fixed-scale scalar specification](work/wp06-fixed-scale-moments.md).
+The explicit fixed_scale_censored_full route retains the preceding inverse
+and period-limit checks, and admits the finite raw design mean, quantile at
+mean location, log10 design mean and SD, and reciprocal expected AEP.
+Use the independently enclosed location moments, directed Normal-score
+transforms and full independent replicate intervals. Old narrower routes
+retain their admission and ledger shapes. Wider model admission remains
+separate.

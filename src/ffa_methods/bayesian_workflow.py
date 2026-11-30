@@ -316,7 +316,7 @@ class AuditSettings:
 
 def _reference_controls(
     raw: object, *, fixed: bool, censored: bool, maximum_log_ratio: float
-) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool]:
+) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool, bool, bool, bool, bool]:
     v = _object(
         raw,
         frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
@@ -326,7 +326,19 @@ def _reference_controls(
     level = _integer(v["dyadic_level"], name="reference dyadic_level")
     cells = _integer(v["maximum_cells"], name="reference maximum_cells")
     terms = _integer(v["maximum_cell_terms"], name="reference maximum_cell_terms")
-    if v["route"] in ("fixed_scale_censored", "fixed_scale_censored_inverse") and fixed and censored:
+    fixed_routes = (
+        "fixed_scale_censored",
+        "fixed_scale_censored_inverse",
+        "fixed_scale_censored_period_inverse",
+        "fixed_scale_censored_full",
+    )
+    estimated_routes = (
+        "estimated_scale",
+        "estimated_scale_predictive_inverse",
+        "estimated_scale_inverse",
+        "estimated_scale_period_inverse",
+    )
+    if v["route"] in fixed_routes and fixed and censored:
         return (
             ReferenceControls(
                 extent=extent,
@@ -336,12 +348,20 @@ def _reference_controls(
                 maximum_log_ratio=maximum_log_ratio,
             ),
             None,
-            v["route"] == "fixed_scale_censored_inverse",
+            v["route"] != "fixed_scale_censored",
+            False,
+            False,
+            v["route"] in ("fixed_scale_censored_period_inverse", "fixed_scale_censored_full"),
+            v["route"] == "fixed_scale_censored_full",
         )
-    if v["route"] == "estimated_scale" and not fixed:
+    if v["route"] in estimated_routes and not fixed:
         return (
             None,
             EstimatedScaleControls(extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms),
+            False,
+            v["route"] == "estimated_scale_predictive_inverse",
+            v["route"] in ("estimated_scale_inverse", "estimated_scale_period_inverse"),
+            v["route"] == "estimated_scale_period_inverse",
             False,
         )
     msg = "deterministic reference route must match the classified lognormal model and scale"
@@ -375,12 +395,20 @@ def _precision(
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    fixed_controls, estimated_controls, fixed_scale_inverse = (
+    (
+        fixed_controls,
+        estimated_controls,
+        fixed_scale_inverse,
+        estimated_scale_predictive_inverse,
+        estimated_scale_inverse,
+        return_period_inverse,
+        fixed_scale_moments,
+    ) = (
         _reference_controls(
             v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
         )
         if reference_mode
-        else (None, None, False)
+        else (None, None, False, False, False, False, False)
     )
     requests = tuple(
         _precision_request(item, outputs, allow_location_mean=fixed or estimated_controls is not None)
@@ -407,6 +435,10 @@ def _precision(
         censored_reference_controls=fixed_controls,
         estimated_scale_reference_controls=estimated_controls,
         fixed_scale_inverse=fixed_scale_inverse,
+        estimated_scale_predictive_inverse=estimated_scale_predictive_inverse,
+        estimated_scale_inverse=estimated_scale_inverse,
+        return_period_inverse=return_period_inverse,
+        fixed_scale_moments=fixed_scale_moments,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)
@@ -511,7 +543,7 @@ def _replayed_log_moments(result: AnalysisResult, audit: PrecisionAudit) -> Anal
     Do not select estimates by acceptance state or resurrect an omitted output.
     The exact original settings/seed and model/proposal identify the replay.
     """
-    if audit.plan.estimated_scale_reference_controls is None:
+    if audit.plan.estimated_scale_reference_controls is None and not audit.plan.fixed_scale_moments:
         return result
     estimates: dict[tuple[float | None, str | None], float] = {
         (output.request.non_exceedance, output.request.log_moment): output.estimate
@@ -605,7 +637,7 @@ def _calculate_lognormal(
                 p,
                 model.kernel,
                 interval_mass=outputs.interval_mass,
-                direct_upper_tail=audit_settings is not None and audit_settings.plan.fixed_scale_inverse,
+                direct_upper_tail=audit_settings is not None and audit_settings.plan.inverse_enabled,
                 mean_undefined_reason=(
                     "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
                     if model.fixed_log_sd is None and p > 0.5
