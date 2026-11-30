@@ -129,6 +129,7 @@ class JointReference:
 
     def predictive(self, p: float) -> Metric:
         target = 1 - p if p > 0.5 else p
+
         def residual(t: float) -> float:
             return self.expectation(self.predictive_probability(t, p)) - target
 
