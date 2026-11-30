@@ -2,7 +2,7 @@
 
 import json
 from hashlib import sha256
-from math import exp, log
+from math import exp, isclose, log
 from pathlib import Path
 from statistics import mean, stdev
 from typing import cast
@@ -73,11 +73,14 @@ def test_screen_report_source_and_independent_statistics(screened: tuple[bytes, 
     logged = [log(value) for value in values]
     expected = [(logged[i] - mean(logged[i + 1 :])) / stdev(logged[i + 1 :]) for i in range(5)]
     statistics = cast(dict[str, object], data["statistics"])
-    assert statistics["rank_omegas"] == pytest.approx(expected, rel=1e-13)
-    assert decision["rank_pvalues"] == pytest.approx(
-        [0.2624348485433013, 0.001428641452123806, 0.059390700779532686, 0.058998259175405035, 0.11367697316259762],
-        abs=2e-7,
-        rel=0,
+    assert all(
+        isclose(actual, reference, rel_tol=1e-13)
+        for actual, reference in zip(cast(list[float], statistics["rank_omegas"]), expected, strict=True)
+    )
+    pvalues = [0.2624348485433013, 0.001428641452123806, 0.059390700779532686, 0.058998259175405035, 0.11367697316259762]
+    assert all(
+        isclose(actual, reference, abs_tol=2e-7, rel_tol=0)
+        for actual, reference in zip(cast(list[float], decision["rank_pvalues"]), pvalues, strict=True)
     )
 
 
@@ -237,7 +240,7 @@ def test_cli_screen_adopt_fit_and_snapshot_conservation(tmp_path: Path) -> None:
     result = _object((fit_dir / "results.json").read_bytes())
     parameters = cast(list[dict[str, object]], result["parameters"])
     expected_mean = _independent_posterior_mean()
-    assert expected_mean == pytest.approx(-0.2651979344558593, abs=1e-10)
-    assert parameters[0]["mean"] == pytest.approx(expected_mean, abs=0.02)
+    assert isclose(expected_mean, -0.2651979344558593, abs_tol=1e-10, rel_tol=0)
+    assert isclose(cast(float, parameters[0]["mean"]), expected_mean, abs_tol=0.02, rel_tol=0)
     provenance = cast(dict[str, object], result["provenance"])
     assert provenance["input_sha256"] == _digest(derived.read_bytes())
