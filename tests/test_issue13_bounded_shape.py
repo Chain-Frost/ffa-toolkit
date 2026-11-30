@@ -271,7 +271,11 @@ def reference_receipt(case: Case) -> tuple[Reference, dict[str, Metric], dict[st
         "coarse": {key: asdict(metric) for key, metric in coarse.items()},
         "refined": {key: asdict(metric) for key, metric in fine.items()},
     }
-    _verify_refinement(case, coarse, fine)
+    try:
+        _verify_refinement(case, coarse, fine)
+    except AssertionError:
+        print("ISSUE13_SHAPE_REFERENCE_UNRESOLVED " + json.dumps(receipt, sort_keys=True))
+        raise
     return second, fine, receipt
 
 
