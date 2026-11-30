@@ -28,11 +28,13 @@ the actual values rather than relabel or trim them.
 
 The [GitHub source](https://github.com/jlerat/pyflood2022/tree/d603936ae642feef94228b39c33b7307dc236b8e)
 is fixed to the same revision and blob sizes/hashes as
-[the source audit](pyflood2022-validation.md). The separately archived
+[the source audit](pyflood2022-validation.md). The [publication-lineage audit](pyflood2022-publication-lineage.md)
+verified all three pinned source files byte-identically in the final article's
+cited Zenodo v3.2 release (version DOI 10.5281/zenodo.15208255,
+14 April 2025). This establishes data-object lineage; exact fitting-run
+settings and output provenance remain unresolved. The separately archived
 [Zenodo 1.0 release](https://zenodo.org/records/14271026) dates from
-4 December 2024, predating the final 15 May 2025 article. Do not assume
-its data and the GitHub v5 files are byte-identical or establish final
-fitting-run identity from the repository README alone.
+4 December 2024 and is not assumed equivalent.
 
 ## Audit contract
 
