@@ -1,0 +1,145 @@
+{
+  "schema": "issue13-installed-reference/1",
+  "specification": "ade5ea6534d5443d99d8c1def2d17cea8e47ebd2",
+  "python": "3.13.5",
+  "numpy": "2.3.5",
+  "scipy": "1.17.0",
+  "method": "Independent Gauss-Legendre, split at even integer standard-normal coordinates (panels at most 2 wide) and indicator threshold, 128 nodes per panel radius14 / 256 radius16. Brent inverse roots. Initial unsplit coarse calculation was insufficient for influence refinement; fixed panels resolved before any Toolkit sampling.",
+  "metrics_format": "[reference value, influence coefficient; null for plug-in identity]",
+  "cases": {
+    "exposure": {
+      "normalizer": 0.018640239926000095,
+      "metrics": {
+        "mean": [
+          -0.6057014075048608,
+          0.16587273200710906
+        ],
+        "variance": [
+          0.11918363033772902,
+          0.029398850308937328
+        ],
+        "at_mean": [
+          19.657034243666367,
+          null
+        ],
+        "design_mean": [
+          20.85614677089078,
+          67.95997562913301
+        ],
+        "log_mean": [
+          1.2935179942300996,
+          0.03128553747181348
+        ],
+        "log_variance": [
+          0.022479426774003938,
+          0.0010458456446004291
+        ],
+        "expected_f": [
+          0.716451780837666,
+          0.017342495239835828
+        ],
+        "expected_aep": [
+          0.2835482191623339,
+          0.017342495239835824
+        ],
+        "return_period": [
+          3.5267370147984987,
+          null
+        ],
+        "design_lower": [
+          12.606150621593867,
+          0.1342567183759606
+        ],
+        "design_median": [
+          19.720971919464642,
+          0.6403854853890394
+        ],
+        "design_upper": [
+          30.52341749017543,
+          0.08488949383160116
+        ],
+        "predictive": [
+          21.166565058472848,
+          0.004443971341534507
+        ],
+        "period_lower": [
+          2.302984531163866,
+          0.08488949383160119
+        ],
+        "period_upper": [
+          6.808736278948579,
+          0.1342567183759606
+        ]
+      },
+      "max_refinement_difference": 5.542233338928781e-13,
+      "tail_over_z_squared": 1.307463125721499e-10
+    },
+    "rating": {
+      "normalizer": 0.2321296832325656,
+      "metrics": {
+        "mean": [
+          0.15097021350813858,
+          0.11054749222805653
+        ],
+        "variance": [
+          0.11562358293767297,
+          0.01900095696714096
+        ],
+        "at_mean": [
+          2.509042365953272,
+          null
+        ],
+        "design_mean": [
+          2.659923131724976,
+          0.7885432176056251
+        ],
+        "log_mean": [
+          0.3995079945726364,
+          0.02085055010951194
+        ],
+        "log_variance": [
+          0.021807960192437584,
+          0.0006759471162477194
+        ],
+        "expected_f": [
+          0.7843453313888905,
+          0.02254063937340996
+        ],
+        "expected_aep": [
+          0.21565466861110952,
+          0.022540639373409967
+        ],
+        "return_period": [
+          4.637043132153573,
+          null
+        ],
+        "design_lower": [
+          1.6298261217826222,
+          0.07563076748321648
+        ],
+        "design_median": [
+          2.4957155414338414,
+          0.43767513761404014
+        ],
+        "design_upper": [
+          3.891603177305342,
+          0.07612036819919796
+        ],
+        "predictive": [
+          2.8165698422346264,
+          0.008020451840133008
+        ],
+        "period_lower": [
+          2.3165228502260238,
+          0.07612036819919797
+        ],
+        "period_upper": [
+          19.109684541748408,
+          0.07563076748321645
+        ]
+      },
+      "max_refinement_difference": 4.6629367034256575e-14,
+      "tail_over_z_squared": 8.430844669240409e-13
+    }
+  }
+}
