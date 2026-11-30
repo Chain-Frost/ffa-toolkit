@@ -12,12 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: bffa736b1471ca9fa6da21c7b314a265045779a6
+          ref: eb40057bcbfaab1d35403b8485725c3e8a909cc3
           persist-credentials: false
       - name: Verify exact source
         run: |
-          test "$(git rev-parse HEAD)" = "bffa736b1471ca9fa6da21c7b314a265045779a6"
-          test "$(git rev-parse HEAD^{tree})" = "3045f0c4f1eafeac31e13c1ee87e20d5b7c64c2a"
+          test "$(git rev-parse HEAD)" = "eb40057bcbfaab1d35403b8485725c3e8a909cc3"
+          test "$(git rev-parse HEAD^{tree})" = "b87962cc00c744e851d6b839a3e88c5173e40a31"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -35,7 +35,7 @@ jobs:
           python -m pyright tests/test_issue13_bounded_shape.py || status=1
           exit "$status"
       - name: Reference-only integration (no sampler)
-        if: steps.install.outcome == 'success'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           python -u - <<'PY'
           import json
