@@ -119,7 +119,8 @@ class JointReference:
 
     def scalar(self, h: Array) -> Metric:
         center = self.expectation(h)
-        assert isfinite(center) and abs(center) < 100
+        assert isfinite(center)
+        assert abs(center) < 100
         return Metric(center, self.coefficient(h, center))
 
     def predictive_probability(self, t: float, p: float) -> Array:
@@ -345,7 +346,8 @@ def _quantile_checks(
         assert output.mean_of_quantiles is not None
         result[prefix + "mean"] = _comparison(metrics[prefix + "mean"], output.mean_of_quantiles)
     else:
-        assert output.mean_of_quantiles is None and output.mean_undefined_reason == domain.reason
+        assert output.mean_of_quantiles is None
+        assert output.mean_undefined_reason == domain.reason
     estimates = (output.probability_limits[0], output.median_of_quantiles, output.probability_limits[1])
     for level, estimate in zip(LEVELS, estimates, strict=True):
         name = prefix + f"design_{level}"
