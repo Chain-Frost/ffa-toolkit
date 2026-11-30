@@ -192,9 +192,7 @@ def execute_additional_posterior(
             settings_sha256=settings_sha256,
         ),
     )
-    if isinstance(model, ClassifiedFreeLocationGPPosterior) and any(
-        result.moments.covariance[i][i] == 0 for i in range(2)
-    ):
+    if isinstance(model, ClassifiedFreeLocationGPPosterior) and any(result.moments.covariance[i][i] == 0 for i in range(2)):
         msg = "free-location GP posterior coordinate variance is unresolved"
         raise PosteriorBindingError(msg)
     particles = result.particles

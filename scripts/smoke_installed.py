@@ -409,6 +409,39 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
             raise RuntimeError(msg)
 
 
+def _check_gp_free_location_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the packaged exact-record example and additive plot contract."""
+    ams = output / "bayesian-fixed-shape-ams.csv"
+    settings = output / "bayesian-gp-free-location-settings.json"
+    plain = output / "bayesian-gp-free-location-report"
+    plotted = output / "bayesian-gp-free-location-plot"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output"]
+    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
+    report = json.loads((plain / "results.json").read_text(encoding="utf-8"))
+    rows = {row["meaning"]: row for row in report["results"]}
+    aep = rows["expected_annual_exceedance_probability"]
+    # Independent two-dimensional quadrature and outward-rounded six reference SEs.
+    if (
+        report["provenance"]["method_version"] != "gp-positive-free-location-fixed-shape-posterior/1"
+        or report["method_qualification"] != "not_established_by_formatter"
+        or not isclose(aep["value"], 0.5600659841214857, rel_tol=0, abs_tol=0.014411)
+        or aep["precision_state"] != "not_assessed"
+        or report["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+        or report["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+    ):
+        msg = "installed free-location GP posterior reference or provenance differs"
+        raise RuntimeError(msg)
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    _check_frequency_files(plotted, plain)
+    for destination in (plain, plotted):
+        if (
+            (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        ):
+            msg = "free-location GP source snapshots differ"
+            raise RuntimeError(msg)
+
+
 def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Run all four packaged fixed-shape settings through the actual installed executable."""
     ams = output / "bayesian-fixed-shape-ams.csv"
@@ -706,6 +739,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
              "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
+             "bayesian-gp-free-location-settings.json",
              "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
              "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
              "bayesian-fixed-shape-lp3-estimated.json",
@@ -746,6 +780,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_bayesian_installed(console, output, env)
         _check_precision_installed(console, output, env)
         _check_additional_installed(console, output, env)
+        _check_gp_free_location_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
         _check_exposure_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)

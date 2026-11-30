@@ -129,6 +129,7 @@ class FixedLocationGPKernel:
     def isf(self, survival_probability: float) -> float:
         return self._checked_inverse(self.raw.isf(survival_probability), survival_probability, survival=True)
 
+
 class FreeLocationGPKernel(FixedLocationGPKernel):
     """GP with positive location exp(log_location), enclosed before support decisions."""
 

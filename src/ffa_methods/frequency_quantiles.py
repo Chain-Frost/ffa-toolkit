@@ -222,6 +222,11 @@ def bayesian_quantile_rows(
             (FIXED_SHAPE_PLOT_SCHEMA, "gev_bayesian", "explicit-estimated-scale-family-posterior/1"),
             (FIXED_SHAPE_PLOT_SCHEMA, "lp3_bayesian", "explicit-estimated-scale-family-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gp_annual_maxima_bayesian", "gumbel-fixed-location-gp-posterior/1"),
+            (
+                ADDITIONAL_PLOT_SCHEMA,
+                "gp_free_location_annual_maxima_bayesian",
+                "gp-positive-free-location-fixed-shape-posterior/1",
+            ),
         )
         and settings.get("source_format") == "year_ams_csv"
         and settings.get("source_classification") == BAYESIAN_PLOT_SOURCE
@@ -238,6 +243,17 @@ def bayesian_quantile_rows(
         )
         raise ValueError(msg)
     _check_fixed_shape_plot_identity(result, settings)
+    if settings.get("estimator") == "gp_free_location_annual_maxima_bayesian":
+        shape = settings.get("fixed_shape")
+        if (
+            "fixed_location" not in settings
+            or settings["fixed_location"] is not None
+            or type(shape) not in (int, float)
+            or not isfinite(cast(float, shape))
+            or cast(float, shape) <= -1
+        ):
+            msg = "free-location GP plot assumptions do not match the executed binding"
+            raise ValueError(msg)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
         msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"

@@ -13,8 +13,10 @@ from typing import cast
 from ffa_methods import __version__
 from ffa_methods.additional_posterior import (
     GP_COORDINATES,
+    GP_FREE_LOCATION_COORDINATES,
     GUMBEL_COORDINATES,
     ClassifiedAdditionalPosterior,
+    ClassifiedFreeLocationGPPosterior,
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import ImportanceParticles, ProbabilityOutputs, probability_outputs, quantile_outputs
@@ -883,9 +885,13 @@ def _calculate_shape(
 
 def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditionalPosterior:
     estimator = _text(v["estimator"], name="estimator")
-    families = {"gumbel_bayesian": PosteriorFamily.GUMBEL, "gp_annual_maxima_bayesian": PosteriorFamily.GP}
+    families = {
+        "gumbel_bayesian": PosteriorFamily.GUMBEL,
+        "gp_annual_maxima_bayesian": PosteriorFamily.GP,
+        "gp_free_location_annual_maxima_bayesian": PosteriorFamily.GP,
+    }
     if estimator not in families:
-        msg = "expected gumbel_bayesian or gp_annual_maxima_bayesian"
+        msg = "expected an admitted Gumbel or GP annual-maximum estimator"
         raise ValueError(msg)
     family = families[estimator]
     unit = _text(v["discharge_unit"], name="discharge unit")
@@ -902,8 +908,13 @@ def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditional
     else:
         msg = "unsupported annual-maximum Bayesian source format"
         raise ValueError(msg)
-    coordinates = GUMBEL_COORDINATES if family == PosteriorFamily.GUMBEL else GP_COORDINATES
-    return ClassifiedAdditionalPosterior(
+    model_type: type[ClassifiedAdditionalPosterior] = ClassifiedAdditionalPosterior
+    if estimator == "gp_free_location_annual_maxima_bayesian":
+        coordinates = GP_FREE_LOCATION_COORDINATES
+        model_type = ClassifiedFreeLocationGPPosterior
+    else:
+        coordinates = GUMBEL_COORDINATES if family == PosteriorFamily.GUMBEL else GP_COORDINATES
+    return model_type(
         family=family,
         series=series,
         source=_text(v["source"], name="source"),
@@ -969,7 +980,19 @@ def _calculate_additional(
         warnings.append(
             "GP fitted directly to systematic annual maxima; no POT event selection, event rate or annualization."
         )
-        warnings.append(f"GP location {model.fixed_location} and EVT xi {model.fixed_shape} are fixed assumptions.")
+        if isinstance(model, ClassifiedFreeLocationGPPosterior):
+            warnings.append(
+                f"GP EVT xi={model.fixed_shape} is fixed; location and scale are estimated in natural-log coordinates."
+            )
+            warnings.append(
+                "Expected-parameter quantiles exponentiate the posterior mean log-location and mean log-scale."
+            )
+            if not model.predictive_moment_exists(1):
+                warnings.append("The raw posterior predictive mean and variance diverge; interior quantiles remain finite.")
+            elif not model.predictive_moment_exists(2):
+                warnings.append("The raw posterior predictive variance diverges; interior quantiles remain finite.")
+        else:
+            warnings.append(f"GP location {model.fixed_location} and EVT xi {model.fixed_shape} are fixed assumptions.")
     result = wp06_output_analysis_result(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,

@@ -199,6 +199,11 @@ def _fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
         if settings["estimator"] == "gumbel_bayesian":
             return "Gumbel Bayesian fit, estimated location and log-scale"
+        if settings["estimator"] == "gp_free_location_annual_maxima_bayesian":
+            return (
+                "GP Bayesian annual maxima (not POT), estimated log-location and log-scale, "
+                f"fixed EVT xi={settings['fixed_shape']}"
+            )
         return (
             f"GP Bayesian annual maxima (not POT), fixed location={settings['fixed_location']}, "
             f"EVT xi={settings['fixed_shape']}"
