@@ -1,0 +1,156 @@
+name: WP04 focused endpoint validation (validation only)
+
+# Do not integrate this validation-only branch.
+# Frozen representative cases; do not repeat the long synthetic cohorts.
+on:
+  push:
+    branches: [validation/issue-2-pr66-endpoint]
+    paths: [.github/workflows/wp04-focused-endpoint.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  endpoint:
+    if: github.repository == 'Chain-Frost/ffa-toolkit' && github.ref == 'refs/heads/validation/issue-2-pr66-endpoint'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      BLIS_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+      WP04_SOURCE: 'bc9fb0359575b2289a17fcfc57dcc8a6e887844f'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 'bc9fb0359575b2289a17fcfc57dcc8a6e887844f'
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Set up pinned development environment
+        run: |
+          $actual = git rev-parse HEAD
+          if ($actual -ne $env:WP04_SOURCE) { throw "Unexpected source checkout" }
+          $root = Join-Path $env:RUNNER_TEMP "wp04-endpoint-evidence"
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $env:WP04_EVIDENCE = $root
+          "WP04_EVIDENCE=$root" >> $env:GITHUB_ENV
+          @(
+            "GitHub-hosted Windows VM; no workstation runtime claim."
+            "One worker, five thread limits equal to 1."
+            (Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors | Out-String)
+            (Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,TotalVisibleMemorySize | Out-String)
+            (git rev-parse HEAD)
+            (python -VV)
+          ) | Set-Content -Encoding utf8 (Join-Path $root "hardware.txt")
+          python -m pip install -e '.[dev]'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip freeze --exclude-editable | Set-Content -Encoding utf8 (Join-Path $root "constraints.txt")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Focused WP04 tests
+        run: |
+          python -m pytest tests/test_wp04_operational_reference.py tests/test_selected_h_and_bootstrap.py tests/test_gev_lh.py tests/test_gev_lh_diagnostics.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and verify wheel and sdist
+        run: |
+          python -m build --no-isolation
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/verify_distribution.py dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install clean wheel and check frozen covariance cases
+        run: |
+          $wheel = (Get-ChildItem dist/ffa_toolkit-*.whl).FullName
+          $venv = Join-Path $env:RUNNER_TEMP "wp04-endpoint-venv"
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $interpreter = Join-Path $venv "Scripts/python.exe"
+          & $interpreter -m pip install --constraint (Join-Path $env:WP04_EVIDENCE "constraints.txt") $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $interpreter -m pip freeze | Set-Content -Encoding utf8 (Join-Path $env:WP04_EVIDENCE "wheel-freeze.txt")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "WP04_WHEEL=$wheel" >> $env:GITHUB_ENV
+          "WP04_PYTHON=$interpreter" >> $env:GITHUB_ENV
+          & $interpreter -m scripts.wp04_operational_audit covariance --output (Join-Path $env:WP04_EVIDENCE "covariance") --wheel $wheel --source-sha $env:WP04_SOURCE --hardware-notes (Join-Path $env:WP04_EVIDENCE "hardware.txt")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Representative installed selected-H success and refusal
+        run: |
+          @'
+          from pathlib import Path
+          from os import environ
+          from math import isclose
+          from hashlib import sha256
+          import json
+          from scripts.wp04_operational_audit import (
+              run_case, settings_selected, with_bootstrap, score_installed,
+              bootstrap_audit, bootstrap_ledger, report_settings, points, diagnostics,
+              write_json, metadata,
+          )
+          from scripts.wp04_operational_reference import regular_record
+
+          root = Path(environ["WP04_EVIDENCE"])
+          rows = [json.loads(p.read_text(encoding="utf-8")) for p in (root / "covariance").glob("n*-h*.json")]
+          if len(rows) != 3 or not all(row["passed"] for row in rows):
+              raise RuntimeError("same-draw covariance gate failed")
+          target = root / "focused-cli"
+          target.mkdir()
+          write_json(target / "metadata.json", metadata(Path(environ["WP04_WHEEL"]), environ["WP04_SOURCE"], root / "hardware.txt"))
+          values = regular_record(50)
+          point = run_case(target / "point", values, settings_selected())
+          score, errors = score_installed(point, values, 1.96)
+          if errors or score.category != "admitted" or score.selected != 0 or point.report is None:
+              raise RuntimeError(f"point audit failed: {score} {errors}")
+          ref_point = points(point.report)[0]["value"]
+          if not isclose(ref_point, 22.216605807164825, abs_tol=1e-8, rel_tol=0):
+              raise RuntimeError("point differs from 3.11 receipt")
+          four = run_case(target / "selected-4", values, with_bootstrap(settings_selected(), 4))
+          twentyfour = run_case(target / "selected-24", values, with_bootstrap(settings_selected(), 24, confidence=0.5, failures=0.25, tolerance=2.0))
+          a4, a24 = bootstrap_audit(four, 4, 1.0), bootstrap_audit(twentyfour, 24, 2.0)
+          write_json(target / "selected-4-audit.json", a4)
+          write_json(target / "selected-24-audit.json", a24)
+          if a4["errors"] or a24["errors"] or four.report is None or twentyfour.report is None:
+              raise RuntimeError(f"bootstrap audit failed: {a4}, {a24}")
+          ledger4, ledger24 = bootstrap_ledger(four.report), bootstrap_ledger(twentyfour.report)
+          if len(ledger4) != 4 or len(ledger24) != 24 or ledger4 != ledger24[:4]:
+              raise RuntimeError("attempt prefix/length mismatch")
+          if a4["refusal_code"] != "endpoint_count" or four.status != 2:
+              raise RuntimeError("4-attempt refusal changed")
+          if a24["status"] != "completed" or twentyfour.status != 0:
+              raise RuntimeError("24-attempt publication changed")
+          if any(points(report)[0]["value"] != ref_point for report in (four.report, twentyfour.report)):
+              raise RuntimeError("bootstrap changed point")
+          if [i for i, row in enumerate(ledger24) if row["failure_stage"] is not None] != [10]:
+              raise RuntimeError("expected one cutoff refusal at attempt 11")
+          if "straddles" not in ledger24[10]["failure_reason"]:
+              raise RuntimeError("expected cutoff precision refusal")
+          sides = points(twentyfour.report)[1:]
+          diag = diagnostics(twentyfour.report)
+          expected = [22.050569725413627, 21.666972607211743, 22.3027918312857,
+                      22.555260584683722, 22.3027918312857, 22.71791364595629]
+          measured = [sides[0]["value"], diag["bootstrap_f=0.9_lower_mc_lower"],
+                      diag["bootstrap_f=0.9_lower_mc_upper"], sides[1]["value"],
+                      diag["bootstrap_f=0.9_upper_mc_lower"], diag["bootstrap_f=0.9_upper_mc_upper"]]
+          if not all(isclose(a, b, abs_tol=1e-8, rel_tol=0) for a, b in zip(measured, expected, strict=True)):
+              raise RuntimeError("endpoint/bracket values differ from 3.11 receipt")
+          write_json(target / "receipt.json", {
+              "source_sha": environ["WP04_SOURCE"], "same_draw_covariance": rows,
+              "point": ref_point, "four": a4, "twentyfour": a24, "endpoints_and_brackets": measured,
+              "ledger4": ledger4, "ledger24": ledger24, "maximum_abs_endpoint_difference": max(abs(a-b) for a,b in zip(measured, expected, strict=True)),
+          })
+          write_json(target / "manifest.json", {str(p.relative_to(target)): sha256(p.read_bytes()).hexdigest() for p in sorted(target.rglob("*")) if p.is_file()})
+          print(json.dumps(json.loads((target / "receipt.json").read_text(encoding="utf-8")), indent=2))
+          '@ | & $env:WP04_PYTHON -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain focused evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp04-pr66-windows314-focused
+          path: ${{ runner.temp }}/wp04-endpoint-evidence
+          if-no-files-found: warn
+          retention-days: 30
