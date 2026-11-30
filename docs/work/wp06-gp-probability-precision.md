@@ -114,3 +114,43 @@ acceptance receipt. Require independent high-precision reference and
 actual-sampler regressions, resource refusal, rare tails and moving
 support, installed report identity, endpoint quality and independent
 review before admitting a runtime route.
+
+## Independent reference-only execution (before production tests)
+
+Independent Python 3.13.5 / mpmath 1.3.0, 65 decimal digits, evaluated
+the defining law with exact stored binary64 constants, split at each
+negative-shape support crossing, on [-12,12] and [-16,16] standardized
+Normal axes. The following rounded interior values were frozen for
+the regression; these are numerical crosschecks, not enclosure proofs.
+
+| EVT xi | prior variance | q | scaled normalizer | expected AEP |
+|---:|---:|---:|---:|---:|
+| .2 | .0256 | 4 | .006524679580217587283781437621924971 | .275250597300552412652929474885514396 |
+| 0 | .0256 | 4 | .008424286718514224861996648639343764 | .231486318064732452084511070302179576 |
+| -.2 | .0256 | 4 | .011098459334719264011571892337758568 | .180378766352501996472187851043917481 |
+| -.5 | .8 squared | 4 | .009316333135196238889059379006596802 | .204012282644171532140183199737212769 |
+| -.5 | .8 squared | 20 | same | .00005053930987199895284559712288869034677 |
+| .2 | .0256 | 100000 | .006524679580217587283781437621924971 | 1.442633290401730834183205911600980179e-20 |
+
+Largest absolute refinement difference 4.05e-37 for the rare positive
+case, 3.31e-35 across ordinary cases, and 3.77e-48 across moving-support
+cases. Independent float64 nominal-proposal arithmetic, not the product
+sampler, gives moving-support estimates .20539262242257, .20062790140227,
+.20923600369236 for 1600 draws and seeds 87/51/123. Genuine zero-weight
+counts 348/341/358. Frozen actual installed regression uses the existing
+draw/weight controls, alpha=.05, probability tolerance .03, two
+selected outputs, minimum side count 20 and side ESS 10, 8192 cells,
+139264 cell terms, 6400 total draws including report and 86400 reserved
+scalar evaluations. Require every state conditional_pass, exact report
+primary identity, full reference/replicate containment, and retained
+budget/collapse refusals. Never relax these criteria to obtain a pass.
+
+Installed candidate: `fixed_budget_reference/1`,
+`gp_fixed_location_shape_probability`, report reference schema
+`ffa-precision-reference/7`. Request identities are selected expected
+annual CDF and direct AEP only. Gumbel and existing precision defaults
+unchanged. The installed report reserves its original primary separately
+from the actual audit primary replay; every audit uses the existing
+supplied-prior sampler. Source provenance and exact primary report
+identity are retained. No acceptance yet; complete focused actual
+execution, review and endpoint qualification.
