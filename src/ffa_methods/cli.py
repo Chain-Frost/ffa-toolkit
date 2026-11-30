@@ -17,6 +17,7 @@ from ffa_methods.bayesian_workflow import (
 from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, references
+from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
 
@@ -67,6 +68,18 @@ def make_parser() -> argparse.ArgumentParser:
     fit_parser.add_argument(
         "--frequency-report", action="store_true", help="Add static frequency SVG, coordinate CSV and HTML report"
     )
+    screen_parser = commands.add_parser(
+        "screen-low-flow", allow_abbrev=False, help="Run independent advisory low-flow screening"
+    )
+    screen_parser.add_argument("--ams", required=True, type=Path)
+    screen_parser.add_argument("--settings", required=True, type=Path)
+    screen_parser.add_argument("--output", required=True, type=Path)
+    adopt_parser = commands.add_parser(
+        "adopt-low-flow", allow_abbrev=False, help="Prepare an explicitly approved paired-censor likelihood source"
+    )
+    adopt_parser.add_argument("--screening", required=True, type=Path)
+    adopt_parser.add_argument("--decision", required=True, type=Path)
+    adopt_parser.add_argument("--output", required=True, type=Path)
     return parser
 
 
@@ -93,6 +106,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error(str(exc))
         except (OSError, TypeError, ValueError) as exc:
             print(f"ffa: failed to read packaged method guidance: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command in ("screen-low-flow", "adopt-low-flow"):
+        try:
+            if args.command == "screen-low-flow":
+                write_screening_bundle(args.ams.read_bytes(), args.settings.read_bytes(), args.output)
+                print(f"Advisory independent screening only; no censoring applied. Reports: {args.output}")
+            else:
+                write_adoption_bundle(args.screening, args.decision.read_bytes(), args.output)
+                print(f"Approved derived source; no fit executed. Reports: {args.output}")
+        except (ValueError, TypeError, ArithmeticError, FileExistsError) as exc:
+            parser.error(str(exc))
+        except OSError as exc:
+            print(f"ffa: low-flow I/O failure: {exc}", file=sys.stderr)
             return 1
         return 0
     if args.command == "fit":
@@ -134,5 +161,5 @@ def main(argv: Sequence[str] | None = None) -> int:
         }.get(str(settings["schema_version"]), "deterministic")
         print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
         return 0
-    parser.error("no command selected; use fit, explain, references or --help")
+    parser.error("no command selected; use --help")
     return 2  # Unreachable: parser.error raises SystemExit.
