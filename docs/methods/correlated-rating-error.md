@@ -161,3 +161,67 @@ For g equal to either coordinate, the reference SNIS variance coefficient
 is integral prior*(L/Z)^2*(g-E[g])^2. The test uses six reference SEs
 and an independently estimated normalization variance. These are
 synthetic regression criteria, not numerical precision admission.
+
+
+## Bounded classified exposure and shared rating (internal candidate)
+
+A separate internal binding admits fixed log-SD with systematic rows,
+complete grouped counts and historical perception periods, **only if every
+whole period has a single declared rating epoch** and all thresholds and
+known flood magnitudes are in the measured-discharge frame. No installed
+combined schema, parser, plots or native mapping are asserted. The existing
+classified exposure evidence validates integer counts, disjoint periods,
+known years and record identities. Epoch membership assigns annual years
+(including skipped rows) and complete period source identities exactly once.
+No count is distributed among unknown years or split across epochs.
+
+Conditional on offset b, the probability below a measured threshold T is
+F_Q(T exp(-b)); above is its survival complement. In a counted group with n
+years and k exceedances, the likelihood is choose(n,k) S^k F^(n-k).
+A historical period with r known-year measured peaks y_i > T and k unknown-year
+exceedances contributes the product of f_Q(y_i exp(-b)) exp(-b) for those
+r labelled years, times choose(n-r,k) S^k F^(n-r-k). Known peaks are not
+counted twice, and the remaining years are exchangeable conditional on b.
+Multiply all epoch likelihoods before summing across complete joint scenario
+vectors. No exact-density Jacobian is applied to a count probability.
+A true-discharge detection threshold would instead use F_Q(T), and an exact
+measured peak would additionally require scenario-specific true-flow support
+above T; that different observation law is not admitted. Unallocated counts
+spanning distinct offsets need a Poisson-binomial/convolution law and an
+identified detection process; neither split counts nor equal probabilities
+may be presumed.
+
+Independent synthetic reference: use the same fixed scale, prior, proposal,
+and scenario vectors as the original example. Annual epoch A has exact
+log(y)=0.2, right-censored log(y)>0.7 and a missing year. A also includes
+a complete historical period of three years with threshold log(T)=0.25,
+one labelled log(y)=0.8 and one unlabelled exceedance; epoch B contains a
+two-year counted group with log(T)=0.1 and one exceedance. Direct Normal
+density and count probabilities, integrated over [-8,8] using 240/480
+Gauss-Legendre nodes, give posterior normalizer 0.0022812559036971556,
+mean mu 0.24614045587506636, SNIS mean variance coefficient
+0.09191224988889826 and normalizer variance coefficient 5.44697876879614e-6.
+The actual sampler is checked at 4,000 draws and six independent reference
+SEs; the numerical reference is not a precision qualification.
+
+## Remaining measurement-law and graphical admissions
+
+- LN systematic exact and positive censor rows: fixed/estimated scale with
+  supplied Gaussian prior, explicit finite joint epoch scenarios. No automatic
+  regional-prior, zero-mass or native anchored-law admission.
+- LN combined exposure: only the fixed-scale internal measured-frame,
+  whole-period case above; byte-verified installed schema, estimated scale,
+  cross-epoch pooled counts and true-frame detection remain separate work.
+- LP3, Gumbel, GEV and GP annual maxima: the conditional density/Jacobian
+  and CDF transform can be composed when the true-discharge support is
+  established, but family-specific priors, moving endpoints, nonpositive
+  support, exact-density singularities, moment existence and actual posterior
+  references require separate admission with #63/#62. No POT substitution.
+- A true-flow model curve and its posterior limits may be reported as true
+  discharge. Observed measured plotting positions belong to a measured-flow
+  display; they cannot be relabelled as observed true discharge. Unknown-year
+  counts have no measured magnitudes or invented empirical markers. A
+  corrected-flow marker/interval would need an explicit conditional posterior
+  estimand incorporating scenario responsibilities, censoring and membership.
+  Keep optional mixed measured/true frequency plots refused until #7/#9
+  coordinate these semantics. Do not attach native equivalence to any pairing.

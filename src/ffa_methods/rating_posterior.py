@@ -11,6 +11,7 @@ from re import fullmatch
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import AnnualObservation, DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
+from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -18,7 +19,7 @@ from ffa_methods.importance_sampling import (
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior, PosteriorBindingError
+from ffa_methods.lognormal_posterior import MEAN_COORDINATE, ClassifiedLognormalPosterior, PosteriorBindingError
 from ffa_methods.rating_errors import (
     JointRatingScenario,
     RatingEpoch,
@@ -29,6 +30,8 @@ from ffa_methods.rating_errors import (
 MEASUREMENT_LAW = "shared-log-multiplicative-epoch/1"
 METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/1"
 ESTIMATED_SCALE_METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/2"
+EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/1"
+MEASURED_THRESHOLD_FRAME = "measured_discharge"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -76,15 +79,7 @@ class SharedRatingLognormalPosterior:
         if self.measurement_law != MEASUREMENT_LAW:
             msg = "unsupported rating measurement law"
             raise PosteriorBindingError(msg)
-        if (
-            not self.scenario_source.strip()
-            or fullmatch(r"[0-9a-f]{64}", self.scenario_sha256) is None
-            or len(self.scenario_ids) != len(self.scenarios)
-            or any(not label or label != label.strip() for label in self.scenario_ids)
-            or len(set(self.scenario_ids)) != len(self.scenario_ids)
-        ):
-            msg = "joint scenarios require source, SHA-256 and unique explicit scenario identities"
-            raise PosteriorBindingError(msg)
+        _validate_scenario_provenance(self.scenario_source, self.scenario_sha256, self.scenario_ids, self.scenarios)
         epochs = self._partition()
         validate_shared_rating_evidence(epochs, self.scenarios)
         _validate_transforms(epochs, self.scenarios)
@@ -142,6 +137,20 @@ class SharedRatingLognormalPosterior:
         )
 
 
+def _validate_scenario_provenance(
+    source: str, digest: str, identifiers: tuple[str, ...], scenarios: tuple[JointRatingScenario, ...]
+) -> None:
+    if (
+        not source.strip()
+        or fullmatch(r"[0-9a-f]{64}", digest) is None
+        or len(identifiers) != len(scenarios)
+        or any(not label or label != label.strip() for label in identifiers)
+        or len(set(identifiers)) != len(identifiers)
+    ):
+        msg = "joint scenarios require source, SHA-256 and unique explicit scenario identities"
+        raise PosteriorBindingError(msg)
+
+
 def _validate_transforms(epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]) -> None:
     """Refuse unrepresentable positive measured-to-true transforms before sampling."""
     for scenario in scenarios:
@@ -157,15 +166,29 @@ def _validate_transforms(epochs: tuple[RatingEpoch, ...], scenarios: tuple[Joint
                 raise PosteriorBindingError(msg)
             for row in epoch.series.annual:
                 _validate_transformed_row(row, factor)
+            for group in epoch.series.groups:
+                _validate_positive_transform(group.threshold, factor)
+            for period in epoch.historical_periods:
+                _validate_positive_transform(period.threshold, factor)
+                for _, flow in period.known_exceedances:
+                    _validate_positive_transform(flow, factor)
+                    if flow * factor <= period.threshold * factor:
+                        msg = "rating transformation collapses the known historical exceedance and threshold"
+                        raise PosteriorBindingError(msg)
+
+
+def _validate_positive_transform(value: float, factor: float) -> None:
+    if not isfinite(value * factor) or value * factor <= 0:
+        msg = "positive measured discharge or bound cannot be represented after rating transformation"
+        raise PosteriorBindingError(msg)
 
 
 def _validate_transformed_row(row: AnnualObservation, factor: float) -> None:
     if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
         return
     for value in (row.value, row.lower_bound, row.upper_bound):
-        if value is not None and (not isfinite(value * factor) or value * factor <= 0):
-            msg = "positive measured discharge or bound cannot be represented after rating transformation"
-            raise PosteriorBindingError(msg)
+        if value is not None:
+            _validate_positive_transform(value, factor)
     if (
         row.lower_bound is not None
         and row.upper_bound is not None
@@ -197,6 +220,148 @@ def execute_shared_rating_lognormal_posterior(
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=model.annual_model.source_sha256,
+            settings_sha256=settings_sha256,
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExposureRatingEpochMembership:
+    """Assign entire classified periods by their source identities, never split counts."""
+
+    identifier: str
+    source_record: str
+    annual_years: tuple[int, ...]
+    period_source_records: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if (
+            not self.identifier.strip()
+            or self.identifier != self.identifier.strip()
+            or not self.source_record.strip()
+            or self.source_record != self.source_record.strip()
+            or not (self.annual_years or self.period_source_records)
+            or any(type(year) is not int or year <= 0 for year in self.annual_years)
+            or len(set(self.annual_years)) != len(self.annual_years)
+            or any(not label or label != label.strip() for label in self.period_source_records)
+            or len(set(self.period_source_records)) != len(self.period_source_records)
+        ):
+            msg = "rating exposure epoch requires unique annual years and/or complete period source identities"
+            raise PosteriorBindingError(msg)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SharedRatingExposureLognormalPosterior:
+    """Fixed log-SD, measured-frame threshold detection, complete periods in one epoch.
+
+    All known magnitudes and detection thresholds are expressed in the measured
+    discharge frame. Conditional on the scenario, the remaining years of each
+    count period have identical detection probabilities. No true-frame threshold
+    or count split across epochs is inferred.
+    """
+
+    exposure_model: ClassifiedExposureLognormalPosterior
+    measurement_law: str
+    threshold_frame: str
+    membership: tuple[ExposureRatingEpochMembership, ...]
+    scenario_source: str
+    scenario_sha256: str
+    scenario_ids: tuple[str, ...]
+    scenarios: tuple[JointRatingScenario, ...]
+    _epochs: tuple[RatingEpoch, ...] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.measurement_law != MEASUREMENT_LAW or self.threshold_frame != MEASURED_THRESHOLD_FRAME:
+            msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
+            raise PosteriorBindingError(msg)
+        if self.exposure_model.coordinates != (MEAN_COORDINATE,):
+            msg = "combined exposure and rating admission requires fixed log-flow SD"
+            raise PosteriorBindingError(msg)
+        _validate_scenario_provenance(self.scenario_source, self.scenario_sha256, self.scenario_ids, self.scenarios)
+        epochs = self._partition()
+        validate_shared_rating_evidence(epochs, self.scenarios)
+        _validate_transforms(epochs, self.scenarios)
+        object.__setattr__(self, "_epochs", epochs)
+
+    def _partition(self) -> tuple[RatingEpoch, ...]:
+        evidence = self.exposure_model.evidence
+        series = evidence.series
+        labels = tuple(item.source_record for item in self.membership)
+        years = tuple(year for item in self.membership for year in item.annual_years)
+        periods = tuple(label for item in self.membership for label in item.period_source_records)
+        rows = {row.year: row for row in series.annual}
+        groups = {group.source_record: group for group in series.groups}
+        history = {period.source_record: period for period in evidence.historical_periods}
+        if len(set(labels)) != len(labels):
+            msg = "rating membership source records must be unique"
+            raise PosteriorBindingError(msg)
+        if len(set(years)) != len(years) or set(years) != set(rows):
+            msg = "rating membership must partition every source year exactly once"
+            raise PosteriorBindingError(msg)
+        if len(set(periods)) != len(periods) or set(periods) != set(groups) | set(history):
+            msg = "rating membership must partition every complete period source identity exactly once"
+            raise PosteriorBindingError(msg)
+        return tuple(
+            RatingEpoch(
+                identifier=item.identifier,
+                series=replace(
+                    series,
+                    annual=tuple(rows[year] for year in item.annual_years),
+                    groups=tuple(groups[label] for label in item.period_source_records if label in groups),
+                ),
+                historical_periods=tuple(history[label] for label in item.period_source_records if label in history),
+            )
+            for item in self.membership
+        )
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return self.exposure_model.coordinates
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        """Return the unshifted true-flow distribution, not a measured-flow prediction."""
+        return self.exposure_model.kernel(values)
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        return marginal_shared_rating_log_likelihood(self.kernel(values), self._epochs, self.scenarios)
+
+    def target(self) -> ExplicitPosteriorTarget:
+        return ExplicitPosteriorTarget(
+            coordinates=self.coordinates,
+            log_likelihood=self.log_likelihood,
+            log_prior=self.exposure_model.prior.logpdf,
+            source=(
+                f"{EXPOSURE_METHOD_VERSION}; {self.exposure_model.target().source}; "
+                f"measurement_law={self.measurement_law}; threshold_frame={self.threshold_frame}; "
+                f"membership={self.membership}; scenario_source={self.scenario_source}; "
+                f"scenario_sha256={self.scenario_sha256}; scenario_ids={self.scenario_ids}; "
+                f"joint_scenarios={self.scenarios}"
+            ),
+        )
+
+
+def execute_shared_rating_exposure_lognormal_posterior(
+    model: SharedRatingExposureLognormalPosterior,
+    *,
+    proposal: ExplicitNormalProposal,
+    sampling: ExplicitSamplingControls,
+    settings_sha256: str | None = None,
+) -> IndependentSamplingResult:
+    """Execute the actual sampler for explicitly measured-frame disjoint exposure."""
+    if settings_sha256 is not None and fullmatch(r"[0-9a-f]{64}", settings_sha256) is None:
+        msg = "settings SHA-256 must be a lowercase hexadecimal digest"
+        raise PosteriorBindingError(msg)
+    return independent_importance_sample(
+        proposal=proposal,
+        target=model.target(),
+        controls=sampling,
+        provenance=RunProvenance(
+            compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
+            method_id="correlated-rating-error",
+            method_version=EXPOSURE_METHOD_VERSION,
+            package_version=__version__,
+            evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
+            input_sha256=model.exposure_model.evidence.source_sha256,
             settings_sha256=settings_sha256,
         ),
     )
