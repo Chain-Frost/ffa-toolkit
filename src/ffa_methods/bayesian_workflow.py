@@ -235,6 +235,7 @@ def _regional_prior(raw: object) -> RegionalPriorEvidence:
                 "analysed_gauge",
                 "training_gauges",
                 "gauge_id_namespace",
+                "training_source",
                 "site_in_regional_estimate",
                 "overlap_policy",
             }
@@ -266,6 +267,7 @@ def _regional_prior(raw: object) -> RegionalPriorEvidence:
             for gauge in _items(v["training_gauges"], name="training_gauges", maximum=10000)
         ),
         gauge_id_namespace=_text(v["gauge_id_namespace"], name="gauge_id_namespace"),
+        training_source=_text(v["training_source"], name="training_source"),
         overlap_policy=_text(v["overlap_policy"], name="overlap_policy"),
     )
 
@@ -643,7 +645,10 @@ def _calculate_lognormal(
     regional = values.get("schema_version") == REGIONAL_LOGNORMAL_SCHEMA
     fields = _FIELDS | {"source_sha256"} if regional else _FIELDS
     v = _object(values, fields, name="Bayesian settings")
-    if v["schema_version"] not in (BAYESIAN_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA) or v["estimator"] != "lognormal_bayesian":
+    if (
+        v["schema_version"] not in (BAYESIAN_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA)
+        or v["estimator"] != "lognormal_bayesian"
+    ):
         msg = "explicit Bayesian lognormal schema and estimator are required"
         raise ValueError(msg)
     if regional:

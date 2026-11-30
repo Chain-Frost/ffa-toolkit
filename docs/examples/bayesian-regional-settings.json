@@ -38,7 +38,8 @@
     ],
     "gauge_id_namespace": "synthetic issue-63 example",
     "site_in_regional_estimate": false,
-    "overlap_policy": "disjoint_training_gauges_only"
+    "overlap_policy": "disjoint_training_gauges_only",
+    "training_source": "synthetic training cohort v1; no analysed-gauge data used"
   },
   "proposal": {
     "start": [

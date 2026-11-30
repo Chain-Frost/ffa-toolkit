@@ -23,6 +23,7 @@ class RegionalPriorEvidence:
     analysed_gauge: str
     training_gauges: tuple[str, ...]
     gauge_id_namespace: str
+    training_source: str
     overlap_policy: str
 
     def __post_init__(self) -> None:
@@ -38,6 +39,9 @@ class RegionalPriorEvidence:
         identities = (self.analysed_gauge, self.gauge_id_namespace, *self.training_gauges)
         if any(not name or name != name.strip() for name in identities):
             msg = "regional gauge identifiers and namespace must be nonempty canonical strings"
+            raise PriorEvidenceError(msg)
+        if not self.training_source.strip():
+            msg = "regional training data provenance must be explicit"
             raise PriorEvidenceError(msg)
         if not self.training_gauges or len(set(self.training_gauges)) != len(self.training_gauges):
             msg = "regional training gauge identities must be nonempty and unique"
