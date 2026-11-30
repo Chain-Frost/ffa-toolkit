@@ -484,7 +484,6 @@ def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) 
             msg = f"classified exposure installed report missing {name}"
             raise RuntimeError(msg)
 
-
     estimated_settings = output / "classified-exposure-estimated-settings.json"
     estimated = output / "exposure-estimated-frequency"
     _invoke(

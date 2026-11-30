@@ -268,10 +268,13 @@ def test_estimated_scale_actual_sampler_and_normalizer() -> None:
     particles = result.particles
     # Independent 2D midpoint references in whitened coordinates on [-9, 9]^2;
     # 201/401/801 cells per axis. See installed-classified-exposure.md.
-    normalizer = fsum(
-        exp(a + b - c)
-        for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
-    ) / count
+    normalizer = (
+        fsum(
+            exp(a + b - c)
+            for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / count
+    )
     assert isclose(normalizer, 3.7024646506764644e-5, rel_tol=6 * sqrt(1.3096249546258896 / count))
     raw_moments = tuple(
         fsum(w * x[i] * x[j] for w, x in zip(particles.weights, particles.draws, strict=True))
