@@ -110,19 +110,21 @@ def test_approved_source_conserves_real_years_and_likelihood(screened: tuple[byt
 
 
 @pytest.mark.parametrize(
-    "changes",
+    ("changes", "message"),
     [
-        {"approve": False},
-        {"candidate_years": [2000]},
-        {"candidate_years": [2000, 2000]},
-        {"censor_threshold": "1.00"},
-        {"censor_threshold": "20"},
-        {"synthetic_start_year": 2000},
+        ({"approve": False}, "explicit paired-censor approval"),
+        ({"candidate_years": [2000]}, "match all selected candidate years"),
+        ({"candidate_years": [2000, 2000]}, "match all selected candidate years"),
+        ({"censor_threshold": "1.00"}, "strictly between"),
+        ({"censor_threshold": "20"}, "strictly between"),
+        ({"synthetic_start_year": 2000}, "before year zero"),
     ],
 )
-def test_invalid_approval_refuses(screened: tuple[bytes, bytes, bytes], changes: dict[str, object]) -> None:
+def test_invalid_approval_refuses(
+    screened: tuple[bytes, bytes, bytes], changes: dict[str, object], message: str
+) -> None:
     source, settings, report = screened
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         prepare_approved_source(source, settings, report, _decision(report, **changes))
 
 

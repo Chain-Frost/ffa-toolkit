@@ -11,7 +11,6 @@ from pathlib import Path
 from platform import python_version
 
 from ffa_methods import __version__
-
 from ffa_methods.contracts import ObservationKind, ObservationSeries
 from ffa_methods.exposure_inputs import (
     EXPOSURE_SOURCE_SCHEMA,

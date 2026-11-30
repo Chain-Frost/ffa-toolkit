@@ -83,6 +83,22 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_low_flow(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    try:
+        if args.command == "screen-low-flow":
+            write_screening_bundle(args.ams.read_bytes(), args.settings.read_bytes(), args.output)
+            print(f"Advisory independent screening only; no censoring applied. Reports: {args.output}")
+        else:
+            write_adoption_bundle(args.screening, args.decision.read_bytes(), args.output)
+            print(f"Approved derived source; no fit executed. Reports: {args.output}")
+    except (ValueError, TypeError, ArithmeticError, FileExistsError) as exc:
+        parser.error(str(exc))
+    except OSError as exc:
+        print(f"ffa: low-flow I/O failure: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 2 for invalid inputs, 1 for IO/broken resources."""
     parser = make_parser()
@@ -109,19 +125,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         return 0
     if args.command in ("screen-low-flow", "adopt-low-flow"):
-        try:
-            if args.command == "screen-low-flow":
-                write_screening_bundle(args.ams.read_bytes(), args.settings.read_bytes(), args.output)
-                print(f"Advisory independent screening only; no censoring applied. Reports: {args.output}")
-            else:
-                write_adoption_bundle(args.screening, args.decision.read_bytes(), args.output)
-                print(f"Approved derived source; no fit executed. Reports: {args.output}")
-        except (ValueError, TypeError, ArithmeticError, FileExistsError) as exc:
-            parser.error(str(exc))
-        except OSError as exc:
-            print(f"ffa: low-flow I/O failure: {exc}", file=sys.stderr)
-            return 1
-        return 0
+        return _run_low_flow(args, parser)
     if args.command == "fit":
         try:
             raw_ams = args.ams.read_bytes()
