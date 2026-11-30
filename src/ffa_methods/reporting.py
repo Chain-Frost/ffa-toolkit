@@ -468,6 +468,8 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         del plan["estimated_scale_inverse"]
     if not audit.plan.return_period_inverse:
         del plan["return_period_inverse"]
+    if not audit.plan.fixed_scale_moments:
+        del plan["fixed_scale_moments"]
     if not versioned:
         del plan["estimated_scale_reference_controls"]
     ledger: dict[str, object] = {
@@ -500,7 +502,9 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         fixed = audit.censored_reference
         estimated = audit.estimated_scale_reference
         ledger["reference_schema"] = (
-            "ffa-precision-reference/5"
+            "ffa-precision-reference/6"
+            if audit.plan.fixed_scale_moments
+            else "ffa-precision-reference/5"
             if audit.plan.return_period_inverse
             else "ffa-precision-reference/4"
             if audit.plan.estimated_scale_inverse
@@ -516,7 +520,9 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         ledger["parameter_mean_coordinate"] = audit.model.coordinates[0]
         ledger["deterministic_reference"] = {
             "route": (
-                (
+                "fixed_scale_censored_full"
+                if audit.plan.fixed_scale_moments
+                else (
                     "estimated_scale_period_inverse"
                     if audit.plan.estimated_scale_inverse
                     else "fixed_scale_censored_period_inverse"
