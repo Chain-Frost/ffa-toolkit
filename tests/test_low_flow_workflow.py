@@ -59,6 +59,7 @@ def test_screen_report_source_and_independent_statistics(screened: tuple[bytes, 
     assert data["settings_sha256"] == _digest(settings)
     assert data["status"] == "advisory_only"
     assert data["candidate_years"] == [2000, 2001]
+    assert data["binary64_tied_years"] == [[2000, 2001]]
     assert data["existing_excluded_years"] == [2011]
     assert data["missing_years"] == [2012]
     decision = cast(dict[str, object], data["decision"])
@@ -68,7 +69,7 @@ def test_screen_report_source_and_independent_statistics(screened: tuple[bytes, 
     assert decision["zero_in_sweep_rank"] == 0
     # Independent direct sample-variance calculation, and a separately evaluated
     # 1024-point fixed Gauss-Legendre integral for this synthetic cohort.
-    values = sorted([1.0, 1.0, 20.0, 40.0, 75.0, 120.0, 170.0, 190.0, 250.0, 300.0, 500.0])
+    values = (1.0, 1.0, 20.0, 40.0, 75.0, 120.0, 170.0, 190.0, 250.0, 300.0, 500.0)
     logged = [log(value) for value in values]
     expected = [(logged[i] - mean(logged[i + 1 :])) / stdev(logged[i + 1 :]) for i in range(5)]
     statistics = cast(dict[str, object], data["statistics"])
@@ -100,7 +101,12 @@ def test_approved_source_conserves_real_years_and_likelihood(screened: tuple[byt
     assert recorded["likelihood_source_sha256"] == _digest(derived)
     assert recorded["likelihood_group_count"] == 0
     group = cast(dict[str, object], recorded["editor_placeholder_group_not_in_likelihood"])
-    assert (group["count_at_or_below"], group["count_above"], group["start_year"], group["end_year"]) == (2, 0, -1000, -999)
+    assert (group["count_at_or_below"], group["count_above"], group["start_year"], group["end_year"]) == (
+        2,
+        0,
+        -1000,
+        -999,
+    )
 
 
 @pytest.mark.parametrize(
@@ -184,21 +190,37 @@ def _independent_posterior_mean() -> float:
 
 def test_cli_screen_adopt_fit_and_snapshot_conservation(tmp_path: Path) -> None:
     screen_dir, adopted_dir, fit_dir = (tmp_path / name for name in ("screened", "adopted", "fitted"))
-    assert main(
-        [
-            "screen-low-flow", "--ams", str(EXAMPLES / "low-flow-source.json"),
-            "--settings", str(EXAMPLES / "low-flow-screen-settings.json"), "--output", str(screen_dir),
-        ]
-    ) == 0
+    assert (
+        main(
+            [
+                "screen-low-flow",
+                "--ams",
+                str(EXAMPLES / "low-flow-source.json"),
+                "--settings",
+                str(EXAMPLES / "low-flow-screen-settings.json"),
+                "--output",
+                str(screen_dir),
+            ]
+        )
+        == 0
+    )
     report = (screen_dir / "screening.json").read_bytes()
     decision_path = tmp_path / "decision.json"
     decision_path.write_bytes(_decision(report))
-    assert main(
-        [
-            "adopt-low-flow", "--screening", str(screen_dir),
-            "--decision", str(decision_path), "--output", str(adopted_dir),
-        ]
-    ) == 0
+    assert (
+        main(
+            [
+                "adopt-low-flow",
+                "--screening",
+                str(screen_dir),
+                "--decision",
+                str(decision_path),
+                "--output",
+                str(adopted_dir),
+            ]
+        )
+        == 0
+    )
     for filename in ("source.json", "screen-settings.json", "screening.json"):
         assert (adopted_dir / filename).read_bytes() == (screen_dir / filename).read_bytes()
     assert (adopted_dir / "decision.json").read_bytes() == decision_path.read_bytes()
@@ -207,14 +229,13 @@ def test_cli_screen_adopt_fit_and_snapshot_conservation(tmp_path: Path) -> None:
     fit_settings["source_sha256"] = _digest(derived.read_bytes())
     fit_path = tmp_path / "fit-settings.json"
     fit_path.write_bytes(_json(fit_settings))
-    assert main(
-        ["fit", "--ams", str(derived), "--settings", str(fit_path), "--output", str(fit_dir)]
-    ) == 0
+    assert main(["fit", "--ams", str(derived), "--settings", str(fit_path), "--output", str(fit_dir)]) == 0
     assert (fit_dir / "source-exposure.json").read_bytes() == derived.read_bytes()
     assert (fit_dir / "source-settings.json").read_bytes() == fit_path.read_bytes()
     result = _object((fit_dir / "results.json").read_bytes())
     parameters = cast(list[dict[str, object]], result["parameters"])
-    assert _independent_posterior_mean() == pytest.approx(-0.2651979344558593, abs=1e-10)
-    assert parameters[0]["mean"] == pytest.approx(_independent_posterior_mean(), abs=0.02)
+    expected_mean = _independent_posterior_mean()
+    assert expected_mean == pytest.approx(-0.2651979344558593, abs=1e-10)
+    assert parameters[0]["mean"] == pytest.approx(expected_mean, abs=0.02)
     provenance = cast(dict[str, object], result["provenance"])
     assert provenance["input_sha256"] == _digest(derived.read_bytes())

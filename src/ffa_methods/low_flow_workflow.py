@@ -5,7 +5,12 @@ import shutil
 import tempfile
 from dataclasses import asdict, dataclass
 from hashlib import sha256
+from importlib.metadata import version
+from itertools import groupby
 from pathlib import Path
+from platform import python_version
+
+from ffa_methods import __version__
 
 from ffa_methods.contracts import ObservationKind, ObservationSeries
 from ffa_methods.exposure_inputs import (
@@ -133,6 +138,12 @@ def calculate_screening(raw_source: bytes, raw_settings: bytes) -> Screening:
     years, flows, count = _screening_cohort(series, settings)
     reference = calculate_usgs_mgbt_1_0_7(flows, discharge_unit=series.discharge_unit, candidate_count=count)
     audit = audit_mgb_annual_candidates(series, screened_years=years, decision=reference.decision)
+    ordered_years = tuple(years[index] for index in reference.statistics.ordered_positions)
+    ties: list[list[int]] = []
+    for _, positions in groupby(reference.statistics.ordered_positions, key=lambda i: flows[i]):
+        tied = [years[index] for index in positions]
+        if len(tied) > 1:
+            ties.append(tied)
     report = _json(
         {
             "schema_version": "ffa-low-flow-screen-report/1",
@@ -140,9 +151,16 @@ def calculate_screening(raw_source: bytes, raw_settings: bytes) -> Screening:
             "settings_sha256": _digest(raw_settings),
             "method": METHOD,
             "source_revision": reference.source_revision,
+            "package_version": __version__,
+            "numerical_environment": {
+                "python": python_version(),
+                "numpy": version("numpy"),
+                "scipy": version("scipy"),
+            },
             "source": source,
             "screened_years": years,
-            "ordered_years": [years[index] for index in reference.statistics.ordered_positions],
+            "ordered_years": ordered_years,
+            "binary64_tied_years": ties,
             "candidate_years": audit.candidate_low_outlier_years,
             "unscreened_exact_years": [
                 row.year for row in observations if row.kind == ObservationKind.EXACT and row.year not in years
@@ -167,9 +185,7 @@ def calculate_screening(raw_source: bytes, raw_settings: bytes) -> Screening:
     return Screening(source, observations, audit, report)
 
 
-def _approved_years_and_threshold(
-    screening: Screening, decision: dict[str, object]
-) -> tuple[tuple[int, ...], float]:
+def _approved_years_and_threshold(screening: Screening, decision: dict[str, object]) -> tuple[tuple[int, ...], float]:
     audit = screening.audit
     years = tuple(_year(item) for item in _items(decision["candidate_years"]))
     if len(set(years)) != len(years) or set(years) != set(audit.candidate_low_outlier_years):

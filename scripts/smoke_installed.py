@@ -520,6 +520,76 @@ def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, s
         raise RuntimeError(msg)
 
 
+def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    screened, adopted, fitted = (output / name for name in ("low-flow-screened", "low-flow-adopted", "low-flow-fitted"))
+    screen_args = [
+        str(console),
+        "screen-low-flow",
+        "--ams",
+        "low-flow-source.json",
+        "--settings",
+        "low-flow-screen-settings.json",
+        "--output",
+        str(screened),
+    ]
+    _invoke(screen_args, cwd=output, env=env, expected_code=0)
+    raw_report = (screened / "screening.json").read_bytes()
+    report = json.loads(raw_report)
+    if (
+        report["candidate_years"] != [2000, 2001]
+        or report["status"] != "advisory_only"
+        or (screened / "source.json").read_bytes() != (output / "low-flow-source.json").read_bytes()
+    ):
+        msg = "installed advisory screening altered source evidence or selected unexpected years"
+        raise RuntimeError(msg)
+    _invoke(screen_args, cwd=output, env=env, expected_code=2)
+    decision = json.loads((output / "low-flow-decision-template.json").read_bytes())
+    decision["screening_sha256"] = sha256(raw_report).hexdigest()
+    decision_path = output / "low-flow-decision.json"
+    decision_path.write_text(json.dumps(decision), encoding="utf-8")
+    adopt_args = [
+        str(console),
+        "adopt-low-flow",
+        "--screening",
+        str(screened),
+        "--decision",
+        str(decision_path),
+        "--output",
+        str(adopted),
+    ]
+    _invoke(adopt_args, cwd=output, env=env, expected_code=0)
+    ledger = json.loads((adopted / "adoption.json").read_bytes())
+    derived = adopted / "likelihood-source.json"
+    digest = sha256(derived.read_bytes()).hexdigest()
+    if (
+        ledger["likelihood_source_sha256"] != digest
+        or ledger["declared_year_count"] != 13
+        or ledger["informative_year_count"] != 11
+        or ledger["likelihood_group_count"] != 0
+        or (adopted / "decision.json").read_bytes() != decision_path.read_bytes()
+    ):
+        msg = "installed paired-censor adoption did not conserve source exposure or approval identity"
+        raise RuntimeError(msg)
+    fit_settings = json.loads((output / "low-flow-fit-settings-template.json").read_bytes())
+    fit_settings["source_sha256"] = digest
+    settings_path = output / "low-flow-fit-settings.json"
+    settings_path.write_text(json.dumps(fit_settings), encoding="utf-8")
+    _invoke(
+        [str(console), "fit", "--ams", str(derived), "--settings", str(settings_path), "--output", str(fitted)],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    fit = json.loads((fitted / "results.json").read_bytes())
+    if (
+        fit["provenance"]["input_sha256"] != digest
+        or (fitted / "source-exposure.json").read_bytes() != derived.read_bytes()
+        or not isclose(fit["parameters"][0]["mean"], -0.2651979344558593, abs_tol=0.02, rel_tol=0)
+    ):
+        msg = "installed low-flow-to-fit example does not reproduce the independent posterior reference"
+        raise RuntimeError(msg)
+
+
 def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str], settings: dict[str, object]) -> None:
     ams = output / "selected-h-ams.csv"
     ams.write_text(
@@ -710,7 +780,9 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
              "bayesian-fixed-shape-lp3-estimated.json",
              "classified-exposure.json", "classified-exposure-settings.json",
-             "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
+             "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json",
+             "low-flow-source.json", "low-flow-screen-settings.json",
+             "low-flow-decision-template.json", "low-flow-fit-settings-template.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
@@ -749,6 +821,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_fixed_shape_installed(console, output, env)
         _check_exposure_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
+        _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )

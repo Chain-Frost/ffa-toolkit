@@ -84,8 +84,14 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ),
     ("docs/examples/low-flow-source.json", "ffa_methods/resources/examples/low-flow-source.json"),
     ("docs/examples/low-flow-screen-settings.json", "ffa_methods/resources/examples/low-flow-screen-settings.json"),
-    ("docs/examples/low-flow-decision-template.json", "ffa_methods/resources/examples/low-flow-decision-template.json"),
-    ("docs/examples/low-flow-fit-settings-template.json", "ffa_methods/resources/examples/low-flow-fit-settings-template.json"),
+    (
+        "docs/examples/low-flow-decision-template.json",
+        "ffa_methods/resources/examples/low-flow-decision-template.json",
+    ),
+    (
+        "docs/examples/low-flow-fit-settings-template.json",
+        "ffa_methods/resources/examples/low-flow-fit-settings-template.json",
+    ),
     ("docs/work/installed-low-flow.md", "ffa_methods/resources/work/installed-low-flow.md"),
 )
 BLOCKED_COMPONENTS = frozenset({"reference", "legacy-candidates", "private-evidence", "local-evidence"})
