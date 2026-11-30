@@ -1,0 +1,53 @@
+# Isolated combined-tree WP04 regression check. Never integrate this workflow.
+# The production and standalone WP04 full gates are retained; do not repeat the operational study.
+name: PR 80 combined WP04 qualification
+
+on:
+  push:
+    branches: [validation/pr80-combined-wp04]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Combined WP04 (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python-version: '3.11'}
+          - {os: windows-latest, python-version: '3.14'}
+    steps:
+      - name: Checkout exact combined head
+        uses: actions/checkout@v6
+        with:
+          ref: d39e526d38ad565344e27f404bb44894c0f73b27
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Verify production commit, tree and patch
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "d39e526d38ad565344e27f404bb44894c0f73b27"
+          test "$(git rev-parse 'HEAD^{tree}')" = "3d2d7b01aefd6310b5b9662dbce15ea5e7ac4240"
+          git diff --check 4c158fa423c700b60e8bc67668138a72ca38e178 HEAD
+          echo "Qualified combined head: $(git rev-parse HEAD); tree: $(git rev-parse 'HEAD^{tree}')"
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pinned development requirements
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: python -m ruff check .
+      - name: Ruff formatting
+        run: python -m ruff format --check .
+      - name: Strict Pyright
+        run: python -m pyright
+      - name: Combined WP04 reference and production regression tests
+        run: python -m pytest tests/test_wp04_operational_reference.py tests/test_selected_h_and_bootstrap.py tests/test_gev_lh.py tests/test_gev_lh_diagnostics.py
