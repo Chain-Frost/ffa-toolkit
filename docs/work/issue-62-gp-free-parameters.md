@@ -85,7 +85,7 @@ support, not singular, but the existing domain restriction excludes it.
 Concentration near either support boundary can occur for proper
 models and must be assessed numerically, not confused with divergence.
 
-## Admissions B and C: proposed separately, not implemented here
+## Admissions B and C: separate internal candidates
 
 B: fixed m>=0, estimate eta and a bounded shape xi. Choose explicitly
 a finite open interval (a,b) with -1<a<b and a proper supplied joint
@@ -100,7 +100,7 @@ in latent coordinates the Jacobian cancels between target/proposal;
 if reporting physical shape as a source coordinate, use the
 transformed density and physical-shape posterior mean explicitly.
 Raw m,s densities add 1/m and 1/s where appropriate.
-Coordinate and reporting decisions require review before implementation.
+The candidates use physical EVT shape in the source/reporting vector, consistent with existing bounded-shape GEV and LP3. The density is therefore the transformed logit-Normal density including the Jacobian, and the expected-parameter estimand uses the weighted physical shape mean. These choices still require independent review.
 
 For B the fixed endpoint must lie strictly below all exact data
 and upper censor bounds, as in the accepted fixed GP. For C the
@@ -158,3 +158,45 @@ native Flike. The installed exact-only smoke uses the outward-rounded
 six-SE AEP tolerance 0.014411. Actual source/installed qualification
 must be recorded from the candidate CI; the independently executed
 oracle does not establish production execution.
+
+
+### Estimated-shape reference execution and candidate scope
+
+The stacked internal candidates use the existing transformed-Normal
+proposal and sampler with the same full-rank lower-factor convention as
+the accepted shape bindings. The fixed-location and joint GP models have
+separate types, ordered source coordinates, validation and provenance
+method versions. No CLI or report admission for these two candidates is
+implied. The shape-prior and executor generalization must preserve
+all existing GEV and LP3 results and gates.
+
+Independent Python 3.13.5 / NumPy 2.3.5 quadrature was executed outside
+the package for the same classified synthetic record as admission A.
+Fixed-location model B uses m=2 and independent eta~N(ln(2), .16^2)
+and t~N(0,.8^2); C additionally has lambda~N(ln(2.8),.16^2).
+Both use open shape bounds (-.4,.4), xi=.4*tanh(t/2).
+Quadrature in independent Normal axes uses 2-SD panels and splits
+location at observations/query and scale at the moving upper endpoints.
+Refinements used radius/order (10,20) and (12,28). The production
+regression recomputes the independent integral, also splitting scale at
+each reported design quantile and evaluating direct predictive survival.
+The independent reference and six-SE thresholds are not precision claims.
+
+| Quantity | B | C |
+| --- | ---: | ---: |
+| Evidence | .010831866167189638 | .022237924946578003 |
+| Mean log location | fixed | 1.0007272630580015 |
+| Mean log scale | .66069522629227573 | .62089724643628608 |
+| Mean EVT xi | -.029364945623840809 | -.017595876841992906 |
+| Expected AEP at q=4 | .34877324319877911 | .50752864990303537 |
+| Mean Q(.9) | 6.4407143454184279 | 7.0620042585990586 |
+| Mean log10 Q(.9) | .80372118663006342 | .84445035004817504 |
+| Evidence six SEs (1600 draws) | .00048602228658343246 | .0027791616410890682 |
+| AEP six SEs (1600 draws) | .010298577908760358 | .016429312422584608 |
+
+Largest absolute refinement differences across evidence and means
+were 4.44e-16 (B) and 5.33e-15 (C). The full predictive moment
+boundary equality is classified analytically in the candidate; numerical
+regression includes exact-bound and immediately-above-bound tests.
+Production candidate tests, CI and independent comparator review remain
+required before either admission can be accepted.

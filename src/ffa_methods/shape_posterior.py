@@ -14,7 +14,13 @@ from scipy.special import gammainc, gammaincc
 from ffa_methods import __version__
 from ffa_methods.bayesian_outputs import ImportanceParticles, PosteriorMoments
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
-from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ObservationKind, ParameterCoordinate, RunProvenance
+from ffa_methods.contracts import (
+    DistributionKernel,
+    EvidenceStatus,
+    ObservationKind,
+    ParameterCoordinate,
+    RunProvenance,
+)
 from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
 from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
 from ffa_methods.family_posterior import (
@@ -79,7 +85,10 @@ class BoundedShapePrior:
     _log_det: float = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        if self.coordinates not in (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT, GP_FREE_LOCATION_LATENT) or not self.source.strip():
+        if (
+            self.coordinates not in (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT, GP_FREE_LOCATION_LATENT)
+            or not self.source.strip()
+        ):
             msg = "supply the ordered latent family coordinates and prior source"
             raise PosteriorBindingError(msg)
         dimension = len(self.coordinates)
@@ -155,7 +164,10 @@ class BoundedShapePrior:
         u = self.innovations(values)
         log_jacobian = self._log_det + log(shape - a) + log(b - shape) - log(b - a)
         value = (
-            -0.5 * dimension * log(2 * pi) - dimension * log(gamma) - 0.5 * fsum((x / gamma) ** 2 for x in u) - log_jacobian
+            -0.5 * dimension * log(2 * pi)
+            - dimension * log(gamma)
+            - 0.5 * fsum((x / gamma) ** 2 for x in u)
+            - log_jacobian
         )
         if not isfinite(value):
             msg = "interior shape prior/proposal density is unresolved"
