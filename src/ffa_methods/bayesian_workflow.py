@@ -1467,9 +1467,7 @@ def _calculate_shared_rating(
         RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
         RunDiagnostic(name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"),
         *(
-            RunDiagnostic(
-                name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate"
-            )
+            RunDiagnostic(name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate")
             for coordinate, mcse in zip(model.coordinates, run.approximate_mean_mcse, strict=True)
         ),
     )
