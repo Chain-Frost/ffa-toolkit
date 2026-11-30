@@ -79,3 +79,31 @@ fallback, and genuine fallback for near cancellation. Existing
 independent comparators and platform acceptance must pass. The
 standalone experiment and validation-only branches must not merge.
 Stack on #82 to preserve its independent review and acceptance.
+
+## Narrowed implementation receipt
+
+[Run 46431990099](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46431990099)
+compared #82 `db63fa8c22d65aabf59fb0cfe2f04020712ccaa0` with exact #83
+`06d6660b43e6338e04400fff9c8af18a51fda1d6`, three alternating repeats
+on each platform. All six output identities within each paired
+platform matched. Each endpoint passed 189 focused tests (one inherited
+warning); Ubuntu lint, formatting and strict typing passed. Independent
+review completed without findings at that head. This supersedes the
+broader exploratory result for the narrowed implementation.
+
+| Workload (128 particles) | Ubuntu #82 → #83 (s) | Ratio | Windows #82 → #83 (s) | Ratio |
+| --- | ---: | ---: | ---: | ---: |
+| LP3 estimated negative / inverse | .87291 → .53502 | 1.63 | 1.03484 → .62370 | 1.66 |
+| LP3 estimated negative / probability | .11595 → .06970 | 1.66 | .14616 → .08430 | 1.73 |
+| LP3 estimated zero / quantile | .80057 → .48309 | 1.66 | .96708 → .55139 | 1.75 |
+| LP3 shape positive / inverse | .92786 → .56908 | 1.63 | 1.08420 → .65631 | 1.65 |
+| GEV estimated positive / inverse | .56319 → .56529 | 1.00 | .65747 → .66433 | .99 |
+| GP estimated positive / inverse | .06263 → .06200 | 1.01 | .06404 → .06541 | .98 |
+
+Ubuntu peak process RSS was approximately 114–116 MB with no material
+increase. Windows RSS was not recorded by the paired benchmark driver.
+The GEV/GP controls are unchanged code paths; the small timing
+differences are not attributed to a numerical implementation change.
+Full combined scientific and installed-package qualification is
+required before integration. No changes to any scientific precision
+budget, criterion, reference fixture or CI policy.

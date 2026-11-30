@@ -100,10 +100,98 @@ standardization 0.235/0.743 s; checked LP3 standardization 0.624/0.986 s
 (including repeated transform bounds, 0.360 s inclusive). Further work
 must preserve the exact directed bounds and scalar refusal contract.
 
-## Acceptance outstanding
+## Complete paired scientific-suite and installed acceptance
 
-Complete existing scientific/installed workflows at Python 3.11 and 3.14,
-obtain independent review and confirm post-reconciliation quality.
-Wider sampler/reference/report/full-suite profiling and safe
-regression-cost reuse remain in #81. No CI gate or frozen
-reference changes are authorised or made here.
+[Run 46425703454, job 141871962722](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46425703454)
+compared accepted main `b3309893ac728feeaf2f757205607957ab528f4b`
+with reviewed #82 `db63fa8c22d65aabf59fb0cfe2f04020712ccaa0`.
+One Ubuntu/Python 3.11 job, same dependencies, sequential whole-suite
+runs with identical stage timing hooks and --durations=50. A full-suite
+pair is not a three-repeat estimate; repeat representative output
+workloads separately as above. Inclusive nested stage times must not be
+summed as if disjoint.
+
+| Measure | Baseline | #82 |
+| --- | ---: | ---: |
+| Tests passed (one inherited warning in each) | 1,180 | 1,342 |
+| Pytest wall (s) | 1,815.80 | 653.99 |
+| Instrumented total wall (s) | 1,816.036 | 654.144 |
+| Process CPU (s) | 1,814.747 | 653.231 |
+| Peak RSS (bytes) | 324,800,512 | 322,383,872 |
+| Collection (s) | 2.380 | 2.158 |
+| Wheel/sdist build (s) | 0.53 | 0.52 |
+| Distribution verification (s) | 0.03 | 0.03 |
+| Clean installed-wheel smoke (s) | 196.44 | 118.54 |
+
+The original test node IDs are a subset of the candidate: 162 added,
+zero removed. All 17 independent comparator cases, 34 streams and 514
+scientific comparisons retain identical complete receipts after omitting
+only the checkout identity. The full-suite wall reduction is 63.98%
+(2.78x), with slightly lower peak RSS. The installed smoke stage
+includes its isolated installation and execution; it is not a pure
+calculation benchmark.
+
+| Profiled inclusive stage | Calls (each run) | Baseline s | #82 s |
+| --- | ---: | ---: | ---: |
+| Original comparator quantile outputs | 14 | 499.05 | 65.70 |
+| Bounded-shape comparator quantile outputs | 6 | 245.14 | 63.83 |
+| Additional-family comparator quantile outputs | 8 | 82.50 | 19.90 |
+| Original comparator importance sample | 14 | 48.61 | 10.61 |
+| Bounded-shape posterior execution | 6 | 33.97 | 16.23 |
+| Original comparator independent reference matrices | 14 | 3.90 | 3.93 |
+| Bounded-shape independent coarse/refined receipt | 3 | 38.01 | 38.32 |
+| Additional-family independent coarse/refined receipt | 4 | 3.73 | 3.57 |
+| Frequency-report CLI calls | 14 | 210.51 | 54.13 |
+| Fixed-shape CLI calls | 9 | 104.31 | 20.40 |
+
+The measured baseline contradicts the initial hypothesis that repeated
+independent quadrature was the principal suite bottleneck: the major
+cost was production quantile evaluation. After optimization the largest
+individual tests are bounded-shape LP3 comparisons (57.30 and 47.57 s),
+then Bayesian frequency-report and directed precision-reference
+regressions. The independent reference calculation itself remains
+unchanged. Exact #82 lint, format, strict typing, build, distribution,
+installed smoke and independent review passed. [Windows Python 3.14
+exact-head acceptance](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46426082221)
+passed 1,342 tests and all installed checks in 853.02 s pytest.
+Different Windows jobs are not paired speed measurements. The earlier
+1,455.73 and 3,109.09 s jobs and variability of Ubuntu runners do not
+establish an operating-system-induced regression.
+
+## Development regression versus scientific qualification
+
+During development run the affected distribution/adapter/output tests
+first, for example:
+
+```text
+python -m pytest -q tests/test_distribution_scalar_law.py tests/test_distributions.py tests/test_bayesian_outputs.py
+python -m pytest -q tests/test_certified_coordinate_screen.py tests/test_wp06_estimated_scale.py tests/test_wp06_shape_contract.py
+```
+
+The second command applies after the LP3 screening increment. Select
+the relevant files for the changed path, not as a claim of complete
+acceptance. For explicitly independent posterior qualification run
+`python -m pytest -s tests/test_issue13_*.py --durations=20` (shell
+globbing or list the five files on shells without glob expansion).
+This preserves the actual sampler, both streams, full coarse/refined
+reference reconstruction, all 514 comparisons and failure receipts.
+Always run the existing full serial suite, build, distribution and
+clean installed wheel for delivery acceptance.
+
+Do not replace the independent reference calculations with frozen JSON
+lookups. Frozen independent references remain regression oracles and
+the existing refinement checks remain necessary qualification.
+Plotted/unplotted file identity tests exercise genuine full production
+fits; retain them. Reuse immutable results for renderer-only tests only
+where independent recomputation has no acceptance purpose. The 30%
+suite-time target is already exceeded without any such test change.
+No change to test selection, dependencies, required checks, permissions,
+workflow scheduling, publishing or acceptance criteria is proposed for
+the protected gates. Optional development-only parallel comparator
+experiments are separate from the release/PR gate; report their actual
+wall, CPU and memory costs, and preserve reproducible serial execution.
+
+The second, narrowly bounded LP3 optimization is recorded in
+[certified-coordinate-screen.md](certified-coordinate-screen.md).
+Combined-tree qualification and integration remain subject to the
+coordinator and owner; no native equivalence or release claim.
