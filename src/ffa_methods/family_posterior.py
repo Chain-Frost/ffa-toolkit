@@ -9,6 +9,8 @@ from re import fullmatch
 from sys import float_info
 from typing import ClassVar
 
+from scipy.special import gammainc, gammaincc
+
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
@@ -251,6 +253,30 @@ class ClassifiedEstimatedScalePosterior(_ClassifiedFamilyPosterior):
     @property
     def coordinates(self) -> tuple[str, ...]:
         return (GEV_LOCATION, GEV_LOG_SCALE) if self.family == PosteriorFamily.GEV else (LP3_MEAN, LP3_LOG_SD)
+
+    def raw_mean_undefined_reason(self, p: float) -> str | None:
+        """Classify the raw design-quantile mean under the full Gaussian log-scale prior."""
+        if not 0.0 < p < 1.0:
+            msg = "design probability must be interior"
+            raise PosteriorBindingError(msg)
+        if self.family == PosteriorFamily.GEV:
+            return None
+        g = self.fixed_shape
+        cutoff = 0.5
+        if g != 0.0:
+            alpha = (2 / g) ** 2
+            cutoff = float(gammainc(alpha, alpha) if g > 0 else gammaincc(alpha, alpha))
+            # Do not decide the sign of the standardized quantile in an unresolved
+            # numerical neighborhood of the nonzero-skew cutoff.
+            if abs(p - cutoff) < 1e-12:
+                msg = "LP3 design moment classification is numerically unresolved at the fixed-skew cutoff"
+                raise PosteriorBindingError(msg)
+        return (
+            "raw LP3 design-quantile mean diverges for a positive standardized quantile "
+            "under the full Gaussian estimated-log-scale prior"
+            if p > cutoff
+            else None
+        )
 
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
         if len(values) != 2 or not all(isfinite(v) for v in values):

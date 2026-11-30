@@ -28,7 +28,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ${{ matrix.os }}
     # Allow the complete growing numerical suite and installed-wheel smoke to finish.
-    timeout-minutes: 20
+    timeout-minutes: 90
     strategy:
       fail-fast: ${{ github.event_name != 'workflow_dispatch' }}
       matrix:

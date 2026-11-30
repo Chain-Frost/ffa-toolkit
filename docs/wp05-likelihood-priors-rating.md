@@ -65,3 +65,65 @@ Decode still-unknown file3.10 prior/rating/observation controls, native regional
 - A local Python 3.13.5 analytic numerical probe using `erfc` and a binary64 unit-Normal density returned `-43.62821663228082` (both tails) and `-46.97064039308559` (central tiny interval). This probe tests the fallback mathematics only, **not** the full repository or Python 3.14 compatibility. Full final-head GitHub CI, independent re-review, native parameter/control mappings and qualified target-build comparisons must be recorded separately.
 
 - The independent Codex review of `4b9b546` identified a further P2 invalid-tail bypass (NaN log-CDF/log-SF could enter quadrature). A regression now requires rejection of non-finite-invalid tail inputs prior to fallback; this is a correctness correction, not a new legacy assumption. Final-head CI/re-review evidence is tracked on PR #18.
+
+## Issue #10: explicit fixed-log-SD shared-rating posterior (candidate)
+
+The internal `SharedRatingLognormalPosterior` composes the already admitted
+`ClassifiedLognormalPosterior` systematic annual source with an exhaustive,
+source-labelled disjoint partition of all its rows, including missing/excluded
+rows. The partition cannot create or delete exposure. All years, flows, censor
+bounds, reference discharge and year convention come from one admitted source.
+The joint scenario evidence declares an independent source, digest, unique
+scenario identities and complete positively weighted vectors. Digests and
+classifications at this boundary are caller assertions, not file custody checks.
+
+The law identifier is `shared-log-multiplicative-epoch/1`. In each complete
+scenario, the exact density includes exp(-b) and censor probabilities evaluate
+the transformed thresholds without that density Jacobian. Sum conditional
+log-likelihoods across all annual rows and epochs, then integrate over the
+joint vector weights. Marginalizing individual years or epochs instead is
+not the declared model. The underlying (unshifted) true-flow kernel is used
+for design-flow outputs. The fixed natural log of the log-flow SD is explicit;
+the free coordinate is the log-flow mean relative to a declared reference
+discharge, with a supplied Gaussian prior in that same coordinate. The actual
+existing independent importance sampler consumes a caller-supplied Normal
+proposal and seed/draw/weight controls. Global ESS and largest-weight checks
+are not a guarantee of output-specific precision.
+
+This follows the likelihood and shared-error principles in ARR Book 3
+sections 2.6.3.1–2.6.3.5 and the existing WP05 mathematical foundation.
+It is not the anchored discharge-zone multiplier described in native help;
+no mapping or default is asserted. Historical and grouped pairings, zero
+thresholds, other families and estimated scale are outside this first
+admission. #56's classified exposure candidate remains separately owned.
+Installed settings, byte identity, reports and output-specific precision
+qualification remain follow-up requirements.
+
+### Independent posterior reference
+
+Synthetic exact observations have natural logarithms (0.2, 0.8, -0.1),
+with two joint offset vectors (-0.35, -0.35, 0.1) and (0.45, 0.45, -0.3),
+weighted 0.35 and 0.65; the first two years share an epoch. The fixed SD
+of log flow is 0.6, reference discharge is 1, and the prior and proposal
+are Normal(mean=0.1, variance=0.64). Given a vector b, set x_i = ln(y_i)-b_i.
+Completing the square gives common conditional posterior variance
+v = (1/0.64 + n/0.36)^(-1) and mean m = v(0.1/0.64 + sum(x_i)/0.36).
+Weight each conditional posterior by its scenario probability times its
+integrated likelihood under the prior, including the common product of
+1/y_i for measured-space density. The evidence contributions are
+0.004197900795260904 and 0.02354437541348484. The resulting normalized
+mixture mean and variance are 0.1509702135081402 and 0.11562358293767656.
+
+An independent standard-library Python calculation used Normal midpoint
+integration over [-8,8] with 4,000, 8,000 and 16,000 cells for the nominal
+proposal's self-normalized importance variance coefficients:
+E_g[(p/g)^2 (mu-E_p[mu])^2] = 0.11054749222806147 and
+E_g[(p/g)^2 ((mu-E_p[mu])^2-Var_p[mu])^2] = 0.01900095696714141.
+These agreed to better than 1e-14 across resolutions (this is a numerical
+reference, not an interval enclosure). At 4,000 draws the reference SEs
+are approximately 0.00525708 and 0.00217950. The regression uses six
+reference SEs, not sample-derived tolerances; independent nominal-proposal
+seed-87 arithmetic yielded mean 0.1484420665, variance 0.1198205089,
+ESS 2267.78 and maximum weight 0.000602915. The production regression calls
+the real target and sampler with the same controls. The reference calculation
+alone does not establish production execution or native/precision acceptance.

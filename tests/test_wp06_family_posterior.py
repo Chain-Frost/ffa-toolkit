@@ -20,6 +20,7 @@ from ffa_methods.importance_sampling import ExplicitSamplingControls
 from ffa_methods.likelihood import log_likelihood
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
 from tests.family_posterior_cases import annual_row as _row
+from tests.family_posterior_cases import assert_installed_reference_identity
 from tests.family_posterior_cases import synthetic_flow as _flow
 from tests.family_posterior_cases import synthetic_model as _model
 
@@ -107,19 +108,20 @@ def test_executed_posterior_against_independent_quadrature(family: PosteriorFami
     controls = ExplicitSamplingControls(
         draw_count=1600, random_seed=87, minimum_effective_size=800.0, maximum_single_weight=0.01
     )
+    curvature = CurvatureControls(
+        scales=(0.25,),
+        initial_step=0.01,
+        max_refinements=8,
+        max_iterations=30,
+        gradient_tolerance=1e-5,
+        mode_tolerance=1e-5,
+        curvature_tolerance=1e-4,
+        max_condition=1e5,
+    )
     result = execute_fixed_family_posterior(
         model,
         starting_point=((model.coordinates[0], model.prior.means[0]),),
-        curvature=CurvatureControls(
-            scales=(0.25,),
-            initial_step=0.01,
-            max_refinements=8,
-            max_iterations=30,
-            gradient_tolerance=1e-5,
-            mode_tolerance=1e-5,
-            curvature_tolerance=1e-4,
-            max_condition=1e5,
-        ),
+        curvature=curvature,
         sampling=controls,
         gamma=1.5,
     )
@@ -145,6 +147,7 @@ def test_executed_posterior_against_independent_quadrature(family: PosteriorFami
     assert isclose(output.expected_aep + output.expected_non_exceedance, 1.0, abs_tol=1e-12)
     assert run.particles.provenance.input_sha256 == model.source_sha256
     assert run.particles.provenance.evidence_status == EvidenceStatus.OBSERVED_ARTIFACT
+    assert_installed_reference_identity(model, run, curvature, output.expected_aep)
 
 
 @pytest.mark.parametrize(("family", "shape"), [(PosteriorFamily.GEV, 0.2), (PosteriorFamily.LP3, -1.0)])

@@ -18,6 +18,7 @@ from ffa_methods.additional_posterior import (
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import ImportanceParticles, ProbabilityOutputs, probability_outputs, quantile_outputs
+from ffa_methods.censored_reference import ReferenceControls
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     AnalysisResult,
@@ -27,13 +28,37 @@ from ffa_methods.contracts import (
     ObservationKind,
     ObservationSeries,
     ResultMeaning,
+    ResultPoint,
     RunDiagnostic,
     RunProvenance,
 )
-from ffa_methods.family_posterior import PosteriorFamily, exact_family_series
-from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
+from ffa_methods.estimated_scale_reference import EstimatedScaleControls
+from ffa_methods.exposure_inputs import (
+    EXPOSURE_ESTIMATOR,
+    EXPOSURE_SETTINGS_SCHEMA,
+    EXPOSURE_SOURCE_FORMAT,
+    parse_exposure_source,
+)
+from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior, execute_exposure_lognormal_posterior
+from ffa_methods.family_posterior import (
+    GEV_LOCATION,
+    GEV_LOG_SCALE,
+    LP3_LOG_SD,
+    LP3_MEAN,
+    ClassifiedEstimatedScalePosterior,
+    ClassifiedFixedFamilyPosterior,
+    PosteriorFamily,
+    exact_family_series,
+    execute_estimated_scale_posterior,
+    execute_fixed_family_posterior,
+)
+from ffa_methods.importance_precision import PrecisionAudit, PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
-from ffa_methods.importance_sampling import ExplicitSamplingControls, independent_importance_sample
+from ffa_methods.importance_sampling import (
+    ExplicitNormalProposal,
+    ExplicitSamplingControls,
+    independent_importance_sample,
+)
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
@@ -42,14 +67,31 @@ from ffa_methods.lognormal_posterior import (
     bind_exact_lognormal_csv,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_methods.rating_errors import JointRatingScenario
+from ffa_methods.rating_posterior import (
+    MEASUREMENT_LAW,
+    RatingEpochMembership,
+    SharedRatingLognormalPosterior,
+    execute_shared_rating_lognormal_posterior,
+)
 from ffa_methods.shape_posterior import BoundedShapePrior, ClassifiedShapePosterior, execute_shape_posterior
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
-BAYESIAN_SCHEMAS = (BAYESIAN_SCHEMA, SHAPE_SCHEMA, ADDITIONAL_SCHEMA)
+FIXED_SHAPE_SCHEMA = "ffa-fixed-shape-bayesian/1"
+SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
+BAYESIAN_SCHEMAS = (
+    BAYESIAN_SCHEMA,
+    SHAPE_SCHEMA,
+    ADDITIONAL_SCHEMA,
+    FIXED_SHAPE_SCHEMA,
+    EXPOSURE_SETTINGS_SCHEMA,
+    SHARED_RATING_SCHEMA,
+)
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
+REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
 _FIELDS = frozenset(
     {
         "schema_version",
@@ -232,7 +274,7 @@ def _sampling(raw: object) -> ExplicitSamplingControls:
     )
 
 
-def _precision_request(raw: object, outputs: OutputSettings, *, fixed: bool) -> PrecisionRequest:
+def _precision_request(raw: object, outputs: OutputSettings, *, allow_location_mean: bool) -> PrecisionRequest:
     v = _object(
         raw,
         frozenset(
@@ -258,9 +300,9 @@ def _precision_request(raw: object, outputs: OutputSettings, *, fixed: bool) -> 
         (request.non_exceedance is not None and request.non_exceedance not in outputs.probabilities)
         or (request.discharge is not None and request.discharge not in outputs.discharges)
         or (request.interval_mass is not None and request.interval_mass != outputs.interval_mass)
-        or (request.meaning == "parameter_mean" and not fixed)
+        or (request.meaning == "parameter_mean" and not allow_location_mean)
     ):
-        msg = "precision request does not identify a configured output (parameter mean audit requires known scale)"
+        msg = "precision request does not identify a configured output or admitted location mean"
         raise ValueError(msg)
     return request
 
@@ -272,8 +314,62 @@ class AuditSettings:
     report_scalar_reservation: int
 
 
+def _reference_controls(
+    raw: object, *, fixed: bool, censored: bool, maximum_log_ratio: float
+) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool, bool, bool, bool, bool]:
+    v = _object(
+        raw,
+        frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
+        name="deterministic reference controls",
+    )
+    extent = _integer(v["extent"], name="reference extent")
+    level = _integer(v["dyadic_level"], name="reference dyadic_level")
+    cells = _integer(v["maximum_cells"], name="reference maximum_cells")
+    terms = _integer(v["maximum_cell_terms"], name="reference maximum_cell_terms")
+    fixed_routes = (
+        "fixed_scale_censored",
+        "fixed_scale_censored_inverse",
+        "fixed_scale_censored_period_inverse",
+        "fixed_scale_censored_full",
+    )
+    estimated_routes = (
+        "estimated_scale",
+        "estimated_scale_predictive_inverse",
+        "estimated_scale_inverse",
+        "estimated_scale_period_inverse",
+    )
+    if v["route"] in fixed_routes and fixed and censored:
+        return (
+            ReferenceControls(
+                extent=extent,
+                dyadic_level=level,
+                maximum_cells=cells,
+                maximum_cell_terms=terms,
+                maximum_log_ratio=maximum_log_ratio,
+            ),
+            None,
+            v["route"] != "fixed_scale_censored",
+            False,
+            False,
+            v["route"] in ("fixed_scale_censored_period_inverse", "fixed_scale_censored_full"),
+            v["route"] == "fixed_scale_censored_full",
+        )
+    if v["route"] in estimated_routes and not fixed:
+        return (
+            None,
+            EstimatedScaleControls(extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms),
+            False,
+            v["route"] == "estimated_scale_predictive_inverse",
+            v["route"] in ("estimated_scale_inverse", "estimated_scale_period_inverse"),
+            v["route"] == "estimated_scale_period_inverse",
+            False,
+        )
+    msg = "deterministic reference route must match the classified lognormal model and scale"
+    raise ValueError(msg)
+
+
 def _precision(
-    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool
+    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool, censored: bool
 ) -> AuditSettings | None:
     if raw == {"mode": "not_assessed"}:
         return None
@@ -291,12 +387,32 @@ def _precision(
             "requests",
         }
     )
-    v = _object(raw, keys, name="precision")
-    if v["mode"] != "fixed_budget":
-        msg = "precision mode must explicitly be not_assessed or fixed_budget"
+    reference_mode = isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == REFERENCE_PRECISION_MODE
+    if reference_mode:
+        keys = keys | {"reference_controls"}
+    v = _object(cast(object, raw), keys, name="precision")
+    if v["mode"] not in ("fixed_budget", REFERENCE_PRECISION_MODE):
+        msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
+    maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
+    (
+        fixed_controls,
+        estimated_controls,
+        fixed_scale_inverse,
+        estimated_scale_predictive_inverse,
+        estimated_scale_inverse,
+        return_period_inverse,
+        fixed_scale_moments,
+    ) = (
+        _reference_controls(
+            v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
+        )
+        if reference_mode
+        else (None, None, False, False, False, False, False)
+    )
     requests = tuple(
-        _precision_request(item, outputs, fixed=fixed) for item in _items(v["requests"], name="precision requests")
+        _precision_request(item, outputs, allow_location_mean=fixed or estimated_controls is not None)
+        for item in _items(v["requests"], name="precision requests")
     )
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
         msg = "precision output identities must be unique, regardless of tolerance"
@@ -314,8 +430,15 @@ def _precision(
         alpha=_level(v["alpha"], name="alpha"),
         minimum_side_count=_integer(v["minimum_side_count"], name="minimum_side_count"),
         minimum_side_ess=_number(v["minimum_side_ess"], name="minimum_side_ess"),
-        maximum_log_ratio=_number(v["maximum_log_ratio"], name="maximum_log_ratio"),
+        maximum_log_ratio=maximum_log_ratio,
         criterion_source=_text(v["criterion_source"], name="criterion_source"),
+        censored_reference_controls=fixed_controls,
+        estimated_scale_reference_controls=estimated_controls,
+        fixed_scale_inverse=fixed_scale_inverse,
+        estimated_scale_predictive_inverse=estimated_scale_predictive_inverse,
+        estimated_scale_inverse=estimated_scale_inverse,
+        return_period_inverse=return_period_inverse,
+        fixed_scale_moments=fixed_scale_moments,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)
@@ -414,14 +537,50 @@ def _json(value: object) -> str:
     return json.dumps(value, allow_nan=False, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
+def _replayed_log_moments(result: AnalysisResult, audit: PrecisionAudit) -> AnalysisResult:
+    """Use the admitted log-space arithmetic on the identical primary stream.
+
+    Do not select estimates by acceptance state or resurrect an omitted output.
+    The exact original settings/seed and model/proposal identify the replay.
+    """
+    if audit.plan.estimated_scale_reference_controls is None and not audit.plan.fixed_scale_moments:
+        return result
+    estimates: dict[tuple[float | None, str | None], float] = {
+        (output.request.non_exceedance, output.request.log_moment): output.estimate
+        for output in audit.attempts[0].outputs
+        if output.request.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT and output.estimate is not None
+    }
+    points: list[ResultPoint] = []
+    for point in result.values:
+        estimate = estimates.get((point.input_probability, point.log10_moment_kind))
+        points.append(
+            replace(point, value=estimate)
+            if point.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT and estimate is not None
+            else point
+        )
+    return replace(result, values=tuple(points))
+
+
 def calculate_bayesian(
     raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
 ) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
+    if values.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
+        return _calculate_exposure(raw_ams, raw_settings, values)
+    if values.get("schema_version") == SHARED_RATING_SCHEMA:
+        return _calculate_shared_rating(raw_ams, raw_settings, values)
     if values.get("schema_version") == SHAPE_SCHEMA:
         return _calculate_shape(raw_ams, raw_settings, values)
     if values.get("schema_version") == ADDITIONAL_SCHEMA:
         return _calculate_additional(raw_ams, raw_settings, values)
+    if values.get("schema_version") == FIXED_SHAPE_SCHEMA:
+        return _calculate_fixed_shape(raw_ams, raw_settings, values)
+    return _calculate_lognormal(raw_ams, raw_settings, values)
+
+
+def _calculate_lognormal(
+    raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
     v = _object(values, _FIELDS, name="Bayesian settings")
     if v["schema_version"] != BAYESIAN_SCHEMA or v["estimator"] != "lognormal_bayesian":
         msg = "explicit Bayesian lognormal schema and estimator are required"
@@ -430,7 +589,17 @@ def calculate_bayesian(
     proposal_settings = _proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
     outputs = _outputs(v["outputs"])
-    audit_settings = _precision(v["precision"], sampling, outputs, fixed=model.fixed_log_sd is not None)
+    audit_settings = _precision(
+        v["precision"],
+        sampling,
+        outputs,
+        fixed=model.fixed_log_sd is not None,
+        censored=any(
+            row.kind
+            in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            for row in model.series.annual
+        ),
+    )
     provenance = RunProvenance(
         compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
         method_id="quantile-estimands",
@@ -468,6 +637,7 @@ def calculate_bayesian(
                 p,
                 model.kernel,
                 interval_mass=outputs.interval_mass,
+                direct_upper_tail=audit_settings is not None and audit_settings.plan.inverse_enabled,
                 mean_undefined_reason=(
                     "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
                     if model.fixed_log_sd is None and p > 0.5
@@ -491,6 +661,8 @@ def calculate_bayesian(
             plan=audit_settings.plan,
             requests=audit_settings.requests,
         )
+    if audit is not None:
+        result = _replayed_log_moments(result, audit)
     precision_status = "not_assessed" if audit is None else f"selected_audit_estimates_{audit.state.value}"
     result = replace(
         result,
@@ -558,6 +730,11 @@ def calculate_bayesian(
     if audit is not None and audit_settings is not None:
         settings["precision_scheduled_draws_including_report"] = audit.plan.total_draws + sampling.draw_count
         settings["precision_report_scalar_reservation"] = audit_settings.report_scalar_reservation
+        if (
+            audit.plan.censored_reference_controls is not None
+            or audit.plan.estimated_scale_reference_controls is not None
+        ):
+            settings["precision_reference_mode"] = REFERENCE_PRECISION_MODE
     return result, settings
 
 
@@ -847,3 +1024,470 @@ def _calculate_additional(
         "source_settings_file": "source-settings.json",
     }
     return replace(result, diagnostics=tuple(diag)), settings
+
+
+def _fixed_shape_model(
+    data: bytes, v: dict[str, object]
+) -> ClassifiedFixedFamilyPosterior | ClassifiedEstimatedScalePosterior:
+    families = {"gev_bayesian": PosteriorFamily.GEV, "lp3_bayesian": PosteriorFamily.LP3}
+    estimator = _text(v["estimator"], name="estimator")
+    if estimator not in families:
+        msg = "expected gev_bayesian or lp3_bayesian for fixed-shape inference"
+        raise ValueError(msg)
+    family = families[estimator]
+    unit = _text(v["discharge_unit"], name="discharge unit")
+    if unit in {"years", "probability"}:
+        msg = "discharge_unit must name a physical flow unit"
+        raise ValueError(msg)
+    year = _text(v["year_definition"], name="year definition")
+    if v["source_format"] == "classified_systematic_csv":
+        series = ObservationSeries(
+            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
+        )
+    elif v["source_format"] == "year_ams_csv":
+        series = exact_family_series(data, unit, year)
+    else:
+        msg = "unsupported fixed-shape Bayesian source format"
+        raise ValueError(msg)
+    fixed_scale = _optional_number(v["fixed_log_scale"], name="fixed log scale")
+    coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if family == PosteriorFamily.GEV else (LP3_MEAN, LP3_LOG_SD)
+    if fixed_scale is not None:
+        coordinates = coordinates[:1]
+    source = _text(v["source"], name="source")
+    classification = _text(v["source_classification"], name="source classification")
+    digest = sha256(data).hexdigest()
+    reference = _optional_number(v["reference_discharge"], name="reference discharge")
+    shape = _number(v["fixed_shape"], name="fixed shape")
+    prior = _prior(v["prior"], coordinates, family_label=family.value)
+    if fixed_scale is None:
+        return ClassifiedEstimatedScalePosterior(
+            family=family,
+            series=series,
+            source=source,
+            source_classification=classification,
+            source_sha256=digest,
+            reference_discharge=reference,
+            fixed_shape=shape,
+            prior=prior,
+        )
+    return ClassifiedFixedFamilyPosterior(
+        family=family,
+        series=series,
+        source=source,
+        source_classification=classification,
+        source_sha256=digest,
+        reference_discharge=reference,
+        fixed_shape=shape,
+        fixed_log_scale=fixed_scale,
+        prior=prior,
+    )
+
+
+def _calculate_fixed_shape(
+    data: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_log_scale", "fixed_shape"}
+    v = _object(values, fields, name="fixed-shape Bayesian settings")
+    model = _fixed_shape_model(data, v)
+    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+        msg = "fixed-shape family output precision must be not_assessed"
+        raise ValueError(msg)
+    prop = _proposal(v["proposal"], model.coordinates)
+    sampling = _sampling(v["sampling"])
+    outputs = _outputs(v["outputs"])
+    reasons = tuple(
+        model.raw_mean_undefined_reason(p) if isinstance(model, ClassifiedEstimatedScalePosterior) else None
+        for p in outputs.probabilities
+    )
+    if isinstance(model, ClassifiedEstimatedScalePosterior):
+        estimated = execute_estimated_scale_posterior(
+            model, starting_point=prop.start, curvature=prop.controls, sampling=sampling, gamma=prop.gamma
+        )
+        run, construction = estimated.sampling, estimated.construction
+    else:
+        fixed = execute_fixed_family_posterior(
+            model, starting_point=prop.start, curvature=prop.controls, sampling=sampling, gamma=prop.gamma
+        )
+        run, construction = fixed.sampling, fixed.construction
+    is_gev = model.family == PosteriorFamily.GEV
+    fixed_scale = model.fixed_log_scale if isinstance(model, ClassifiedFixedFamilyPosterior) else None
+    shape_name = "EVT xi" if is_gev else "log-flow skew"
+    warnings = [
+        "Independent explicitly configured fixed-shape Bayesian fit; not native Flike-qualified.",
+        "Source classification, unit, year definition and prior provenance are caller assertions.",
+        "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
+        f"{shape_name}={model.fixed_shape} is a fixed assumption, not an estimated parameter.",
+        "Local curvature and global weight gates do not establish coverage or output-specific precision.",
+    ]
+    if fixed_scale is not None:
+        warnings.append(f"Log-scale={fixed_scale} is a fixed assumption, not an estimated parameter.")
+    elif not is_gev:
+        warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
+    probabilities = tuple(
+        probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
+        for q in outputs.discharges
+    )
+    if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
+        msg = "sampled mixture cannot resolve a mathematically positive expected tail"
+        raise ValueError(msg)
+    quantiles = tuple(
+        quantile_outputs(
+            run.particles,
+            p,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reason=reason,
+            direct_upper_tail=True,
+            log_undefined_reason="population positivity of GEV design quantiles has not been admitted for log10 moments"
+            if is_gev
+            else None,
+        )
+        for p, reason in zip(outputs.probabilities, reasons, strict=True)
+    )
+    if not is_gev and any(
+        q.nonpositive_quantile_weight > 0
+        or min(q.at_expected_parameters, q.predictive_quantile, *q.probability_limits) <= 0
+        for q in quantiles
+    ):
+        msg = "positive LP3 design quantile is not representable in raw discharge"
+        raise ValueError(msg)
+    result = wp06_output_analysis_result(
+        provenance=replace(
+            run.particles.provenance, method_id="quantile-estimands", settings_sha256=sha256(raw_settings).hexdigest()
+        ),
+        parameters=run.moments.parameters,
+        discharge_unit=model.series.discharge_unit,
+        quantiles=quantiles,
+        probabilities=probabilities,
+        warnings=warnings,
+    )
+    diagnostics = [
+        RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
+        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
+        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
+        RunDiagnostic(name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"),
+        RunDiagnostic(name="local_scaled_gradient_norm", value=construction.scaled_gradient_norm, unit="dimensionless"),
+        RunDiagnostic(name="local_scaled_condition", value=construction.scaled_condition, unit="dimensionless"),
+    ]
+    diagnostics.extend(
+        RunDiagnostic(
+            name=f"covariance_{name}_{model.coordinates[j]}",
+            value=run.moments.covariance[i][j],
+            unit="product of named coordinate units",
+        )
+        for i, name in enumerate(model.coordinates)
+        for j in range(i, len(model.coordinates))
+    )
+    settings: dict[str, str | int | float | bool | None] = {
+        "schema_version": FIXED_SHAPE_SCHEMA,
+        "estimator": _text(v["estimator"], name="estimator"),
+        "source": model.source,
+        "source_format": _text(v["source_format"], name="source format"),
+        "source_classification": model.source_classification,
+        "year_definition": model.series.year_definition,
+        "discharge_unit": model.series.discharge_unit,
+        "reference_discharge": model.reference_discharge,
+        "fixed_shape": model.fixed_shape,
+        "fixed_log_scale": fixed_scale,
+        "prior": _json(v["prior"]),
+        "proposal": _json(v["proposal"]),
+        "proposal_means": _json(construction.proposal.means),
+        "proposal_covariance": _json(construction.proposal.covariance),
+        "sampling": _json(v["sampling"]),
+        "outputs": _json(v["outputs"]),
+        "observation_counts": _json(
+            {kind.value: sum(row.kind == kind for row in model.series.annual) for kind in ObservationKind}
+        ),
+        "random_stream": run.particles.random_stream_description,
+        "precision_status": "not_assessed",
+        "source_ams_file": "source-ams.csv",
+        "source_settings_file": "source-settings.json",
+    }
+    return replace(result, diagnostics=tuple(diagnostics)), settings
+
+
+def _exposure_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
+    v = _object(raw, frozenset({"source", "coordinates", "means", "covariance"}), name="exposure proposal")
+    names = tuple(_text(item, name="proposal coordinate") for item in _items(v["coordinates"], name="coordinates"))
+    if names != coordinates:
+        msg = "exposure proposal must use the exact ordered free lognormal coordinates"
+        raise ValueError(msg)
+    return ExplicitNormalProposal(
+        coordinates=names,
+        means=_vector(v["means"], name="proposal means"),
+        covariance=tuple(
+            _vector(row, name="proposal covariance row")
+            for row in _items(v["covariance"], name="proposal covariance", maximum=2)
+        ),
+        source=_text(v["source"], name="proposal source"),
+    )
+
+
+def _calculate_exposure(
+    raw_source: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    v = _object(
+        values,
+        frozenset(
+            {
+                "schema_version",
+                "estimator",
+                "source_format",
+                "source_sha256",
+                "reference_discharge",
+                "fixed_log_sd",
+                "prior",
+                "proposal",
+                "sampling",
+                "outputs",
+                "precision",
+            }
+        ),
+        name="classified exposure settings",
+    )
+    if (
+        v["schema_version"] != EXPOSURE_SETTINGS_SCHEMA
+        or v["estimator"] != EXPOSURE_ESTIMATOR
+        or v["source_format"] != EXPOSURE_SOURCE_FORMAT
+        or v["precision"] is not None
+    ):
+        msg = "explicit fixed-scale classified exposure settings and null (unassessed) precision are required"
+        raise ValueError(msg)
+    source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"))
+    model = ClassifiedExposureLognormalPosterior(
+        evidence=source.evidence,
+        reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
+        fixed_log_sd=_number(v["fixed_log_sd"], name="fixed_log_sd"),
+        prior=_prior(v["prior"], (MEAN_COORDINATE,)),
+    )
+    proposal = _exposure_proposal(v["proposal"], model.coordinates)
+    sampling = _sampling(v["sampling"])
+    outputs = _outputs(v["outputs"])
+    run = execute_exposure_lognormal_posterior(
+        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    result = wp06_output_analysis_result(
+        provenance=replace(run.particles.provenance, method_id="quantile-estimands"),
+        parameters=run.moments.parameters,
+        discharge_unit=model.evidence.series.discharge_unit,
+        quantiles=tuple(
+            quantile_outputs(run.particles, p, model.kernel, interval_mass=outputs.interval_mass)
+            for p in outputs.probabilities
+        ),
+        probabilities=tuple(
+            probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
+            for q in outputs.discharges
+        ),
+        warnings=(
+            "Independent fixed-log-SD classified exposure fit; not native Flike-qualified.",
+            "Source bytes and declared hash agree; physical classification, units and year definition remain caller assertions.",
+            "Missing and excluded observations are retained, not counted as threshold non-events.",
+            "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
+            "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
+        ),
+    )
+    mean = run.moments.parameters[0].mean
+    evaluation = model.evaluate((mean,))
+    ledger = [
+        {
+            "source_id": identity,
+            "term": term.source,
+            "included": term.included,
+            "log_value": term.log_value if isfinite(term.log_value) else str(term.log_value),
+        }
+        for identity, term in zip(source.term_identities, evaluation.terms, strict=True)
+    ]
+    settings: dict[str, str | int | float | bool | None] = {
+        "schema_version": EXPOSURE_SETTINGS_SCHEMA,
+        "estimator": EXPOSURE_ESTIMATOR,
+        "source": model.evidence.source,
+        "source_format": EXPOSURE_SOURCE_FORMAT,
+        "source_classification": model.evidence.source_classification,
+        "source_sha256": model.evidence.source_sha256,
+        "year_definition": model.evidence.series.year_definition,
+        "discharge_unit": model.evidence.series.discharge_unit,
+        "reference_discharge": model.reference_discharge,
+        "fixed_log_sd": model.fixed_log_sd,
+        "prior_source": model.prior.source,
+        "prior_coordinates": _json(model.coordinates),
+        "prior_means": _json(model.prior.means),
+        "prior_covariance": _json(model.prior.covariance),
+        "proposal_source": proposal.source,
+        "proposal_means": _json(proposal.means),
+        "proposal_covariance": _json(proposal.covariance),
+        "random_stream": run.particles.random_stream_description,
+        "sampling_draw_count": sampling.draw_count,
+        "sampling_seed": sampling.random_seed,
+        "minimum_effective_size": sampling.minimum_effective_size,
+        "maximum_single_weight": sampling.maximum_single_weight,
+        "interval_mass": outputs.interval_mass,
+        "non_exceedance_probabilities": _json(outputs.probabilities),
+        "discharges": _json(outputs.discharges),
+        "declared_year_count": source.declared_year_count,
+        "informative_year_count": source.informative_year_count,
+        "likelihood_ledger_coordinate": mean,
+        "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
+        "single_threshold_plot_admitted": source.positions is not None,
+        "precision_status": "not_assessed",
+        "source_ams_file": "source-exposure.json",
+        "source_settings_file": "source-settings.json",
+    }
+    return (
+        replace(
+            result,
+            diagnostics=(
+                RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
+                RunDiagnostic(
+                    name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"
+                ),
+                RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
+                RunDiagnostic(
+                    name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"
+                ),
+            ),
+        ),
+        settings,
+    )
+
+
+def _rating_membership(raw: object) -> RatingEpochMembership:
+    v = _object(raw, frozenset({"identifier", "source_record", "years"}), name="rating epoch")
+    return RatingEpochMembership(
+        identifier=_text(v["identifier"], name="epoch identifier"),
+        source_record=_text(v["source_record"], name="epoch source record"),
+        years=tuple(_integer(year, name="epoch year") for year in _items(v["years"], name="years", maximum=10000)),
+    )
+
+
+def _rating_offset(raw: object) -> tuple[str, float]:
+    v = _object(raw, frozenset({"epoch", "log_error"}), name="rating offset")
+    return _text(v["epoch"], name="offset epoch"), _number(v["log_error"], name="natural-log rating error")
+
+
+def _rating_scenario(raw: object) -> tuple[str, JointRatingScenario]:
+    v = _object(raw, frozenset({"identifier", "weight", "offsets"}), name="joint rating scenario")
+    return (
+        _text(v["identifier"], name="scenario identifier"),
+        JointRatingScenario(
+            weight=_number(v["weight"], name="scenario weight"),
+            log_error_by_epoch=tuple(_rating_offset(item) for item in _items(v["offsets"], name="scenario offsets")),
+        ),
+    )
+
+
+def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPosterior:
+    if v["estimator"] != "shared_rating_lognormal_bayesian":
+        msg = "explicit shared_rating_lognormal_bayesian estimator is required"
+        raise ValueError(msg)
+    if v["source_sha256"] != sha256(data).hexdigest():
+        msg = "shared-rating source SHA-256 does not match the supplied annual record bytes"
+        raise ValueError(msg)
+    if v["fixed_log_sd"] is None:
+        msg = "shared rating inference requires fixed log-flow SD"
+        raise ValueError(msg)
+    rating = _object(
+        v["rating"], frozenset({"measurement_law", "scenario_source", "epochs", "scenarios"}), name="rating settings"
+    )
+    if rating["measurement_law"] != MEASUREMENT_LAW:
+        msg = "unsupported rating measurement law"
+        raise ValueError(msg)
+    named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
+    return SharedRatingLognormalPosterior(
+        annual_model=_model(data, v),
+        measurement_law=MEASUREMENT_LAW,
+        membership=tuple(_rating_membership(item) for item in _items(rating["epochs"], name="rating epochs")),
+        scenario_source=_text(rating["scenario_source"], name="scenario source"),
+        scenario_sha256=sha256(_json(rating).encode("utf-8")).hexdigest(),
+        scenario_ids=tuple(identifier for identifier, _ in named),
+        scenarios=tuple(scenario for _, scenario in named),
+    )
+
+
+def _rating_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
+    v = _object(raw, frozenset({"law", "source", "coordinates", "means", "covariance"}), name="shared rating proposal")
+    named = tuple(_text(item, name="proposal coordinate") for item in _items(v["coordinates"], name="coordinates"))
+    if v["law"] != "normal" or named != coordinates:
+        msg = "shared rating proposal requires a Normal law in the exact ordered free coordinates"
+        raise ValueError(msg)
+    return ExplicitNormalProposal(
+        coordinates=named,
+        means=_vector(v["means"], name="proposal means"),
+        covariance=tuple(
+            _vector(item, name="proposal covariance row") for item in _items(v["covariance"], name="covariance")
+        ),
+        source=_text(v["source"], name="proposal source"),
+    )
+
+
+def _calculate_shared_rating(
+    data: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    v = _object(values, _FIELDS | {"source_sha256", "rating"}, name="shared rating Bayesian settings")
+    model = _rating_model(data, v)
+    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+        msg = "shared rating output precision must be not_assessed"
+        raise ValueError(msg)
+    outputs = _outputs(v["outputs"])
+    proposal = _rating_proposal(v["proposal"], model.coordinates)
+    sampling = _sampling(v["sampling"])
+    run = execute_shared_rating_lognormal_posterior(
+        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    annual = model.annual_model
+    result = wp06_output_analysis_result(
+        provenance=run.particles.provenance,
+        parameters=run.moments.parameters,
+        discharge_unit=annual.series.discharge_unit,
+        quantiles=tuple(
+            quantile_outputs(run.particles, p, model.kernel, interval_mass=outputs.interval_mass)
+            for p in outputs.probabilities
+        ),
+        probabilities=tuple(
+            probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
+            for q in outputs.discharges
+        ),
+        warnings=(
+            "Independent explicit shared log-multiplicative epoch measurement model, not native Flike-qualified.",
+            "Joint scenario weights are caller declarations, not a calibrated rating-error distribution.",
+            "Annual source bytes are hash-verified; source classifications and scenario provenance are caller assertions.",
+            "All flood-frequency outputs refer to unshifted true discharge, not measured discharge.",
+            "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
+        ),
+    )
+    diagnostics = (
+        RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
+        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
+        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
+        RunDiagnostic(name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"),
+        RunDiagnostic(
+            name=f"approximate_parameter_mean_mcse_{model.coordinates[0]}",
+            value=run.approximate_mean_mcse[0],
+            unit="source coordinate",
+        ),
+    )
+    settings: dict[str, str | int | float | bool | None] = {
+        "schema_version": SHARED_RATING_SCHEMA,
+        "estimator": "shared_rating_lognormal_bayesian",
+        "source_format": _text(v["source_format"], name="source format"),
+        "source": annual.source,
+        "source_sha256": annual.source_sha256,
+        "source_classification": annual.source_classification,
+        "discharge_unit": annual.series.discharge_unit,
+        "year_definition": annual.series.year_definition,
+        "reference_discharge": annual.reference_discharge,
+        "fixed_log_sd": annual.fixed_log_sd,
+        "measurement_law": model.measurement_law,
+        "prediction_quantity": "true_discharge",
+        "scenario_source": model.scenario_source,
+        "rating_settings_sha256": model.scenario_sha256,
+        "rating": _json(v["rating"]),
+        "prior": _json(v["prior"]),
+        "proposal": _json(v["proposal"]),
+        "sampling": _json(v["sampling"]),
+        "outputs": _json(v["outputs"]),
+        "random_stream": run.particles.random_stream_description,
+        "precision_status": "not_assessed",
+        "source_ams_file": "source-ams.csv",
+        "source_settings_file": "source-settings.json",
+    }
+    return replace(result, diagnostics=diagnostics), settings

@@ -1,0 +1,417 @@
+{
+  "schema": "issue13-independent-reference/1",
+  "baseline": "b17c0ef1e17305e72c5b355fad7c1c4984ee8367",
+  "frozen_specification_commit": "8aca2acdbe0285fc989bf86df6b478e080c4e1c6",
+  "method": "Piecewise Gauss-Legendre over the standard Normal prior innovation; split all support and indicator boundaries; 128 nodes per segment at radius 14 and 256 at radius 16. Inverses by Brent root solving.",
+  "python": "3.13.5",
+  "numpy": "2.3.5",
+  "scipy": "1.17.0",
+  "metrics_format": "[refined reference value, independently integrated SNIS influence coefficient; null for deterministic plug-in]",
+  "cases": {
+    "ln-exact": {
+      "normalizers": [
+        0.023967161695447606,
+        0.023967161695447776
+      ],
+      "max_reference_refinement_difference": 2.1529444893531036e-12,
+      "max_influence_refinement_difference": 5.258016244624741e-13,
+      "radius14_tail_over_z_squared": 7.908593139149614e-11,
+      "metrics": {
+        "parameter_mean": [
+          0.016666666666666663,
+          0.13276677131818104
+        ],
+        "parameter_variance": [
+          0.16666666666666646,
+          0.035046943411493524
+        ],
+        "expected_parameter_design": [
+          20.82515687978383,
+          null
+        ],
+        "design_mean": [
+          22.63494734455192,
+          70.71176374383823
+        ],
+        "design_lower": [
+          12.34153601855823,
+          0.06697982916008811
+        ],
+        "design_median": [
+          20.825156879785826,
+          0.26538610591090067
+        ],
+        "design_upper": [
+          35.140452405228324,
+          0.07232379544553998
+        ],
+        "expected_f": [
+          0.818691503191858,
+          0.008450260704848816
+        ],
+        "expected_aep": [
+          0.18130849680814196,
+          0.008450260704848812
+        ],
+        "predictive_design": [
+          25.09219240579124,
+          0.00009726364350908763
+        ],
+        "log_design_mean": [
+          1.3185882817123336,
+          0.02504136604507499
+        ],
+        "log_design_variance": [
+          0.03143528283526895,
+          0.001246773011131167
+        ]
+      }
+    },
+    "ln-censored": {
+      "normalizers": [
+        0.028336422202578787,
+        0.02833642220257899
+      ],
+      "max_reference_refinement_difference": 9.379164112033322e-13,
+      "max_influence_refinement_difference": 5.684341886080801e-13,
+      "radius14_tail_over_z_squared": 5.6577325777923326e-11,
+      "metrics": {
+        "parameter_mean": [
+          0.12299462086172908,
+          0.1209247119475358
+        ],
+        "parameter_variance": [
+          0.14569263309713087,
+          0.027349458169494505
+        ],
+        "expected_parameter_design": [
+          23.161459653064004,
+          null
+        ],
+        "design_mean": [
+          24.911481935829684,
+          82.35206671490579
+        ],
+        "design_lower": [
+          14.201444106811856,
+          0.05384776146477828
+        ],
+        "design_median": [
+          23.16306255169692,
+          0.2871121724023557
+        ],
+        "design_upper": [
+          37.7708942992849,
+          0.0901577065722981
+        ],
+        "expected_f": [
+          0.793706118860018,
+          0.00953304931178052
+        ],
+        "expected_aep": [
+          0.206293881139982,
+          0.009533049311780518
+        ],
+        "predictive_design": [
+          27.28042463585535,
+          0.00009884112372709381
+        ],
+        "log_design_mean": [
+          1.3647659254913111,
+          0.022807815131065303
+        ],
+        "log_design_variance": [
+          0.027479334770540285,
+          0.0009729398057464843
+        ]
+      }
+    },
+    "gev-positive": {
+      "normalizers": [
+        0.04385465695139724,
+        0.04385465695139712
+      ],
+      "max_reference_refinement_difference": 1.0658141036401503e-14,
+      "max_influence_refinement_difference": 2.4216739724636227e-15,
+      "radius14_tail_over_z_squared": 2.3621148457462514e-11,
+      "metrics": {
+        "parameter_mean": [
+          3.1968389734940144,
+          0.18531774949864374
+        ],
+        "parameter_variance": [
+          0.21607798274031956,
+          0.05620104238385766
+        ],
+        "expected_parameter_design": [
+          21.146692353749426,
+          null
+        ],
+        "design_mean": [
+          21.146692353749422,
+          0.1853177494986449
+        ],
+        "design_lower": [
+          20.526839144398483,
+          0.048920086686594415
+        ],
+        "design_median": [
+          21.192282598363917,
+          0.3494407268222315
+        ],
+        "design_upper": [
+          21.705340776309992,
+          0.10163406850216342
+        ],
+        "expected_f": [
+          0.5852892802886442,
+          0.009326743682547574
+        ],
+        "expected_aep": [
+          0.4147107197113558,
+          0.00932674368254757
+        ],
+        "predictive_design": [
+          21.16256465369032,
+          1.829509595385362e-7
+        ]
+      }
+    },
+    "gev-negative": {
+      "normalizers": [
+        0.06862065863426106,
+        0.06862065863426045
+      ],
+      "max_reference_refinement_difference": 2.255973186038318e-13,
+      "max_influence_refinement_difference": 6.827871601444713e-15,
+      "radius14_tail_over_z_squared": 9.647675355885808e-12,
+      "metrics": {
+        "parameter_mean": [
+          2.910133444204189,
+          0.1693757199174491
+        ],
+        "parameter_variance": [
+          0.20820543729541222,
+          0.050259436760833304
+        ],
+        "expected_parameter_design": [
+          4.709630717504511,
+          null
+        ],
+        "design_mean": [
+          4.709630717504511,
+          0.16937571991744907
+        ],
+        "design_lower": [
+          4.1315962342682395,
+          0.07733288878803243
+        ],
+        "design_median": [
+          4.6965221728852,
+          0.32578769872771657
+        ],
+        "design_upper": [
+          5.304386485023069,
+          0.057826185147617525
+        ],
+        "expected_f": [
+          0.7901153085919763,
+          0.02045235133037728
+        ],
+        "expected_aep": [
+          0.20988469140802368,
+          0.02045235133037728
+        ],
+        "predictive_design": [
+          5.166609344752749,
+          0.0003703432098874225
+        ],
+        "log_design_mean": [
+          0.6709430233107203,
+          0.0014605604696777993
+        ],
+        "log_design_variance": [
+          0.0017816510228764264,
+          0.0000038022702945726536
+        ]
+      }
+    },
+    "lp3-positive": {
+      "normalizers": [
+        0.023842261609695423,
+        0.023842261609695277
+      ],
+      "max_reference_refinement_difference": 2.9558577807620168e-12,
+      "max_influence_refinement_difference": 2.2737367544323206e-12,
+      "radius14_tail_over_z_squared": 7.991670095546874e-11,
+      "metrics": {
+        "parameter_mean": [
+          0.38361511638231766,
+          0.2124393986014816
+        ],
+        "parameter_variance": [
+          0.21402925130423955,
+          0.060685538801402476
+        ],
+        "expected_parameter_design": [
+          60.299333726364345,
+          null
+        ],
+        "design_mean": [
+          66.82277493392063,
+          1000.7985237499048
+        ],
+        "design_lower": [
+          32.88334940589858,
+          0.04803071666547637
+        ],
+        "design_median": [
+          61.56840879395591,
+          0.3837574377280178
+        ],
+        "design_upper": [
+          107.64647694709257,
+          0.12447683979494621
+        ],
+        "expected_f": [
+          0.744301321611208,
+          0.015615473192057387
+        ],
+        "expected_aep": [
+          0.2556986783887921,
+          0.015615473192057375
+        ],
+        "predictive_design": [
+          69.44771729820725,
+          0.000048261921110509174
+        ],
+        "log_design_mean": [
+          1.7803125134575308,
+          0.04006855548235209
+        ],
+        "log_design_variance": [
+          0.040368420298617806,
+          0.0021588499474886856
+        ]
+      }
+    },
+    "lp3-negative": {
+      "normalizers": [
+        0.02880244812763608,
+        0.028802448127635803
+      ],
+      "max_reference_refinement_difference": 5.222489107836736e-13,
+      "max_influence_refinement_difference": 4.156675004196586e-13,
+      "radius14_tail_over_z_squared": 5.476128608449144e-11,
+      "metrics": {
+        "parameter_mean": [
+          -0.0029920009091771614,
+          0.15543295332828908
+        ],
+        "parameter_variance": [
+          0.19183124601529392,
+          0.04397726413564927
+        ],
+        "expected_parameter_design": [
+          9.762327413336605,
+          null
+        ],
+        "design_mean": [
+          10.785790906670089,
+          18.884780650420332
+        ],
+        "design_lower": [
+          5.642736736571929,
+          0.07228289893589805
+        ],
+        "design_median": [
+          9.575817781390077,
+          0.3342903530874428
+        ],
+        "design_upper": [
+          17.316156485446392,
+          0.06152435533306642
+        ],
+        "expected_f": [
+          0.8289121599834434,
+          0.018124656576866544
+        ],
+        "expected_aep": [
+          0.1710878400165566,
+          0.018124656576866544
+        ],
+        "predictive_design": [
+          15.082066053155703,
+          0.00038794191838810845
+        ],
+        "log_design_mean": [
+          0.9895533691288284,
+          0.02931647309877557
+        ],
+        "log_design_variance": [
+          0.03618161685079698,
+          0.0015644635648806087
+        ]
+      }
+    },
+    "gp-negative": {
+      "normalizers": [
+        0.008158889019319628,
+        0.008158889019319585
+      ],
+      "max_reference_refinement_difference": 8.339995360984176e-13,
+      "max_influence_refinement_difference": 1.5094869798559785e-13,
+      "radius14_tail_over_z_squared": 6.824493021099969e-10,
+      "metrics": {
+        "parameter_mean": [
+          0.75720258134072,
+          0.09779478509271546
+        ],
+        "parameter_variance": [
+          0.06008691194839126,
+          0.012497477225546179
+        ],
+        "expected_parameter_design": [
+          4.838145265895879,
+          null
+        ],
+        "design_mean": [
+          4.959468535536374,
+          1.8625095780663117
+        ],
+        "design_lower": [
+          3.838882102871586,
+          0.06312891225620328
+        ],
+        "design_median": [
+          4.768198710858981,
+          0.4968671053013272
+        ],
+        "design_upper": [
+          6.3175311502286196,
+          0.2016407646881922
+        ],
+        "expected_f": [
+          0.89539546724429,
+          0.017143720134030906
+        ],
+        "expected_aep": [
+          0.10460453275571016,
+          0.017143720134030895
+        ],
+        "predictive_design": [
+          5.876354713399745,
+          0.0017019205767396497
+        ],
+        "log_design_mean": [
+          0.6867758272847667,
+          0.011982175270225019
+        ],
+        "log_design_variance": [
+          0.007242256426195395,
+          0.00020654169144911636
+        ]
+      }
+    }
+  }
+}

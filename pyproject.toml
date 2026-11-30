@@ -71,6 +71,8 @@ packages = ["src/ffa_methods"]
 "docs/methods/frequency-plots.md" = "ffa_methods/resources/methods/frequency-plots.md"
 "docs/methods/manual.html" = "ffa_methods/resources/methods/manual.html"
 
+"docs/examples/bayesian-precision-ams.csv" = "ffa_methods/resources/examples/bayesian-precision-ams.csv"
+"docs/examples/bayesian-precision-settings.json" = "ffa_methods/resources/examples/bayesian-precision-settings.json"
 "docs/examples/bayesian-fixed-ams.csv" = "ffa_methods/resources/examples/bayesian-fixed-ams.csv"
 "docs/examples/bayesian-fixed-settings.json" = "ffa_methods/resources/examples/bayesian-fixed-settings.json"
 "docs/examples/bayesian-estimated-settings.json" = "ffa_methods/resources/examples/bayesian-estimated-settings.json"
@@ -84,8 +86,20 @@ packages = ["src/ffa_methods"]
 "docs/wp06-additional-family-posterior.md" = "ffa_methods/resources/wp06-additional-family-posterior.md"
 "docs/examples/bayesian-gev-plot.json" = "ffa_methods/resources/examples/bayesian-gev-plot.json"
 "docs/examples/bayesian-lp3-plot.json" = "ffa_methods/resources/examples/bayesian-lp3-plot.json"
+"docs/examples/bayesian-fixed-shape-ams.csv" = "ffa_methods/resources/examples/bayesian-fixed-shape-ams.csv"
+"docs/examples/bayesian-fixed-shape-gev-fixed.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-gev-fixed.json"
+"docs/examples/bayesian-fixed-shape-gev-estimated.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-gev-estimated.json"
+"docs/examples/bayesian-fixed-shape-lp3-fixed.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-fixed.json"
+"docs/examples/bayesian-fixed-shape-lp3-estimated.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-estimated.json"
 
+"docs/methods/correlated-rating-error.md" = "ffa_methods/resources/methods/correlated-rating-error.md"
+"docs/examples/bayesian-shared-rating-ams.csv" = "ffa_methods/resources/examples/bayesian-shared-rating-ams.csv"
+"docs/examples/bayesian-shared-rating-settings.json" = "ffa_methods/resources/examples/bayesian-shared-rating-settings.json"
 "docs/wp08-bayesian-cli.md" = "ffa_methods/resources/wp08-bayesian-cli.md"
+
+"docs/examples/classified-exposure.json" = "ffa_methods/resources/examples/classified-exposure.json"
+"docs/examples/classified-exposure-settings.json" = "ffa_methods/resources/examples/classified-exposure-settings.json"
+"docs/work/installed-classified-exposure.md" = "ffa_methods/resources/work/installed-classified-exposure.md"
 
 [tool.hatch.build.targets.sdist]
 include = [
@@ -102,6 +116,8 @@ include = [
     "/docs/examples/fixed-gev-settings.json",
     "/docs/examples/ordinary-settings.json",
     "/docs/examples/ordinary-ams.csv",
+    "/docs/examples/bayesian-precision-ams.csv",
+    "/docs/examples/bayesian-precision-settings.json",
     "/docs/examples/bayesian-fixed-ams.csv",
     "/docs/examples/bayesian-fixed-settings.json",
     "/docs/examples/bayesian-estimated-settings.json",
@@ -115,7 +131,18 @@ include = [
     "/docs/wp06-additional-family-posterior.md",
     "/docs/examples/bayesian-gev-plot.json",
     "/docs/examples/bayesian-lp3-plot.json",
+    "/docs/examples/bayesian-fixed-shape-ams.csv",
+    "/docs/examples/bayesian-fixed-shape-gev-fixed.json",
+    "/docs/examples/bayesian-fixed-shape-gev-estimated.json",
+    "/docs/examples/bayesian-fixed-shape-lp3-fixed.json",
+    "/docs/examples/bayesian-fixed-shape-lp3-estimated.json",
+    "/docs/examples/classified-exposure.json",
+    "/docs/examples/classified-exposure-settings.json",
+    "/docs/work/installed-classified-exposure.md",
     "/docs/methods/l-moments.md",
+    "/docs/methods/correlated-rating-error.md",
+    "/docs/examples/bayesian-shared-rating-ams.csv",
+    "/docs/examples/bayesian-shared-rating-settings.json",
     "/docs/wp08-bayesian-cli.md",
     "/docs/methods/frequency-plots.md",
     "/docs/methods/manual.html",

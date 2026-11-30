@@ -134,7 +134,9 @@ At F=0.2 and 0.9, the GEV example has both posterior mean design discharges. The
 has a finite mean at 0.2 and a divergent raw mean at 0.9. Each retains two posterior quantile
 limits and a predictive quantile at both probabilities. The fit supplies the omission decision.
 Precision is unassessed. See the bounded-shape method for the independent 3D integrals.
-Fixed-shape GEV and LP3 bindings require a separate installed fitter before plotting admission.
+Fixed-shape GEV and LP3 use the same exact-record report contract, with the scale assumption and
+fixed EVT xi or skew shown explicitly. See the [fixed-shape installed examples](../wp08-bayesian-cli.md).
+Only the actual defined numerical rows are displayed; omitted divergent means are not interpolated.
 
 ## Gumbel and fixed-location, fixed-shape GP Bayesian examples
 
@@ -324,7 +326,7 @@ and complete exact measurements uses the ordinary formula directly.
 
 **Input boundary.** A bound on an individual left-censored year does not establish a surveillance
 threshold for every other year. Issue #9 owns the installed representation of disjoint periods, threshold
-coverage and counted memberships. The current fit CSV has no such declaration. Never infer historical
+coverage and counted memberships. The ordinary fit CSV has no such declaration; the separately versioned classified-exposure JSON explicitly supplies it. Never infer historical
 exposure from the earliest reported flood or a gap. For an auditable single-threshold calculation, require
 an exhaustive partition of years and measured, orderable exceedances. Keep upper bounds on left-censored years as exposure
 evidence. Right bounds and intervals can leave magnitude and rank unresolved. Preserve those bounds
@@ -333,6 +335,15 @@ documented ascending-year presentation order. An exact value equal to the percep
 explicit detection convention. Multiple thresholds, missing years, counts without measured exceedance
 magnitudes and intervals crossing a threshold require separate admission.
 
-The internal single-threshold calculation accepts the existing ExposurePeriod, Observation and CensorGroup records. It retains each measured row and its stratum rank. Its exact-rational regression covers both explicit yearly non-exceedances and the equivalent fully accounted group. The fit CLI still needs #9 to supply these contracts alongside a matching numerical fit.
+The internal single-threshold calculation accepts the existing ExposurePeriod, Observation and CensorGroup records. It retains each measured row and its stratum rank. Its exact-rational regression covers both explicit yearly non-exceedances and the equivalent fully accounted group. The #9 installed classified exposure candidate supplies these contracts through its versioned source JSON and matching fixed-log-SD numerical fit. The exact-rational positions and original decimal discharges are recorded in exposure-positions.csv alongside the graph coordinates.
 
 A fully declared common detection limit also permits the upper-stratum calculation for systematic data alone. For four monitored years with threshold 10, exact peaks 13 and 12, and two left-censored peaks bounded above by 10, the AEPs are 3/22 and 4/11. The calculation requires the period-wide detection declaration in addition to the yearly bounds.
+
+For the bundled classified-exposure candidate, replay with
+`ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report`.
+The six monitored historical years and four fully gauged years in that example give the
+five exact AEP fractions above. Unmeasured years have exposure but no markers. The separate
+positions CSV retains source ID, stratum rank, original decimal discharge and numerator/denominator
+of the plotting AEP. Numerical posterior rows are unchanged by plotting. Likelihood cases outside
+the admitted single-threshold rule may be run without a plot. Native qualification and
+output-specific precision remain separate.

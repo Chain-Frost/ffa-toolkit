@@ -11,7 +11,7 @@
 
 ## Invocation
 
-From the repository root, using the Python 3.14 tooling established by merged WP01 PR #14:
+From the repository root, using the tooling in [development requirements](development.md):
 
 ```console
 python scripts/qualification_gate.py --validate-only
@@ -45,7 +45,7 @@ Keep source artifacts, a source hash ledger, native run settings, raw output, in
 | Verified native reference admission | **BLOCKED** — Case A and Case B are `candidate_settings_unverified`; no matched controlled native rerun |
 | Independently verified legacy numerical outputs | **BLOCKED** — zero qualified rows; no proven reference conformance |
 | Independent maths, synthetic repeats, numerical precision and independent review | **BLOCKED** — no evidence admitted yet |
-| Packaging, installed CLI, Windows/Linux, documentation and source-specific CI | **BLOCKED** — WP01 PR #14 has merged and its own Windows/Linux CI passed; WP09's exact-branch checks and WP02–WP08 remain prerequisites |
+| Packaging, installed CLI, Windows/Linux, documentation and source-specific CI | **BLOCKED** — Software baseline CI is recorded in [validation](validation.md); exact candidate checks and final native admission remain prerequisites |
 | Owner acceptance of scope and release | **NOT AUTHORISED** — no publication or merge implied |
 
-The two staged legacy candidates remain in `reference/legacy-candidates/`; they are **not** included in wheel or source archives. WMAwater future methods, full POT fitting and any GUI/TUI/browser application are outside this MVP. Completing this framework **does not close issue #12 or umbrella #2**. Track remaining package dependencies under [development requirements](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/development.md), and update this readiness report after evidence has been admitted and independently reviewed.
+The two staged legacy candidates remain in `reference/legacy-candidates/`; they are **not** included in wheel or source archives. WMAwater future methods, full POT fitting and any GUI/TUI/browser application are outside this MVP. Completing this framework **does not close the external native conformance gate or public delivery tracker #1**. Track remaining package dependencies under [development requirements](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/development.md), and update this readiness report after evidence has been admitted and independently reviewed.

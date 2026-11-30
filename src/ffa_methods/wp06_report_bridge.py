@@ -260,13 +260,13 @@ def wp06_output_analysis_result(
 ) -> AnalysisResult:
     """Bridge supplied WP06 outputs to the WP08 typed formatter, without fitting.
 
-    Use method_id='quantile-estimands' and provide the true upstream version and
+    Use an admitted output or shared-rating method ID, the true upstream version and
     source-coordinate parameter summaries. The formatter later checks provenance,
     rejects invalid values and ALWAYS marks legacy conformance unestablished.
     """
     unit = _unit(discharge_unit)
-    if provenance.method_id != "quantile-estimands":
-        msg = "WP06 output reporting requires provenance method_id='quantile-estimands'"
+    if provenance.method_id not in ("quantile-estimands", "correlated-rating-error"):
+        msg = "WP06 output reporting requires provenance method_id='quantile-estimands' or 'correlated-rating-error'"
         raise ValueError(msg)
     if provenance.compatibility_profile != LEGACY_FLIKE_PROFILE.identifier:
         msg = "WP06 output reporting requires the explicitly declared legacy target profile"

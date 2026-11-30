@@ -1,5 +1,7 @@
 # WP06 — Censored and estimated-scale precision: mathematical eligibility
 
+**Current status (29 November 2026):** #33/#34 and later #53/#55 integrations accepted bounded internal fixed/estimated-scale enclosures and transformed/centered-log-SD audits. General inverse endpoints and installed reference controls remain #5 work. Preserve each reference route's assumptions and limitations; earlier open-gate narrative is historical.
+
 Refs [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5), #3, #4, #6 and #7.
 Base: merged PR #31, `affc0315e96978c22930cdb0776f90fca2f9528b`.
 Runtime admission covers the restricted reflection case described below.
