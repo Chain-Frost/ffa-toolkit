@@ -462,6 +462,8 @@ def _precision_plan_record(plan: PrecisionPlan, *, versioned: bool) -> dict[str,
         del record["return_period_inverse"]
     if not plan.fixed_scale_moments:
         del record["fixed_scale_moments"]
+    if plan.gp_probability_reference_controls is None:
+        del record["gp_probability_reference_controls"]
     if not versioned:
         del record["estimated_scale_reference_controls"]
     return record
@@ -475,7 +477,9 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         msg = "precision audit provenance does not identify the analysis result"
         raise ValueError(msg)
     versioned = (
-        audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
+        audit.plan.estimated_scale_reference_controls is not None
+        or audit.plan.censored_reference_controls is not None
+        or audit.plan.gp_probability_reference_controls is not None
     )
     plan = _precision_plan_record(audit.plan, versioned=versioned)
     ledger: dict[str, object] = {
@@ -504,6 +508,20 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "not_attempted_count": audit.not_attempted_count,
         "indeterminate_count": audit.indeterminate_count,
     }
+    if audit.plan.gp_probability_reference_controls is not None:
+        gp = audit.gp_probability_reference
+        ledger["reference_schema"] = "ffa-precision-reference/7"
+        ledger["deterministic_reference"] = {
+            "route": "gp_fixed_location_shape_probability",
+            "gp_probability": None if gp is None else asdict(gp),
+            "normalizer_definition": "prior expectation of likelihood times product of exact distances",
+            "ratio_eligible": None if gp is None else gp.ratio_eligible,
+            "log_ratio_upper": None if gp is None else gp.log_ratio_upper,
+            "ratio_reason": None if gp is None else gp.ratio_reason,
+        }
+        return {
+            "precision_audit": json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False))
+        }
     if versioned:
         fixed = audit.censored_reference
         estimated = audit.estimated_scale_reference

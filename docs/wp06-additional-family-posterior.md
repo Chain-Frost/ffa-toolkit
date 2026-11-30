@@ -144,9 +144,13 @@ Use the existing source, unit, year, source-classification, sampling,
 outputs and supplied Gaussian prior format. `reference_discharge` must
 be null. `fixed_location` and `fixed_shape` must both be null for Gumbel
 and numeric for GP. The proposal must be
-`{"law":"supplied_prior","gamma":1}`; precision must be
-`{"mode":"not_assessed"}`. Output-specific precision is not inherited
-from the lognormal implementation. GP's fixed coordinates are recorded
+`{"law":"supplied_prior","gamma":1}`. Gumbel and default GP precision
+remain `{"mode":"not_assessed"}`. An explicit candidate GP-only
+`fixed_budget_reference/1` route `gp_fixed_location_shape_probability`
+assesses selected expected CDF/direct AEP values using the
+[separate reference and audit contract](work/wp06-gp-probability-precision.md).
+It does not inherit lognormal or inverse/moment admissions.
+GP's fixed coordinates are recorded
 in settings, not in the posterior free-coordinate estimates.
 Predictions at or below the fixed GP lower endpoint have structurally
 zero non-exceedance and AEP one, not underflow or missed posterior mass.
