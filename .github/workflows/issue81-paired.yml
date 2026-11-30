@@ -1,0 +1,97 @@
+name: Issue 81 paired performance (validation only)
+
+on:
+  push:
+    branches: [validation/issue-81-paired]
+
+permissions:
+  contents: read
+
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+      BASE_SHA: '7b4f7aa01ca63a10d298d611d5c5be69c650edd4'
+      CANDIDATE_SHA: 'eb842a8cc79115db320a7f7dad49c1951cb7fdee'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e './candidate[dev]'
+      - name: Alternating exact-tree output benchmarks
+        shell: bash
+        run: |
+          set -euo pipefail
+          lscpu
+          mkdir receipts
+          for spec in 'ln-fixed-zero 1600 .99 inverse' 'ln-estimated-zero 3200 .01 inverse' 'gev-fixed-positive 96 .99 inverse' 'gev-fixed-negative 96 .01 inverse' 'lp3-fixed-positive 96 .99 inverse' 'lp3-fixed-negative 96 .01 inverse' 'gumbel-estimated-zero 64 .99 inverse' 'gev-estimated-positive 64 .01 inverse' 'gev-shape-negative 64 .99 inverse' 'lp3-shape-positive 64 .99 inverse' 'lp3-estimated-negative 64 .01 inverse' 'gp-estimated-positive 64 .99 inverse' 'gp-estimated-zero 64 .01 inverse' 'gp-estimated-negative 64 .99 inverse' 'ln-fixed-zero 10000 .99 quantile' 'gev-fixed-positive 96 .99 probability'; do
+            read -r family draws p stage <<< "$spec"
+            for rep in 0 1 2; do
+              if [ "$rep" = 1 ]; then variants='candidate baseline'; else variants='baseline candidate'; fi
+              for variant in $variants; do
+                if [ "$variant" = baseline ]; then sha="$BASE_SHA"; else sha="$CANDIDATE_SHA"; fi
+                PYTHONPATH="$GITHUB_WORKSPACE/$variant/src" python candidate/scripts/benchmark_bayesian_outputs.py --repo "$variant" --head "$sha" --case "$family" --draws "$draws" --probability "$p" --stage "$stage" --repeats 1 | tee "receipts/$family-$draws-$stage-$rep-$variant.jsonl"
+              done
+            done
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from statistics import median
+          groups = {}
+          for path in sorted(Path("receipts").glob("*.jsonl")):
+              identity, repeat, summary = [json.loads(line) for line in path.read_text().splitlines()]
+              key = (identity["case"], identity["draws"], identity["p"], identity["stage"])
+              variant = path.stem.rsplit("-", 1)[1]
+              groups.setdefault(key, {"baseline": [], "candidate": []})[variant].append((identity, repeat))
+          for key, variants in groups.items():
+              before, after = variants["baseline"], variants["candidate"]
+              assert len(before) == len(after) == 3
+              identities = {(row["input_sha256"], row["python"], row["numpy"], row["scipy"], tuple(row["threads"].items())) for row, _ in before + after}
+              assert len(identities) == 1, (key, identities)
+              outputs = {(row["state"], row["output_sha256"]) for _, row in before + after}
+              assert len(outputs) == 1, (key, outputs)
+              times = {variant: [row["wall_s"] for _, row in records] for variant, records in variants.items()}
+              cpu = {variant: median([row["cpu_s"] for _, row in records]) for variant, records in variants.items()}
+              rss = {variant: max(row["rss_peak_bytes"] for _, row in records) for variant, records in variants.items()}
+              print("ISSUE81_PAIR", json.dumps({"case":key, "median_s":{k:median(v) for k,v in times.items()}, "range_s":{k:[min(v),max(v)] for k,v in times.items()}, "speedup":median(times["baseline"])/median(times["candidate"]), "cpu_median_s":cpu, "peak_rss_bytes":rss, "state":before[0][1]["state"], "output_sha256":before[0][1]["output_sha256"]}))
+          assert len(groups) == 16
+          PY
+      - name: Candidate hotspot profile
+        shell: bash
+        run: |
+          for spec in 'ln-fixed-zero 1600 .99' 'gev-estimated-positive 64 .01' 'lp3-shape-positive 64 .99'; do
+            read -r family draws p <<< "$spec"
+            PYTHONPATH="$GITHUB_WORKSPACE/candidate/src" python candidate/scripts/benchmark_bayesian_outputs.py --repo candidate --head "$CANDIDATE_SHA" --case "$family" --draws "$draws" --probability "$p" --repeats 1 --profile
+          done
+      - name: Focused exact-equivalence and distribution/output regressions
+        working-directory: candidate
+        run: python -m pytest -q tests/test_distribution_scalar_law.py tests/test_distributions.py tests/test_bayesian_outputs.py --durations=20
+      - name: Ruff lint
+        if: always()
+        working-directory: candidate
+        run: python -m ruff check .
+      - name: Ruff format diff
+        if: always()
+        working-directory: candidate
+        run: python -m ruff format --diff .
+      - name: Strict Pyright
+        if: always()
+        working-directory: candidate
+        run: python -m pyright
