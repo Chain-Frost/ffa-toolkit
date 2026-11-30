@@ -88,8 +88,15 @@ def _check(
                 request, _reference_containment(window, reference), estimate, None, window, reference_interval=reference
             )
         if window is None:
-            msg = "primary GP precision window unavailable"
-            raise PrecisionUnavailableError(msg)
+            return OutputCheck(
+                request,
+                PrecisionState.INDETERMINATE,
+                estimate,
+                None,
+                None,
+                reason="primary GP precision window unavailable",
+                reference_interval=reference,
+            )
         if model.fixed_location is not None and identity.discharge <= model.fixed_location:
             return OutputCheck(
                 request,
@@ -112,9 +119,7 @@ def _check(
     return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
 
 
-def _unavailable(
-    requests: tuple[PrecisionRequest, ...], state: PrecisionState, reason: str
-) -> tuple[OutputCheck, ...]:
+def _unavailable(requests: tuple[PrecisionRequest, ...], state: PrecisionState, reason: str) -> tuple[OutputCheck, ...]:
     return tuple(OutputCheck(request, state, None, None, None, reason=reason) for request in requests)
 
 
@@ -131,11 +136,13 @@ def _attempts(
         controls = replace(plan.primary, random_seed=seed)
         try:
             run = execute_additional_posterior(model, sampling=controls, settings_sha256=provenance.settings_sha256)
-            if run.particles.provenance != provenance:
-                msg = "GP audit stream provenance differs from the installed primary"
-                raise ValueError(msg)
         except (ArithmeticError, ValueError) as exc:
             reason = str(exc)
+            failed = _unavailable(requests, PrecisionState.EXECUTION_FAILED, reason)
+            attempts.append(Attempt(seed, controls.draw_count, None, True, None, None, None, failed, reason))
+            continue
+        if run.particles.provenance != provenance:
+            reason = "GP audit stream provenance differs from the installed primary"
             failed = _unavailable(requests, PrecisionState.EXECUTION_FAILED, reason)
             attempts.append(Attempt(seed, controls.draw_count, None, True, None, None, None, failed, reason))
             continue

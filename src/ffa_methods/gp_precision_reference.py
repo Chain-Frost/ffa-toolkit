@@ -10,14 +10,14 @@ from math import isfinite
 
 from ffa_methods.additional_posterior import ClassifiedAdditionalPosterior
 from ffa_methods.censored_reference import (
+    _ONE,  # pyright: ignore[reportPrivateUsage]
+    _ZERO,  # pyright: ignore[reportPrivateUsage]
     CensoredReferenceError,
     ReferenceBounds,
     ReferenceControls,
     _Arithmetic,  # pyright: ignore[reportPrivateUsage]
-    _ONE,  # pyright: ignore[reportPrivateUsage]
     _point,  # pyright: ignore[reportPrivateUsage]
     _probability,  # pyright: ignore[reportPrivateUsage]
-    _ZERO,  # pyright: ignore[reportPrivateUsage]
 )
 from ffa_methods.contracts import ObservationKind
 from ffa_methods.family_posterior import PosteriorFamily
@@ -63,9 +63,7 @@ def _power(a: _Arithmetic, base: ReferenceBounds, exponent: ReferenceBounds) -> 
     if base.upper == 0:
         return _ZERO
     upper = a.exp(a.mul(a.ln(_point(base.upper)), exponent)).upper
-    lower = (
-        Decimal(0) if base.lower == 0 else a.exp(a.mul(a.ln(_point(base.lower)), exponent)).lower
-    )
+    lower = Decimal(0) if base.lower == 0 else a.exp(a.mul(a.ln(_point(base.lower)), exponent)).lower
     return ReferenceBounds(lower, upper)
 
 
@@ -199,5 +197,24 @@ def _integrate(
         )
         for request, numerator in zip(requests, numerators, strict=True)
     )
-    reason = None if log_ratio <= Decimal.from_float(controls.maximum_log_ratio) else "GP ratio ceiling exceeded"
-    return GPProbabilityReference(controls, normalizer, tail, log_ratio, reason, terms, values)
+    reason = None if log_ratio <= _point(controls.maximum_log_ratio).lower else "GP ratio ceiling exceeded"
+    return GPProbabilityReference(controls, normalizer, tail, log_ratio, reason, terms, _tighten_pairs(a, values))
+
+
+def _tighten_pairs(a: _Arithmetic, values: tuple[GPProbabilityValue, ...]) -> tuple[GPProbabilityValue, ...]:
+    """Intersect independently enclosed complementary posterior expectations."""
+    by_request = {value.request: value.bounds for value in values}
+    tightened: list[GPProbabilityValue] = []
+    for value in values:
+        request = value.request
+        opposite = by_request.get(GPProbabilityRequest(discharge=request.discharge, survival=not request.survival))
+        if opposite is None:
+            tightened.append(value)
+            continue
+        complement = a.sub(_ONE, opposite)
+        bounds = ReferenceBounds(
+            max(value.bounds.lower, complement.lower),
+            min(value.bounds.upper, complement.upper),
+        )
+        tightened.append(GPProbabilityValue(request, bounds))
+    return tuple(tightened)

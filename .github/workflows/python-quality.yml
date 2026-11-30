@@ -26,8 +26,10 @@ jobs:
       - name: Ruff lint
         run: python -m ruff check .
       - name: Ruff format
-        run: python -m ruff format --check .
+        if: always()
+        run: python -m ruff format --diff .
       - name: Strict Pyright
+        if: always()
         run: python -m pyright
       - name: GP and additional-family focused tests
         if: always()

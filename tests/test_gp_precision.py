@@ -77,9 +77,7 @@ def test_independent_probability_enclosure(shape: float, normalizer: str, aep: s
 def test_direct_rare_tail_reference() -> None:
     raw, settings = _inputs()
     model = _additional_model(raw, settings)
-    ref = gp_probability_reference(
-        model, _controls(), (GPProbabilityRequest(discharge=100000.0, survival=True),)
-    )
+    ref = gp_probability_reference(model, _controls(), (GPProbabilityRequest(discharge=100000.0, survival=True),))
     bounds = ref.values[0].bounds
     assert bounds.contains(Decimal("1.442633290401730834183205911600980179e-20"))
     assert bounds.lower > Decimal("1e-20")
@@ -131,7 +129,7 @@ def test_installed_moving_support_precision_replay() -> None:
     result, report_settings = calculate_from_bytes(raw, json.dumps(settings).encode())
     audit = result.precision_audit
     assert audit is not None
-    assert audit.state == PrecisionState.CONDITIONAL_PASS
+    assert audit.state == PrecisionState.CONDITIONAL_PASS, audit.attempts
     assert audit.completed_count == 3
     assert audit.plan.seeds == (87, 51, 123)
     assert audit.reserved_evaluations == 38400
