@@ -988,7 +988,9 @@ def _calculate_additional(
                 "Expected-parameter quantiles exponentiate the posterior mean log-location and mean log-scale."
             )
             if not model.predictive_moment_exists(1):
-                warnings.append("The raw posterior predictive mean and variance diverge; interior quantiles remain finite.")
+                warnings.append(
+                    "The raw posterior predictive mean and variance diverge; interior quantiles remain finite."
+                )
             elif not model.predictive_moment_exists(2):
                 warnings.append("The raw posterior predictive variance diverges; interior quantiles remain finite.")
         else:

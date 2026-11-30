@@ -434,10 +434,9 @@ def _check_gp_free_location_installed(console: Path, output: Path, env: dict[str
     _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
     _check_frequency_files(plotted, plain)
     for destination in (plain, plotted):
-        if (
-            (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
-            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
-        ):
+        if (destination / "source-ams.csv").read_bytes() != ams.read_bytes() or (
+            destination / "source-settings.json"
+        ).read_bytes() != settings.read_bytes():
             msg = "free-location GP source snapshots differ"
             raise RuntimeError(msg)
 

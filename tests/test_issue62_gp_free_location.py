@@ -104,9 +104,7 @@ class Grid:
         return mean, influence
 
 
-def _grid(
-    shape: float, radius: int, order: int, *, query: float = 4.0, design_cut: float | None = None
-) -> Grid:
+def _grid(shape: float, radius: int, order: int, *, query: float = 4.0, design_cut: float | None = None) -> Grid:
     """Gaussian-axis quadrature split at each moving support and design indicator boundary."""
     raw_nodes, raw_weights = leggauss(order)
     nodes: Array = np.asarray(raw_nodes, dtype=np.float64)
@@ -185,9 +183,7 @@ def test_executed_free_location_gp(shape: float) -> None:
         quantile.mean_of_quantiles,
     )
     expected = tuple(v.mean for v in run.moments.parameters)
-    assert isclose(
-        quantile.at_expected_parameters, exp(expected[0]) + exp(expected[1]) * _score(shape), rel_tol=1e-12
-    )
+    assert isclose(quantile.at_expected_parameters, exp(expected[0]) + exp(expected[1]) * _score(shape), rel_tol=1e-12)
     for q, target in zip(
         (quantile.probability_limits[0], quantile.median_of_quantiles, quantile.probability_limits[1]),
         (0.05, 0.5, 0.95),
