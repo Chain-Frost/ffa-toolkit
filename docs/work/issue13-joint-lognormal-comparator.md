@@ -108,3 +108,36 @@ Use focused hosted Python 3.11 and 3.14 qualification, preserve #61's
 already accepted full CI and coordinate combined-tree full endpoint
 qualification rather than duplicating full suites. No release or merge
 authorization is implied.
+
+## Immutable reference-only receipt and reproduction
+
+The frozen specification commit is 46735d76ede7701a8f7f961fdfe7905e9b3a6500.
+The separate independent Hermite-outer/Legendre-inner calculation used
+CPython 3.13.5, NumPy 2.3.5 and SciPy 1.17.0; no production imports. For
+each Hermite v node use the conditional u segment [-radius,radius] or
+[-radius,clip(u_threshold,-radius,radius)]; map Legendre nodes to that
+interval, multiply by its half-width, standard Normal u density, and
+the normalized Hermite weight. Evaluate L and L^2 with both raw-density
+Jacobians before independent normalization. For indicator level b and
+split squared-likelihood integral I2, the influence coefficient is
+((1-b)^2*I2+b^2*(E_prior[L^2]-I2))/Z^2. Smooth inverse and expectation
+coefficients follow the scalar formula above.
+
+The full numerical values and influence coefficients are stored in
+tests/issue13_joint_reference_v1.json (commit
+bd4f35bc247744abf6822874229a064abbd46679). The coarse/refined maximum
+absolute difference over all reference values and coefficients was
+1.567e-12. The raw normalizer was 0.00675600583336667. This is a
+reference-only calculation before actual Toolkit sampling, not a pass
+of the new sampler regression. Reproduction:
+
+```console
+python -m pytest -q tests/test_issue13_joint_lognormal.py
+```
+
+Retain ISSUE13_JOINT_RECEIPT from the execution logs. The full test
+file independently recalculates all reference values with its
+two Gauss-Legendre refinements and checks the frozen independent
+reference before sampling. No sampled tolerance or model was selected
+from actual Toolkit results. Full CI on the combined integration tree
+remains required; do not merge validation-only workflow branches.
