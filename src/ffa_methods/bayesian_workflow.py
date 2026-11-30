@@ -543,6 +543,12 @@ def calculate_bayesian(
         return _calculate_additional(raw_ams, raw_settings, values)
     if values.get("schema_version") == FIXED_SHAPE_SCHEMA:
         return _calculate_fixed_shape(raw_ams, raw_settings, values)
+    return _calculate_lognormal(raw_ams, raw_settings, values)
+
+
+def _calculate_lognormal(
+    raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
+) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
     v = _object(values, _FIELDS, name="Bayesian settings")
     if v["schema_version"] != BAYESIAN_SCHEMA or v["estimator"] != "lognormal_bayesian":
         msg = "explicit Bayesian lognormal schema and estimator are required"
