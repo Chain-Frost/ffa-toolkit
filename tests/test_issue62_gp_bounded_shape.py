@@ -23,10 +23,10 @@ from tests.test_issue62_gp_free_location import (
     FLOWS,
     MASS,
     MEANS,
-    P,
     SAMPLING,
     SD,
     Array,
+    P,
     _law,  # pyright: ignore[reportPrivateUsage]
     _panels,  # pyright: ignore[reportPrivateUsage]
     _score,  # pyright: ignore[reportPrivateUsage]
@@ -232,3 +232,30 @@ def test_bounded_gp_prior_moments_and_support(free: bool) -> None:
     if isinstance(model, ClassifiedFixedLocationGPShapePosterior):
         with pytest.raises(PosteriorBindingError, match="strictly above"):
             replace(model, fixed_location=3.2)
+
+
+@pytest.mark.parametrize("free", [False, True])
+def test_bounded_gp_unit_transform(free: bool) -> None:
+    model = _shape_model(free)
+    theta = (*MEANS, -0.2) if free else (MEANS[1], -0.2)
+    c = 8.0
+    shifted = (*(x + log(c) for x in theta[:-1]), theta[-1])
+    prior = replace(model.prior, means=(*(x + log(c) for x in model.prior.means[:-1]), model.prior.means[-1]))
+    rows = tuple(
+        replace(
+            row,
+            value=None if row.value is None else c * row.value,
+            lower_bound=None if row.lower_bound is None else c * row.lower_bound,
+            upper_bound=None if row.upper_bound is None else c * row.upper_bound,
+        )
+        for row in model.series.annual
+    )
+    series = replace(model.series, annual=rows)
+    if isinstance(model, ClassifiedFixedLocationGPShapePosterior):
+        scaled: Model = replace(model, series=series, prior=prior, fixed_location=c * model.fixed_location)
+    else:
+        scaled = replace(model, series=series, prior=prior)
+    assert isclose(model.prior.logpdf(theta), scaled.prior.logpdf(shifted), abs_tol=1e-12)
+    assert isclose(scaled.log_likelihood(shifted), model.log_likelihood(theta) - 2 * log(c), abs_tol=1e-12)
+    assert isclose(scaled.kernel(shifted).ppf(P), c * model.kernel(theta).ppf(P), rel_tol=1e-12)
+    assert isclose(scaled.kernel(shifted).sf(c * 4.0), model.kernel(theta).sf(4.0), rel_tol=1e-12)
