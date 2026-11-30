@@ -7,7 +7,10 @@ from math import exp, inf
 import pytest
 
 from ffa_methods.censored_reference import CensoredReferenceError, CensorEvent, ReferenceBounds
-from ffa_methods.estimated_inverse_reference import estimated_scale_design_reference, estimated_scale_predictive_reference
+from ffa_methods.estimated_inverse_reference import (
+    estimated_scale_design_reference,
+    estimated_scale_predictive_reference,
+)
 from ffa_methods.estimated_scale_design import EstimatedDesignIndicator
 from ffa_methods.estimated_scale_log_moments import centered_log10_sd_reference
 from ffa_methods.estimated_scale_reference import (
