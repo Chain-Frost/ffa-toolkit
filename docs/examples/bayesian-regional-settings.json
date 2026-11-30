@@ -1,0 +1,81 @@
+{
+  "schema_version": "ffa-regional-lognormal-bayesian/1",
+  "estimator": "lognormal_bayesian",
+  "source_format": "classified_systematic_csv",
+  "source": "synthetic two exact and two censored annual maxima",
+  "source_classification": "caller_asserted_classified_systematic_annual_maxima",
+  "discharge_unit": "m3/s",
+  "year_definition": "synthetic calendar year",
+  "reference_discharge": 1,
+  "fixed_log_sd": null,
+  "prior": {
+    "mode": "regional",
+    "source": "synthetic disjoint training gauges; independently declared prior",
+    "coordinates": [
+      "lognormal.mean_loge_flow",
+      "lognormal.loge_sd_loge_flow"
+    ],
+    "means": [
+      -0.6931471805599453,
+      0
+    ],
+    "covariance": [
+      [
+        0.16,
+        0.024
+      ],
+      [
+        0.024,
+        0.0144
+      ]
+    ],
+    "reference_discharge": 2,
+    "discharge_unit": "m3/s",
+    "analysed_gauge": "local-001",
+    "training_gauges": [
+      "training-001",
+      "training-002"
+    ],
+    "gauge_id_namespace": "synthetic issue-63 example",
+    "site_in_regional_estimate": false,
+    "overlap_policy": "disjoint_training_gauges_only"
+  },
+  "proposal": {
+    "start": [
+      0,
+      0
+    ],
+    "gamma": 1,
+    "scales": [
+      0.4,
+      0.12
+    ],
+    "initial_step": 0.01,
+    "max_refinements": 8,
+    "max_iterations": 30,
+    "gradient_tolerance": 0.00001,
+    "mode_tolerance": 0.00001,
+    "curvature_tolerance": 0.0001,
+    "max_condition": 100000
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 4000,
+    "random_seed": 87,
+    "minimum_effective_size": 2000,
+    "maximum_single_weight": 0.01
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.9
+    ],
+    "discharges": [
+      1.4190675485932571
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": {
+    "mode": "not_assessed"
+  },
+  "source_sha256": "b85bc34b8f718970680dbd4c21a64d473f0d71fcaa72b2d0a4bd9ec39e4755c9"
+}

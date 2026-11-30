@@ -17,6 +17,7 @@ from ffa_methods.bayesian_workflow import (
 from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, references
+from ffa_methods.regional_prior import REGIONAL_LOGNORMAL_SCHEMA
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
 
@@ -131,6 +132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
             EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
             SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
+            REGIONAL_LOGNORMAL_SCHEMA: "supplied regional-prior lognormal Bayesian",
         }.get(str(settings["schema_version"]), "deterministic")
         print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
         return 0

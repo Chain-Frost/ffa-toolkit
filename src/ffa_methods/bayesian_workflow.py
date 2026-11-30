@@ -74,6 +74,7 @@ from ffa_methods.rating_posterior import (
     SharedRatingLognormalPosterior,
     execute_shared_rating_lognormal_posterior,
 )
+from ffa_methods.regional_prior import REGIONAL_LOGNORMAL_SCHEMA, RegionalPriorEvidence
 from ffa_methods.shape_posterior import BoundedShapePrior, ClassifiedShapePosterior, execute_shape_posterior
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
@@ -89,6 +90,7 @@ BAYESIAN_SCHEMAS = (
     FIXED_SHAPE_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     SHARED_RATING_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
 )
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
 REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
@@ -215,6 +217,56 @@ def _prior(raw: object, coordinates: tuple[str, ...], *, family_label: str = "lo
         covariance=covariance,
         source=_text(values["source"], name="prior source"),
         mode=LegacyPriorMode.SUPPLIED,
+    )
+
+
+def _regional_prior(raw: object) -> RegionalPriorEvidence:
+    v = _object(
+        raw,
+        frozenset(
+            {
+                "mode",
+                "source",
+                "coordinates",
+                "means",
+                "covariance",
+                "reference_discharge",
+                "discharge_unit",
+                "analysed_gauge",
+                "training_gauges",
+                "gauge_id_namespace",
+                "site_in_regional_estimate",
+                "overlap_policy",
+            }
+        ),
+        name="regional prior",
+    )
+    if v["mode"] != "regional" or v["site_in_regional_estimate"] is not False:
+        msg = "regional prior requires regional mode and explicit absence of analysed-gauge contribution"
+        raise ValueError(msg)
+    return RegionalPriorEvidence(
+        prior=JointGaussianPrior(
+            coordinates=tuple(
+                _text(c, name="prior coordinate") for c in _items(v["coordinates"], name="coordinates", maximum=2)
+            ),
+            means=_vector(v["means"], name="regional prior means"),
+            covariance=tuple(
+                _vector(row, name="regional covariance row")
+                for row in _items(v["covariance"], name="regional covariance", maximum=2)
+            ),
+            source=_text(v["source"], name="regional prior source"),
+            mode=LegacyPriorMode.REGIONAL,
+            site_in_regional_estimate=False,
+        ),
+        reference_discharge=_number(v["reference_discharge"], name="regional reference_discharge"),
+        discharge_unit=_text(v["discharge_unit"], name="regional discharge_unit"),
+        analysed_gauge=_text(v["analysed_gauge"], name="analysed_gauge"),
+        training_gauges=tuple(
+            _text(gauge, name="training gauge")
+            for gauge in _items(v["training_gauges"], name="training_gauges", maximum=10000)
+        ),
+        gauge_id_namespace=_text(v["gauge_id_namespace"], name="gauge_id_namespace"),
+        overlap_policy=_text(v["overlap_policy"], name="overlap_policy"),
     )
 
 
@@ -504,7 +556,12 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
     reference = _number(v["reference_discharge"], name="reference_discharge")
     fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
-    prior = _prior(v["prior"], coordinates)
+    regional = _regional_prior(v["prior"]) if v["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA else None
+    prior = (
+        _prior(v["prior"], coordinates)
+        if regional is None
+        else regional.lognormal_prior(reference_discharge=reference, discharge_unit=unit, coordinates=coordinates)
+    )
     if unit in {"years", "probability"}:
         msg = "discharge_unit must name a physical flow unit"
         raise ValueError(msg)
@@ -518,6 +575,7 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
             reference_discharge=reference,
             fixed_log_sd=fixed,
             prior=prior,
+            regional_evidence=regional,
         )
     if v["source_format"] != "classified_systematic_csv":
         msg = "unsupported Bayesian source format"
@@ -530,6 +588,7 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
         reference_discharge=reference,
         fixed_log_sd=fixed,
         prior=prior,
+        regional_evidence=regional,
     )
 
 
@@ -581,10 +640,19 @@ def calculate_bayesian(
 def _calculate_lognormal(
     raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
 ) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
-    v = _object(values, _FIELDS, name="Bayesian settings")
-    if v["schema_version"] != BAYESIAN_SCHEMA or v["estimator"] != "lognormal_bayesian":
+    regional = values.get("schema_version") == REGIONAL_LOGNORMAL_SCHEMA
+    fields = _FIELDS | {"source_sha256"} if regional else _FIELDS
+    v = _object(values, fields, name="Bayesian settings")
+    if v["schema_version"] not in (BAYESIAN_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA) or v["estimator"] != "lognormal_bayesian":
         msg = "explicit Bayesian lognormal schema and estimator are required"
         raise ValueError(msg)
+    if regional:
+        if v["source_sha256"] != sha256(raw_ams).hexdigest():
+            msg = "regional settings require the exact annual-source SHA-256"
+            raise ValueError(msg)
+        if v["precision"] != {"mode": "not_assessed"}:
+            msg = "regional prior workflow requires not_assessed precision"
+            raise ValueError(msg)
     model = _model(raw_ams, v)
     proposal_settings = _proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
@@ -627,6 +695,11 @@ def _calculate_lognormal(
         "Source classification, unit, year definition and prior provenance are caller assertions.",
         "Local curvature and global weight gates do not establish coverage or output-specific numerical precision.",
     ]
+    if regional:
+        warnings.append(
+            "Regional prior training-gauge disjointness and provenance are caller assertions; "
+            "overlapping evidence and regional prior estimation are not admitted."
+        )
     result = wp06_output_analysis_result(
         provenance=provenance,
         parameters=run.moments.parameters,
@@ -696,7 +769,7 @@ def _calculate_lognormal(
         ),
     )
     settings: dict[str, str | int | float | bool | None] = {
-        "schema_version": BAYESIAN_SCHEMA,
+        "schema_version": REGIONAL_LOGNORMAL_SCHEMA if regional else BAYESIAN_SCHEMA,
         "estimator": "lognormal_bayesian",
         "source": model.source,
         "source_format": _text(v["source_format"], name="source_format"),
@@ -727,6 +800,10 @@ def _calculate_lognormal(
         "source_ams_file": "source-ams.csv",
         "source_settings_file": "source-settings.json",
     }
+    if regional:
+        settings["prior_mode"] = LegacyPriorMode.REGIONAL.value
+        settings["regional_prior_source"] = _json(v["prior"])
+        settings["source_sha256"] = model.source_sha256
     if audit is not None and audit_settings is not None:
         settings["precision_scheduled_draws_including_report"] = audit.plan.total_draws + sampling.draw_count
         settings["precision_report_scalar_reservation"] = audit_settings.report_scalar_reservation
