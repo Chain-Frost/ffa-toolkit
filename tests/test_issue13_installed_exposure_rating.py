@@ -333,13 +333,25 @@ PROBABILITY_KEYS = {"expected_f", "expected_aep"}
 PERIOD_KEYS = {"return_period", "period_lower", "period_upper"}
 
 
-def _row_value(row: Json, case: Case) -> tuple[str, float]:
-    identity = cast(
+def _row_identity(row: Json) -> tuple[str, str | None, str | None]:
+    return cast(
         tuple[str, str | None, str | None],
         (row["meaning"], row["probability_limit_side"], row["log10_moment_kind"]),
     )
+
+
+
+def _row_value(row: Json) -> tuple[str, float]:
+    key = ROW_KEYS[_row_identity(row)]
+    value = cast(float, row["value"])
+    assert isfinite(value), key
+    return key, value**2 if key == "log_variance" else value
+
+
+def _validate_row_context(row: Json, case: Case) -> None:
+    identity = _row_identity(row)
     key = ROW_KEYS[identity]
-    assert row["precision_state"] == "not_assessed"
+    assert row["precision_state"] == "not_assessed", key
     if key in PROBABILITY_KEYS | PERIOD_KEYS:
         assert row["input_probability"] is None
         assert row["input_discharge"] == case.query
@@ -354,12 +366,9 @@ def _row_value(row: Json, case: Case) -> tuple[str, float]:
     if identity[1] is not None:
         assert row["reported_probability_level"] == MASS
         assert row["probability_limit_construction"] is not None
-    value = cast(float, row["value"])
-    assert isfinite(value)
-    return key, value**2 if key == "log_variance" else value
 
 
-def _report_values(doc: Json, case: Case, raw: bytes, settings: bytes) -> dict[str, float]:
+def _validate_report_context(doc: Json, case: Case, raw: bytes, settings: bytes) -> None:
     provenance = cast(Json, doc["provenance"])
     assert provenance["input_sha256"] == sha256(raw).hexdigest()
     assert provenance["settings_sha256"] == sha256(settings).hexdigest()
@@ -378,10 +387,18 @@ def _report_values(doc: Json, case: Case, raw: bytes, settings: bytes) -> dict[s
     assert param["mean_precision_state"] == "not_assessed"
     rows = cast(list[Json], doc["results"])
     assert len(rows) == len(ROW_KEYS)
-    values = dict(_row_value(row, case) for row in rows)
-    assert set(values) == set(ROW_KEYS.values())
+    assert {ROW_KEYS[_row_identity(row)] for row in rows} == set(ROW_KEYS.values())
+    for row in rows:
+        _validate_row_context(row, case)
+
+
+def _extract_values(doc: Json) -> dict[str, float]:
+    """Read numerical rows independently of their context validation."""
+    values = dict(_row_value(row) for row in cast(list[Json], doc["results"]))
+    param = cast(list[Json], doc["parameters"])[0]
     values["mean"] = cast(float, param["mean"])
     values["variance"] = cast(float, param["standard_deviation"]) ** 2
+    assert all(isfinite(value) for value in values.values()), "nonfinite parameter or result"
     return values
 
 
@@ -453,32 +470,145 @@ def _compare(ref: Reference, values: dict[str, float], metrics: dict[str, Metric
     return comparisons
 
 
-def _stream(case: Case, seed: int, path: Path, reference: Reference, metrics: dict[str, Metric]) -> Json:
-    path.mkdir()
-    raw, settings = _settings(case, seed)
-    source, config, output = path / case.source_file, path / "settings.json", path / "report"
-    source.write_bytes(raw)
-    config.write_bytes(settings)
-    assert main(["fit", "--ams", str(source), "--settings", str(config), "--output", str(output)]) == 0
-    assert (output / case.snapshot).read_bytes() == raw
-    assert (output / "source-settings.json").read_bytes() == settings
-    doc = cast(Json, json.loads((output / "results.json").read_text("utf-8")))
-    values = _report_values(doc, case, raw, settings)
-    checks = _compare(reference, values, metrics)
+def _attempt(failures: list[str], stage: str, action: Callable[[], object]) -> None:
+    try:
+        action()
+    except (ArithmeticError, AssertionError, KeyError, OSError, TypeError, ValueError, SystemExit) as exc:
+        failures.append(f"{stage}: {exc!r}")
+
+
+def _check_snapshot(path: Path, expected: bytes, stream: Json, key: str) -> None:
+    observed = path.read_bytes()
+    stream[key] = sha256(observed).hexdigest()
+    assert observed == expected, f"{path.name} differs from supplied bytes"
+
+
+def _record_diagnostics(doc: Json, case: Case, stream: Json, failures: list[str]) -> None:
     diagnostics = {cast(str, d["name"]): cast(float, d["value"]) for d in cast(list[Json], doc["diagnostics"])}
-    assert diagnostics["importance_draw_count"] == case.draws
-    assert diagnostics["importance_effective_sample_size"] >= case.minimum_ess
-    assert diagnostics["importance_largest_weight"] <= case.maximum_weight
-    assert diagnostics["importance_zero_weight_count"] == 0
-    return {
-        "seed": seed,
-        "status": "pass" if all(c["status"] == "pass" for c in checks.values()) else "nonpass",
-        "input_sha256": sha256(raw).hexdigest(),
-        "settings_sha256": sha256(settings).hexdigest(),
-        "report_sha256": sha256((output / "results.json").read_bytes()).hexdigest(),
-        "diagnostics": diagnostics,
-        "comparisons": checks,
-    }
+    assert all(isfinite(value) for value in diagnostics.values()), "nonfinite diagnostic"
+    stream["diagnostics"] = diagnostics
+    for name, passed in (
+        ("importance_draw_count", diagnostics["importance_draw_count"] == case.draws),
+        ("importance_effective_sample_size", diagnostics["importance_effective_sample_size"] >= case.minimum_ess),
+        ("importance_largest_weight", diagnostics["importance_largest_weight"] <= case.maximum_weight),
+        ("importance_zero_weight_count", diagnostics["importance_zero_weight_count"] == 0),
+    ):
+        if not passed:
+            failures.append(f"diagnostic {name}: {diagnostics[name]!r} violates the frozen criterion")
+
+
+def _record_comparisons(doc: Json, reference: Reference, metrics: dict[str, Metric], stream: Json) -> None:
+    values = _extract_values(doc)
+    stream["sample_values"] = values
+    stream["comparisons"] = _compare(reference, values, metrics)
+
+
+def _record_report(
+    output: Path,
+    case: Case,
+    raw: bytes,
+    settings: bytes,
+    reference: Reference,
+    metrics: dict[str, Metric],
+    stream: Json,
+    failures: list[str],
+) -> None:
+    report = (output / "results.json").read_bytes()
+    stream["report_sha256"] = sha256(report).hexdigest()
+    # Retain the original report on nonpasses, even if decoding its JSON or
+    # validating a field fails. Text also preserves invalid numeric literals.
+    stream["report_text"] = report.decode("utf-8")
+    doc = cast(Json, json.loads(report))
+    _attempt(failures, "report context", lambda: _validate_report_context(doc, case, raw, settings))
+    _attempt(failures, "numerical comparisons", lambda: _record_comparisons(doc, reference, metrics, stream))
+    _attempt(failures, "diagnostics", lambda: _record_diagnostics(doc, case, stream, failures))
+
+
+def _stream(
+    case: Case,
+    seed: int,
+    path: Path,
+    reference: Reference,
+    metrics: dict[str, Metric],
+    *,
+    cli: Callable[[list[str]], int] = main,
+) -> Json:
+    failures: list[str] = []
+    stream: Json = {"seed": seed, "status": "execution_error", "failures": failures}
+    try:
+        path.mkdir()
+        raw, settings = _settings(case, seed)
+        stream["input_sha256"] = sha256(raw).hexdigest()
+        stream["settings_sha256"] = sha256(settings).hexdigest()
+        source, config, output = path / case.source_file, path / "settings.json", path / "report"
+        source.write_bytes(raw)
+        config.write_bytes(settings)
+    except (ArithmeticError, AssertionError, KeyError, OSError, TypeError, ValueError) as exc:
+        failures.append(f"input preparation: {exc!r}")
+        return stream
+
+    def invoke() -> None:
+        code = cli(["fit", "--ams", str(source), "--settings", str(config), "--output", str(output)])
+        stream["cli_exit_code"] = code
+        assert code == 0, f"CLI returned {code}"
+
+    _attempt(failures, "CLI", invoke)
+    _attempt(
+        failures, "input snapshot", lambda: _check_snapshot(output / case.snapshot, raw, stream, "input_snapshot_sha256")
+    )
+    _attempt(
+        failures,
+        "settings snapshot",
+        lambda: _check_snapshot(output / "source-settings.json", settings, stream, "settings_snapshot_sha256"),
+    )
+    _attempt(
+        failures, "report collection", lambda: _record_report(output, case, raw, settings, reference, metrics, stream, failures)
+    )
+    checks = cast(dict[str, Json], stream.get("comparisons", {}))
+    if checks:
+        stream["status"] = "nonpass"
+    if not failures and set(checks) == set(metrics) and all(c["status"] == "pass" for c in checks.values()):
+        stream["status"] = "pass"
+        stream.pop("report_text")
+    return stream
+
+
+def test_nonpass_stream_preserves_report_evidence(tmp_path: Path) -> None:
+    """Inject custody and ESS failures after a genuine report is produced."""
+    case = CASES[0]
+    ref = Reference(case, 16, 2e-12)
+    metrics = ref.metrics()
+
+    def corrupt_report(args: list[str]) -> int:
+        code = main(args)
+        assert code == 0
+        output = Path(args[args.index("--output") + 1])
+        snapshot = output / case.snapshot
+        snapshot.write_bytes(snapshot.read_bytes() + b" ")
+        report = output / "results.json"
+        doc = cast(Json, json.loads(report.read_text("utf-8")))
+        for diagnostic in cast(list[Json], doc["diagnostics"]):
+            if diagnostic["name"] == "importance_effective_sample_size":
+                diagnostic["value"] = 0
+        cast(Json, doc["settings"])["precision_status"] = "unexpected"
+        report.write_text(json.dumps(doc, allow_nan=False), encoding="utf-8")
+        return code
+
+    receipt = _stream(case, SEEDS[0], tmp_path / "nonpass", ref, metrics, cli=corrupt_report)
+    assert receipt["status"] == "nonpass"
+    assert receipt["input_sha256"] != receipt["input_snapshot_sha256"]
+    assert receipt["settings_sha256"] == receipt["settings_snapshot_sha256"]
+    assert receipt["report_sha256"] == sha256(cast(str, receipt["report_text"]).encode()).hexdigest()
+    assert cast(Json, receipt["diagnostics"])["importance_effective_sample_size"] == 0
+    assert set(cast(Json, receipt["sample_values"])) == set(metrics)
+    checks = cast(dict[str, Json], receipt["comparisons"])
+    assert set(checks) == set(metrics)
+    assert all(check["status"] == "pass" for check in checks.values())
+    failures = cast(list[str], receipt["failures"])
+    assert len(failures) == 3
+    assert any(reason.startswith("input snapshot:") for reason in failures)
+    assert any(reason.startswith("report context:") for reason in failures)
+    assert any(reason.startswith("diagnostic importance_effective_sample_size:") for reason in failures)
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
@@ -508,12 +638,7 @@ def test_issue13_installed_exposure_rating(case: Case, tmp_path: Path, capsys: p
         _verify_reference(case, first, second, coarse, fine)
         streams: list[Json] = []
         for seed in SEEDS:
-            stream: Json
-            try:
-                stream = _stream(case, seed, tmp_path / str(seed), second, fine)
-            except (ArithmeticError, AssertionError, KeyError, OSError, TypeError, ValueError, SystemExit) as exc:
-                stream = {"seed": seed, "status": "execution_error", "reason": repr(exc)}
-            streams.append(stream)
+            streams.append(_stream(case, seed, tmp_path / str(seed), second, fine))
         receipt["streams"] = streams
         assert all(stream["status"] == "pass" for stream in streams), streams
     except (ArithmeticError, AssertionError, ValueError) as exc:
