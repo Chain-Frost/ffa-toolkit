@@ -69,7 +69,7 @@ def test_scale_only_posterior(
     assert result.precision_audit is None
 
 
-@pytest.mark.parametrize("family", ("gev", "lp3"))
+@pytest.mark.parametrize("family", ["gev", "lp3"])
 def test_scale_only_density_reference_and_units(family: str) -> None:
     config = _config(family)
     model = _fixed_shape_model(EXACT, config)
