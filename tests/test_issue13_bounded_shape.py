@@ -158,10 +158,9 @@ class Reference:
         half = (upper + self.radius) / 2
         w = half * self.nodes + upper - half
         mu = self.mu_center + self.mu_sd * w
-        mass = self.outer_mass * self.weights * half * np.exp(-w**2 / 2) / sqrt(2 * pi)
+        mass = self.outer_mass * self.weights * half * np.exp(-(w**2) / 2) / sqrt(2 * pi)
         exact, left, right, low, high = (
-            _law(self.case, (self.case.center + x - mu) / self.scale, self.shape)
-            for x in (0.2, 0.8, -0.2, -0.3, 1.1)
+            _law(self.case, (self.case.center + x - mu) / self.scale, self.shape) for x in (0.2, 0.8, -0.2, -0.3, 1.1)
         )
         interval = np.where(low[0] + high[0] < 1, high[0] - low[0], low[1] - high[1])
         jacobian = 1.0 if self.case.gev else 1 / self.case.flow(0.2)
