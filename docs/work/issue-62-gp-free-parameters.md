@@ -1,0 +1,129 @@
+# GP annual-maxima free-parameter admissions (Refs #62)
+
+## Status and source convention
+
+Candidate, not yet independently reviewed or qualified. Base
+`163ca0604cb1473a5cda13c41b93cb4e52712ab4` includes #83. Existing fixed-location/fixed-shape GP is unchanged.
+See [ARR Book 3 v4.2](https://www.arr-software.org/pdfs/ARR_190514_Book3_V4.2.pdf),
+Chapter 2, Table 3.2.1 and Eq. 3.2.18. Use EVT xi = -ARR kappa.
+For location m, scale s > 0, z = (q-m)/s, the survival is
+(1+xi*z)^(-1/xi) inside support, exp(-z) at xi=0. Lower endpoint m;
+upper endpoint b=m-s/xi for xi<0. GP here is the distribution of one
+annual maximum, not a POT event law or event-rate annualization.
+The following prior choices are independent explicit models, not ARR or
+native Flike defaults.
+
+## Admission A: positive free location, fixed shape
+
+Free source coordinates lambda=ln(m), eta=ln(s), with both real;
+m=exp(lambda)>0, s=exp(eta)>0. Fixed finite xi>-1, either zero or a
+normal binary64 value. Require a supplied full-rank, exactly symmetric
+joint Gaussian on (lambda, eta). The prior is normalized in source
+coordinates. Raw-coordinate density is pi(ln(m),ln(s))/(m*s); no
+extra Jacobian is used when evaluating the likelihood and sampling
+in log coordinates. The expected-parameter quantile uses exp(E[lambda])
+and exp(E[eta]), not E[m] or E[s]. This is a new declared coordinate
+choice, not a claim about unknown native source coordinates.
+
+The Gaussian prior proposal has gamma=1. Retain all draws and density
+terms; an exterior observation has zero likelihood, not a redraw.
+For xi>-1 every interior exact density is at most exp(-eta). The
+censor probabilities are at most one. For n exact observations,
+L<=exp(-n*eta); all finite positive moments of L under the Gaussian
+exist by completing the square. Positive evidence follows by choosing
+a positive m smaller than all included exact values and finite positive
+censor bounds, and sufficiently large finite s so all relevant values
+are strictly below b if xi<0. This open set has positive prior mass.
+This proves propriety even with tied observations and censor-only
+records; it does not prove numerical integration adequacy.
+
+At fixed p in (0,1), Q_p=m+s*c_p(xi), where
+c_p=expm1(-xi*log(1-p))/xi or -log(1-p) at xi=0.
+All positive polynomial moments of Q_p are finite under the posterior:
+use the likelihood envelope and the Gaussian exponential moments.
+Since log(Q_p) is bounded below by lambda and above by
+log(2)+max(lambda,eta+log(c_p)), all its absolute polynomial moments
+are finite too. A positive raw predictive moment of order h exists
+iff h*xi<1. For xi<=0 this holds for all positive h. For xi>0 and
+h*xi>=1, the conditional GP moment is infinite at every admissible
+parameter value, hence the predictive mixture moment is infinite
+by Tonelli. This does not imply divergent fixed-p design quantile
+moments or an infinite interior predictive quantile.
+
+For a positive unit change c, shift both prior means by ln(c),
+leave covariance and shape unchanged and multiply data/queries by c.
+The likelihood changes by c^(-n), evidence by the same factor,
+normalized weights and probabilities are invariant, and all discharge
+quantiles scale by c. Log10 design means shift by log10(c) and
+their SDs are invariant.
+
+The checked kernel encloses both exponential transforms using the
+existing Decimal/rational machinery. A lower or upper support decision
+must be resolved; ambiguity, unrepresentable interior coordinates and
+inverse failures stop execution. At exact lower equality the existing
+GP density convention is retained (the boundary is a posterior-null
+set). Positive likelihood weights rounded to zero and unresolved
+coordinate variance are refused. Global ESS/weight controls do not
+admit quantity-specific precision (#5).
+
+## Moving upper endpoint and ties
+
+For xi=-k, k>1, the conditional density is proportional to
+(b-q)^(1/k-1) at the upper endpoint. With r tied largest exact
+observations q_max, and on a compact strip of the remaining parameters
+where other likelihood factors and prior density are positive,
+the endpoint-normal integral is proportional to the integral of
+d^[r*(1/k-1)] as d=b-q_max decreases to zero. For r>=2, it diverges
+when k>=r/(r-1); equality is logarithmic divergence. Even a proper
+posterior may have an infinite second importance-weight moment
+when 2*r*(1/k-1)<=-1 for a locally positive finite proposal.
+For r=1 and finite k the first exponent is >-1, which alone does
+not establish global propriety. Censor contributions vanishing at
+the endpoint can alter the exponent; no blanket claim is made for
+those records. At xi=-1 the conditional density is uniform on the
+support, not singular, but the existing domain restriction excludes it.
+Concentration near either support boundary can occur for proper
+models and must be assessed numerically, not confused with divergence.
+
+## Admissions B and C: proposed separately, not implemented here
+
+B: fixed m>=0, estimate eta and a bounded shape xi. Choose explicitly
+a finite open interval (a,b) with -1<a<b and a proper supplied joint
+Gaussian in (eta,t), with t=log((xi-a)/(b-xi)).
+C: estimate positive m, s and bounded xi, using a proper supplied
+joint Gaussian in (lambda,eta,t). Both bounds and full correlation
+are explicit; no inferred default or silent clipping. Transform
+xi=a+(b-a)*logistic(t), with derivative
+J=(xi-a)*(b-xi)/(b-a). In physical shape/source-log coordinates the
+density is Gaussian(eta,t)/J (and include lambda for C). If sampling
+in latent coordinates the Jacobian cancels between target/proposal;
+if reporting physical shape as a source coordinate, use the
+transformed density and physical-shape posterior mean explicitly.
+Raw m,s densities add 1/m and 1/s where appropriate.
+Coordinate and reporting decisions require review before implementation.
+
+For B the fixed endpoint must lie strictly below all exact data
+and upper censor bounds, as in the accepted fixed GP. For C the
+open positive-evidence construction from A applies. For both,
+L<=exp(-n*eta) uniformly over xi in (a,b), so propriety and positive
+weight moments follow. Finite fixed-p design and log-design moments
+follow from bounded positive c_p(xi) on the closed finite shape
+interval and Gaussian exponential moments. For predictive raw moment
+order h, if b>1/h the open divergent-shape subset has positive
+posterior mass, so the mixture moment diverges. If b<1/h a uniform
+conditional moment bound follows from monotonicity in xi. At
+b=1/h the conditional moment grows at most as a constant/(b-xi)
+near b (from the GP beta-integral moment); its expectation is finite
+under the proposed logit-Normal transform, since 1/(b-xi) is
+(1+exp(t))/(b-a), absorbed by the Gaussian tilt. This equality case
+requires independent numerical/analytic review and is not an output
+admission. The two estimated-shape configurations need separately
+reviewed shape transform, density, support and inverse references.
+
+## Qualification
+
+Source classifications, censor semantics, missing/excluded years and
+hashes are retained. No historical/grouped exposure, rating errors,
+zero-mixture, no-prior/default law, native equivalence, precision
+extension or publication is admitted. #13 owns independent comparator
+review; #5 owns precision admission; #7 owns exact-record graphics.

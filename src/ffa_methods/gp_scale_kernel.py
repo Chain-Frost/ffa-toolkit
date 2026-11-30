@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 from math import exp, expm1, inf, isfinite, isnan, log, log1p, ulp
+from sys import float_info
 
 from ffa_methods.distributions import GeneralizedPareto
 from ffa_methods.estimated_scale_kernel import (
@@ -36,6 +37,9 @@ class FixedLocationGPKernel:
         delta = Fraction(discharge) - Fraction(self.raw.location)
         low = delta / self._scale[1]
         high = delta / self._scale[0]
+        return self._resolved_standardized(low, high)
+
+    def _resolved_standardized(self, low: Fraction, high: Fraction) -> float:
         if self._edge is not None and low >= self._edge:
             return inf
         try:
@@ -124,3 +128,47 @@ class FixedLocationGPKernel:
 
     def isf(self, survival_probability: float) -> float:
         return self._checked_inverse(self.raw.isf(survival_probability), survival_probability, survival=True)
+
+class FreeLocationGPKernel(FixedLocationGPKernel):
+    """GP with positive location exp(log_location), enclosed before support decisions."""
+
+    def __init__(self, log_location: float, log_scale: float, xi: float) -> None:
+        try:
+            approximate = exp(log_location)
+        except OverflowError as exc:
+            msg = "GP location is not representable"
+            raise PosteriorBindingError(msg) from exc
+        if not isfinite(approximate) or approximate < float_info.min:
+            msg = "GP location requires a positive normal binary64 representation"
+            raise PosteriorBindingError(msg)
+        self._location_bounds = _transform_bounds(log_location, logarithm=False)
+        low, high = self._location_bounds
+        location = float(low)
+        if location != float(high) or not isfinite(location) or location < float_info.min:
+            msg = "GP location transform is numerically unresolved"
+            raise PosteriorBindingError(msg)
+        super().__init__(GeneralizedPareto(location, log_scale, xi))
+
+    def _standardized(self, discharge: float) -> float:
+        if isnan(discharge):
+            msg = "discharge must not be NaN"
+            raise PosteriorBindingError(msg)
+        if discharge == inf:
+            return inf
+        if discharge == -inf:
+            return -inf
+        q = Fraction(discharge)
+        a, b = self._location_bounds
+        if q < a:
+            return -inf
+        if q == a == b:
+            return 0.0
+        if q <= b:
+            msg = "unresolved moving lower GP endpoint"
+            raise PosteriorBindingError(msg)
+        low = (q - b) / self._scale[1]
+        high = (q - a) / self._scale[0]
+        if self._edge is not None and low < self._edge <= high:
+            msg = "unresolved moving upper GP endpoint"
+            raise PosteriorBindingError(msg)
+        return self._resolved_standardized(low, high)

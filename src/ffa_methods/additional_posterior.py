@@ -1,15 +1,17 @@
-"""Explicit Gumbel and fixed-location, fixed-shape GP annual-maximum posteriors."""
+"""Explicit Gumbel and fixed-shape GP annual-maximum posteriors."""
 
 from dataclasses import dataclass
+from fractions import Fraction
 from math import isfinite
 from sys import float_info
+from typing import ClassVar
 
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
 from ffa_methods.distributions import GEV, GeneralizedPareto
 from ffa_methods.family_posterior import ClassifiedFamilySource, PosteriorFamily
-from ffa_methods.gp_scale_kernel import FixedLocationGPKernel
+from ffa_methods.gp_scale_kernel import FixedLocationGPKernel, FreeLocationGPKernel
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -26,6 +28,7 @@ from ffa_methods.shape_posterior import (
 
 GUMBEL_COORDINATES = ("gumbel.location", "gumbel.log_scale")
 GP_COORDINATES = ("gp.log_scale",)
+GP_FREE_LOCATION_COORDINATES = ("gp.log_location", "gp.log_scale")
 METHOD_VERSION = "gumbel-fixed-location-gp-posterior/1"
 
 
@@ -41,6 +44,7 @@ class ClassifiedAdditionalPosterior(ClassifiedFamilySource):
     fixed_location: float | None
     fixed_shape: float | None
     prior: JointGaussianPrior
+    method_version: ClassVar[str] = METHOD_VERSION
 
     def __post_init__(self) -> None:
         self.validate_source()
@@ -103,12 +107,58 @@ class ClassifiedAdditionalPosterior(ClassifiedFamilySource):
             log_likelihood=self.log_likelihood,
             log_prior=self.prior.logpdf,
             source=(
-                f"{METHOD_VERSION}; {self.family}; annual maxima; {self.source}; sha256={self.source_sha256}; "
+                f"{self.method_version}; {self.family}; annual maxima; {self.source}; sha256={self.source_sha256}; "
                 f"{self.source_classification}; unit={self.series.discharge_unit}; year={self.series.year_definition}; "
                 f"fixed location={self.fixed_location}; fixed EVT xi={self.fixed_shape}; "
                 f"prior={self.prior.source}; means={self.prior.means}; covariance={self.prior.covariance}"
             ),
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFreeLocationGPPosterior(ClassifiedAdditionalPosterior):
+    """Positive free location and scale with an explicitly fixed nonsingular EVT shape.
+
+    The supplied Gaussian law is in (ln(location), ln(scale)). The weighted
+    outputs, including expected-parameter quantiles, use those source coordinates.
+    """
+
+    method_version: ClassVar[str] = "gp-positive-free-location-fixed-shape-posterior/1"
+
+    def __post_init__(self) -> None:
+        if self.family != PosteriorFamily.GP or self.fixed_location is not None:
+            msg = "free-location GP requires the GP family and no fixed location"
+            raise PosteriorBindingError(msg)
+        ClassifiedAdditionalPosterior.__post_init__(self)
+        if self.prior.covariance[0][1] != self.prior.covariance[1][0]:
+            msg = "GP prior covariance must be exactly symmetric"
+            raise PosteriorBindingError(msg)
+
+    def _validate_gp(self) -> None:
+        shape = self.fixed_shape
+        if shape is None or not isfinite(shape) or shape <= -1 or 0 < abs(shape) < float_info.min:
+            msg = "GP requires an explicitly fixed nonsingular EVT xi > -1, zero or normal binary64"
+            raise PosteriorBindingError(msg)
+        # The source validator requires positive exact values and positive
+        # censor bounds. Some parameter draws have zero likelihood; this is
+        # not grounds to reject the observation or redraw the parameter.
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return GP_FREE_LOCATION_COORDINATES
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        if len(values) != 2 or not all(isfinite(v) for v in values) or self.fixed_shape is None:
+            msg = "free-location GP needs finite log-location/log-scale and fixed EVT xi"
+            raise PosteriorBindingError(msg)
+        return FreeLocationGPKernel(values[0], values[1], self.fixed_shape)
+
+    def predictive_moment_exists(self, order: float) -> bool:
+        """Classify positive raw predictive moments, not integration precision."""
+        if not isfinite(order) or order <= 0 or self.fixed_shape is None:
+            msg = "predictive moment order must be positive and finite"
+            raise PosteriorBindingError(msg)
+        return Fraction(order) * Fraction(self.fixed_shape) < 1
 
 
 def execute_additional_posterior(
@@ -135,13 +185,18 @@ def execute_additional_posterior(
         provenance=RunProvenance(
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="quantile-estimands",
-            method_version=METHOD_VERSION,
+            method_version=model.method_version,
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=model.source_sha256,
             settings_sha256=settings_sha256,
         ),
     )
+    if isinstance(model, ClassifiedFreeLocationGPPosterior) and any(
+        result.moments.covariance[i][i] == 0 for i in range(2)
+    ):
+        msg = "free-location GP posterior coordinate variance is unresolved"
+        raise PosteriorBindingError(msg)
     particles = result.particles
     for weight, like, prior, prop in zip(
         particles.weights, particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True
