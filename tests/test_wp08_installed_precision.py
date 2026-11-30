@@ -418,3 +418,83 @@ def test_installed_return_period_limits_preserve_years_and_discharge_identity(fi
             assert isinstance(cast(dict[str, object], indicator["score"])["upper"], str)
     period = next(row for row in rows if row["meaning"] == ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP)
     assert period["precision_state"] == "not_assessed"
+
+
+def test_installed_fixed_scale_full_moment_identities() -> None:
+    config = _settings("fixed")
+    config["source_format"] = "classified_systematic_csv"
+    config["source"] = "synthetic single left censor at the reference discharge"
+    config["reference_discharge"] = 2.0
+    cast(dict[str, object], config["proposal"])["gamma"] = 2.0
+    cast(dict[str, object], config["outputs"])["discharges"] = [2.0]
+    precision = cast(dict[str, object], config["precision"])
+    precision.update(
+        mode="fixed_budget_reference/1",
+        maximum_log_ratio=8.0,
+        reference_controls={
+            "route": "fixed_scale_censored_full",
+            "extent": 8,
+            "dyadic_level": 6,
+            "maximum_cells": 1024,
+            "maximum_cell_terms": 6166,
+        },
+    )
+    template = cast(list[dict[str, object]], precision["requests"])[0]
+    precision["requests"] = [
+        template
+        | {
+            "meaning": "posterior_mean_quantile",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "absolute_tolerance": 0.6,
+        },
+        template
+        | {
+            "meaning": "quantile_at_expected_parameters",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "absolute_tolerance": 0.45,
+        },
+        template
+        | {
+            "meaning": "log10_quantile_posterior_moment",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "log_moment": "mean",
+            "absolute_tolerance": 0.08,
+        },
+        template
+        | {
+            "meaning": "log10_quantile_posterior_moment",
+            "non_exceedance": 0.9,
+            "discharge": None,
+            "log_moment": "standard_deviation",
+            "absolute_tolerance": 0.1,
+        },
+        template | {"meaning": "return_period_from_expected_aep", "discharge": 2.0, "absolute_tolerance": 0.4},
+    ]
+    raw = b"Year,Kind,Value,Lower,Upper\n2000,left_censored,,,2\n"
+    result, settings = calculate_from_bytes(raw, _encode(config))
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.plan.fixed_scale_moments
+    assert audit.completed_count == 3
+    document = report_document(result, settings=settings)
+    ledger = cast(dict[str, object], document["precision_audit"])
+    assert ledger["reference_schema"] == "ffa-precision-reference/6"
+    assert ledger["inverse_reference_reservation"] == {"cells": 1024, "cell_terms": 6166}
+    assert cast(dict[str, object], ledger["deterministic_reference"])["route"] == "fixed_scale_censored_full"
+    rows = cast(list[dict[str, object]], document["results"])
+    for index, request in enumerate(audit.requests):
+        row = next(
+            row
+            for row in rows
+            if row["meaning"] == request.meaning
+            and row.get("input_probability") == request.non_exceedance
+            and row.get("input_discharge") == request.discharge
+            and row.get("log10_moment_kind") == request.log_moment
+        )
+        checked = audit.attempts[0].outputs[index]
+        assert checked.reference_interval is not None
+        assert row["value"] == checked.estimate
+        assert row["precision_state"] == audit.states[index].value

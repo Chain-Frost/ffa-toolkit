@@ -620,3 +620,14 @@ exact reciprocal Normal score, compare the two original lognormal coordinates,
 and require the same complete strict endpoint and independent replicate
 containment. Previous routes and ledger schemas stay unchanged. No wider
 model admission or native qualification.
+
+### Full fixed-scale censored scalar precision (separate candidate)
+
+See [the fixed-scale scalar specification](work/wp06-fixed-scale-moments.md).
+The explicit fixed_scale_censored_full route retains the preceding inverse
+and period-limit checks, and admits the finite raw design mean, quantile at
+mean location, log10 design mean and SD, and reciprocal expected AEP.
+Use the independently enclosed location moments, directed Normal-score
+transforms and full independent replicate intervals. Old narrower routes
+retain their admission and ledger shapes. Wider model admission remains
+separate.

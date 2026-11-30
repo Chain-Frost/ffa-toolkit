@@ -1625,9 +1625,7 @@ def _audit_period_inverse(
 def _fixed_moment_reference(admission: BoundFixedScaleReference, identity: ReferenceRequest) -> ReferenceBounds:
     value = next((item for item in admission.reference.values if item.request == identity), None)
     if value is None or value.bounds is None:
-        msg = (
-            value.reason if value is not None and value.reason else "independent fixed-scale moment reference unavailable"
-        )
+        msg = value.reason if value is not None and value.reason else "fixed-scale moment reference unavailable"
         raise PrecisionUnavailableError(msg)
     return value.bounds
 
@@ -1683,59 +1681,6 @@ def _audit_fixed_scale_transform(
                 particles, request, sample, coordinate, reference, window, plan, critical, interval_transform=transform
             )
         return _bounded_replicate(particles, request, sample, reference, reference, window, plan, critical)
-    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
-        state, reason = PrecisionState.INDETERMINATE, str(exc)
-    except (ArithmeticError, ValueError) as exc:
-        state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
-    return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
-
-
-def _fixed_scale_sd_sample(particles: ImportanceParticles, center: float) -> _TransformedSample:
-    residuals = tuple(fsum((draw[0], -center)) for draw in particles.draws)
-    squares = tuple(_square(value) for value in residuals)
-    mean = _weighted_mean(particles, residuals)
-    variance = _weighted_mean(particles, tuple(_square(value - mean) for value in residuals))
-    estimate = _positive(sqrt(variance) / log(10))
-    return _TransformedSample(estimate, (residuals, squares))
-
-
-def _audit_fixed_scale_sd(
-    model: ClassifiedLognormalPosterior,
-    particles: ImportanceParticles,
-    request: PrecisionRequest,
-    admission: BoundFixedScaleReference,
-    plan: PrecisionPlan,
-    critical: float,
-    primary: OutputCheck | None,
-    *,
-    is_primary: bool,
-) -> OutputCheck:
-    reference: ReferenceBounds | None = None
-    estimate: float | None = None
-    window = primary.window if primary is not None else None
-    try:
-        first, second = _fixed_reference_requests(model, request, plan)
-        center = model.prior.means[0]
-        references = (
-            centered_location_mean_reference(_fixed_moment_reference(admission, first), center),
-            _fixed_moment_reference(admission, second),
-        )
-        reference = centered_log10_sd_reference(*references)
-        sample = _fixed_scale_sd_sample(particles, center)
-        estimate = sample.estimate
-        if is_primary:
-            window = _window(estimate, request.absolute_tolerance)
-            state = _reference_containment(window, reference)
-            reason = (
-                "fixed-scale SD reference straddles the precision window"
-                if state == PrecisionState.INDETERMINATE
-                else None
-            )
-            return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
-        if window is None:
-            msg = "primary precision window unavailable"
-            raise PrecisionUnavailableError(msg)
-        return _centered_sd_replicate(particles, request, sample, references, reference, window, plan, critical)
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state, reason = PrecisionState.INDETERMINATE, str(exc)
     except (ArithmeticError, ValueError) as exc:
@@ -2031,6 +1976,59 @@ def _centered_sd_replicate(
     )
 
 
+def _fixed_scale_sd_sample(particles: ImportanceParticles, center: float) -> _TransformedSample:
+    residuals = tuple(fsum((draw[0], -center)) for draw in particles.draws)
+    squares = tuple(_square(value) for value in residuals)
+    mean = _weighted_mean(particles, residuals)
+    variance = _weighted_mean(particles, tuple(_square(value - mean) for value in residuals))
+    estimate = _positive(sqrt(variance) / log(10))
+    return _TransformedSample(estimate, (residuals, squares))
+
+
+def _audit_fixed_scale_sd(
+    model: ClassifiedLognormalPosterior,
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    admission: BoundFixedScaleReference,
+    plan: PrecisionPlan,
+    critical: float,
+    primary: OutputCheck | None,
+    *,
+    is_primary: bool,
+) -> OutputCheck:
+    reference: ReferenceBounds | None = None
+    estimate: float | None = None
+    window = primary.window if primary is not None else None
+    try:
+        first, second = _fixed_reference_requests(model, request, plan)
+        center = model.prior.means[0]
+        references = (
+            centered_location_mean_reference(_fixed_moment_reference(admission, first), center),
+            _fixed_moment_reference(admission, second),
+        )
+        reference = centered_log10_sd_reference(*references)
+        sample = _fixed_scale_sd_sample(particles, center)
+        estimate = sample.estimate
+        if is_primary:
+            window = _window(estimate, request.absolute_tolerance)
+            state = _reference_containment(window, reference)
+            reason = (
+                "fixed-scale SD reference straddles the precision window"
+                if state == PrecisionState.INDETERMINATE
+                else None
+            )
+            return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
+        if window is None:
+            msg = "primary precision window unavailable"
+            raise PrecisionUnavailableError(msg)
+        return _centered_sd_replicate(particles, request, sample, references, reference, window, plan, critical)
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        state, reason = PrecisionState.INDETERMINATE, str(exc)
+    except (ArithmeticError, ValueError) as exc:
+        state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
+    return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
+
+
 def _audit_estimated_sd(
     model: ClassifiedLognormalPosterior,
     particles: ImportanceParticles,
@@ -2233,7 +2231,9 @@ def _fixed_scale_inverse_reservation(
             in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
             for row in model.series.annual
         ),
-        scalar_count=len({mapped for request in requests for mapped in _fixed_reference_requests(model, request, plan)}),
+        scalar_count=len(
+            {mapped for request in requests for mapped in _fixed_reference_requests(model, request, plan)}
+        ),
         predictive_count=sum(request.meaning == _PREDICTIVE for request in requests),
         design_count=sum(request.meaning in (_MEDIAN, _QUANTILE_LIMIT) for request in requests),
         period_count=sum(_period_inverse_requested(request, plan) for request in requests),
