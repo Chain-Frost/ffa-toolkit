@@ -10,10 +10,13 @@ This read-only study is **not native Flike qualification** (#39/#12).
   [doi:10.1038/s43247-025-02307-z](https://doi.org/10.1038/s43247-025-02307-z).
 - [pyflood2022 pinned commit d603936](https://github.com/jlerat/pyflood2022/tree/d603936ae642feef94228b39c33b7307dc236b8e).
   Version 5 archive names and plotting scripts are inspected, not executed.
-- [Zenodo DOI 10.5281/zenodo.14271026](https://doi.org/10.5281/zenodo.14271026)
-  is an archived release linked by the README; do not treat it as byte-identical
-  to the selected Git commit. Its listed download is 8.8 MB; 105.7 MB was
-  the cumulative download volume, not the archive size.
+- The final article cites [Zenodo concept DOI 10.5281/zenodo.15208254](https://doi.org/10.5281/zenodo.15208254).
+  The resolved [v3.2 version DOI 10.5281/zenodo.15208255](https://doi.org/10.5281/zenodo.15208255)
+  contains all three pinned data objects byte-identically, verified by the
+  [publication-lineage audit](pyflood2022-publication-lineage.md).
+  The README's [older Zenodo v1.0 DOI 10.5281/zenodo.14271026](https://doi.org/10.5281/zenodo.14271026)
+  is a distinct submitted-manuscript release; its listed download is 8.8 MB.
+  No fitting-run identity or reuse admission follows from the file match.
 
 | Asset under source data/ | Bytes | Git blob SHA-1 |
 | --- | ---: | --- |
