@@ -74,6 +74,16 @@ The raw peak records in the two v5 archives are byte-identified as in
 Prior audits cover all eight archive/variable/family blocks, including
 unresolved runoff surprise identities. They are retained, not rerun.
 
+The published Methods report Stan No-U-Turn sampling (NUTS), 10,000
+parameter samples, fitting all available annual maxima and separately
+omitting the selected year. These are reported methodological settings,
+not verified chain counts, warmup, effective sample sizes, exact retained
+draws, preprocessing, constraints or bindings to archived cells. The
+Fig. 1 caption attributes Woodlawn's 1% AEP estimate to a local flood
+study (reference 70), so that estimate is excluded from this cohort.
+Other plotted 1% AEP estimates and regional summaries use the same
+study data; they are not additional authenticated posterior runs.
+
 | Candidate block (both full and leave-year-out fits) | Established | Blocking evidence or model mismatch |
 | --- | --- | --- |
 | Exact GEV, peak flow | Likelihood form, ARR shape sign, nominal prior family, F=.99 posterior design mean | Actual model source and prior support, selected exact vector and scaling, chain/export binding; current Toolkit prior differs |
@@ -86,7 +96,12 @@ year, archived scalar, fitting tolerance or posterior target is chosen
 by looking at agreement with Toolkit. No comparison attempted, no
 numerical pass/failure recorded. This does not remove any future case
 from the owning issue. Data rights and read-only execution approval
-remain independent from model eligibility.
+remain independent from model eligibility. Eligibility is per fit and
+output: a verified full-fit mean or credible limit can qualify without
+an omitted-year fit, provided its own provenance, mathematical and
+numerical gates are met. An omitted-year quantity can likewise qualify
+on its own; surprise requires both corresponding fits. None presently
+qualifies within the publication-linked cohort.
 
 ## Why the prior mismatch is substantive
 
@@ -100,10 +115,22 @@ The sign reversal has unit absolute Jacobian. If xi=a+(b-a) logistic(z),
 the further Jacobian is (b-a) logistic(z)(1-logistic(z)), and any
 truncation must be exactly the source support, not a chosen convenience.
 Neither this transformed law nor unspecified flat-prior support equals
-a proper Gaussian in (tau,eta,z). Normalization/propriety and posterior
-moment existence must be established for the actual source law and
-selected record, including moving endpoints and ties. A finite sample
-mean cannot establish existence of the population mean or variance.
+a proper Gaussian in (tau,eta,z). A constant density on unbounded
+location and positive raw scale may define an improper prior measure,
+not a probability distribution. Confirm the source's actual constraints;
+do not infer finite bounds merely to normalize the prior. For an
+improper prior, specify its measure up to a fixed positive multiplier
+and preserve its support and Jacobians. For either a proper or improper
+prior require a proof for the actual record that the posterior
+normalizer Z = integral L(theta) pi(theta) dtheta satisfies 0 < Z < infinity,
+including moving endpoints, tied observations and scale/shape tails.
+The normalized posterior is L*pi/Z; its expectations do not depend on
+the arbitrary prior multiplier. This does not make an improper prior
+an admitted Toolkit configuration or its normalizer a model evidence.
+For each mean of g(theta), prove integral |g| L*pi / Z is finite;
+variance-based MCSE additionally requires the relevant finite second
+moment and a justified dependence/CLT condition for the estimator.
+A finite sample mean cannot establish these properties.
 
 The existing bounded-shape comparator and estimated-scale law explicitly
 use proper supplied Gaussian coordinates. Do not substitute a large
@@ -123,8 +150,10 @@ substitute for these two separate fits.
 ## Minimum acquisition package (author or archive custodian)
 
 Request a small reference package for at least one uncensored GEV
-peak-flow station with one verified leave-year-out fit, preferably
-including the censored and LP3 counterparts if already available:
+peak-flow station's full fit and, if available, a verified leave-year-out
+fit, preferably including the censored and LP3 counterparts. Do not
+reject an otherwise eligible full-fit output solely because the omitted
+fit is unavailable. Request the following for each available fit/output:
 
 1. Actual Stan model and preprocessing/export source with immutable
    revision or file hashes, Stan/interface versions and run configuration
@@ -160,41 +189,71 @@ the historical published numerical values.
 
 Before examining reference numerical agreement or executing Toolkit,
 independently review and commit a frozen manifest: exact eligible keys,
-run and input hashes, normalized prior law and support, observation law,
-coordinates/units, outputs and their finite-moment conditions, reference
-method, diagnostics/refusal criteria, fixed streams and sample budgets,
-quantity-specific precision targets and multiplicity allocation.
-A full fit and its omission must each pass admission; no substitution
-or silent omission of cases. Refuse absent provenance or unsupported
-laws before running, separately from numerical failure.
+run and input hashes, the actual prior measure (normalized if proper,
+otherwise specified up to a fixed positive constant) and exact support,
+observation law, coordinates/units, posterior propriety, output-specific
+integrability, reference method, diagnostics/refusal criteria, fixed
+streams and sample budgets, quantity-specific precision targets and
+multiplicity allocation. Separately record source-law identification,
+mathematical reference admissibility, and actual Toolkit implementation
+support. If Toolkit supports proper priors only, classify a verified
+improper source law as unsupported implementation, not missing source
+settings or mathematical invalidity. No arbitrary bounds or prior
+replacement. Admit each fit/output independently; for surprise both
+corresponding fits must qualify. No substitution or silent omission.
+Refuse missing provenance or unsupported settings before execution,
+separately from numerical failure.
 
-Use a fresh independently derived reference, or authenticated original
-chain draws with valid quantity-specific uncertainty; do not execute
-archive-supplied fitting scripts or use production functions as oracle.
-Independently evaluate likelihood and prior transformations; compare
-posterior outputs from actual Toolkit workflows only where the matched
-law is supported. For raw mean design Q(.99), establish finite mean
-and an appropriate uncertainty procedure (e.g. valid chain-specific
-mean MCSE with finite variance and mixing diagnostics); for credible
-limits compare the correct inverse probability and assess tail-specific
-MCSE/rank uncertainty; no generic ESS substitutes for either. If raw
-mean exists but ordinary variance does not, an ordinary Gaussian MCSE
-is not justified. For surprise propagate separately qualified positive
-A and J intervals: [ln(A_lo)-ln(J_hi), ln(A_hi)-ln(J_lo)], with joint
-coverage allocated across both. Keep exporter rounding separate from
-reference integration/sampling uncertainty and Toolkit numerical error.
+Distinguish three comparison targets and report each disposition separately:
 
-For a predeclared tolerance delta in the chosen quantity/units, form
-a justified simultaneous bound on the difference (including reference
-and Toolkit numerical uncertainty and exporter rounding where relevant).
-A pass requires that entire difference bound lie in [-delta,+delta];
-a disjoint bound is a numerical mismatch; partial overlap is
-indeterminate, not a pass. Unavailable or invalid precision bounds
-remain indeterminate. Do not select delta from observed disagreement,
-treat hydrological credible intervals as numerical error bars, or
-assume independence between full/omitted fits. Actual numeric tolerances
-and budgets require the eligible quantities, conditioning and justified
-reference uncertainty; none are frozen for a nonexistent case.
+- Functional comparison: Toolkit versus a fresh independently calculated
+  posterior functional under the same authenticated law. Independently
+  derived quadrature or sampling needs its own justified numerical bounds.
+  Agreement does not establish accuracy of any historical estimate.
+- Historical numerical comparison: Toolkit or the fresh reference versus
+  the historical archived estimator as an approximation to that functional.
+  Require original run/input/output binding and justified historical
+  sampling/integration uncertainty as well as exporter rounding or a
+  justified deterministic reconstruction bound on the historical error.
+  A fresh chain's MCSE cannot stand in for the historical chain's MCSE;
+  missing historical numerical uncertainty leaves this comparison
+  indeterminate even if the fresh functional comparison passes.
+- Estimator/export replay: authenticated historical draws and estimator,
+  filtering and serialization rules permit an independent replay of the
+  historical estimate with justified arithmetic/rounding bounds. A replay
+  can establish export identity without establishing historical chain
+  convergence or accuracy relative to the population functional.
+
+Do not execute archive-supplied scripts or use production functions as
+oracle. Independently evaluate likelihood and prior transformations;
+execute actual Toolkit workflows only where the matched law is supported.
+For raw mean design Q(.99), establish absolute first moment and an
+appropriate numerical uncertainty procedure (e.g. valid chain-specific
+mean MCSE with finite second moment and justified dependence/CLT).
+For credible limits compare the correct inverse probability and bound
+the inverse value itself, using justified tail probability or rank
+uncertainty transformed into a discharge interval. Generic ESS or
+rank uncertainty alone does not establish inverse-value accuracy.
+If raw mean exists but ordinary variance does not, an ordinary Gaussian
+MCSE is not justified. For surprise propagate separately qualified
+strictly positive finite A and J intervals:
+[ln(A_lo)-ln(J_hi), ln(A_hi)-ln(J_lo)], with joint coverage across both.
+Refuse nonpositive lower or nonfinite endpoints rather than clipping.
+Keep exporter rounding separate from historical sampling uncertainty,
+fresh reference integration/sampling uncertainty and Toolkit error.
+
+For a predeclared tolerance delta in the chosen quantity/units, justify
+simultaneous bounds [T_lo,T_hi] and [R_lo,R_hi] for the chosen comparison
+endpoints, incorporating all relevant uncertainty components above.
+Their difference is bounded by [T_lo-R_hi,T_hi-R_lo], without assuming
+independence. A pass requires the entire difference bound to lie in
+[-delta,+delta]; a disjoint bound is a numerical mismatch; partial
+overlap is indeterminate, not a pass. Unavailable or invalid bounds
+remain indeterminate for that target. Do not select delta from observed
+disagreement or substitute hydrological credible intervals for numerical
+error bars. Actual numeric tolerances and budgets require eligible
+quantities, conditioning and justified reference uncertainty; none are
+frozen for a nonexistent case.
 
 Record separately: missing provenance, rights not admitted, model/prior
 mismatch, unsupported Toolkit settings, invalid reference diagnostics,
@@ -208,12 +267,28 @@ draws, archive members, upstream code or private correspondence committed.
 Fresh source inspection and blocker specification only. No new
 posterior computation, external data download, production code, tests,
 dependencies or packaging edits. Existing comparator/quality receipts
-retain their original scope. No new requested model-owner review was
-identified in the latest #13 discussion beyond the already completed
-#76/#78 and integrated comparator dispositions. Review new exact-head
-model configurations when their owners request it; do not pre-approve
-unimplemented models. Independent review of this evidence disposition
-is required before treating this increment as accepted. Keep #13 open
-until the publication evidence is obtained and the matched cases are
-qualified, or an explicit independently reviewed evidence-blocker
-disposition is accepted by the coordinator. No native claim or merge.
+retain their original scope. The independent evidence review of the
+initial head 8d44dfb9f777f0ff1e5b3fc93fc4e1a0a1f8afd6
+([review](https://github.com/Chain-Frost/ffa-toolkit/pull/86#pullrequestreview-6121139408))
+accepted the zero-eligible-case blocker within this cohort but required
+M1–M3/L1 corrections. It was a COMMENT, not a formal approval. The
+corrected document requires renewed exact-head review; #13 remains open.
+
+Scientific model-owner review queue, checked 1 December 2026, distinct
+from this evidence document and earlier accepted #76/#78/#70:
+
+| Candidate | Head at check | Requested scope / disposition |
+| --- | --- | --- |
+| [#85](https://github.com/Chain-Frost/ffa-toolkit/pull/85) | e3373f61059374fa66ac07212cb35a8c7e41d400 | Estimated-scale shared rating; request #13 comment 7292701280 predates #86. Pending science review. |
+| [#88](https://github.com/Chain-Frost/ffa-toolkit/pull/88) | e2c6e1ab8448b82ef314b9392f6a34dac79fd3bd | Stacked measured-frame exposure/rating; requests 7292782171, 7292881322. Review with #85 without repeating common tests. Pending. |
+| [#92](https://github.com/Chain-Frost/ffa-toolkit/pull/92) | 92e7a2779e50cd38d70a7a5bf1c09dd9ee13807f | GP free location/fixed shape, moving support and inverses; request 7292836357. Pending. |
+| [#89](https://github.com/Chain-Frost/ffa-toolkit/pull/89) | b74f8afb5b9b33e7676ac51518b79f054288b4f4 | Historical/grouped estimated scale, propriety, likelihood multiplicities and reference; request 7292896164. Pending. |
+| [#93](https://github.com/Chain-Frost/ffa-toolkit/pull/93) | 8e492634a101e06466b1382b4ff29ba8d1f89c5f | Fixed-parameter GP probability precision, enclosure/rare tails/actual replay; requests 7292853213, 7293023158, 7293044156. Pending. |
+| [#102](https://github.com/Chain-Frost/ffa-toolkit/pull/102) | ec9b69e78509ea3bf0551c2b1b798d66e975cbf4 | Stacked bounded estimated-shape GP; request 7293166679. Review with #92, preserving separate shape admission. Pending. |
+
+These are dated coordination identities, not permanent approved refs.
+Recheck live heads, candidate evidence, independent review and applicable
+quality gates before each scientific disposition. Do not pre-approve
+candidate models or repeat accepted synthetic comparators. Keep the
+external blocker and new model reviews distinct; coordinator/authorized
+custodian owns external evidence acquisition. No native claim or merge.
