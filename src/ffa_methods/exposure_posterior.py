@@ -32,6 +32,7 @@ from ffa_methods.likelihood_integration import (
     _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
 )
 from ffa_methods.lognormal_posterior import (
+    LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     PosteriorBindingError,
     _check_row,  # pyright: ignore[reportPrivateUsage]  # same systematic row admission
@@ -40,6 +41,7 @@ from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 EXPOSURE_CLASSIFICATION = "caller_asserted_disjoint_classified_annual_maximum_exposure"
 METHOD_VERSION = "explicit-classified-exposure-lognormal-posterior/1"
+ESTIMATED_METHOD_VERSION = "explicit-classified-exposure-estimated-scale-lognormal-posterior/1"
 
 
 def _validate_group(group: CensorGroup) -> None:
@@ -136,7 +138,7 @@ class ClassifiedLognormalExposure:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClassifiedExposureLognormalPosterior:
-    """Known log-flow SD, inferred log-flow mean, and an explicit Gaussian prior.
+    """Fixed or estimated log-flow SD and an explicit joint Gaussian prior.
 
     This distinct binding must not be passed to exact/systematic-only precision
     admission. It reuses the existing continuous likelihood and sampler.
@@ -144,25 +146,34 @@ class ClassifiedExposureLognormalPosterior:
 
     evidence: ClassifiedLognormalExposure
     reference_discharge: float
-    fixed_log_sd: float
+    fixed_log_sd: float | None
     prior: JointGaussianPrior
 
     def __post_init__(self) -> None:
-        LogCoordinates(0.0, self.fixed_log_sd, reference_discharge=self.reference_discharge)
+        LogCoordinates(
+            0.0, 0.0 if self.fixed_log_sd is None else self.fixed_log_sd, reference_discharge=self.reference_discharge
+        )
         if self.prior.mode != LegacyPriorMode.SUPPLIED or self.prior.coordinates != self.coordinates:
-            msg = "a supplied Gaussian prior must use the exact free lognormal mean coordinate"
+            msg = "a supplied Gaussian prior must use the exact ordered free lognormal coordinates"
             raise PosteriorBindingError(msg)
 
     @property
     def coordinates(self) -> tuple[str, ...]:
+        if self.fixed_log_sd is None:
+            return (MEAN_COORDINATE, LOG_SD_COORDINATE)
         return (MEAN_COORDINATE,)
 
+    @property
+    def method_version(self) -> str:
+        return METHOD_VERSION if self.fixed_log_sd is not None else ESTIMATED_METHOD_VERSION
+
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
-        if len(values) != 1 or not isfinite(values[0]):
-            msg = "known-scale lognormal binding requires one finite mean coordinate"
+        if len(values) != len(self.coordinates) or any(not isfinite(value) for value in values):
+            msg = "classified exposure parameter vector must be finite and match the free coordinates"
             raise PosteriorBindingError(msg)
+        log_sd = values[1] if self.fixed_log_sd is None else self.fixed_log_sd
         return _as_shared_kernel(
-            Lognormal(LogCoordinates(values[0], self.fixed_log_sd, reference_discharge=self.reference_discharge))
+            Lognormal(LogCoordinates(values[0], log_sd, reference_discharge=self.reference_discharge))
         )
 
     def evaluate(self, values: tuple[float, ...]) -> LikelihoodResult:
@@ -177,7 +188,7 @@ class ClassifiedExposureLognormalPosterior:
             log_likelihood=self.log_likelihood,
             log_prior=self.prior.logpdf,
             source=(
-                f"{METHOD_VERSION}; {self.evidence.source}; sha256={self.evidence.source_sha256}; "
+                f"{self.method_version}; {self.evidence.source}; sha256={self.evidence.source_sha256}; "
                 f"{self.evidence.source_classification}; unit={self.evidence.series.discharge_unit}; "
                 f"year_definition={self.evidence.series.year_definition}; reference={self.reference_discharge}; "
                 f"fixed_log_sd={self.fixed_log_sd}; supplied prior={self.prior.source}; "
@@ -204,7 +215,7 @@ def execute_exposure_lognormal_posterior(
         provenance=RunProvenance(
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="importance-sampling-reference",
-            method_version=METHOD_VERSION,
+            method_version=model.method_version,
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=model.evidence.source_sha256,

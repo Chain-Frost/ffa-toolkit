@@ -298,3 +298,48 @@ def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:
         assert float(row["discharge"]) == source["value"]
         assert float(row["AEP"]) == source["input_annual_exceedance_probability"]
         assert row["precision_state"] == source["precision_state"] == "not_assessed"
+
+
+def test_estimated_scale_installed_plot_and_numeric_identity(tmp_path: Path) -> None:
+    settings = EXAMPLES / "classified-exposure-estimated-settings.json"
+    plain, plotted = tmp_path / "estimated-plain", tmp_path / "estimated-plot"
+    args = ["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plotted), "--frequency-report"]) == 0
+    for path in plain.iterdir():
+        assert path.read_bytes() == (plotted / path.name).read_bytes()
+    assert (plain / "source-exposure.json").read_bytes() == SOURCE.read_bytes()
+    assert (plain / "source-settings.json").read_bytes() == settings.read_bytes()
+    document = cast(dict[str, object], json.loads((plain / "results.json").read_text(encoding="utf-8")))
+    parameters = _records(document, "parameters")
+    rows = _records(document, "results")
+    aep = next(row for row in rows if row["meaning"] == "expected_annual_exceedance_probability")
+    observed = (cast(float, parameters[0]["mean"]), cast(float, parameters[1]["mean"]), cast(float, aep["value"]))
+    for actual, expected, variance in zip(
+        observed,
+        (-0.5048360632167747, -0.29919208549717746, 0.2587808893583806),
+        (0.15241915901800762, 0.2605825550267011, 0.03143004602824103),
+        strict=True,
+    ):
+        assert isclose(actual, expected, rel_tol=0, abs_tol=6 * sqrt(variance / 3200))
+    assert all(row["precision_state"] == "not_assessed" for row in rows)
+    means = [row for row in rows if row["meaning"] == "posterior_mean_quantile"]
+    assert [row["input_non_exceedance_probability"] for row in means] == [0.2, 0.5]
+    assert (plotted / "exposure-positions.csv").is_file()
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    assert svg.count('data-series="observed"') == 5
+    assert "estimated log SD" in svg
+
+
+@pytest.mark.parametrize("case", ["prior", "proposal", "precision"])
+def test_estimated_scale_installed_refuses_unadmitted_settings(tmp_path: Path, case: str) -> None:
+    document = cast(dict[str, object], json.loads((EXAMPLES / "classified-exposure-estimated-settings.json").read_bytes()))
+    if case == "precision":
+        document["precision"] = {"mode": "fixed_budget_reference/1"}
+    else:
+        cast(dict[str, object], document[case])["coordinates"] = ["lognormal.mean_loge_flow"]
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(document), encoding="utf-8")
+    output = tmp_path / "refused"
+    assert main(["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output", str(output)]) == 2
+    assert not output.exists()

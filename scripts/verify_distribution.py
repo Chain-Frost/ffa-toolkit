@@ -79,6 +79,10 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
         "ffa_methods/resources/examples/classified-exposure-settings.json",
     ),
     (
+        "docs/examples/classified-exposure-estimated-settings.json",
+        "ffa_methods/resources/examples/classified-exposure-estimated-settings.json",
+    ),
+    (
         "docs/work/installed-classified-exposure.md",
         "ffa_methods/resources/work/installed-classified-exposure.md",
     ),

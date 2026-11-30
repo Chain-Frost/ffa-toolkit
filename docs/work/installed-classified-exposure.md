@@ -67,3 +67,107 @@ retained in `source-settings.json`. The plots add `exposure-positions.csv`, cont
 AEP and decimal discharge with source ID and stratum rank, plus the ordinary SVG, coordinate CSV
 and HTML. Both numeric and graphical reports retain distinct output estimands and unassessed
 numerical precision. Qualification of the changed combined tree and independent review remain pending.
+
+
+## Estimated log-SD continuation (Assignment K; Refs #9/#7)
+
+The same source schema, source bytes, source identity and settings version apply.
+An explicitly null `fixed_log_sd` selects two free coordinates, in the exact order
+`lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow`. Supply both means and the
+full positive-definite covariance for the prior and independent proposal. No coordinate
+Jacobian is added to the prior, which is already a density in (mu, eta), where
+eta = ln(sigma). In discharge space the exact annual density retains 1/Q.
+The likelihood, multiplicities and classification remain unchanged. Precision remains
+null; no rating, regional-prior provenance, zero-threshold or unknown-year admission.
+
+The fixed-scale method identity and scalar ledger coordinate are unchanged. The
+estimated method identity is `explicit-classified-exposure-estimated-scale-lognormal-posterior/1`.
+The joint ledger is evaluated at the two posterior coordinate means (not the mean
+likelihood or the mean log likelihood); its ordered coordinate names and estimated
+covariance are recorded. Original decimal source tokens and period membership
+remain in the byte-pinned source snapshot. The single-threshold positions do not
+depend on the fitted scale; unsupported plots still fail closed.
+
+### Posterior support and moments
+
+For finite positive source discharges/bounds and finite exposure, write
+Y = ln(Q/reference), with Normal(mu, exp(eta)) law. The joint supplied prior is a
+proper nondegenerate Gaussian in (mu, eta); its proposal is independently specified.
+The likelihood is positive on finite real coordinates in exact arithmetic. Every
+probability factor is at most one; each exact density is bounded by
+exp(-eta)/(Q sqrt(2 pi)). Multiplicities are finite constants. With r exact
+measurements the resulting bound is C exp(-r eta), integrable against the
+Gaussian. Consequently the posterior is proper, has finite polynomial coordinate
+moments and finite exponential moments of every linear coordinate functional
+(even tied exact observations cannot defeat this bound).
+
+The conditional design quantile is reference * exp(mu + exp(eta) z_F).
+For F <= 0.5 its positive powers are bounded by reference^h exp(h mu),
+h > 0, and hence have finite posterior expectations. For F > 0.5,
+restrict mu to a fixed compact interval and take eta to positive infinity:
+exact density and finite interval censor probabilities are asymptotically positive
+constants times exp(-eta), while one-sided censor/count factors tend to positive
+constants. The Gaussian prior contributes at worst an exponential quadratic decay.
+The factor exp(h z_F exp(eta)) dominates both; every positive power of the
+upper design quantile has divergent posterior mean. The same argument with
+exp(h mu + h^2 exp(2 eta)/2) gives divergence of positive raw predictive
+moments. Log-quantile polynomial moments are finite by the exponential-linear
+Gaussian bound. Posterior quantile limits and predictive quantiles at probabilities
+strictly inside (0,1) are finite population quantities. Binary64 numerical
+representability and sampled precision are separate; no truncation or finite
+sentinel replaces a divergent mean.
+
+### Independent mixed reference
+
+Use the same mixed systematic/count/historical synthetic data as
+[the internal fixed-scale reference](historical-exposure-posterior.md).
+The covariance is ((0.64, 0.096), (0.096, 0.16)), means (0, 0);
+reference discharge 2. The proposal equals the prior for this regression only.
+For independent standard Normal coordinates u,v, evaluate
+mu = 0.8 u, eta = 0.12 u + sqrt(0.16 - 0.12^2) v.
+The likelihood is the direct product of two lognormal densities, three censor
+probabilities and two binomial count terms (both multiplicities 3).
+Integrate against the product standard Normal density, using midpoint cells on
+[-9,9]^2. Locally executed independent NumPy/SciPy special-function arithmetic
+at 201, 401 and 801 cells per axis agrees to the displayed precision. At 401:
+normalizer 3.7024646506764644e-5; relative prior-proposal normalizer variance
+coefficient 1.3096249546258896.
+
+| Functional | Posterior reference | SNIS variance coefficient |
+| --- | ---: | ---: |
+| E[mu] | 0.04500190789633006 | 0.10854485799483884 |
+| E[eta] | -0.07122114917487074 | 0.20455485314330457 |
+| E[mu²] | 0.10453829137566424 | 0.021472773414086745 |
+| E[eta²] | 0.1065423040084098 | 0.04387691981991664 |
+| E[mu eta] | -0.007737368368444098 | 0.010477108450015708 |
+| E[AEP(2 exp(0.5))] | 0.3162600861855383 | 0.018581515924789318 |
+
+For each functional g, the variance coefficient is E_prior[(L/Z)^2 (g-E[g])^2].
+The normalizer coefficient is E_prior[(L/Z-1)^2]. Independent Python Random
+simulation (seed 87, 3200 draws) gave Zhat = 3.58989413039501e-5,
+ESS 1365.1053, max weight 0.001562551. Regression compares actual sampler
+densities and outputs against six independent reference standard errors; this
+is a case-specific comparison, not a general numerical precision guarantee.
+
+### Installed single-threshold example
+
+Copy the existing source and the new `classified-exposure-estimated-settings.json`
+from the installed examples; run:
+
+```console
+ffa fit --ams classified-exposure.json --settings classified-exposure-estimated-settings.json --output estimated-exposure --frequency-report
+```
+
+For the ten-year single-threshold source, use the same correlated Gaussian prior
+and proposal as above, but reference 10. A separate direct density/CDF integral
+gives Z = 1.0033154027816497e-8, E[mu] = -0.5048360632167747,
+E[eta] = -0.29919208549717746 and E[AEP(10)] = 0.2587808893583806.
+SNIS variance coefficients are 0.15241915901800762, 0.2605825550267011 and
+0.03143004602824103. At F=0.2 and 0.5 the raw mean design quantile is finite;
+at F=0.9 it is undefined by divergence. All three predictive quantiles and
+pointwise parameter uncertainty intervals remain separate. The numerical-only and
+plotted output bytes must match; observed positions remain the same exact fractions.
+
+Candidate implementation, actual production test execution, installed endpoint
+qualification and independent review must be recorded separately. Further
+historical plotting admission and undated magnitudes are not implied.

@@ -1251,14 +1251,16 @@ def _calculate_exposure(
         or v["source_format"] != EXPOSURE_SOURCE_FORMAT
         or v["precision"] is not None
     ):
-        msg = "explicit fixed-scale classified exposure settings and null (unassessed) precision are required"
+        msg = "explicit classified exposure settings and null (unassessed) precision are required"
         raise ValueError(msg)
     source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"))
+    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     model = ClassifiedExposureLognormalPosterior(
         evidence=source.evidence,
         reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
-        fixed_log_sd=_number(v["fixed_log_sd"], name="fixed_log_sd"),
-        prior=_prior(v["prior"], (MEAN_COORDINATE,)),
+        fixed_log_sd=fixed,
+        prior=_prior(v["prior"], coordinates),
     )
     proposal = _exposure_proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
@@ -1266,12 +1268,23 @@ def _calculate_exposure(
     run = execute_exposure_lognormal_posterior(
         model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
     )
+    scale_label = "fixed-log-SD" if fixed is not None else "estimated-log-SD"
     result = wp06_output_analysis_result(
         provenance=replace(run.particles.provenance, method_id="quantile-estimands"),
         parameters=run.moments.parameters,
         discharge_unit=model.evidence.series.discharge_unit,
         quantiles=tuple(
-            quantile_outputs(run.particles, p, model.kernel, interval_mass=outputs.interval_mass)
+            quantile_outputs(
+                run.particles,
+                p,
+                model.kernel,
+                interval_mass=outputs.interval_mass,
+                mean_undefined_reason=(
+                    "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
+                    if fixed is None and p > 0.5
+                    else None
+                ),
+            )
             for p in outputs.probabilities
         ),
         probabilities=tuple(
@@ -1279,15 +1292,20 @@ def _calculate_exposure(
             for q in outputs.discharges
         ),
         warnings=(
-            "Independent fixed-log-SD classified exposure fit; not native Flike-qualified.",
+            f"Independent {scale_label} classified exposure fit; not native Flike-qualified.",
             "Source bytes and declared hash agree; physical classification, units and year definition remain caller assertions.",
             "Missing and excluded observations are retained, not counted as threshold non-events.",
             "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
+            *(
+                ("All positive raw predictive discharge moments diverge under the unbounded Gaussian log-SD prior.",)
+                if fixed is None
+                else ()
+            ),
             "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
         ),
     )
-    mean = run.moments.parameters[0].mean
-    evaluation = model.evaluate((mean,))
+    mean = tuple(parameter.mean for parameter in run.moments.parameters)
+    evaluation = model.evaluate(mean)
     ledger = [
         {
             "source_id": identity,
@@ -1325,13 +1343,16 @@ def _calculate_exposure(
         "discharges": _json(outputs.discharges),
         "declared_year_count": source.declared_year_count,
         "informative_year_count": source.informative_year_count,
-        "likelihood_ledger_coordinate": mean,
+        "likelihood_ledger_coordinate": mean[0] if fixed is not None else _json(mean),
         "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
         "single_threshold_plot_admitted": source.positions is not None,
         "precision_status": "not_assessed",
         "source_ams_file": "source-exposure.json",
         "source_settings_file": "source-settings.json",
     }
+    if fixed is None:
+        settings["likelihood_ledger_coordinate_names"] = _json(model.coordinates)
+        settings["posterior_coordinate_covariance"] = _json(run.moments.covariance)
     return (
         replace(
             result,

@@ -178,7 +178,9 @@ def _support_notice(result: AnalysisResult) -> str:
 
 def _fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
-        return f"Classified exposure lognormal Bayesian fit, fixed log SD = {settings['fixed_log_sd']}"
+        fixed = settings["fixed_log_sd"]
+        scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
+        return f"Classified exposure lognormal Bayesian fit, {scale}"
     if settings["schema_version"] == BAYESIAN_PLOT_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"

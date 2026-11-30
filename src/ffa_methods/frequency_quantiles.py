@@ -9,6 +9,7 @@ from typing import cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning, ResultPoint
 from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_SOURCE_FORMAT
+from ffa_methods.exposure_posterior import ESTIMATED_METHOD_VERSION as EXPOSURE_ESTIMATED_METHOD_VERSION
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION
 from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
 
@@ -227,7 +228,11 @@ def bayesian_quantile_rows(
         and settings.get("source_classification") == BAYESIAN_PLOT_SOURCE
     )
     exposure = (
-        identity == (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION)
+        identity
+        in (
+            (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION),
+            (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_ESTIMATED_METHOD_VERSION),
+        )
         and settings.get("source_format") == EXPOSURE_SOURCE_FORMAT
         and settings.get("source_classification") == EXPOSURE_CLASSIFICATION
         and settings.get("single_threshold_plot_admitted") is True
