@@ -5,7 +5,7 @@ import json
 from decimal import Decimal
 from fractions import Fraction
 from hashlib import sha256
-from math import isclose, log, sqrt
+from math import exp, isclose, log, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from typing import cast
@@ -333,7 +333,8 @@ def test_estimated_scale_installed_plot_and_numeric_identity(tmp_path: Path) -> 
 
 @pytest.mark.parametrize("case", ["prior", "proposal", "precision"])
 def test_estimated_scale_installed_refuses_unadmitted_settings(tmp_path: Path, case: str) -> None:
-    document = cast(dict[str, object], json.loads((EXAMPLES / "classified-exposure-estimated-settings.json").read_bytes()))
+    template = EXAMPLES / "classified-exposure-estimated-settings.json"
+    document = cast(dict[str, object], json.loads(template.read_bytes()))
     if case == "precision":
         document["precision"] = {"mode": "fixed_budget_reference/1"}
     else:
@@ -343,3 +344,84 @@ def test_estimated_scale_installed_refuses_unadmitted_settings(tmp_path: Path, c
     output = tmp_path / "refused"
     assert main(["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output", str(output)]) == 2
     assert not output.exists()
+
+
+def test_estimated_scale_mixed_source_and_plot_refusal(tmp_path: Path) -> None:
+    def flow(log_flow: float) -> str:
+        return str(2 * exp(log_flow))
+
+    document = _document()
+    document.update(
+        plotting=None,
+        annual=[
+            {
+                "id": identity,
+                "year": year,
+                "kind": kind,
+                "value": value,
+                "lower": lower,
+                "upper": upper,
+                "reason": reason,
+            }
+            for identity, year, kind, value, lower, upper, reason in (
+                ("exact", 2000, "exact", flow(0.2), None, None, None),
+                ("left", 2001, "left_censored", None, None, flow(-0.1), None),
+                ("right", 2002, "right_censored", None, flow(0.4), None, None),
+                ("interval", 2003, "interval_censored", None, flow(-0.6), flow(0.6), None),
+                ("missing", 2004, "missing", None, None, None, None),
+                ("excluded", 2005, "excluded", "0.000", None, None, "synthetic exclusion"),
+            )
+        ],
+        groups=[
+            {
+                "id": "group",
+                "exposure": "systematic",
+                "start_year": 1990,
+                "end_year": 1992,
+                "threshold": flow(0.1),
+                "count_at_or_below": 2,
+                "count_above": 1,
+            }
+        ],
+        historical_periods=[
+            {
+                "id": "historical",
+                "start_year": 1980,
+                "end_year": 1983,
+                "threshold": flow(0.2),
+                "known_exceedances": [{"id": "known", "year": 1981, "value": flow(0.9)}],
+                "remaining_years": [1980, 1982, 1983],
+                "count_at_or_below": 2,
+                "count_above": 1,
+            }
+        ],
+    )
+    raw = json.dumps(document).encode("utf-8")
+    source = tmp_path / "mixed.json"
+    source.write_bytes(raw)
+    parsed = parse_exposure_source(raw, sha256(raw).hexdigest())
+    assert parsed.declared_year_count == 13
+    assert parsed.informative_year_count == 11
+    assert parsed.positions is None
+    assert parsed.term_identities == ("exact", "left", "right", "interval", "missing", "excluded", "group", "historical")
+    template = EXAMPLES / "classified-exposure-estimated-settings.json"
+    config = cast(dict[str, object], json.loads(template.read_bytes()))
+    config.update(
+        source_sha256=sha256(raw).hexdigest(),
+        reference_discharge=2.0,
+        outputs={"non_exceedance_probabilities": [], "discharges": [float(flow(0.5))], "interval_mass": 0.9},
+    )
+    settings = tmp_path / "mixed-settings.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    plain, refused = tmp_path / "mixed", tmp_path / "refused-plot"
+    args = ["fit", "--ams", str(source), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert (plain / "source-exposure.json").read_bytes() == raw
+    assert (plain / "source-settings.json").read_bytes() == settings.read_bytes()
+    result = cast(dict[str, object], json.loads((plain / "results.json").read_bytes()))
+    aep = next(row for row in _records(result, "results") if row["meaning"] == "expected_annual_exceedance_probability")
+    assert isclose(
+        cast(float, aep["value"]), 0.3162600861855383, rel_tol=0, abs_tol=6 * sqrt(0.018581515924789318 / 3200)
+    )
+    assert main([*args, str(refused), "--frequency-report"]) == 2
+    assert not refused.exists()

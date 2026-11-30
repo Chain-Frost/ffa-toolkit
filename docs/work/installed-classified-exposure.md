@@ -171,3 +171,47 @@ plotted output bytes must match; observed positions remain the same exact fracti
 Candidate implementation, actual production test execution, installed endpoint
 qualification and independent review must be recorded separately. Further
 historical plotting admission and undated magnitudes are not implied.
+
+
+### Unknown-year historical magnitudes: required observation law
+
+Suppose a completely monitored period contains n independent exchangeable annual
+maxima with one constant positive threshold T. There are r measured exceedances
+with fixed known years, m further measured exceedance magnitudes in the remaining
+n-r years with no year attribution, k unmeasured exceedances and b known
+non-exceedances; m+k+b=n-r. For exact measured magnitudes greater than T, an
+**ordered by source identity but not year** list with each measured event
+distinct has the integrated likelihood
+
+    (n-r)!/(k! b!) * product_{all r+m measured} f(q|theta)
+        * S(T|theta)^k * F(T|theta)^b.
+
+This counts injections of the m distinct measured events into the unassigned
+years and chooses k unmeasured exceedance years from the remainder. If the
+measured list is sorted as order statistics, the same factor follows from the
+order-statistic density; if the observation process instead supplies a randomly
+labelled list, its sampling/order convention may introduce a parameter-independent
+constant. Ties caused by rounding require a specified measurement interval or
+record-order rule, not an assumed continuous exact equality probability. The
+multiplicity matters for the evidence normalizer even where it cancels from a
+conditional posterior. The established labelled-year case is the m=0 limit.
+Do not divide by S(T) without including the corresponding exceedance-count law.
+
+A multi-threshold or nonstationary period, rating epochs, restricted date windows,
+incomplete discovery, event duplication, subannual peaks and uncertain
+identification may instead require a sum over feasible assignments, with
+assignment-specific threshold and density factors and an explicit discovery
+law. If several candidate periods can contain an undated magnitude, the record
+alone does not determine these probabilities. No dates may be fabricated.
+The present source schema requires actual known years for measured historical
+events; the proposed exchangeable model would need a distinct source representation
+for undated measured events, explicit eligible membership and observation law,
+independent combinatorial enumeration and quadrature, and agreement with the
+classification owner. It is **not installed or implemented**; existing refusal
+remains in place. Unknown native flags and unmeasured magnitudes remain separate.
+
+The mixed-source installed regression constructs the complete source bytes from
+the synthetic case, uses explicit null plotting, retains missing/excluded rows,
+and verifies refusal of a requested unsupported frequency plot. The direct
+standard-library midpoint reconstruction in the posterior regression provides
+a rerunnable independent numerical check in addition to the frozen reference.

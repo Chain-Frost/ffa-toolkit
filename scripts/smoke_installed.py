@@ -489,8 +489,15 @@ def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) 
     estimated = output / "exposure-estimated-frequency"
     _invoke(
         [
-            str(console), "fit", "--ams", str(source), "--settings", str(estimated_settings),
-            "--output", str(estimated), "--frequency-report",
+            str(console),
+            "fit",
+            "--ams",
+            str(source),
+            "--settings",
+            str(estimated_settings),
+            "--output",
+            str(estimated),
+            "--frequency-report",
         ],
         cwd=output,
         env=env,

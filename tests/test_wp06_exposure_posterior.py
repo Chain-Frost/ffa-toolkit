@@ -299,3 +299,39 @@ def test_estimated_scale_actual_sampler_and_normalizer() -> None:
         assert isclose(actual, target, rel_tol=0, abs_tol=6 * sqrt(coefficient / count))
     assert particles.provenance.method_version == model.method_version
     assert particles.provenance.input_sha256 == model.evidence.source_sha256
+
+
+def _independent_estimated_reference(cells: int) -> tuple[float, tuple[float, ...], tuple[float, ...], float]:
+    """Reconstruct the reference without any Toolkit probability or density evaluation."""
+    normal = NormalDist()
+    step = 18 / cells
+    grid = tuple(-9 + (index + 0.5) * step for index in range(cells))
+    nodes = tuple((point, normal.pdf(point) * step) for point in grid)
+    rows: list[tuple[float, float, tuple[float, ...]]] = []
+    for u, wu in nodes:
+        for v, wv in nodes:
+            mu = 0.8 * u
+            eta = 0.12 * u + sqrt(0.16 - 0.12**2) * v
+            likelihood = _reference_likelihood(mu, eta)
+            aep = NormalDist(-mu, exp(eta)).cdf(-0.5)
+            rows.append((wu * wv, likelihood, (mu, eta, mu**2, eta**2, mu * eta, aep)))
+    z = fsum(w * likelihood for w, likelihood, _ in rows)
+    moments = tuple(fsum(w * likelihood * g[i] for w, likelihood, g in rows) / z for i in range(6))
+    coefficients = tuple(
+        fsum(w * (likelihood / z) ** 2 * (g[i] - moment) ** 2 for w, likelihood, g in rows)
+        for i, moment in enumerate(moments)
+    )
+    variance = fsum(w * (likelihood / z - 1) ** 2 for w, likelihood, _ in rows)
+    return z, moments, coefficients, variance
+
+
+def test_estimated_scale_independent_reference_reconstruction() -> None:
+    coarse = _independent_estimated_reference(201)
+    refined = _independent_estimated_reference(401)
+    assert isclose(coarse[0], refined[0], rel_tol=1e-10)
+    assert isclose(refined[0], 3.7024646506764644e-5, rel_tol=1e-10)
+    for left, right in ((coarse[1], refined[1]), (coarse[2], refined[2])):
+        for actual, target in zip(left, right, strict=True):
+            assert isclose(actual, target, rel_tol=0, abs_tol=1e-10)
+    assert isclose(coarse[3], refined[3], rel_tol=0, abs_tol=1e-10)
+    assert isclose(refined[3], 1.3096249546258896, rel_tol=0, abs_tol=1e-10)

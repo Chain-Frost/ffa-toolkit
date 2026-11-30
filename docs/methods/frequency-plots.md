@@ -347,3 +347,44 @@ positions CSV retains source ID, stratum rank, original decimal discharge and nu
 of the plotting AEP. Numerical posterior rows are unchanged by plotting. Likelihood cases outside
 the admitted single-threshold rule may be run without a plot. Native qualification and
 output-specific precision remain separate.
+
+
+### Estimated log-SD for the existing historical plot
+
+Assignment K adds an explicit two-coordinate supplied Gaussian model to the same
+classified exposure settings, by setting fixed_log_sd to null and providing the
+ordered joint prior/proposal. Replay the existing source with
+`classified-exposure-estimated-settings.json`. The empirical positions and
+source snapshots are independent of the fitted scale. The upper raw posterior
+mean quantile is divergent at F > 0.5 and is not drawn. The other calculated
+curves and pointwise intervals retain their actual numerical row identities.
+See [the model and independent reference](../work/installed-classified-exposure.md).
+
+### Further exposure plotting research (not yet admitted)
+
+USGS Bulletin 17C Appendix 5, equations 5-3 to 5-5, provides a multiple-threshold
+generalisation of the single-threshold construction. Hirsch and Stedinger (1987)
+also treat multiple thresholds (DOI 10.1029/WR023i004p00715; abstract inspected).
+Order thresholds high to low. For threshold T_j the eligible risk set contains
+only years with observation opportunities extending down to T_j; from that set
+remove measured floods exceeding the preceding higher threshold. If D_j is
+the number of eligible remaining years and k_j their measured peaks in the
+new stratum, the conditional exceedance fraction is k_j/D_j. Starting at p_0=0,
+set p_j = p_(j-1) + (1-p_(j-1))*k_j/D_j. Within the stratum, use the
+same Cunnane conditional rank scaled to (p_(j-1),p_j). The lower gauged
+stratum uses the remaining probability mass. Higher floods from a year
+outside the eligible risk set must not be subtracted from D_j. Nested eligible
+year sets, complete threshold membership, measured above-threshold peaks,
+explicit equality convention, and independent coordinate tests are required.
+Empty eligible strata, counts without magnitude, ambiguous retained values and
+mixed detection/selection mechanisms need explicit admission decisions.
+This is a research route, not a new plotting mode. General right/interval
+censoring needs a defined nonparametric estimator and display convention
+for bounds or nonunique ranks; no rank of the surviving exact sample is valid
+without a sampling-law argument. Keep all exposure and continue to refuse
+unsupported empirical plots.
+
+Source: [Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf), pp. 75–76,
+equations 5-3 to 5-5 (indexed full-text inspected; original PDF fetch and visual
+screenshot returned HTTP 403). No broader implementation is admitted from
+unverified extraction alone.
