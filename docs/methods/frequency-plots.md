@@ -374,8 +374,8 @@ Read thresholds from highest to lowest. At threshold T, include gauged years and
 years whose declared threshold is at or below T. Remove only the **eligible** years whose
 peaks exceeded the preceding threshold. Among the D remaining years, k measured peaks
 occupy the new band. If p is the preceding cumulative AEP, this band receives probability
-mass (1−p)k/D. Add that mass to p for the next threshold. Within each band, put descending
-rank i at p plus the band mass times (i−0.4)/(k+0.2). Gauged peaks below all thresholds
+mass (1-p)k/D. Add that mass to p for the next threshold. Within each band, put descending
+rank i at p plus the band mass times (i-0.4)/(k+0.2). Gauged peaks below all thresholds
 share the final remaining mass by the same ranking rule. An empty band with D positive
 adds zero mass. D=0 leaves the conditional fraction undefined and the plot is refused.
 Equality at any threshold is refused. Equal magnitudes within a band use ascending year
