@@ -16,7 +16,6 @@ import numpy as np
 import scipy
 from numpy.typing import NDArray
 from scipy.special import stdtrit
-
 from wp04_operational_reference import population_moments, rank_weight, wilson
 
 Array = NDArray[np.float64]
@@ -46,7 +45,7 @@ def screen_cell(output: Path, n: int, k: float, seed: int) -> None:
     rng = np.random.Generator(np.random.PCG64(seed))
     samples = 20.0 + records(rng, n, k, 2048)
     ordered = np.sort(samples, axis=1)
-    valid = np.isfinite(samples).all(axis=1) & (samples > 0).all(axis=1)
+    valid = np.logical_and(np.isfinite(samples).all(axis=1), (samples > 0).all(axis=1))
     lower = np.asarray([boundary(0.6, h) for h in range(5)])
     upper = np.asarray([boundary(-0.8, h) for h in range(5)])
     if not (lower < upper).all():
@@ -75,16 +74,34 @@ def screen_cell(output: Path, n: int, k: float, seed: int) -> None:
                 minimum = min(minimum, float(distances.min()))
                 ties += int((distances == 0).sum())
             patterns[pattern] += 1
-            stream.write(json.dumps({
-                "index": index, "record": [float(x).hex() for x in sample],
-                "skews": [float(x).hex() for x in row], "pattern": pattern,
-            }) + "\n")
-    write_json(output / f"{name}-summary.json", {
-        "n": n, "k": k, "seed": seed, "patterns": dict(patterns), "counts_inside_lower_k_upper_k": counts.tolist(),
-        "invalid": invalid, "outside": outside, "all_record_nonadmission": asdict(wilson(outside + invalid, 2048)),
-        "min_boundary_distance": float(minimum), "ties": ties,
-        "lower_skew": lower.tolist(), "upper_skew": upper.tolist(),
-    })
+            stream.write(
+                json.dumps(
+                    {
+                        "index": index,
+                        "record": [float(x).hex() for x in sample],
+                        "skews": [float(x).hex() for x in row],
+                        "pattern": pattern,
+                    }
+                )
+                + "\n"
+            )
+    write_json(
+        output / f"{name}-summary.json",
+        {
+            "n": n,
+            "k": k,
+            "seed": seed,
+            "patterns": dict(patterns),
+            "counts_inside_lower_k_upper_k": counts.tolist(),
+            "invalid": invalid,
+            "outside": outside,
+            "all_record_nonadmission": asdict(wilson(outside + invalid, 2048)),
+            "min_boundary_distance": float(minimum),
+            "ties": ties,
+            "lower_skew": lower.tolist(),
+            "upper_skew": upper.tolist(),
+        },
+    )
 
 
 def covariance(pairs: Array) -> tuple[float, float, float, float, float]:
@@ -104,11 +121,16 @@ def budget_summary(pairs: Array, variances: list[float], elapsed: float) -> dict
     vx, vy, cross, variance, error = covariance(pairs.reshape(-1, 2))
     batches = len(variances)
     mean = fsum(variances) / batches
-    se = sqrt(fsum((v - mean)**2 for v in variances) / (batches * (batches - 1)))
+    se = sqrt(fsum((v - mean) ** 2 for v in variances) / (batches * (batches - 1)))
     half = float(stdtrit(batches - 1, 0.999)) * se + abs(mean - variance)
     return {
-        "records": batches * 10000, "vx": vx, "vy": vy, "cross": cross, "variance": variance,
-        "relative_algebra_error": error, "relative_half_width": half / variance,
+        "records": batches * 10000,
+        "vx": vx,
+        "vy": vy,
+        "cross": cross,
+        "variance": variance,
+        "relative_algebra_error": error,
+        "relative_half_width": half / variance,
         "admitted_precision": bool(0 < variance - half < variance + half and half / variance <= 0.02),
         "elapsed_seconds": elapsed,
     }
@@ -134,11 +156,19 @@ def budget_cell(output: Path, n: int, k: float, h: int, seed: int) -> None:
         variances.append(variance)
         errors.append(error)
         if i in (19, 79):
-            summaries.append(budget_summary(pairs[:i+1], variances, perf_counter() - start))
-    write_json(output / f"budget-{seed}.json", {
-        "n": n, "k": k, "h": h, "seed": seed, "batches": variances,
-        "batch_algebra_errors": errors, "budgets": summaries,
-    })
+            summaries.append(budget_summary(pairs[: i + 1], variances, perf_counter() - start))
+    write_json(
+        output / f"budget-{seed}.json",
+        {
+            "n": n,
+            "k": k,
+            "h": h,
+            "seed": seed,
+            "batches": variances,
+            "batch_algebra_errors": errors,
+            "budgets": summaries,
+        },
+    )
 
 
 def main() -> None:
@@ -148,22 +178,35 @@ def main() -> None:
     args = parser.parse_args()
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=False)
-    write_json(output / "environment.json", {
-        "python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
-        "platform": platform.platform(), "processor": platform.processor(),
-        "script_sha256": sha256(Path(__file__).read_bytes()).hexdigest(),
-        "threads": {key: os.environ.get(key) for key in (
-            "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "BLIS_NUM_THREADS", "NUMEXPR_NUM_THREADS",
-        )},
-    })
+    write_json(
+        output / "environment.json",
+        {
+            "python": sys.version,
+            "numpy": np.__version__,
+            "scipy": scipy.__version__,
+            "platform": platform.platform(),
+            "processor": platform.processor(),
+            "script_sha256": sha256(Path(__file__).read_bytes()).hexdigest(),
+            "threads": {
+                key: os.environ.get(key)
+                for key in (
+                    "OPENBLAS_NUM_THREADS",
+                    "OMP_NUM_THREADS",
+                    "MKL_NUM_THREADS",
+                    "BLIS_NUM_THREADS",
+                    "NUMEXPR_NUM_THREADS",
+                )
+            },
+        },
+    )
     if args.stage in ("a", "all"):
         for n in (20, 30, 60):
             for index, k in enumerate((-0.8, -0.6, 0.45, 0.6)):
-                screen_cell(output, n, k, 2026121100 + 10*n + index)
+                screen_cell(output, n, k, 2026121100 + 10 * n + index)
     if args.stage in ("b", "all"):
         for index, (n, k, h) in enumerate(((20, -0.8, 4), (20, 0.6, 4), (60, -0.8, 0), (60, 0.6, 4))):
             for stream in range(2):
-                budget_cell(output, n, k, h, 2026122100 + 10*index + stream)
+                budget_cell(output, n, k, h, 2026122100 + 10 * index + stream)
 
 
 if __name__ == "__main__":

@@ -8,10 +8,10 @@ from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
 
+from wp04_reliability_reference import write_json
+
 from ffa_methods.estimators.gev_lh import fit_gev_lh
 from ffa_methods.estimators.gev_lh_calibration import LHPrecisionError, calibrate_fitted_lh, evaluate_candidate_h
-
-from wp04_reliability_reference import write_json
 
 
 def fit_audit(source: Path, output: Path) -> None:
@@ -23,7 +23,7 @@ def fit_audit(source: Path, output: Path) -> None:
                     record = tuple(float.fromhex(x) for x in row["record"])
                     shapes: list[float | None] = []
                     errors: list[str] = []
-                    flags = []
+                    flags: list[str] = []
                     for h in range(5):
                         try:
                             fit = fit_gev_lh(record, shift=h)
@@ -35,10 +35,19 @@ def fit_audit(source: Path, output: Path) -> None:
                         shapes.append(fit.shape)
                         flags.append("1" if fit.shape < -0.8 else "2" if fit.shape > 0.6 else "0")
                     pattern = "".join(flags)
-                    stream.write(json.dumps({
-                        "cell": path.stem, "index": index, "reference": row["pattern"],
-                        "production": pattern, "shapes": shapes, "errors": errors,
-                    }) + "\n")
+                    stream.write(
+                        json.dumps(
+                            {
+                                "cell": path.stem,
+                                "index": index,
+                                "reference": row["pattern"],
+                                "production": pattern,
+                                "shapes": shapes,
+                                "errors": errors,
+                            }
+                        )
+                        + "\n"
+                    )
 
 
 def budget_audit(source: Path, output: Path) -> None:
@@ -54,15 +63,31 @@ def budget_audit(source: Path, output: Path) -> None:
             row.update({"admitted": False, "error": str(exc)})
         else:
             variance = result.covariance.conditional_variance
-            row.update({
-                "admitted": True, "variance": variance,
-                "relative_error": abs(variance - expected["variance"]) / expected["variance"],
-                "calibration": asdict(result),
-            })
+            row.update(
+                {
+                    "admitted": True,
+                    "variance": variance,
+                    "relative_error": abs(variance - expected["variance"]) / expected["variance"],
+                    "calibration": asdict(result),
+                }
+            )
         row["elapsed_seconds"] = perf_counter() - start
         row["reference_admitted"] = expected["admitted_precision"]
         rows.append(row)
     write_json(output / "budget-production.json", rows)
+
+
+def timed_selection(record: tuple[float, ...]) -> dict[str, object]:
+    started = perf_counter()
+    try:
+        candidates, selected = evaluate_candidate_h(record, critical_z=1.96, seed=2026123100)
+    except (ValueError, ArithmeticError) as exc:
+        return {"refusal": str(exc), "seconds": perf_counter() - started}
+    return {
+        "selected": selected,
+        "candidates": [asdict(candidate) for candidate in candidates],
+        "seconds": perf_counter() - started,
+    }
 
 
 def profile_point(source: Path, output: Path) -> None:
@@ -72,20 +97,9 @@ def profile_point(source: Path, output: Path) -> None:
         with (source / f"n{n}-seed{seed}.jsonl").open(encoding="utf-8") as stream:
             record = tuple(float.fromhex(x) for x in json.loads(next(stream))["record"])
 
-        def run() -> dict[str, object]:
-            started = perf_counter()
-            try:
-                candidates, selected = evaluate_candidate_h(record, critical_z=1.96, seed=2026123100)
-            except (ValueError, ArithmeticError) as exc:
-                return {"refusal": str(exc), "seconds": perf_counter() - started}
-            return {
-                "selected": selected, "candidates": [asdict(candidate) for candidate in candidates],
-                "seconds": perf_counter() - started,
-            }
-
-        unprofiled = run()
+        unprofiled = timed_selection(record)
         profiler = cProfile.Profile()
-        profiled = profiler.runcall(run)
+        profiled = profiler.runcall(timed_selection, record)
         profiler.dump_stats(str(output / f"point-n{n}.prof"))
         with (output / f"point-n{n}-profile.txt").open("x", encoding="utf-8") as stream:
             pstats.Stats(profiler, stream=stream).sort_stats("cumulative").print_stats(30)
