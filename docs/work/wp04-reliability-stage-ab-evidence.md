@@ -181,3 +181,5 @@ Do not repeat completed Stage A/B or exact isolated fit checks absent an
 identified discrepancy; use these ledgers for Stage C. Independent review of
 this increment is required; retain old #66 acceptance separately. No closure,
 merge, release, production policy change or native qualification.
+
+Subsequent installed selection and the owner-stopped bootstrap study are recorded in the [Stage C/D evidence register](wp04-reliability-stage-cd-evidence.md).
