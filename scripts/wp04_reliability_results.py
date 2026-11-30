@@ -6,6 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import cast
 
+from ffa_methods.estimators.gev_lh import GEVLHFit, sample_lh_moments, theoretical_gev_lh_moments
 from scripts.wp04_operational_audit import (
     CUTOFFS,
     Json,
@@ -17,7 +18,7 @@ from scripts.wp04_operational_audit import (
     write_json,
 )
 from scripts.wp04_operational_checks import Score, refusal_category
-from scripts.wp04_operational_reference import wilson
+from scripts.wp04_operational_reference import candidate_reference, wilson
 from scripts.wp04_reliability_bootstrap import CELLS, Work, workloads
 from scripts.wp04_reliability_selection import SEEDS, SHAPES
 
@@ -42,6 +43,54 @@ def pairs(a: list[Score], b: list[Score]) -> Json:
         "selected_h_disagreement": asdict(limits),
         "stable_screen": disagreements == 0 and limits.upper is not None and limits.upper <= 0.05,
     }
+
+
+def first_three_candidate(values: tuple[float, ...], row: Json) -> Json:
+    h, shape = cast(int, row["h"]), cast(float, row["shape"])
+    first, second, skew, kurt = sample = sample_lh_moments(values, shift=h)
+    unit = theoretical_gev_lh_moments(0, 1, shape, shift=h)
+    scale = second / unit[1]
+    location = first - scale * unit[0]
+    fitted = theoretical_gev_lh_moments(location, scale, shape, shift=h)
+    residual = kurt / second - fitted[3] / fitted[1]
+    fit = GEVLHFit(h, location, scale, shape, sample, fitted, residual)
+    ref = candidate_reference(values, h, shape)
+    error = max(
+        abs(skew / second - ref.sample_skew),
+        abs(kurt / second - ref.sample_kurtosis),
+        abs(fitted[2] / fitted[1] - ref.fitted_skew),
+        abs(fitted[3] / fitted[1] - ref.fitted_kurtosis),
+        abs(ref.fitted_skew - ref.sample_skew),
+    )
+    point_error = abs(fit.quantile(0.9) - ref.point)
+    return {
+        "h": h,
+        "shape": shape,
+        "installed_residual": residual,
+        "reference_residual": ref.sample_kurtosis - ref.fitted_kurtosis,
+        "reference_point": ref.point,
+        "maximum_ratio_error": error,
+        "point_error": point_error,
+        "z": row.get("z"),
+        "abs_z_lower": row.get("abs_z_lower"),
+        "abs_z_upper": row.get("abs_z_upper"),
+        "within_tolerances": error <= 1e-9 and point_error <= 1e-8,
+    }
+
+
+def first_three(root: Path) -> list[Json]:
+    rows: list[Json] = []
+    for path in sorted(root.glob("*/*/independent.json")):
+        origin = read_json(path.parents[1] / "record.json")
+        case = read_json(path)
+        values = tuple(cast(list[float], origin["values"]))
+        candidates = [first_three_candidate(values, r) for r in cast(list[Json], case["candidates"])]
+        require(cast(int, origin["index"]) < 3 and len(candidates) == 5, path)
+        rows.append(
+            {"case": path.parent.relative_to(root).as_posix(), "score": case["score"], "candidates": candidates}
+        )
+    require(len(rows) == 144, "incomplete first-three replay evidence")
+    return rows
 
 
 def selection_cell(root: Path, n: int, j: int, shape: float) -> Json:
@@ -225,7 +274,7 @@ def profiles(root: Path) -> list[Json]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("c", "d", "profile"))
+    parser.add_argument("stage", choices=("c", "d", "profile", "first-three"))
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
@@ -233,6 +282,8 @@ def main() -> None:
     result: object
     if args.stage == "c":
         result = [selection_cell(source, n, j, k) for n in (20, 30, 60) for j, k in enumerate(SHAPES)]
+    elif args.stage == "first-three":
+        result = first_three(source)
     elif args.stage == "d":
         result = intervals(source)
     else:
