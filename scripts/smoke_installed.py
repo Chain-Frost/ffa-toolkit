@@ -519,7 +519,6 @@ def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, s
         msg = "unsupported shared rating frequency plot created a report bundle"
         raise RuntimeError(msg)
 
-
     # Derive the estimated-scale settings from the same packaged byte-pinned
     # synthetic record, preserving epoch and scenario declarations.
     estimated = json.loads(config.read_text(encoding="utf-8"))
@@ -541,7 +540,8 @@ def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, s
         or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
         or doc["provenance"]["settings_sha256"] != sha256(estimated_config.read_bytes()).hexdigest()
         or doc["settings"]["prediction_quantity"] != "true_discharge"
-        or doc["settings"]["rating_settings_sha256"] != sha256(
+        or doc["settings"]["rating_settings_sha256"]
+        != sha256(
             json.dumps(estimated["rating"], sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
         ).hexdigest()
         or (estimated_target / "source-ams.csv").read_bytes() != ams.read_bytes()
