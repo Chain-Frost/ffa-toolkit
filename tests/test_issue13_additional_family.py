@@ -351,9 +351,8 @@ def _check(metric: Metric, sample: float, *, comparison: float | None = None) ->
 def _plugin_check(metric: Metric, sample: float, expected: float) -> Check:
     assert isfinite(sample)
     tolerance = 3e-7 * (1 + abs(expected))
-    return Check(
-        metric.reference, sample, expected, sample, tolerance, "pass" if abs(sample - expected) <= tolerance else "mismatch"
-    )
+    status = "pass" if abs(sample - expected) <= tolerance else "mismatch"
+    return Check(metric.reference, sample, expected, sample, tolerance, status)
 
 
 def _parameters(case: Case, run: IndependentSamplingResult, metrics: dict[str, Metric]) -> dict[str, Check]:
@@ -446,14 +445,18 @@ def _stream(case: Case, seed: int, ref: Reference, metrics: dict[str, Metric]) -
         receipt["zero_survival_weight"] = probability.zero_survival_weight
         checks["expected_f"] = _check(metrics["expected_f"], probability.expected_non_exceedance)
         checks["expected_aep"] = _check(metrics["expected_aep"], probability.expected_aep)
-        checks["return_period"] = _plugin_check(metrics["return_period"], probability.return_period, 1 / probability.expected_aep)
+        checks["return_period"] = _plugin_check(
+            metrics["return_period"], probability.return_period, 1 / probability.expected_aep
+        )
         for key, estimate, survival in (
             ("period_lower", probability.return_period_limits[0], False),
             ("period_upper", probability.return_period_limits[1], True),
         ):
             assert isfinite(estimate), f"{key}: infinite period; no finite surrogate"
             assert estimate > 1, key
-            checks[key] = _check(metrics[key], estimate, comparison=ref.period_probability(estimate, survival=survival)[0])
+            checks[key] = _check(
+                metrics[key], estimate, comparison=ref.period_probability(estimate, survival=survival)[0]
+            )
         _outputs(case, run, ref, metrics, checks)
         passed = not mismatches and not zeros and set(checks) == set(metrics)
         receipt["status"] = "pass" if passed and all(c.status == "pass" for c in checks.values()) else "nonpass"
@@ -492,7 +495,8 @@ def test_issue13_additional_family(case: Case, capsys: pytest.CaptureFixture[str
         ref, metrics, reference = reference_receipt(case)
         receipt["reference"] = reference
         frozen = cast(
-            FrozenReference, json.loads(Path(__file__).with_name("issue13_additional_reference_v1.json").read_text("utf-8"))
+            FrozenReference,
+            json.loads(Path(__file__).with_name("issue13_additional_reference_v1.json").read_text("utf-8")),
         )
         assert frozen["schema"] == "issue13-additional-family-reference/1"
         expected = frozen["cases"][case.name]["refined"]
