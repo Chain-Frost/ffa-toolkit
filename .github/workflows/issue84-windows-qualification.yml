@@ -1,0 +1,162 @@
+name: Issue 84 exact-head Windows qualification (validation only)
+on:
+  push:
+    branches: [validation/issue-84-windows-qualification]
+permissions:
+  contents: read
+jobs:
+  windows_qualification:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 0545aaafacb2fe8824adc65da595c4d9937d2169
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Verify exact candidate checkout
+        shell: pwsh
+        run: |
+          $actual = git rev-parse HEAD
+          if ($actual -ne '0545aaafacb2fe8824adc65da595c4d9937d2169') { throw "Unexpected candidate $actual" }
+          python --version
+      - run: python -m pip install -e ".[dev]"
+      - name: Pinned lint, format and typing
+        run: |
+          python -m ruff check .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m ruff format --check .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pyright
+      - name: Independent likelihood and posterior receipt on actual screening-to-fit path
+        shell: pwsh
+        run: |
+          @'
+          import json
+          import math
+          import subprocess
+          import sys
+          import tempfile
+          from hashlib import sha256
+          from pathlib import Path
+
+          from scipy.integrate import quad
+
+          from ffa_methods.exposure_inputs import parse_exposure_source
+          from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+          from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+
+          root = Path.cwd() / "docs" / "examples"
+
+          def digest(path):
+              return sha256(path.read_bytes()).hexdigest()
+
+          def run(*args):
+              subprocess.run([sys.executable, "-m", "ffa_methods", *map(str, args)], check=True)
+
+          def log_density(q, mu):
+              return -math.log(q) - 0.5 * math.log(2 * math.pi) - 0.5 * (math.log(q / 100) - mu) ** 2
+
+          def log_cdf(h, mu):
+              return math.log(0.5 * math.erfc((mu - math.log(h / 100)) / math.sqrt(2)))
+
+          exact = (20, 40, 75, 120, 170, 190, 250, 300, 500)
+
+          def independent_log_likelihood(mu):
+              return math.fsum([2 * log_cdf(10, mu), *(log_density(q, mu) for q in exact)])
+
+          def posterior(mu):
+              return math.exp(independent_log_likelihood(mu) - mu * mu / 2 - math.log(2 * math.pi) / 2 + 60)
+
+          normalizer = quad(posterior, -10, 10, epsabs=1e-12, epsrel=1e-10)[0]
+          reference_mean = quad(lambda mu: mu * posterior(mu), -10, 10, epsabs=1e-12, epsrel=1e-10)[0] / normalizer
+          reference_sd = math.sqrt(quad(lambda mu: (mu - reference_mean)**2 * posterior(mu), -10, 10, epsabs=1e-12, epsrel=1e-10)[0] / normalizer)
+          assert math.isclose(reference_mean, -0.2651979344558593, abs_tol=1e-10, rel_tol=0)
+          assert math.isclose(reference_sd, 0.2914513156539243, abs_tol=1e-10, rel_tol=0)
+
+          with tempfile.TemporaryDirectory() as tmp:
+              work = Path(tmp)
+              screened, adopted, fitted = (work / name for name in ("screened", "adopted", "fitted"))
+              run("screen-low-flow", "--ams", root / "low-flow-source.json", "--settings", root / "low-flow-screen-settings.json", "--output", screened)
+              report_path = screened / "screening.json"
+              report = json.loads(report_path.read_bytes())
+              assert report["candidate_years"] == [2000, 2001]
+              decision = json.loads((root / "low-flow-decision-template.json").read_bytes())
+              decision["screening_sha256"] = digest(report_path)
+              decision_path = work / "decision.json"
+              decision_path.write_text(json.dumps(decision), encoding="utf-8")
+              run("adopt-low-flow", "--screening", screened, "--decision", decision_path, "--output", adopted)
+              source = adopted / "likelihood-source.json"
+              evidence = parse_exposure_source(source.read_bytes(), digest(source))
+              model = ClassifiedExposureLognormalPosterior(
+                  evidence=evidence.evidence,
+                  reference_discharge=100,
+                  fixed_log_sd=0,
+                  prior=JointGaussianPrior(
+                      coordinates=("lognormal.mean_loge_flow",),
+                      means=(0.0,),
+                      covariance=((1.0,),),
+                      source="synthetic independent qualification",
+                      mode=LegacyPriorMode.SUPPLIED,
+                  ),
+              )
+              checks = []
+              for mu in (-1.5, -0.25, 0.0, 1.5):
+                  actual = model.evaluate((mu,))
+                  expected = [log_cdf(10, mu)] * 2 + [log_density(q, mu) for q in exact] + [0.0, 0.0]
+                  kinds = ["left_censored"] * 2 + ["exact"] * 9 + ["excluded", "missing"]
+                  assert len(actual.terms) == 13
+                  for i, (term, value, kind) in enumerate(zip(actual.terms, expected, kinds, strict=True)):
+                      assert term.source == f"annual:{2000+i}:{kind}"
+                      assert term.included == (i < 11)
+                      assert math.isclose(term.log_value, value, abs_tol=3e-12, rel_tol=0)
+                  reference = independent_log_likelihood(mu)
+                  assert math.isclose(actual.log_value, reference, abs_tol=3e-12, rel_tol=0)
+                  checks.append({"mu": mu, "actual": actual.log_value, "reference": reference, "terms": 13})
+              settings = json.loads((root / "low-flow-fit-settings-template.json").read_bytes())
+              settings["source_sha256"] = digest(source)
+              fit_settings = work / "fit-settings.json"
+              fit_settings.write_text(json.dumps(settings), encoding="utf-8")
+              run("fit", "--ams", source, "--settings", fit_settings, "--output", fitted)
+              fit = json.loads((fitted / "results.json").read_bytes())
+              parameter = fit["parameters"][0]
+              assert math.isclose(parameter["mean"], reference_mean, abs_tol=0.02, rel_tol=0)
+              assert math.isclose(parameter["standard_deviation"], reference_sd, abs_tol=0.02, rel_tol=0)
+              for filename in ("source.json", "screen-settings.json", "screening.json"):
+                  assert (adopted / filename).read_bytes() == (screened / filename).read_bytes()
+              assert (adopted / "decision.json").read_bytes() == decision_path.read_bytes()
+              assert (fitted / "source-exposure.json").read_bytes() == source.read_bytes()
+              assert (fitted / "source-settings.json").read_bytes() == fit_settings.read_bytes()
+              ledger = json.loads((adopted / "adoption.json").read_bytes())
+              assert ledger["declared_year_count"] == 13
+              assert ledger["informative_year_count"] == 11
+              assert ledger["likelihood_group_count"] == 0
+              print("ISSUE84_RECEIPT", json.dumps({
+                  "candidate": "0545aaafacb2fe8824adc65da595c4d9937d2169",
+                  "source_sha256": digest(screened / "source.json"),
+                  "screening_sha256": digest(report_path),
+                  "decision_sha256": digest(decision_path),
+                  "derived_sha256": digest(source),
+                  "candidate_years": report["candidate_years"],
+                  "rank_pvalues": report["decision"]["rank_pvalues"],
+                  "declared_years": 13,
+                  "informative_years": 11,
+                  "likelihood_groups": 0,
+                  "checks": checks,
+                  "reference_mean": reference_mean,
+                  "reference_sd": reference_sd,
+                  "sample_mean": parameter["mean"],
+                  "sample_sd": parameter["standard_deviation"],
+                  "status": "pass",
+              }, sort_keys=True))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Full unchanged suite at exact product commit
+        env:
+          GITHUB_SHA: 0545aaafacb2fe8824adc65da595c4d9937d2169
+        run: python -m pytest
+      - run: python -m build --no-isolation
+      - run: python scripts/verify_distribution.py dist
+      - run: python scripts/smoke_installed.py dist
