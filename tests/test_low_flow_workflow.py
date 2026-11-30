@@ -77,7 +77,13 @@ def test_screen_report_source_and_independent_statistics(screened: tuple[bytes, 
         isclose(actual, reference, rel_tol=1e-13)
         for actual, reference in zip(cast(list[float], statistics["rank_omegas"]), expected, strict=True)
     )
-    pvalues = [0.2624348485433013, 0.001428641452123806, 0.059390700779532686, 0.058998259175405035, 0.11367697316259762]
+    pvalues = [
+        0.2624348485433013,
+        0.001428641452123806,
+        0.059390700779532686,
+        0.058998259175405035,
+        0.11367697316259762,
+    ]
     assert all(
         isclose(actual, reference, abs_tol=2e-7, rel_tol=0)
         for actual, reference in zip(cast(list[float], decision["rank_pvalues"]), pvalues, strict=True)
