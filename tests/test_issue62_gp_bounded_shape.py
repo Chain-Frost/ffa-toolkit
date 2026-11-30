@@ -203,8 +203,7 @@ def test_bounded_gp_prior_moments_and_support(free: bool) -> None:
     innovations = (0.3, -0.2, 0.6) if free else (-0.2, 0.6)
     theta = prior.physical(innovations)
     assert all(
-        isclose(x, y, rel_tol=1e-12, abs_tol=1e-12)
-        for x, y in zip(prior.innovations(theta), innovations, strict=True)
+        isclose(x, y, rel_tol=1e-12, abs_tol=1e-12) for x, y in zip(prior.innovations(theta), innovations, strict=True)
     )
     shape = theta[-1]
     log_j = sum(log(row[i]) for i, row in enumerate(factor)) + log((shape + 0.4) * (0.4 - shape) / 0.8)
