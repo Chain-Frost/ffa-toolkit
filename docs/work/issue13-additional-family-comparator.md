@@ -101,3 +101,47 @@ Use focused hosted Python 3.11 quality/test then 3.14 exact-head
 qualification; review separate from CI. Coordinator owns combined
 full quality/build/installed/platform gates. Keep validation-only
 branches out of integration; no merge/release authorization.
+
+## Actual reference-only receipt
+
+The specification was frozen at e3aca1f37e4136fc78d4b69b4941b609f140cb38.
+The initial reference run
+[46399087574](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46399087574)
+passed all three GP reference cases but failed Gumbel design-inverse
+refinement (largest inverse change 0.001595). It also exposed two
+private test-helper typing diagnostics and a formatter diagnostic.
+No Toolkit sampler was executed. Before sampling, subdivided the
+Gumbel outer scale-innovation axis into fixed two-unit panels,
+retaining the original 96/128 node orders per panel and conditional
+location integration, extents, all four cases and all criteria.
+GP support and indicator subdivisions were unchanged.
+
+[Corrected reference-only run 46399364973](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46399364973/job/141781500492)
+verified source 324d3476027f71251549d4752cc275e3286a667c,
+tree 8e71ea58b988760f44e83d5f79c18dca4dfcd784; pinned Ruff,
+format and strict Pyright passed. All four reference cases passed,
+including the original midpoint scalar crosscheck. CPython 3.11.18,
+NumPy 2.4.6, SciPy 1.16.3.
+
+| Case | Raw normalizer | Max absolute refinement difference | Max relative influence difference |
+| --- | ---: | ---: | ---: |
+| Gumbel | .026274211047392124 | 9.682e-14 | 3.079e-14 |
+| GP positive | .0013480742934333773 | 2.452e-13 | 8.369e-13 |
+| GP zero | .001740555107131027 | 1.493e-13 | 5.010e-13 |
+| GP negative | .0022930701104791713 | 1.191e-13 | 2.750e-13 |
+
+Largest coarse normalized omitted-tail bound 6.816e-12.
+The complete 65 reference quantities and both refinements are frozen in
+tests/issue13_additional_reference_v1.json (commit
+a63b08eb3a3c1aec0bd0c8aa5a1c9e8171896682), before actual sampler
+execution. Reference refinements and independent scalar agreement
+are numerical screens, not certified quadrature intervals.
+
+Reproduce:
+
+```console
+python -m pytest -q tests/test_issue13_additional_family.py
+```
+
+Retain ISSUE13_ADDITIONAL_RECEIPT records. Combined full-tree
+acceptance remains separate; validation-only branches must not merge.
