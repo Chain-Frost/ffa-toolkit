@@ -1,5 +1,6 @@
 """Exact scalar comparison with the previous frozen SciPy evaluation path."""
 
+from collections.abc import Callable
 from math import inf, isnan, nextafter
 from typing import cast
 
@@ -27,7 +28,11 @@ def _same_float(observed: float, expected: float) -> None:
         (norm, ()),
         (gumbel_r, ()),
         *((gamma, (shape,)) for shape in (0.01, 0.5, 1.0, 4.0, 25.0, 1e5, 1e10)),
-        *((law, (shape,)) for law in (genextreme, genpareto) for shape in (-1.0, -0.4, -0.15, -1e-12, 0.0, 1e-12, 0.15, 0.4, 1.0)),
+        *(
+            (law, (shape,))
+            for law in (genextreme, genpareto)
+            for shape in (-1.0, -0.4, -0.15, -1e-12, 0.0, 1e-12, 0.15, 0.4, 1.0)
+        ),
     ],
 )
 @pytest.mark.parametrize(
@@ -39,8 +44,6 @@ def test_parameterized_scalar_law_matches_frozen(
 ) -> None:
     # A callable protocol is unnecessary in production: only evaluation is
     # required there. These tests intentionally construct the original oracle.
-    from collections.abc import Callable
-
     freeze = cast(Callable[..., _ContinuousLaw], distribution)
     reference = freeze(*shapes, loc=location, scale=scale)
     law = _ScipyLaw(cast(_ScipyDistribution, distribution), shapes, location, scale)

@@ -53,12 +53,57 @@ alternating 1,000-call repeats: Normal PPF .4543 -> .04734 s;
 GEV SF .5378 -> .08005 s; gamma SF .4177 -> .03711 s. These
 justify the candidate, not an extrapolation to full fitting or CI speedup.
 
+## Paired first-increment receipt
+
+[Run 46424472324](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46424472324),
+job 141867777823, baseline `7b4f7aa01ca63a10d298d611d5c5be69c650edd4`,
+candidate `eb842a8cc79115db320a7f7dad49c1951cb7fdee` (tree
+`8a3e7c63687fbaab4ecb5503a4482ff85983d51e`). #70 was squash-merged while
+this ran; accepted main `b3309893ac728feeaf2f757205607957ab528f4b` has
+the identical baseline tree. The candidate was replayed with the
+identical tree on that main at `1fd74af539761540dfe1ca39b3e62c5860c8f546`.
+
+All 16 workload pairs used the same runner, Python/NumPy/SciPy and
+thread settings, with three fresh-process runs in alternating order.
+The run asserted identical input hashes and **exact matching output
+hashes and statuses** across all six executions per workload. All were
+successful. RSS includes the interpreter and imports. These timings
+are the paired data, not ratios computed from separate runner jobs.
+
+| Workload | Draws | F | Base median s | Candidate median s | Speedup | Peak RSS MiB (base → candidate) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| gev-estimated-positive / inverse | 64 | 0.01 | 1.5869 | 0.3596 | 4.41 | 109.6 → 109.0 |
+| gev-fixed-negative / inverse | 96 | 0.01 | 2.1970 | 0.3869 | 5.68 | 109.5 → 108.9 |
+| gev-fixed-positive / inverse | 96 | 0.99 | 2.1340 | 0.3723 | 5.73 | 109.6 → 108.8 |
+| gev-fixed-positive / probability | 96 | 0.99 | 0.2379 | 0.0426 | 5.59 | 109.2 → 108.7 |
+| gev-shape-negative / inverse | 64 | 0.99 | 1.6147 | 0.3646 | 4.43 | 109.6 → 109.0 |
+| gp-estimated-negative / inverse | 64 | 0.99 | 0.0779 | 0.0542 | 1.44 | 109.1 → 108.8 |
+| gp-estimated-positive / inverse | 64 | 0.99 | 0.0600 | 0.0367 | 1.63 | 109.0 → 108.8 |
+| gp-estimated-zero / inverse | 64 | 0.01 | 0.0583 | 0.0347 | 1.68 | 109.0 → 108.7 |
+| gumbel-estimated-zero / inverse | 64 | 0.99 | 1.5636 | 0.3267 | 4.79 | 109.8 → 109.2 |
+| ln-estimated-zero / inverse | 3200 | 0.01 | 1.4217 | 0.3177 | 4.47 | 110.6 → 110.2 |
+| ln-fixed-zero / quantile | 10000 | 0.99 | 8.4833 | 1.5213 | 5.58 | 116.0 → 115.4 |
+| ln-fixed-zero / inverse | 1600 | 0.99 | 0.7123 | 0.1682 | 4.23 | 110.6 → 109.9 |
+| lp3-estimated-negative / inverse | 64 | 0.01 | 2.0005 | 0.5364 | 3.73 | 109.6 → 108.9 |
+| lp3-fixed-negative / inverse | 96 | 0.01 | 1.9314 | 0.2219 | 8.70 | 109.4 → 108.8 |
+| lp3-fixed-positive / inverse | 96 | 0.99 | 1.9333 | 0.2123 | 9.10 | 109.4 → 108.7 |
+| lp3-shape-positive / inverse | 64 | 0.99 | 2.0574 | 0.5631 | 3.65 | 109.5 → 109.1 |
+
+The exact per-repetition wall/CPU/RSS and full SHA-256 output identities
+are retained in the job log. All 279 focused distribution/output tests and
+strict Pyright passed. The job itself failed on ten Ruff findings and
+formatting in the new development script/test, not on numerical checks.
+Those findings are addressed in the subsequent scaffolding-only commit.
+No production kernel changes are made in that correction. Remaining
+profile: LN mixture scans 0.433/0.603 s inclusive; checked GEV
+standardization 0.235/0.743 s; checked LP3 standardization 0.624/0.986 s
+(including repeated transform bounds, 0.360 s inclusive). Further work
+must preserve the exact directed bounds and scalar refusal contract.
+
 ## Acceptance outstanding
 
-Run alternating exact baseline/candidate output-stage pairs with matching
-input and output identities, profile new hotspots, complete existing
-scientific/installed workflows at Python 3.11 and 3.14, and obtain
-independent review. Record process peak RSS, all decisions and actual
-runtime differences. Wider sampler/reference/report/full-suite profiling
-and safe regression-cost reuse remain in #81. No CI gate or frozen
+Complete existing scientific/installed workflows at Python 3.11 and 3.14,
+obtain independent review and confirm post-reconciliation quality.
+Wider sampler/reference/report/full-suite profiling and safe
+regression-cost reuse remain in #81. No CI gate or frozen
 reference changes are authorised or made here.

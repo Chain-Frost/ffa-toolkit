@@ -3,18 +3,21 @@
 Run against an identified editable checkout with one numerical thread. These
 output-only probes are not fitted posteriors or scientific acceptance cases.
 """
+
 import argparse
 import cProfile
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import platform
 import pstats
-from random import Random
-from statistics import median
+import shutil
 import subprocess
 import sys
+from collections.abc import Callable
+from hashlib import sha256
+from pathlib import Path
+from random import Random
+from statistics import median
 from time import perf_counter, process_time
 
 import numpy as np
@@ -28,7 +31,7 @@ from ffa_methods.bayesian_outputs import (
     probability_outputs,
     quantile_outputs,
 )
-from ffa_methods.contracts import EvidenceStatus, RunProvenance
+from ffa_methods.contracts import DistributionKernel, EvidenceStatus, RunProvenance
 from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, Lognormal, LogPearsonIII
 from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
 from ffa_methods.gp_scale_kernel import FixedLocationGPKernel
@@ -40,37 +43,34 @@ def peak_rss_bytes() -> int | None:
     """Unix high-water RSS; Windows measurement is not supplied by this driver."""
     if sys.platform == "win32":
         return None
-    import resource
+    import resource  # noqa: PLC0415 - Unix-only process resource information.
 
     value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return int(value if sys.platform == "darwin" else value * 1024)
 
 
-def workload(name: str, count: int, seed: int) -> tuple[ImportanceParticles, KernelFactory, float]:
-    rng = Random(seed)
-    family, mode, sign = name.split("-")
-    log_flow = family in ("ln", "lp3")
-    location, eta = (4.5, -0.5) if log_flow else (100.0, 3.0)
-    shape = {"positive": 0.4 if family == "lp3" else 0.15, "negative": -0.4 if family == "lp3" else -0.15,
-             "zero": 0.0}[sign]
+def _draws(
+    family: str, mode: str, location: float, eta: float, shape: float, count: int, seed: int
+) -> tuple[tuple[str, ...], tuple[tuple[float, ...], ...]]:
+    rng = Random(seed)  # noqa: S311 - reproducible numerical workload, not cryptography.
     if family == "gp":
-        coordinates = ("log_scale",)
-        draws = tuple((rng.gauss(eta, 0.05),) for _ in range(count))
-    else:
-        coordinates = ("location",) if mode == "fixed" else ("location", "log_scale")
+        return ("log_scale",), tuple((rng.gauss(eta, 0.05),) for _ in range(count))
+    coordinates = ("location",) if mode == "fixed" else ("location", "log_scale")
+    if mode == "shape":
+        coordinates += ("shape",)
+    records: list[tuple[float, ...]] = []
+    for _ in range(count):
+        values = (rng.gauss(location, 0.12 if family in ("ln", "lp3") else 4.0),)
+        if mode != "fixed":
+            values += (rng.gauss(eta, 0.05),)
         if mode == "shape":
-            coordinates += ("shape",)
-        records: list[tuple[float, ...]] = []
-        for _ in range(count):
-            values = (rng.gauss(location, 0.12 if log_flow else 4.0),)
-            if mode != "fixed":
-                values += (rng.gauss(eta, 0.05),)
-            if mode == "shape":
-                values += (rng.gauss(shape, 0.02),)
-            records.append(values)
-        draws = tuple(records)
+            values += (rng.gauss(shape, 0.02),)
+        records.append(values)
+    return coordinates, tuple(records)
 
-    def kernel(values: tuple[float, ...]):
+
+def _factory(family: str, mode: str, eta: float, shape: float) -> KernelFactory:
+    def kernel(values: tuple[float, ...]) -> DistributionKernel:
         if family == "gp":
             return FixedLocationGPKernel(GeneralizedPareto(10.0, values[0], shape))
         scale = eta if mode == "fixed" else values[1]
@@ -83,6 +83,19 @@ def workload(name: str, count: int, seed: int) -> tuple[ImportanceParticles, Ker
         if mode == "fixed":
             return _as_shared_kernel(raw)
         return EstimatedScaleKernel(raw)
+
+    return kernel
+
+
+def workload(name: str, count: int, seed: int) -> tuple[ImportanceParticles, KernelFactory, float]:
+    family, mode, sign = name.split("-")
+    log_flow = family in ("ln", "lp3")
+    location, eta = (4.5, -0.5) if log_flow else (100.0, 3.0)
+    shape = {"positive": 0.4 if family == "lp3" else 0.15, "negative": -0.4 if family == "lp3" else -0.15, "zero": 0.0}[
+        sign
+    ]
+    coordinates, draws = _draws(family, mode, location, eta, shape, count, seed)
+    kernel = _factory(family, mode, eta, shape)
 
     zeros = (0.0,) * count
     particles = ImportanceParticles(
@@ -106,7 +119,11 @@ def workload(name: str, count: int, seed: int) -> tuple[ImportanceParticles, Ker
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+    executable = shutil.which("git")
+    if executable is None:
+        msg = "git is required to identify the benchmark checkout"
+        raise RuntimeError(msg)
+    return subprocess.check_output([executable, "-C", str(repo), *args], text=True).strip()
 
 
 def main() -> None:
@@ -130,24 +147,47 @@ def main() -> None:
     if args.draws <= 0 or args.repeats <= 0 or not 0 < args.probability < 1:
         parser.error("invalid draws, repetitions or probability")
     particles, factory, discharge = workload(args.case, args.draws, args.seed)
-    print(json.dumps({
-        "head": head, "tree": tree, "case": args.case, "stage": args.stage,
-        "draws": args.draws, "p": args.probability, "seed": args.seed,
-        "input_sha256": particles.provenance.input_sha256, "python": platform.python_version(),
-        "numpy": np.__version__, "scipy": scipy.__version__, "platform": platform.platform(),
-        "processor": platform.processor(), "cpu_count": os.cpu_count(),
-        "threads": {key: os.environ.get(key) for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")},
-        "rss_initial_bytes": peak_rss_bytes(), "warmup": "one unrelated Normal CDF",
-    }), flush=True)
+    print(
+        json.dumps(
+            {
+                "head": head,
+                "tree": tree,
+                "case": args.case,
+                "stage": args.stage,
+                "draws": args.draws,
+                "p": args.probability,
+                "seed": args.seed,
+                "input_sha256": particles.provenance.input_sha256,
+                "python": platform.python_version(),
+                "numpy": np.__version__,
+                "scipy": scipy.__version__,
+                "platform": platform.platform(),
+                "processor": platform.processor(),
+                "cpu_count": os.cpu_count(),
+                "threads": {
+                    key: os.environ.get(key) for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+                },
+                "rss_initial_bytes": peak_rss_bytes(),
+                "warmup": "one unrelated Normal CDF",
+            }
+        ),
+        flush=True,
+    )
     scipy.special.ndtr(0.0)
 
     def calculate() -> str:
         if args.stage == "inverse":
             return predictive_quantile(particles, args.probability, factory, direct_upper_tail=True).hex()
         if args.stage == "quantile":
-            return repr(quantile_outputs(particles, args.probability, factory, interval_mass=0.8, direct_upper_tail=True))
-        return repr(tuple(probability_outputs(particles, q, factory, interval_mass=0.8)
-                          for q in (discharge, 2 * discharge, discharge)))
+            return repr(
+                quantile_outputs(particles, args.probability, factory, interval_mass=0.8, direct_upper_tail=True)
+            )
+        return repr(
+            tuple(
+                probability_outputs(particles, q, factory, interval_mass=0.8)
+                for q in (discharge, 2 * discharge, discharge)
+            )
+        )
 
     def evaluate() -> tuple[str, str]:
         try:
@@ -155,21 +195,37 @@ def main() -> None:
         except (ArithmeticError, ValueError) as exc:
             return "refused", f"{type(exc).__name__}: {exc}"
 
+    _measure(evaluate, args.repeats, profile=args.profile)
+
+
+def _measure(evaluate: Callable[[], tuple[str, str]], repeats: int, *, profile: bool) -> None:
     reference: tuple[str, str] | None = None
     times: list[float] = []
-    for repeat in range(args.repeats):
+    for repeat in range(repeats):
         start, cpu = perf_counter(), process_time()
         state = evaluate()
         elapsed, cpu_elapsed = perf_counter() - start, process_time() - cpu
         if reference is not None and state != reference:
-            raise RuntimeError("repeated result or refusal changed")
+            msg = "repeated result or refusal changed"
+            raise RuntimeError(msg)
         reference = state
         times.append(elapsed)
-        print(json.dumps({"repeat": repeat, "wall_s": elapsed, "cpu_s": cpu_elapsed,
-                          "rss_peak_bytes": peak_rss_bytes(), "state": state[0], "output": state[1],
-                          "output_sha256": sha256(repr(state).encode()).hexdigest()}), flush=True)
+        print(
+            json.dumps(
+                {
+                    "repeat": repeat,
+                    "wall_s": elapsed,
+                    "cpu_s": cpu_elapsed,
+                    "rss_peak_bytes": peak_rss_bytes(),
+                    "state": state[0],
+                    "output": state[1],
+                    "output_sha256": sha256(repr(state).encode()).hexdigest(),
+                }
+            ),
+            flush=True,
+        )
     print(json.dumps({"median_s": median(times), "range_s": [min(times), max(times)]}), flush=True)
-    if args.profile:
+    if profile:
         profiler = cProfile.Profile()
         profiler.runcall(evaluate)
         pstats.Stats(profiler).strip_dirs().sort_stats("cumulative").print_stats(30)
