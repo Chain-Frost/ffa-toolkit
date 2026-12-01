@@ -4,13 +4,22 @@ from dataclasses import replace
 from math import isfinite
 
 from ffa_methods.additional_posterior import ClassifiedAdditionalPosterior, execute_additional_posterior
-from ffa_methods.bayesian_outputs import ImportanceParticles
+from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantile
 from ffa_methods.censored_reference import CensoredReferenceError, ReferenceBounds
 from ffa_methods.contracts import EvidenceStatus, ResultMeaning, RunProvenance
 from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.gp_precision_reference import GPProbabilityReference, GPProbabilityRequest, gp_probability_reference
+from ffa_methods.gp_precision_reference import (
+    GPInverseEndpoint,
+    GPInverseReference,
+    GPProbabilityReference,
+    GPProbabilityRequest,
+    PreparedGPInverseReference,
+    gp_probability_reference,
+    prepare_gp_inverse_reference,
+)
 from ffa_methods.importance_precision import (
     Attempt,
+    InverseEndpointCheck,
     OutputCheck,
     PrecisionAudit,
     PrecisionPlan,
@@ -18,8 +27,11 @@ from ffa_methods.importance_precision import (
     PrecisionState,
     PrecisionUnavailableError,
     SampleOutput,
+    _aggregate,  # pyright: ignore[reportPrivateUsage]
     _bounded_replicate,  # pyright: ignore[reportPrivateUsage]
     _reference_containment,  # pyright: ignore[reportPrivateUsage]
+    _scalar_check,  # pyright: ignore[reportPrivateUsage]
+    _strict_endpoint_state,  # pyright: ignore[reportPrivateUsage]
     _weighted_mean,  # pyright: ignore[reportPrivateUsage]
     _window,  # pyright: ignore[reportPrivateUsage]
 )
@@ -37,6 +49,15 @@ def gp_probability_request(request: PrecisionRequest) -> GPProbabilityRequest:
     return GPProbabilityRequest(
         discharge=request.discharge, survival=request.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
     )
+
+
+_PREDICTIVE = ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE
+
+
+def validate_gp_precision_request(request: PrecisionRequest, *, predictive: bool) -> None:
+    if predictive and request.meaning == _PREDICTIVE:
+        return
+    gp_probability_request(request)
 
 
 def _sample(
@@ -119,6 +140,143 @@ def _check(
     return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
 
 
+def _inverse_endpoint(
+    model: ClassifiedAdditionalPosterior,
+    particles: ImportanceParticles,
+    endpoint: GPInverseEndpoint,
+    plan: PrecisionPlan,
+    critical: float,
+    target: float,
+    *,
+    survival: bool,
+    below: bool,
+    is_primary: bool,
+) -> InverseEndpointCheck:
+    reference = endpoint.probability
+    reference_state = _strict_endpoint_state(reference, target, below=below)
+    try:
+        sample = _sample(model, particles, GPProbabilityRequest(discharge=endpoint.discharge, survival=survival))
+        if is_primary:
+            orientation = (
+                PrecisionState.CONDITIONAL_PASS
+                if (sample.estimate < target if below else sample.estimate > target)
+                else PrecisionState.CRITERIA_NOT_MET
+            )
+            return InverseEndpointCheck(endpoint.discharge, _aggregate((reference_state, orientation)), None, None)
+        check = _scalar_check(particles, sample.values, reference, plan, critical, structural_zeros=True)
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        return InverseEndpointCheck(endpoint.discharge, PrecisionState.INDETERMINATE, None, str(exc))
+    if check.interval is None:
+        return InverseEndpointCheck(endpoint.discharge, PrecisionState.INDETERMINATE, check, check.reason)
+    containment = _reference_containment(check.interval, reference)
+    orientation = (
+        PrecisionState.CONDITIONAL_PASS
+        if (check.interval.upper < target if below else check.interval.lower > target)
+        else PrecisionState.CRITERIA_NOT_MET
+    )
+    return InverseEndpointCheck(
+        endpoint.discharge, _aggregate((reference_state, containment, orientation)), check, None
+    )
+
+
+def _positive_predictive_estimate(value: float) -> float:
+    if not isfinite(value) or value <= 0:
+        msg = "GP predictive inverse is not finite and positive"
+        raise PrecisionUnavailableError(msg)
+    return value
+
+
+def _check_inverse(
+    model: ClassifiedAdditionalPosterior,
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    prepared: PreparedGPInverseReference,
+    plan: PrecisionPlan,
+    critical: float,
+    primary: OutputCheck | None,
+    *,
+    is_primary: bool,
+) -> OutputCheck:
+    estimate: float | None = None
+    window = primary.window if primary is not None else None
+    previous = primary.inverse_reference if primary is not None else None
+    reference = previous if isinstance(previous, GPInverseReference) else None
+    endpoint_checks: tuple[InverseEndpointCheck, ...] = ()
+    try:
+        probability = request.inverse_level
+        survival = probability > 0.5
+        target = 1 - probability if survival else probability
+        estimate = _positive_predictive_estimate(
+            predictive_quantile(particles, probability, model.kernel, direct_upper_tail=True)
+        )
+        if is_primary:
+            window = _window(estimate, request.absolute_tolerance)
+            reference = prepared.endpoints(window.lower, window.upper, survival=survival)
+        if window is None or reference is None:
+            return OutputCheck(
+                request,
+                PrecisionState.INDETERMINATE,
+                estimate,
+                None,
+                window,
+                reason="primary GP inverse window or deterministic endpoint enclosure unavailable",
+                inverse_reference=reference,
+            )
+        endpoint_checks = tuple(
+            _inverse_endpoint(
+                model,
+                particles,
+                endpoint,
+                plan,
+                critical,
+                target,
+                survival=survival,
+                below=(index == 0) != survival,
+                is_primary=is_primary,
+            )
+            for index, endpoint in enumerate(reference.endpoints)
+        )
+        inside = PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET
+        state = _aggregate((inside, *(endpoint.state for endpoint in endpoint_checks)))
+        reason = (
+            None if state == PrecisionState.CONDITIONAL_PASS else "strict GP inverse endpoint criteria not established"
+        )
+    except (PrecisionUnavailableError, CensoredReferenceError) as exc:
+        state, reason = PrecisionState.INDETERMINATE, str(exc)
+    except (ArithmeticError, ValueError) as exc:
+        state, reason = PrecisionState.EXECUTION_FAILED, str(exc)
+    return OutputCheck(
+        request,
+        state,
+        estimate,
+        None,
+        window,
+        tuple(check.scalar_check for check in endpoint_checks if check.scalar_check is not None),
+        reason=reason,
+        inverse_reference=reference,
+        inverse_endpoint_checks=endpoint_checks,
+    )
+
+
+def _check_request(
+    model: ClassifiedAdditionalPosterior,
+    particles: ImportanceParticles,
+    request: PrecisionRequest,
+    reference: GPProbabilityReference,
+    prepared: PreparedGPInverseReference | None,
+    plan: PrecisionPlan,
+    critical: float,
+    primary: OutputCheck | None,
+    *,
+    is_primary: bool,
+) -> OutputCheck:
+    if request.meaning == _PREDICTIVE and prepared is not None:
+        return _check_inverse(model, particles, request, prepared, plan, critical, primary, is_primary=is_primary)
+    identity = gp_probability_request(request)
+    bounds = next(value.bounds for value in reference.values if value.request == identity)
+    return _check(model, particles, request, bounds, plan, critical, primary, is_primary=is_primary)
+
+
 def _unavailable(requests: tuple[PrecisionRequest, ...], state: PrecisionState, reason: str) -> tuple[OutputCheck, ...]:
     return tuple(OutputCheck(request, state, None, None, None, reason=reason) for request in requests)
 
@@ -130,6 +288,7 @@ def _attempts(
     requests: tuple[PrecisionRequest, ...],
     reference: GPProbabilityReference,
     critical: float,
+    prepared: PreparedGPInverseReference | None = None,
 ) -> tuple[Attempt, ...]:
     attempts: list[Attempt] = []
     for seed in plan.seeds:
@@ -147,17 +306,18 @@ def _attempts(
             attempts.append(Attempt(seed, controls.draw_count, None, True, None, None, None, failed, reason))
             continue
         outputs = tuple(
-            _check(
+            _check_request(
                 model,
                 run.particles,
                 request,
-                value.bounds,
+                reference,
+                prepared,
                 plan,
                 critical,
                 attempts[0].outputs[index] if attempts else None,
                 is_primary=not attempts,
             )
-            for index, (request, value) in enumerate(zip(requests, reference.values, strict=True))
+            for index, request in enumerate(requests)
         )
         attempts.append(
             Attempt(
@@ -192,7 +352,13 @@ def audit_gp_probability_precision(
         msg = "GP audit requires matching GP model, explicit reference controls and source provenance"
         raise ValueError(msg)
     reserved, critical = plan.preflight(requests)
-    identities = tuple(gp_probability_request(request) for request in requests)
+    for request in requests:
+        validate_gp_precision_request(request, predictive=plan.gp_predictive_inverse)
+    if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
+        msg = "GP precision output identities must be unique regardless of tolerance"
+        raise ValueError(msg)
+    identities = tuple(gp_probability_request(request) for request in requests if request.meaning != _PREDICTIVE)
+    inverse_count = sum(request.meaning == _PREDICTIVE for request in requests)
     proposal = ExplicitNormalProposal(
         coordinates=model.coordinates,
         means=model.prior.means,
@@ -200,13 +366,15 @@ def audit_gp_probability_precision(
         source=f"supplied Gaussian prior proposal; gamma=1; {model.prior.source}",
     )
     reference: GPProbabilityReference | None = None
+    prepared: PreparedGPInverseReference | None = None
     reason: str | None = None
     try:
-        reference = gp_probability_reference(
-            model,
-            replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio)),
-            identities,
-        )
+        controls = replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio))
+        if inverse_count:
+            prepared = prepare_gp_inverse_reference(model, controls, identities, inverse_count=inverse_count)
+            reference = prepared.reference
+        else:
+            reference = gp_probability_reference(model, controls, identities)
         reason = reference.ratio_reason
     except (CensoredReferenceError, ArithmeticError) as exc:
         reason = str(exc)
@@ -218,7 +386,7 @@ def audit_gp_probability_precision(
             for seed in plan.seeds
         )
     else:
-        attempts = _attempts(model, provenance, plan, requests, reference, critical)
+        attempts = _attempts(model, provenance, plan, requests, reference, critical, prepared)
     return PrecisionAudit(
         model,
         proposal,

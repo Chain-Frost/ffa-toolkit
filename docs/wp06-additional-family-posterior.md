@@ -153,7 +153,10 @@ remain `{"mode":"not_assessed"}`. An explicit candidate GP-only
 `fixed_budget_reference/1` route `gp_fixed_location_shape_probability`
 assesses selected expected CDF/direct AEP values using the
 [separate reference and audit contract](work/wp06-gp-probability-precision.md).
-It does not inherit lognormal or inverse/moment admissions.
+It does not inherit lognormal or moment admissions. The separate candidate
+`gp_fixed_location_shape_predictive_inverse` adds only bounded predictive
+inverse checks and preserves prior scalar admissions; see
+[the inverse reference contract](work/wp06-gp-predictive-inverse.md).
 GP's fixed coordinates are recorded
 in settings, not in the posterior free-coordinate estimates.
 Predictions at or below the fixed GP lower endpoint have structurally

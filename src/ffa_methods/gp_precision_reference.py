@@ -4,6 +4,7 @@ The real-valued model is evaluated on the exact stored binary64 inputs.
 No production GP probability or density routine is used.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException
 from math import isfinite
@@ -53,6 +54,18 @@ class GPProbabilityReference:
     @property
     def ratio_eligible(self) -> bool:
         return self.log_ratio_upper is not None and self.ratio_reason is None
+
+
+@dataclass(frozen=True, slots=True)
+class GPInverseEndpoint:
+    discharge: float
+    probability: ReferenceBounds
+
+
+@dataclass(frozen=True, slots=True)
+class GPInverseReference:
+    survival: bool
+    endpoints: tuple[GPInverseEndpoint, GPInverseEndpoint]
 
 
 def _power(a: _Arithmetic, base: ReferenceBounds, exponent: ReferenceBounds) -> ReferenceBounds:
@@ -146,15 +159,52 @@ def gp_probability_reference(
         msg = "GP probability reference requires unique nonempty requests"
         raise CensoredReferenceError(msg)
     # Reserve model and output integrand terms before any partition work.
-    terms = controls.cells * (1 + 2 * len(model.series.annual) + len(requests))
-    if terms > controls.maximum_cell_terms:
-        msg = "GP probability reference exceeds declared cell-term budget"
-        raise CensoredReferenceError(msg)
+    terms = _reserve(model, controls, len(requests))
     try:
         return _integrate(model, _GP(location, _point(shape)), controls, requests, terms)
     except DecimalException as exc:
         msg = "GP reference arithmetic could not resolve the declared model"
         raise CensoredReferenceError(msg) from exc
+
+
+def gp_reference_cell_terms(controls: ReferenceControls, row_count: int, output_terms: int) -> int:
+    return controls.cells * (1 + 2 * row_count + output_terms)
+
+
+def _reserve(model: ClassifiedAdditionalPosterior, controls: ReferenceControls, output_terms: int) -> int:
+    terms = gp_reference_cell_terms(controls, len(model.series.annual), output_terms)
+    if terms > controls.maximum_cell_terms:
+        msg = "GP probability reference exceeds declared cell-term budget"
+        raise CensoredReferenceError(msg)
+    return terms
+
+
+@dataclass(frozen=True, slots=True)
+class _Cell:
+    scale: ReferenceBounds
+    weighted: ReferenceBounds
+
+
+def _cells(
+    a: _Arithmetic, model: ClassifiedAdditionalPosterior, gp: _GP, controls: ReferenceControls
+) -> Iterator[_Cell]:
+    mean = _point(model.prior.means[0])
+    sd = a.sqrt(_point(model.prior.covariance[0][0]))
+    width = a.div(_ONE, _point(controls.panels_per_unit))
+    half = controls.cells // 2
+    for i in range(-half, half):
+        z = a.mul(ReferenceBounds(Decimal(i), Decimal(i + 1)), width)
+        mass = a.mul(a.phi(z), width)
+        scale = a.exp(a.add(mean, a.mul(sd, z)))
+        weighted = a.mul(mass, _likelihood(a, gp, model, scale))
+        yield _Cell(scale, weighted)
+
+
+def _accumulate(
+    a: _Arithmetic, gp: _GP, cell: _Cell, requests: tuple[GPProbabilityRequest, ...], numerators: list[ReferenceBounds]
+) -> None:
+    for j, request in enumerate(requests):
+        numerators[j] = a.add(numerators[j], a.mul(cell.weighted, gp.probability(a, request, cell.scale)))
 
 
 def _integrate(
@@ -165,20 +215,23 @@ def _integrate(
     terms: int,
 ) -> GPProbabilityReference:
     a = _Arithmetic()
-    mean = _point(model.prior.means[0])
-    sd = a.sqrt(_point(model.prior.covariance[0][0]))
-    width = a.div(_ONE, _point(controls.panels_per_unit))
     normalizer = _ZERO
     numerators = [_ZERO for _ in requests]
-    half = controls.cells // 2
-    for i in range(-half, half):
-        z = a.mul(ReferenceBounds(Decimal(i), Decimal(i + 1)), width)
-        mass = a.mul(a.phi(z), width)
-        scale = a.exp(a.add(mean, a.mul(sd, z)))
-        weighted = a.mul(mass, _likelihood(a, gp, model, scale))
-        normalizer = a.add(normalizer, weighted)
-        for j, request in enumerate(requests):
-            numerators[j] = a.add(numerators[j], a.mul(weighted, gp.probability(a, request, scale)))
+    for cell in _cells(a, model, gp, controls):
+        normalizer = a.add(normalizer, cell.weighted)
+        _accumulate(a, gp, cell, requests, numerators)
+    return _finish(a, gp, controls, normalizer, requests, numerators, terms)
+
+
+def _finish(
+    a: _Arithmetic,
+    gp: _GP,
+    controls: ReferenceControls,
+    normalizer: ReferenceBounds,
+    requests: tuple[GPProbabilityRequest, ...],
+    numerators: list[ReferenceBounds],
+    terms: int,
+) -> GPProbabilityReference:
     tail = _probability(a.mul(_point(2), a.sf(_point(controls.extent))))
     omitted = ReferenceBounds(Decimal(0), tail.upper)
     normalizer = _probability(a.add(normalizer, omitted))
@@ -197,6 +250,77 @@ def _integrate(
     )
     reason = None if log_ratio <= _point(controls.maximum_log_ratio).lower else "GP ratio ceiling exceeded"
     return GPProbabilityReference(controls, normalizer, tail, log_ratio, reason, terms, _tighten_pairs(a, values))
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedGPInverseReference:
+    """Immutable, invocation-local partition; only its evidence enters reports."""
+
+    reference: GPProbabilityReference
+    _gp: _GP
+    _partition: tuple[_Cell, ...]
+
+    def endpoints(self, lower: float, upper: float, *, survival: bool) -> GPInverseReference:
+        if not self._gp.location < lower < upper:
+            msg = "predictive inverse window must lie strictly above the fixed GP lower endpoint"
+            raise CensoredReferenceError(msg)
+        requests = (
+            GPProbabilityRequest(discharge=lower, survival=survival),
+            GPProbabilityRequest(discharge=upper, survival=survival),
+        )
+        try:
+            a = _Arithmetic()
+            numerators = [_ZERO for _ in requests]
+            for cell in self._partition:
+                _accumulate(a, self._gp, cell, requests, numerators)
+            omitted = ReferenceBounds(Decimal(0), self.reference.omitted_mass.upper)
+            endpoints = tuple(
+                GPInverseEndpoint(
+                    request.discharge,
+                    _probability(a.div(a.add(numerator, omitted), self.reference.normalizer)),
+                )
+                for request, numerator in zip(requests, numerators, strict=True)
+            )
+        except DecimalException as exc:
+            msg = "GP inverse endpoint arithmetic could not resolve the declared model"
+            raise CensoredReferenceError(msg) from exc
+        return GPInverseReference(survival, (endpoints[0], endpoints[1]))
+
+
+def prepare_gp_inverse_reference(
+    model: ClassifiedAdditionalPosterior,
+    controls: ReferenceControls,
+    requests: tuple[GPProbabilityRequest, ...],
+    *,
+    inverse_count: int,
+) -> PreparedGPInverseReference:
+    """Reserve all endpoint work before the first sampler attempt.
+
+    Only the fixed primary invokes each reserved pair, once per inverse.
+    The independent audit streams reuse those complete reference intervals.
+    """
+    location, shape = model.fixed_location, model.fixed_shape
+    if model.family != PosteriorFamily.GP or location is None or shape is None:
+        msg = "GP reference requires the fixed-location/fixed-shape annual-maximum model"
+        raise CensoredReferenceError(msg)
+    if inverse_count < 1 or len(set(requests)) != len(requests):
+        msg = "GP inverse reference requires reserved inverse pairs and unique scalar requests"
+        raise CensoredReferenceError(msg)
+    terms = _reserve(model, controls, len(requests) + 2 * inverse_count)
+    gp = _GP(location, _point(shape))
+    try:
+        a = _Arithmetic()
+        partition = tuple(_cells(a, model, gp, controls))
+        normalizer = _ZERO
+        numerators = [_ZERO for _ in requests]
+        for cell in partition:
+            normalizer = a.add(normalizer, cell.weighted)
+            _accumulate(a, gp, cell, requests, numerators)
+        reference = _finish(a, gp, controls, normalizer, requests, numerators, terms)
+    except DecimalException as exc:
+        msg = "GP reference arithmetic could not resolve the declared model"
+        raise CensoredReferenceError(msg) from exc
+    return PreparedGPInverseReference(reference, gp, partition)
 
 
 def _tighten_pairs(a: _Arithmetic, values: tuple[GPProbabilityValue, ...]) -> tuple[GPProbabilityValue, ...]:

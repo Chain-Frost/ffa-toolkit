@@ -9,6 +9,8 @@ DEFERRED_NODEIDS = frozenset(
         "tests/test_estimated_scale_reference.py::test_centered_log_moments_against_independent_correlated_quadrature",
         "tests/test_estimated_scale_reference.py::test_estimated_design_endpoints_against_correlated_reference",
         "tests/test_estimated_scale_reference.py::test_estimated_predictive_endpoints_against_correlated_reference",
+        "tests/test_gp_predictive_precision.py::test_installed_gp_inverse[False]",
+        "tests/test_gp_predictive_precision.py::test_installed_gp_inverse[True]",
         "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-negative]",
         "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-positive]",
         "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-zero]",
