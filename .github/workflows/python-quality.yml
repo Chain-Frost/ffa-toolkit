@@ -1,5 +1,5 @@
 name: Python quality
-# Validation-only branch; never merge.
+# Validation-only branch; never merge. Exact #107 source after PR base rebind.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
