@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   targeted:
-    if: ${{ github.event.pull_request.number == 95 }}
+    if: ${{ github.event.pull_request.head.ref == 'validation/gp-final-stack-windows' }}
     name: Targeted GP scientific qualification (Windows Python 3.11, not routine)
     runs-on: windows-latest
     timeout-minutes: 20
