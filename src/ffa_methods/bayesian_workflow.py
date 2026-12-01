@@ -52,7 +52,7 @@ from ffa_methods.family_posterior import (
     execute_estimated_scale_posterior,
     execute_fixed_family_posterior,
 )
-from ffa_methods.gp_precision import audit_gp_probability_precision, gp_probability_request
+from ffa_methods.gp_precision import audit_gp_probability_precision, validate_gp_precision_request
 from ffa_methods.importance_precision import PrecisionAudit, PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
 from ffa_methods.importance_sampling import (
@@ -369,6 +369,25 @@ def _reference_controls(
     raise ValueError(msg)
 
 
+def _gp_reference_controls(raw: object, maximum_log_ratio: float) -> tuple[ReferenceControls, bool]:
+    ref = _object(
+        raw,
+        frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
+        name="GP deterministic reference controls",
+    )
+    if ref["route"] not in ("gp_fixed_location_shape_probability", "gp_fixed_location_shape_predictive_inverse"):
+        msg = "GP precision requires an explicit fixed-location/fixed-shape probability or predictive inverse route"
+        raise ValueError(msg)
+    controls = ReferenceControls(
+        extent=_integer(ref["extent"], name="reference extent"),
+        dyadic_level=_integer(ref["dyadic_level"], name="reference dyadic_level"),
+        maximum_cells=_integer(ref["maximum_cells"], name="reference maximum_cells"),
+        maximum_cell_terms=_integer(ref["maximum_cell_terms"], name="reference maximum_cell_terms"),
+        maximum_log_ratio=maximum_log_ratio,
+    )
+    return controls, ref["route"] == "gp_fixed_location_shape_predictive_inverse"
+
+
 def _precision(
     raw: object,
     sampling: ExplicitSamplingControls,
@@ -405,23 +424,7 @@ def _precision(
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    gp_controls = None
-    if gp:
-        ref = _object(
-            v["reference_controls"],
-            frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
-            name="GP deterministic reference controls",
-        )
-        if ref["route"] != "gp_fixed_location_shape_probability":
-            msg = "GP precision requires gp_fixed_location_shape_probability"
-            raise ValueError(msg)
-        gp_controls = ReferenceControls(
-            extent=_integer(ref["extent"], name="reference extent"),
-            dyadic_level=_integer(ref["dyadic_level"], name="reference dyadic_level"),
-            maximum_cells=_integer(ref["maximum_cells"], name="reference maximum_cells"),
-            maximum_cell_terms=_integer(ref["maximum_cell_terms"], name="reference maximum_cell_terms"),
-            maximum_log_ratio=maximum_log_ratio,
-        )
+    gp_controls, gp_predictive_inverse = _gp_reference_controls(v["reference_controls"], maximum_log_ratio) if gp else (None, False)
     (
         fixed_controls,
         estimated_controls,
@@ -443,7 +446,7 @@ def _precision(
     )
     if gp:
         for request in requests:
-            gp_probability_request(request)
+            validate_gp_precision_request(request, predictive=gp_predictive_inverse)
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
         msg = "precision output identities must be unique, regardless of tolerance"
         raise ValueError(msg)
@@ -470,6 +473,7 @@ def _precision(
         return_period_inverse=return_period_inverse,
         fixed_scale_moments=fixed_scale_moments,
         gp_probability_reference_controls=gp_controls,
+        gp_predictive_inverse=gp_predictive_inverse,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)
