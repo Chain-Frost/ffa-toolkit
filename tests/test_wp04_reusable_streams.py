@@ -6,6 +6,7 @@ from numpy.typing import NDArray
 
 from ffa_methods.estimators import gev_lh_calibration as calibration
 from ffa_methods.estimators.gev_lh_calibration import (
+    FittedLHCalibration,
     LHCalibrationStreams,
     LHPrecisionError,
     _cached_ratios,  # pyright: ignore[reportPrivateUsage]
@@ -13,6 +14,15 @@ from ffa_methods.estimators.gev_lh_calibration import (
     _simulation_batches,  # pyright: ignore[reportPrivateUsage]
     calibrate_fitted_lh,
 )
+
+
+def _calibration_outcome(
+    count: int, shape: float, shift: int, seed: int, streams: LHCalibrationStreams | None = None
+) -> FittedLHCalibration | str:
+    try:
+        return calibrate_fitted_lh(count, shape, shift, seed=seed, streams=streams)
+    except LHPrecisionError as error:
+        return str(error)
 
 
 @pytest.mark.parametrize(("count", "shift", "seed"), [(20, 4, 2026125100), (60, 0, 2026125120)])
@@ -24,15 +34,9 @@ def test_full_stream_ratio_and_calibration_identity(count: int, shift: int, seed
         cached = _cached_ratios(streams, count, shape, seed, weights)
         assert cached is not None
         assert np.array_equal(cached.view(np.uint64), direct.view(np.uint64))
-        try:
-            expected = calibrate_fitted_lh(count, shape, shift, seed=seed)
-        except LHPrecisionError as error:
-            with pytest.raises(LHPrecisionError) as caught:
-                calibrate_fitted_lh(count, shape, shift, seed=seed, streams=streams)
-            assert str(caught.value) == str(error)
-        else:
-            actual = calibrate_fitted_lh(count, shape, shift, seed=seed, streams=streams)
-            assert actual == expected
+        expected = _calibration_outcome(count, shape, shift, seed)
+        actual = _calibration_outcome(count, shape, shift, seed, streams)
+        assert actual == expected
     assert streams.cached_bytes == 200_000 * count * 8
 
 
