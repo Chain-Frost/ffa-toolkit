@@ -20,6 +20,10 @@ Use pinned tools in pyproject.toml, Ruff lint/format with 120 columns and strict
 source, tests and development scripts. Run the complete commands in docs/development.md, including
 build, distribution verification and a clean installed-wheel/CLI smoke outside checkout for packaging.
 Do not invent tests that mirror prose, weaken numerical tolerances or overwrite reference outputs.
+Routine CI has a 15-minute total job budget. Only the explicit temporary scientific test deferrals in #116
+are permitted; use `python -m scripts.ci_tests` for the routine selection and `python -m pytest` for full
+qualification. Preserve deferred tests and their acceptance criteria; do not claim full qualification from
+a routine pass or silently add exclusions. See [development requirements](docs/development.md).
 Report checks actually run and distinguish local from hosted results.
 
 ## Licence and third-party material

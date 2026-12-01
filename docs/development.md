@@ -59,10 +59,17 @@ Do not schedule Linux, macOS, other Python versions or cross-runtime comparison 
 historical evidence remains valid within its recorded scope and need not be repeated solely for compatibility.
 Pinned development tool versions and strict typing configuration are in `pyproject.toml`; Ruff uses
 120 columns. Run focused tests during development and the complete applicable contract before review.
-Routine ready PR, main, manual qualification and release-preparation validation each use one
-Windows Python 3.11 job. Draft PRs skip automatic jobs; reviewed documentation-only PRs retain the
-existing preflight-only path. All applicable scientific, lint, formatting, strict typing, packaging,
-distribution and clean installed-wheel checks remain required. The required protected-main check is
+Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
+limit. The owner temporarily deferred expensive scientific qualification cases in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116).
+Run `python -m scripts.ci_tests` for the identical routine test selection: only explicit collected test
+IDs are deselected; every unlisted or newly added test remains enabled. The full suite remains the
+default for `python -m pytest`, the manual Python quality workflow and release preparation (one
+Windows Python 3.11 job each, extended timeout). Draft PRs skip automatic jobs; reviewed
+documentation-only PRs retain the existing preflight-only path. Lint, formatting, strict typing,
+packaging, distribution and clean installed-wheel checks remain required. Routine green status does
+not establish full scientific qualification. Record deferred evidence for affected methods; run the
+applicable extended checks before claiming their qualification or releasing. See the
+[temporary CI budget record](work/ci-runtime-budget.md) for the restoration criteria. The required protected-main check is
 `Quality (windows-latest, Python 3.11)` after the owner completes the status-check migration from
 `Quality (ubuntu-latest, Python 3.11)`. Preserve the remaining protection settings.
 A build or green workflow does not authorize a release or publication.

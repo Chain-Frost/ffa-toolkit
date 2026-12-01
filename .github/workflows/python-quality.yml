@@ -20,8 +20,8 @@ jobs:
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft quality (not validation)' || (github.event_name == 'workflow_dispatch' && 'Manual quality (windows-latest, Python 3.11)' || 'Quality (windows-latest, Python 3.11)') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: windows-latest
-    # Allow the complete growing numerical suite and installed-wheel smoke to finish.
-    timeout-minutes: 90
+    # Routine CI has a 15-minute total job budget; explicit full qualification is separate (#116).
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 15 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -55,9 +55,12 @@ jobs:
       - name: Strict Pyright
         if: ${{ steps.scope.outputs.full != 'false' }}
         run: python -m pyright
-      - name: Pytest
-        if: ${{ steps.scope.outputs.full != 'false' }}
-        run: python -m pytest
+      - name: Routine pytest (explicit temporary deferrals in #116)
+        if: ${{ steps.scope.outputs.full != 'false' && github.event_name != 'workflow_dispatch' }}
+        run: python -m scripts.ci_tests
+      - name: Full scientific pytest (manual qualification)
+        if: ${{ steps.scope.outputs.full != 'false' && github.event_name == 'workflow_dispatch' }}
+        run: python -m pytest --durations=25
       - name: Build wheel and sdist
         if: ${{ steps.scope.outputs.full != 'false' }}
         run: python -m build --no-isolation
