@@ -184,3 +184,47 @@ For #111, test a validation-only combined source before acceptance; the
 accepted-dependency replay remains a separate final gate. Independent
 scientific disposition and exact-child qualification pending. No merge,
 release or native compatibility claim.
+
+### Monotone probability reduction refinement
+
+The first one-line predictive child reused the entire-dot fallback from
+signed/raw expectations. That pointwise rule is unsuitable for a monotone
+inverse: a tiny term appearing can change the rounding of unrelated normal
+products even when their component probabilities have not moved. This is a
+real exact-input defect, not a tolerance preference. Three equal stored
+weights 1/3, component CDFs (1/2, 1/4+5*2^-54, 0) give legacy sum
+1/4+2*2^-54. Increase only the third probability from zero to u=2^-1074.
+The full exact dot rounds to 1/4+2^-54, a one-spacing decrease at an atom.
+The same issue can occur in the opposite orientation for survival. The
+raw/parameter/log signed whole-dot recovery remains valid for its own
+expectation contract; no need to change it.
+
+For direct expected F/AEP and the predictive tail, define each contribution
+as the ordinary rounded product if it exceeds the smallest normal, otherwise
+its exact stored dyadic product. All terms are nonnegative. With fixed
+nonnegative weights, each contribution is nondecreasing in the supplied
+component probability: exact and rounded multiplication are monotone, and
+at the switch from an at-most-smallest-normal rounded product to the next
+normal product the exact prior value is at most the midpoint, strictly less
+than that next normal product. The zero-weight or zero-probability term is
+exactly zero. Thus the exact sum and its nearest-binary64 rounding preserve
+the componentwise order. On the ordinary path the existing fsum of rounded
+products is unchanged. On the rare path only tiny terms are recovered;
+other rounded products are accumulated as exact dyadics. This is a bounded
+monotone repair of premature tiny product loss, not a globally correctly
+rounded mathematical dot product. Direct output and inverse use the same
+function, keeping the binary64 comparison and target, no exact-inequality
+change, renormalization or component saturation repair. The fixed comparison
+is meaningful for stored monotone component tails; it cannot repair upstream
+kernel nonmonotonicity or a component that has already rounded to zero.
+
+A second analytic case uses (1/2, 1/4+2*2^-54, 0) with equal thirds. The
+rounded normal products sum exactly to the midpoint above 1/4, so the
+old sum ties down to 1/4. A positive tiny recovered term moves it above
+the midpoint and correctly rounds up; it must not be discarded merely
+because the requested target is normal. Tests exercise both monotone atom
+crossing and this midpoint as well as the earlier subnormal and upper-tail
+controls. The precision replay guard continues to refuse every previously
+refused case and also refuses disagreement with this probability-specific
+reduction for integrands in [0,1]. No new precision admission or change to
+structural-zero, signed expectation, empirical inverse or covariance rules.

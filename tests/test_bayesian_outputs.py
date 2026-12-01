@@ -15,6 +15,7 @@ from ffa_methods.bayesian_outputs import (
     require_weight_adequacy,
     sqrt_fraction,
     tail_effective_sample_size,
+    weighted_probability_mean,
     weighted_quantile,
 )
 from ffa_methods.contracts import EvidenceStatus, RunProvenance
@@ -576,6 +577,66 @@ def test_predictive_direct_upper_tail_retains_rounded_comparison_not_exact_inequ
     out = probability_outputs(p, 1.0, lambda x: TwoPointTailKernel(x[0]), interval_mass=0.8)
     assert out.expected_aep == 1.0 - target
     assert predictive_quantile(p, target, lambda x: TwoPointTailKernel(x[0]), direct_upper_tail=True) == 1.0
+
+
+class TwoPointCDFKernel(TwoPointTailKernel):
+    """Two atoms at a supplied lower location and 3, with a direct lower-tail mass."""
+
+    def __init__(self, mass: float, first: float) -> None:
+        super().__init__(1.0 - mass)
+        self.mass = mass
+        self.first = first
+
+    def cdf(self, discharge: float) -> float:
+        if discharge < self.first:
+            return 0.0
+        return self.mass if discharge < 3.0 else 1.0
+
+    def sf(self, discharge: float) -> float:
+        return 1.0 - self.cdf(discharge)
+
+    def ppf(self, non_exceedance_probability: float) -> float:
+        return self.first if non_exceedance_probability <= self.mass else 3.0
+
+    def isf(self, survival_probability: float) -> float:
+        return self.first if survival_probability >= 1.0 - self.mass else 3.0
+
+
+def test_tiny_probability_activation_cannot_reverse_a_normal_cdf_plateau() -> None:
+    unit = nextafter(0.0, 1.0)
+    second_mass = 0.25 + 5 * 2.0**-54
+    p = particles(
+        coords=("mass", "first"),
+        draws=((0.5, 1.0), (second_mass, 1.0), (unit, 2.0)),
+        log_weights=(0.0, 0.0, 0.0),
+    )
+    assert p.weights == (1.0 / 3.0,) * 3
+    target = 0.25 + 2 * 2.0**-54
+    normal_products = fsum((p.weights[0] * 0.5, p.weights[1] * second_mass))
+    exact_dot = sum(
+        (Fraction(w) * Fraction(x) for w, x in zip(p.weights, (0.5, second_mass, unit), strict=True)), Fraction(0)
+    )
+    assert normal_products == target
+    assert float(exact_dot) == 0.25 + 2.0**-54
+    # Whole-dot fallback on activation would decrease the CDF by one
+    # spacing although the third component has increased. Keep the normal
+    # rounded products and recover the exact tiny contribution instead.
+    for discharge in (1.0, 2.0):
+        out = probability_outputs(p, discharge, lambda x: TwoPointCDFKernel(x[0], x[1]), interval_mass=0.8)
+        assert out.expected_non_exceedance == target
+    assert predictive_quantile(p, target, lambda x: TwoPointCDFKernel(x[0], x[1])) == 1.0
+
+
+def test_probability_tiny_product_breaks_normal_sum_midpoint_tie() -> None:
+    unit = nextafter(0.0, 1.0)
+    weights = (1.0 / 3.0,) * 3
+    second_mass = 0.25 + 2 * 2.0**-54
+    # The two rounded normal products sum exactly to the midpoint above
+    # 0.25. A lost positive tiny product must move the final rounding up.
+    midpoint = Fraction(weights[0] * 0.5) + Fraction(weights[1] * second_mass)
+    assert midpoint == Fraction(0.25) + Fraction(1, 2**55)
+    assert weighted_probability_mean(weights, (0.5, second_mass, 0.0)) == 0.25
+    assert weighted_probability_mean(weights, (0.5, second_mass, unit)) == nextafter(0.25, inf)
 
 
 def test_predictive_component_ppf_rounds_below_requested_cdf() -> None:
