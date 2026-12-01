@@ -459,9 +459,7 @@ def _weighted_mean(particles: ImportanceParticles, values: tuple[float, ...]) ->
     # also change the shared primary estimate; do not certify the old sum
     # when the bounded exact-product recovery would return another value.
     if any(0 < abs(product) <= float_info.min for product in products):
-        exact = sum(
-            (Fraction(w) * Fraction(x) for w, x in zip(particles.weights, values, strict=True)), Fraction(0)
-        )
+        exact = sum((Fraction(w) * Fraction(x) for w, x in zip(particles.weights, values, strict=True)), Fraction(0))
         if float(exact) != estimate:
             msg = "weighted expectation replay differs under exact tiny-product recovery"
             raise PrecisionUnavailableError(msg)
