@@ -191,6 +191,20 @@ def check_gp_design_inverse(
     )
 
 
+def _component_period(survival: float, atom: float, *, positive_weight: bool) -> float:
+    if not isfinite(survival) or not 0 <= survival <= 1:
+        msg = "GP sampled survival is invalid"
+        raise PrecisionUnavailableError(msg)
+    if positive_weight and (survival == 0) != bool(atom):
+        msg = "GP sampled zero survival is not certified by the original-coordinate atom indicator"
+        raise PrecisionUnavailableError(msg)
+    period = inf if survival == 0 else 1 / survival
+    if positive_weight and survival > 0 and not isfinite(period):
+        msg = "finite GP component return period is not representable"
+        raise PrecisionUnavailableError(msg)
+    return period
+
+
 def _period_sample(
     model: ClassifiedAdditionalPosterior,
     particles: ImportanceParticles,
@@ -203,17 +217,7 @@ def _period_sample(
     periods: list[float] = []
     for draw, weight, atom in zip(particles.draws, particles.weights, atoms, strict=True):
         survival = model.kernel(draw).sf(reference.discharge)
-        if not isfinite(survival) or not 0 <= survival <= 1:
-            msg = "GP sampled survival is invalid"
-            raise PrecisionUnavailableError(msg)
-        if weight > 0 and (survival == 0) != bool(atom):
-            msg = "GP sampled zero survival is not certified by the original-coordinate atom indicator"
-            raise PrecisionUnavailableError(msg)
-        period = inf if survival == 0 else 1 / survival
-        if weight > 0 and survival > 0 and not isfinite(period):
-            msg = "finite GP component return period is not representable"
-            raise PrecisionUnavailableError(msg)
-        periods.append(period)
+        periods.append(_component_period(survival, atom, positive_weight=weight > 0))
     return weighted_quantile(tuple(periods), particles.weights, level), atoms
 
 
