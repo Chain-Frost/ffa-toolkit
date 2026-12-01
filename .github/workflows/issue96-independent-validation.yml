@@ -1,0 +1,33 @@
+name: Independent lognormal coordinate review (validation only)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    if: ${{ github.head_ref == 'validation/issue96-independent-windows311' && github.event.pull_request.draft }}
+    name: LN independent reference (validation only, Windows Python 3.11)
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          lfs: false
+      - uses: actions/checkout@v6
+        with:
+          ref: d095482ba42721715fd8bc6b7f7b379afac2c8c9
+          path: review-source
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install pinned review-only arithmetic and source dependencies
+        run: python -m pip install numpy==2.4.6 scipy==1.16.3 mpmath==1.3.0
+      - name: Independently compare frozen candidate and record defects
+        run: python validation/issue96_independent_review.py
