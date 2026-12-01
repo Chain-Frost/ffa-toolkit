@@ -438,7 +438,9 @@ def _precision_decimal(value: object) -> str:
     raise TypeError(msg)
 
 
-def _precision_attempt_record(attempt: Attempt, *, inverse: bool, period: bool) -> dict[str, object]:
+def _precision_attempt_record(
+    attempt: Attempt, *, inverse: bool, period: bool, gp_posterior: bool = False
+) -> dict[str, object]:
     record = cast(dict[str, object], asdict(attempt))
     for output in cast(tuple[dict[str, object], ...], record["outputs"]):
         if not inverse:
@@ -447,6 +449,10 @@ def _precision_attempt_record(attempt: Attempt, *, inverse: bool, period: bool) 
         if not period:
             del output["return_period_reference"]
             del output["return_period_endpoint_checks"]
+        if not gp_posterior:
+            del output["return_period_mass_check"]
+            del output["return_period_mass_estimate"]
+            del output["return_period_sample_infinite"]
     return record
 
 
@@ -466,6 +472,8 @@ def _precision_plan_record(plan: PrecisionPlan, *, versioned: bool) -> dict[str,
         del record["gp_probability_reference_controls"]
     if not plan.gp_predictive_inverse:
         del record["gp_predictive_inverse"]
+    if not plan.gp_posterior_inverse:
+        del record["gp_posterior_inverse"]
     if not versioned:
         del record["estimated_scale_reference_controls"]
     return record
@@ -499,7 +507,10 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "critical_value": audit.critical_value,
         "attempts": [
             _precision_attempt_record(
-                attempt, inverse=audit.plan.inverse_enabled, period=audit.plan.return_period_inverse
+                attempt,
+                inverse=audit.plan.inverse_enabled,
+                period=audit.plan.return_period_inverse or audit.plan.gp_posterior_inverse,
+                gp_posterior=audit.plan.gp_posterior_inverse,
             )
             for attempt in audit.attempts
         ],
@@ -513,13 +524,19 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     if audit.plan.gp_probability_reference_controls is not None:
         gp = audit.gp_probability_reference
         ledger["reference_schema"] = (
-            "ffa-precision-reference/8" if audit.plan.gp_predictive_inverse else "ffa-precision-reference/7"
+            "ffa-precision-reference/9"
+            if audit.plan.gp_posterior_inverse
+            else "ffa-precision-reference/8"
+            if audit.plan.gp_predictive_inverse
+            else "ffa-precision-reference/7"
         )
         reservation = audit.inverse_reference_reservation
         if reservation is not None:
             ledger["inverse_reference_reservation"] = asdict(reservation)
         ledger["deterministic_reference"] = {
-            "route": "gp_fixed_location_shape_predictive_inverse"
+            "route": "gp_fixed_location_shape_posterior_inverse"
+            if audit.plan.gp_posterior_inverse
+            else "gp_fixed_location_shape_predictive_inverse"
             if audit.plan.gp_predictive_inverse
             else "gp_fixed_location_shape_probability",
             "gp_probability": None if gp is None else asdict(gp),
@@ -604,7 +621,9 @@ def _reported_precision_state(result: AnalysisResult, index: int, value: object)
     if audit is None:
         return "not_assessed"
     state = audit.states[index].value
-    if state == "conditional_pass" and audit.attempts[0].outputs[index].estimate != value:
+    if state == "positive_infinity" or (
+        state == "conditional_pass" and audit.attempts[0].outputs[index].estimate != value
+    ):
         return "indeterminate_primary_estimate_mismatch"
     return state
 

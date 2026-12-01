@@ -57,7 +57,13 @@ from ffa_methods.fixed_scale_transforms import (
     fixed_scale_design_moment_reference,
     fixed_scale_log_design_offset_reference,
 )
-from ffa_methods.gp_precision_reference import GPInverseReference, GPProbabilityReference, gp_reference_cell_terms
+from ffa_methods.gp_precision_reference import (
+    GPDesignInverseReference,
+    GPInverseReference,
+    GPPeriodInverseReference,
+    GPProbabilityReference,
+    gp_reference_cell_terms,
+)
 from ffa_methods.importance_censor_reference import BoundFixedScaleReference, bound_fixed_scale_reference
 from ffa_methods.importance_estimated_reference import BoundEstimatedScaleReference, bound_estimated_scale_reference
 from ffa_methods.importance_ratio_envelope import RatioEnvelopeError, normalized_log_ratio_bound
@@ -102,6 +108,7 @@ class PrecisionState(StrEnum):
     CRITERIA_NOT_MET = "criteria_not_met"
     INDETERMINATE = "indeterminate"
     UNDEFINED = "undefined"
+    POSITIVE_INFINITY = "positive_infinity"
     EXECUTION_FAILED = "execution_failed"
 
 
@@ -240,6 +247,15 @@ def _request_reservation(
     )
 
 
+def _gp_posterior_reservation(request: PrecisionRequest) -> tuple[int, int, int]:
+    if request.meaning == _PERIOD_LIMIT:
+        # Finite endpoints and structural infinity mass always reserved.
+        return 24, 0, 6
+    if request.meaning in (_MEDIAN, _QUANTILE_LIMIT):
+        return 16, 0, 4
+    return _request_reservation(request, estimated=False, gp_predictive_inverse=True)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PrecisionPlan:
     """Predeclared primary and audit streams, resource and scientific policy."""
@@ -262,6 +278,7 @@ class PrecisionPlan:
     fixed_scale_moments: bool = False
     gp_probability_reference_controls: ReferenceControls | None = None
     gp_predictive_inverse: bool = False
+    gp_posterior_inverse: bool = False
 
     def __post_init__(self) -> None:
         self._check_reference_routes()
@@ -293,7 +310,12 @@ class PrecisionPlan:
             msg = "explicit feasible side-resolution criteria and log-ratio ceiling are required"
             raise ValueError(msg)
 
-    def _check_reference_routes(self) -> None:
+    def _check_gp_reference_routes(self) -> None:
+        if type(self.gp_posterior_inverse) is not bool or (
+            self.gp_posterior_inverse and not self.gp_predictive_inverse
+        ):
+            msg = "GP posterior inverse requires the explicit GP predictive inverse route"
+            raise ValueError(msg)
         if type(self.gp_predictive_inverse) is not bool or (
             self.gp_predictive_inverse and self.gp_probability_reference_controls is None
         ):
@@ -304,6 +326,9 @@ class PrecisionPlan:
         ):
             msg = "choose exactly one deterministic reference route"
             raise ValueError(msg)
+
+    def _check_reference_routes(self) -> None:
+        self._check_gp_reference_routes()
         if type(self.fixed_scale_inverse) is not bool or (
             self.fixed_scale_inverse and self.censored_reference_controls is None
         ):
@@ -361,7 +386,9 @@ class PrecisionPlan:
         # uses at most 2*64 bracket expansions + 64 search evaluations, plus
         # component PPFs and two fixed-point audit evaluations.
         costs = tuple(
-            _request_reservation(
+            _gp_posterior_reservation(item)
+            if self.gp_posterior_inverse
+            else _request_reservation(
                 item,
                 estimated=self.estimated_scale_reference_controls is not None,
                 fixed_scale_inverse=self.fixed_scale_inverse,
@@ -806,11 +833,15 @@ class OutputCheck:
         | EstimatedScalePredictiveReference
         | EstimatedScaleDesignReference
         | GPInverseReference
+        | GPDesignInverseReference
         | None
     ) = None
     inverse_endpoint_checks: tuple[InverseEndpointCheck, ...] = ()
-    return_period_reference: ReturnPeriodInverseReference | None = None
+    return_period_reference: ReturnPeriodInverseReference | GPPeriodInverseReference | None = None
     return_period_endpoint_checks: tuple[ReturnPeriodEndpointCheck, ...] = ()
+    return_period_mass_check: ScalarCheck | None = None
+    return_period_mass_estimate: float | None = None
+    return_period_sample_infinite: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1498,7 +1529,7 @@ def _audit_bounded_inverse(
     estimate: float | None = None
     window = primary.window if primary is not None else None
     reference = primary.inverse_reference if primary is not None else None
-    if isinstance(reference, GPInverseReference):
+    if isinstance(reference, (GPInverseReference, GPDesignInverseReference)):
         msg = "GP inverse reference cannot be reused for a lognormal audit"
         raise TypeError(msg)
     checks: list[ScalarCheck] = []
@@ -1603,6 +1634,9 @@ def _audit_period_inverse(
     estimate: float | None = None
     window = primary.window if primary is not None else None
     reference = primary.return_period_reference if primary is not None else None
+    if isinstance(reference, GPPeriodInverseReference):
+        msg = "GP return-period reference cannot be reused for a lognormal audit"
+        raise TypeError(msg)
     checks: list[ScalarCheck] = []
     endpoints: list[ReturnPeriodEndpointCheck] = []
     try:
@@ -2227,7 +2261,15 @@ class PrecisionAudit:
             controls = self.plan.gp_probability_reference_controls
             if not self.plan.gp_predictive_inverse or controls is None:
                 return None
-            terms = sum(2 if request.meaning == _PREDICTIVE else 1 for request in self.requests)
+            terms = sum(
+                3
+                if request.meaning == _PERIOD_LIMIT and self.plan.gp_posterior_inverse
+                else 2
+                if request.meaning == _PREDICTIVE
+                or (self.plan.gp_posterior_inverse and request.meaning in (_MEDIAN, _QUANTILE_LIMIT))
+                else 1
+                for request in self.requests
+            )
             return InverseReferenceReservation(
                 controls.cells, gp_reference_cell_terms(controls, len(self.model.series.annual), terms)
             )
@@ -2284,6 +2326,8 @@ def _aggregate(states: tuple[PrecisionState, ...]) -> PrecisionState:
     ):
         if state in states:
             return state
+    if PrecisionState.POSITIVE_INFINITY in states:
+        return PrecisionState.POSITIVE_INFINITY
     return PrecisionState.CONDITIONAL_PASS
 
 

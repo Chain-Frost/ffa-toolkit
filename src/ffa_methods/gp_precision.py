@@ -8,6 +8,7 @@ from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantil
 from ffa_methods.censored_reference import CensoredReferenceError, ReferenceBounds
 from ffa_methods.contracts import EvidenceStatus, ResultMeaning, RunProvenance
 from ffa_methods.family_posterior import PosteriorFamily
+from ffa_methods.gp_indicator_precision import check_gp_design_inverse, check_gp_period_inverse
 from ffa_methods.gp_precision_reference import (
     GPInverseEndpoint,
     GPInverseReference,
@@ -52,10 +53,14 @@ def gp_probability_request(request: PrecisionRequest) -> GPProbabilityRequest:
 
 
 _PREDICTIVE = ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE
+_DESIGN = frozenset((ResultMeaning.POSTERIOR_MEDIAN_QUANTILE, ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT))
+_PERIOD_LIMIT = ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT
 
 
-def validate_gp_precision_request(request: PrecisionRequest, *, predictive: bool) -> None:
+def validate_gp_precision_request(request: PrecisionRequest, *, predictive: bool, posterior: bool = False) -> None:
     if predictive and request.meaning == _PREDICTIVE:
+        return
+    if posterior and (request.meaning in _DESIGN or request.meaning == _PERIOD_LIMIT):
         return
     gp_probability_request(request)
 
@@ -270,8 +275,17 @@ def _check_request(
     *,
     is_primary: bool,
 ) -> OutputCheck:
-    if request.meaning == _PREDICTIVE and prepared is not None:
-        return _check_inverse(model, particles, request, prepared, plan, critical, primary, is_primary=is_primary)
+    if prepared is not None:
+        if request.meaning == _PREDICTIVE:
+            return _check_inverse(model, particles, request, prepared, plan, critical, primary, is_primary=is_primary)
+        if request.meaning in _DESIGN:
+            return check_gp_design_inverse(
+                model, particles, request, prepared, plan, critical, primary, is_primary=is_primary
+            )
+        if request.meaning == _PERIOD_LIMIT:
+            return check_gp_period_inverse(
+                model, particles, request, prepared, plan, critical, primary, is_primary=is_primary
+            )
     identity = gp_probability_request(request)
     bounds = next(value.bounds for value in reference.values if value.request == identity)
     return _check(model, particles, request, bounds, plan, critical, primary, is_primary=is_primary)
@@ -353,12 +367,15 @@ def audit_gp_probability_precision(
         raise ValueError(msg)
     reserved, critical = plan.preflight(requests)
     for request in requests:
-        validate_gp_precision_request(request, predictive=plan.gp_predictive_inverse)
+        validate_gp_precision_request(
+            request, predictive=plan.gp_predictive_inverse, posterior=plan.gp_posterior_inverse
+        )
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
         msg = "GP precision output identities must be unique regardless of tolerance"
         raise ValueError(msg)
-    identities = tuple(gp_probability_request(request) for request in requests if request.meaning != _PREDICTIVE)
-    inverse_count = sum(request.meaning == _PREDICTIVE for request in requests)
+    identities = tuple(gp_probability_request(request) for request in requests if request.meaning in _PROBABILITIES)
+    inverse_count = sum(request.meaning == _PREDICTIVE or request.meaning in _DESIGN for request in requests)
+    period_count = sum(request.meaning == _PERIOD_LIMIT for request in requests)
     proposal = ExplicitNormalProposal(
         coordinates=model.coordinates,
         means=model.prior.means,
@@ -370,8 +387,10 @@ def audit_gp_probability_precision(
     reason: str | None = None
     try:
         controls = replace(controls, maximum_log_ratio=min(controls.maximum_log_ratio, plan.maximum_log_ratio))
-        if inverse_count:
-            prepared = prepare_gp_inverse_reference(model, controls, identities, inverse_count=inverse_count)
+        if inverse_count or period_count:
+            prepared = prepare_gp_inverse_reference(
+                model, controls, identities, inverse_count=inverse_count, period_count=period_count
+            )
             reference = prepared.reference
         else:
             reference = gp_probability_reference(model, controls, identities)

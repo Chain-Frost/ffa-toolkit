@@ -4,10 +4,14 @@ The real-valued model is evaluated on the exact stored binary64 inputs.
 No production GP probability or density routine is used.
 """
 
+from __future__ import annotations
+
 from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException
+from fractions import Fraction
 from math import isfinite
+from typing import Literal
 
 from ffa_methods.additional_posterior import ClassifiedAdditionalPosterior
 from ffa_methods.censored_reference import (
@@ -66,6 +70,130 @@ class GPInverseEndpoint:
 class GPInverseReference:
     survival: bool
     endpoints: tuple[GPInverseEndpoint, GPInverseEndpoint]
+
+
+@dataclass(frozen=True, slots=True)
+class GPIndicator:
+    """Directed event in the exact stored log-scale coordinate."""
+
+    threshold: ReferenceBounds | None
+    relation: Literal["le", "lt", "ge", "gt"]
+    constant: bool | None = None
+
+    def bounds(self, eta: ReferenceBounds) -> ReferenceBounds:
+        if self.constant is not None:
+            return _point(int(self.constant))
+        threshold = self.threshold
+        if threshold is None:
+            msg = "GP indicator threshold is unavailable"
+            raise CensoredReferenceError(msg)
+        if self.relation == "le":
+            yes, no = eta.upper <= threshold.lower, eta.lower > threshold.upper
+        elif self.relation == "lt":
+            yes, no = eta.upper < threshold.lower, eta.lower >= threshold.upper
+        elif self.relation == "ge":
+            yes, no = eta.lower >= threshold.upper, eta.upper < threshold.lower
+        else:
+            yes, no = eta.lower > threshold.upper, eta.upper <= threshold.lower
+        if yes:
+            return _ONE
+        if no:
+            return _ZERO
+        return ReferenceBounds(Decimal(0), Decimal(1))
+
+
+@dataclass(frozen=True, slots=True)
+class GPIndicatorValue:
+    indicator: GPIndicator
+    probability: ReferenceBounds
+
+
+@dataclass(frozen=True, slots=True)
+class GPIndicatorEndpoint:
+    value: float
+    indicator: GPIndicator
+    probability: ReferenceBounds
+
+
+@dataclass(frozen=True, slots=True)
+class GPDesignInverseReference:
+    survival: bool
+    design_non_exceedance: float
+    endpoints: tuple[GPIndicatorEndpoint, GPIndicatorEndpoint]
+
+
+@dataclass(frozen=True, slots=True)
+class GPPeriodInverseReference:
+    discharge: float
+    survival: bool
+    infinity_mass: GPIndicatorValue
+    classification: Literal["finite", "positive_infinity", "indeterminate", "constant_one"]
+    endpoints: tuple[GPIndicatorEndpoint, ...] = ()
+
+
+def _coefficient(a: _Arithmetic, intensity: ReferenceBounds, shape: ReferenceBounds) -> ReferenceBounds:
+    if shape.lower == 0:
+        return intensity
+    result = a.div(a.sub(a.exp(a.mul(shape, intensity)), _ONE), shape)
+    if result.lower <= 0:
+        msg = "GP inverse coefficient enclosure is not strictly positive"
+        raise CensoredReferenceError(msg)
+    return result
+
+
+def _threshold(a: _Arithmetic, gp: _GP, discharge: float, intensity: ReferenceBounds) -> ReferenceBounds:
+    distance = a.sub(_point(discharge), _point(gp.location))
+    if distance.lower <= 0:
+        msg = "GP indicator requires discharge strictly above the fixed location"
+        raise CensoredReferenceError(msg)
+    return a.ln(a.div(distance, _coefficient(a, intensity, gp.shape)))
+
+
+def _design_indicator(gp: _GP, discharge: float, probability: float, *, survival: bool) -> GPIndicator:
+    a = _Arithmetic()
+    intensity = a.sub(_ZERO, a.ln(a.sub(_ONE, _point(probability))))
+    return GPIndicator(_threshold(a, gp, discharge, intensity), "gt" if survival else "le")
+
+
+def _period_indicator(gp: _GP, discharge: float, period: float, *, survival: bool) -> GPIndicator:
+    a = _Arithmetic()
+    if not isfinite(period) or period <= 1:
+        msg = "GP finite return-period inverse endpoint must exceed one year"
+        raise CensoredReferenceError(msg)
+    return GPIndicator(_threshold(a, gp, discharge, a.ln(_point(period))), "lt" if survival else "ge")
+
+
+def _infinity_indicator(model: ClassifiedAdditionalPosterior, gp: _GP, discharge: float) -> GPIndicator:
+    if gp.shape.lower >= 0 or discharge <= gp.location:
+        return GPIndicator(None, "le", False)
+    # On posterior support an exact or right/interval-censored lower bound
+    # must be strictly interior. If one such flow is >= q, the atom is
+    # structurally absent. Missing, excluded and left-censored rows impose
+    # no lower bound on the upper endpoint.
+    for row in model.series.annual:
+        bound = (
+            row.value
+            if row.kind == ObservationKind.EXACT
+            else row.lower_bound
+            if row.kind in (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            else None
+        )
+        if bound is not None and bound >= discharge:
+            return GPIndicator(None, "le", False)
+    a = _Arithmetic()
+    distance = a.sub(_point(discharge), _point(gp.location))
+    threshold = a.ln(a.mul(a.sub(_ZERO, gp.shape), distance))
+    return GPIndicator(threshold, "le")
+
+
+def classify_gp_period(mass: ReferenceBounds, level: float) -> Literal["finite", "positive_infinity", "indeterminate"]:
+    """Compare with the exact complement of the encoded posterior level."""
+    target = 1 - Fraction(level)
+    if Fraction(mass.lower) > target:
+        return "positive_infinity"
+    if Fraction(mass.upper) < target:
+        return "finite"
+    return "indeterminate"
 
 
 def _power(a: _Arithmetic, base: ReferenceBounds, exponent: ReferenceBounds) -> ReferenceBounds:
@@ -183,6 +311,7 @@ def _reserve(model: ClassifiedAdditionalPosterior, controls: ReferenceControls, 
 class _Cell:
     scale: ReferenceBounds
     weighted: ReferenceBounds
+    eta: ReferenceBounds
 
 
 def _cells(
@@ -195,9 +324,10 @@ def _cells(
     for i in range(-half, half):
         z = a.mul(ReferenceBounds(Decimal(i), Decimal(i + 1)), width)
         mass = a.mul(a.phi(z), width)
-        scale = a.exp(a.add(mean, a.mul(sd, z)))
+        eta = a.add(mean, a.mul(sd, z))
+        scale = a.exp(eta)
         weighted = a.mul(mass, _likelihood(a, gp, model, scale))
-        yield _Cell(scale, weighted)
+        yield _Cell(scale, weighted, eta)
 
 
 def _accumulate(
@@ -286,6 +416,76 @@ class PreparedGPInverseReference:
             raise CensoredReferenceError(msg) from exc
         return GPInverseReference(survival, (endpoints[0], endpoints[1]))
 
+    def indicator_value(self, indicator: GPIndicator) -> GPIndicatorValue:
+        if indicator.constant is not None:
+            return GPIndicatorValue(indicator, _point(int(indicator.constant)))
+        try:
+            a = _Arithmetic()
+            numerator = _ZERO
+            for cell in self._partition:
+                numerator = a.add(numerator, a.mul(cell.weighted, indicator.bounds(cell.eta)))
+            omitted = ReferenceBounds(Decimal(0), self.reference.omitted_mass.upper)
+            value = _probability(a.div(a.add(numerator, omitted), self.reference.normalizer))
+        except DecimalException as exc:
+            msg = "GP indicator reference arithmetic could not resolve the declared model"
+            raise CensoredReferenceError(msg) from exc
+        return GPIndicatorValue(indicator, value)
+
+    def design_endpoints(
+        self, lower: float, upper: float, probability: float, *, survival: bool
+    ) -> GPDesignInverseReference:
+        if not self._gp.location < lower < upper or not isfinite(upper):
+            msg = "GP design inverse window must lie strictly above the fixed location"
+            raise CensoredReferenceError(msg)
+        try:
+            left = self.indicator_value(_design_indicator(self._gp, lower, probability, survival=survival))
+            right = self.indicator_value(_design_indicator(self._gp, upper, probability, survival=survival))
+        except DecimalException as exc:
+            msg = "GP design indicator threshold is unresolved"
+            raise CensoredReferenceError(msg) from exc
+        return GPDesignInverseReference(
+            survival,
+            probability,
+            (
+                GPIndicatorEndpoint(lower, left.indicator, left.probability),
+                GPIndicatorEndpoint(upper, right.indicator, right.probability),
+            ),
+        )
+
+    def period_mass(
+        self, model: ClassifiedAdditionalPosterior, discharge: float, level: float
+    ) -> GPPeriodInverseReference:
+        try:
+            mass = self.indicator_value(_infinity_indicator(model, self._gp, discharge))
+        except DecimalException as exc:
+            msg = "GP infinity-mass threshold is unresolved"
+            raise CensoredReferenceError(msg) from exc
+        classification = (
+            "constant_one" if discharge <= self._gp.location else classify_gp_period(mass.probability, level)
+        )
+        return GPPeriodInverseReference(discharge, level > 0.5, mass, classification)
+
+    def period_endpoints(
+        self, reference: GPPeriodInverseReference, lower: float, upper: float
+    ) -> tuple[GPIndicatorEndpoint, GPIndicatorEndpoint]:
+        if reference.classification != "finite" or not 1 < lower < upper or not isfinite(upper):
+            msg = "GP finite return-period inverse window must lie strictly above one year"
+            raise CensoredReferenceError(msg)
+        try:
+            left = self.indicator_value(
+                _period_indicator(self._gp, reference.discharge, lower, survival=reference.survival)
+            )
+            right = self.indicator_value(
+                _period_indicator(self._gp, reference.discharge, upper, survival=reference.survival)
+            )
+        except DecimalException as exc:
+            msg = "GP return-period indicator threshold is unresolved"
+            raise CensoredReferenceError(msg) from exc
+        return (
+            GPIndicatorEndpoint(lower, left.indicator, left.probability),
+            GPIndicatorEndpoint(upper, right.indicator, right.probability),
+        )
+
 
 def prepare_gp_inverse_reference(
     model: ClassifiedAdditionalPosterior,
@@ -293,6 +493,7 @@ def prepare_gp_inverse_reference(
     requests: tuple[GPProbabilityRequest, ...],
     *,
     inverse_count: int,
+    period_count: int = 0,
 ) -> PreparedGPInverseReference:
     """Reserve all endpoint work before the first sampler attempt.
 
@@ -303,10 +504,16 @@ def prepare_gp_inverse_reference(
     if model.family != PosteriorFamily.GP or location is None or shape is None:
         msg = "GP reference requires the fixed-location/fixed-shape annual-maximum model"
         raise CensoredReferenceError(msg)
-    if inverse_count < 1 or len(set(requests)) != len(requests):
+    if (
+        type(inverse_count) is not int
+        or type(period_count) is not int
+        or min(inverse_count, period_count) < 0
+        or inverse_count + period_count < 1
+        or len(set(requests)) != len(requests)
+    ):
         msg = "GP inverse reference requires reserved inverse pairs and unique scalar requests"
         raise CensoredReferenceError(msg)
-    terms = _reserve(model, controls, len(requests) + 2 * inverse_count)
+    terms = _reserve(model, controls, len(requests) + 2 * inverse_count + 3 * period_count)
     gp = _GP(location, _point(shape))
     try:
         a = _Arithmetic()
