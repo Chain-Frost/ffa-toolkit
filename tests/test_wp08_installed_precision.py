@@ -28,18 +28,19 @@ def test_withdrawn_reference_mode_rejected_for_fixed_scale() -> None:
 
 def test_withdrawn_reference_cli_does_not_publish(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     output = tmp_path / "report"
-    status = main(
-        [
-            "fit",
-            "--ams",
-            str(EXAMPLES / "bayesian-precision-ams.csv"),
-            "--settings",
-            str(EXAMPLES / "bayesian-precision-settings.json"),
-            "--output",
-            str(output),
-        ]
-    )
-    assert status == 2
+    with pytest.raises(SystemExit) as caught:
+        main(
+            [
+                "fit",
+                "--ams",
+                str(EXAMPLES / "bayesian-precision-ams.csv"),
+                "--settings",
+                str(EXAMPLES / "bayesian-precision-settings.json"),
+                "--output",
+                str(output),
+            ]
+        )
+    assert caught.value.code == 2
     assert not output.exists()
     assert "fixed_budget_reference/1 precision mode has been withdrawn" in capsys.readouterr().err
 
