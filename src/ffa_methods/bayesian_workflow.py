@@ -424,7 +424,9 @@ def _precision(
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    gp_controls, gp_predictive_inverse = _gp_reference_controls(v["reference_controls"], maximum_log_ratio) if gp else (None, False)
+    gp_controls, gp_predictive_inverse = (
+        _gp_reference_controls(v["reference_controls"], maximum_log_ratio) if gp else (None, False)
+    )
     (
         fixed_controls,
         estimated_controls,

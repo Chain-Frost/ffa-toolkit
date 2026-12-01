@@ -802,7 +802,11 @@ class OutputCheck:
     integration_interval: Bounds | None = None
     reference_interval: ReferenceBounds | None = None
     inverse_reference: (
-        FixedScaleInverseReference | EstimatedScalePredictiveReference | EstimatedScaleDesignReference | GPInverseReference | None
+        FixedScaleInverseReference
+        | EstimatedScalePredictiveReference
+        | EstimatedScaleDesignReference
+        | GPInverseReference
+        | None
     ) = None
     inverse_endpoint_checks: tuple[InverseEndpointCheck, ...] = ()
     return_period_reference: ReturnPeriodInverseReference | None = None
@@ -1496,7 +1500,7 @@ def _audit_bounded_inverse(
     reference = primary.inverse_reference if primary is not None else None
     if isinstance(reference, GPInverseReference):
         msg = "GP inverse reference cannot be reused for a lognormal audit"
-        raise ValueError(msg)
+        raise TypeError(msg)
     checks: list[ScalarCheck] = []
     endpoint_checks: list[InverseEndpointCheck] = []
     try:

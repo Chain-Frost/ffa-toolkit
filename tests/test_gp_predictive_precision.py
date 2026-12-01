@@ -3,12 +3,15 @@
 import json
 from dataclasses import replace
 from decimal import Decimal
+from math import inf
 from pathlib import Path
 from statistics import NormalDist
 from typing import cast
+from unittest.mock import Mock
 
 import pytest
 
+from ffa_methods import gp_precision
 from ffa_methods.bayesian_workflow import _additional_model  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.censored_reference import CensoredReferenceError, ReferenceControls
 from ffa_methods.contracts import ResultMeaning
@@ -87,9 +90,13 @@ def test_installed_gp_inverse(negative: bool) -> None:
     assert reservation.cell_terms == (139264 if negative else 311296)
     assert audit.gp_probability_reference is not None
     assert audit.gp_probability_reference.reserved_cell_terms == reservation.cell_terms
-    reference_quantiles = (4.02903362704387158043164153505969548810228898,) if negative else (
-        1.45918363782688346807055206219763731016352753,
-        16.8155870674174940325936002008820197733622326,
+    reference_quantiles = (
+        (4.02903362704387158043164153505969548810228898,)
+        if negative
+        else (
+            1.45918363782688346807055206219763731016352753,
+            16.8155870674174940325936002008820197733622326,
+        )
     )
     for index, expected in enumerate(reference_quantiles):
         primary = audit.attempts[0].outputs[index]
@@ -99,18 +106,20 @@ def test_installed_gp_inverse(negative: bool) -> None:
         assert isinstance(reference, GPInverseReference)
         probability = primary.request.inverse_level
         assert reference.survival == (probability > 0.5)
-        target = Decimal(1 - probability if reference.survival else probability)  # noqa: FURB164
+        target = Decimal(1 - probability if reference.survival else probability)
         for replicate in audit.attempts[1:]:
             check = replicate.outputs[index]
             assert check.inverse_reference == reference
             assert len(check.inverse_endpoint_checks) == 2
-            assert check.estimate is not None and primary.window.contains(check.estimate)
+            assert check.estimate is not None
+            assert primary.window.contains(check.estimate)
             for endpoint, endpoint_check in zip(reference.endpoints, check.inverse_endpoint_checks, strict=True):
                 scalar = endpoint_check.scalar_check
-                assert scalar is not None and scalar.interval is not None
+                assert scalar is not None
+                assert scalar.interval is not None
                 assert scalar.reference == endpoint.probability
-                assert Decimal(scalar.interval.lower) <= endpoint.probability.lower  # noqa: FURB164
-                assert endpoint.probability.upper <= Decimal(scalar.interval.upper)  # noqa: FURB164
+                assert Decimal(scalar.interval.lower) <= endpoint.probability.lower
+                assert endpoint.probability.upper <= Decimal(scalar.interval.upper)
             left, right = reference.endpoints
             if reference.survival:
                 assert left.probability.lower > target > right.probability.upper
@@ -150,9 +159,7 @@ def test_reference_partition_mixed_scalar_and_inverse() -> None:
     assert endpoints.endpoints[1].probability.contains(Decimal("0.00914088193351707826336221329147749488"))
     assert prepared.reference.reserved_cell_terms == 27648
     with pytest.raises(CensoredReferenceError, match="cell-term"):
-        prepare_gp_inverse_reference(
-            model, replace(controls, maximum_cell_terms=27647), (scalar,), inverse_count=1
-        )
+        prepare_gp_inverse_reference(model, replace(controls, maximum_cell_terms=27647), (scalar,), inverse_count=1)
     with pytest.raises(CensoredReferenceError, match="strictly above"):
         prepared.endpoints(1.0, 2.0, survival=False)
 
@@ -206,3 +213,27 @@ def test_gp_inverse_primary_window_refusal_retains_schedule() -> None:
     assert audit.attempts[0].outputs[0].inverse_reference is None
     assert "strictly above" in (audit.attempts[0].outputs[0].reason or "")
     assert all(attempt.outputs[0].state == PrecisionState.INDETERMINATE for attempt in audit.attempts)
+
+
+@pytest.mark.parametrize("bad", [inf, float("nan"), 0.0])
+def test_gp_inverse_nonfinite_or_nonpositive_sample_refuses(bad: float, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw, settings = _settings()
+    sampling = cast(dict[str, object], settings["sampling"])
+    sampling.update(draw_count=80, minimum_effective_size=10, maximum_single_weight=0.2)
+    outputs = cast(dict[str, object], settings["outputs"])
+    outputs["non_exceedance_probabilities"] = [0.2]
+    precision = cast(dict[str, object], settings["precision"])
+    precision["requests"] = [_request(0.2, 0.025)]
+    ref = cast(dict[str, object], precision["reference_controls"])
+    ref.update(extent=8, dyadic_level=4, maximum_cells=256, maximum_cell_terms=4352)
+    # Fault injection is confined to the audit inverse. The independent
+    # report sampler and reference partition still execute.
+    monkeypatch.setattr(gp_precision, "predictive_quantile", Mock(return_value=bad))
+    result, meta = calculate_from_bytes(raw, json.dumps(settings).encode())
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.completed_count == 3
+    assert audit.state == PrecisionState.INDETERMINATE
+    assert all(attempt.outputs[0].estimate is None for attempt in audit.attempts)
+    doc = report_document(result, settings=meta)
+    json.dumps(doc, allow_nan=False)
