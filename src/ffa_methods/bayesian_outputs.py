@@ -6,6 +6,7 @@ composition component, not a complete FLIKE-compatible fitting workflow.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from math import exp, fsum, inf, isfinite, log, log10, sqrt
 from struct import pack, unpack
 from sys import float_info
@@ -391,6 +392,21 @@ def _invert_mixture(
     return _float_from_ordered_key(high_key)
 
 
+def _mean_of_quantiles(weights: tuple[float, ...], quantiles: tuple[float, ...]) -> float:
+    """Retain the ordinary reduction, recovering rounded tiny products exactly."""
+    products = tuple(w * q for w, q in zip(weights, quantiles, strict=True))
+    # A nonzero exact product may round to zero, a subnormal or the least
+    # normal. Summing the rounded products cannot recover the lost mass.
+    # Use the original finite binary64 inputs, not their rounded products.
+    if any(
+        abs(product) <= float_info.min and weight != 0 and quantile != 0
+        for product, weight, quantile in zip(products, weights, quantiles, strict=True)
+    ):
+        exact = sum((Fraction(w) * Fraction(q) for w, q in zip(weights, quantiles, strict=True)), Fraction(0))
+        return float(exact)
+    return fsum(products)
+
+
 def quantile_outputs(
     particles: ImportanceParticles,
     non_exceedance: float,
@@ -428,9 +444,7 @@ def quantile_outputs(
     return QuantileOutputs(
         non_exceedance=non_exceedance,
         at_expected_parameters=at_expected,
-        mean_of_quantiles=(
-            fsum(w * q for w, q in zip(weights, quantiles, strict=True)) if mean_undefined_reason is None else None
-        ),
+        mean_of_quantiles=_mean_of_quantiles(weights, quantiles) if mean_undefined_reason is None else None,
         median_of_quantiles=weighted_quantile(quantiles, weights, 0.5),
         predictive_quantile=_invert_mixture(
             non_exceedance, kernels, weights, quantiles, direct_upper_tail=direct_upper_tail

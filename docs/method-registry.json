@@ -450,6 +450,7 @@
       "validation_required": [
         "Distinct nonlinear estimands",
         "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
+        "Posterior raw-quantile means recover nonzero products rounded at or below the smallest normal through exact stored-weight dyadic accumulation; broader reduction accuracy remains issue #120",
         "Natural-log parameter versus base-10 output-moment conventions",
         "Expected-probability/return-period correspondence",
         "Grid, interval level and bounds checked against each report",

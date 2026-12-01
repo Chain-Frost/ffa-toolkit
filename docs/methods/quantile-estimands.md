@@ -29,6 +29,22 @@ common power-of-two unit. At probabilities zero and one, the result is the extre
 positive mass. This rule also applies to an infinite return period and to draws tied at the same value.
 The predictive quantile uses the separate mixture inverse described above.
 
+For an admitted finite posterior raw-quantile mean, sum the supplied normalized
+binary64 weights times their stored component quantiles; do not renormalize the
+weights during output reduction. A nonzero exact product may round to zero or
+lose subnormal bits before a floating sum. Issue #120 retains the ordinary
+rounded-product `fsum` route when no nonzero product rounds at or below the
+smallest normal binary64 value. Otherwise the raw-mean calculation sums the
+original dyadic products exactly and rounds the complete sum once to binary64.
+This recovers representable means such as two equal weights on two least
+positive subnormal quantiles, while allowing a genuinely unrepresentable
+half-minimum mean to round to zero. It does not establish population-moment
+existence, alter the omission of undefined means, or certify ordinary
+cancellation errors. Parameter/covariance/log-moment reductions, predictive
+mixture predicates, direct probability outputs and precision-audit checks
+retain their existing arithmetic and refusal rules pending their separate
+affected-route assessment under #120. No native reporting rule is inferred.
+
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 
 The current CLI cannot fit source files; formatter output is always explicitly **not legacy-qualified** even when supplied provenance calls a case “qualified”. The RMC ModeCurve comparison-side interpretation does not establish historical Flike target estimands. Historical/censored plots require actual exposure and ARR §2.6.2, not re-ranking only uncensored years.

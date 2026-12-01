@@ -1,6 +1,6 @@
 """Synthetic, independently calculable WP06 weighted-estimand verification."""
 
-from math import exp, expm1, inf, isclose, log, log1p, log10, nextafter, pi, sqrt
+from math import exp, expm1, fsum, inf, isclose, log, log1p, log10, nextafter, pi, sqrt
 from statistics import NormalDist
 
 import pytest
@@ -293,6 +293,56 @@ class PointMassKernel:
 
     def isf(self, survival_probability: float) -> float:  # noqa: ARG002 - kernel protocol
         return self.location
+
+
+@pytest.mark.parametrize(
+    ("multiples", "log_weights", "expected_multiple"),
+    [
+        ((1, 1), (0.0, 0.0), 1),
+        ((3, 3), (0.0, 0.0), 3),
+        ((1, 0), (0.0, 0.0), 0),
+        ((1, 2), (0.0, 0.0), 2),
+        ((1, 1, 9), (0.0, 0.0, -inf), 1),
+        ((-1, 3), (0.0, 0.0), 1),
+        ((-3, 1), (0.0, 0.0), -1),
+        ((-3, 3), (0.0, 0.0), 0),
+    ],
+)
+def test_raw_quantile_mean_recovers_tiny_products(
+    multiples: tuple[int, ...], log_weights: tuple[float, ...], expected_multiple: int
+) -> None:
+    unit = nextafter(0.0, 1.0)
+    draws = tuple((multiple * unit,) for multiple in multiples)
+    p = particles(draws=draws, log_weights=log_weights)
+    # Every positive weight is exactly one half. The exact answer is half
+    # the signed sum of the included integer multiples, rounded to even.
+    assert tuple(w for w in p.weights if w > 0) == (0.5, 0.5)
+    result = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
+    assert result.mean_of_quantiles == expected_multiple * unit
+    # A finite empirical mean does not override a population-moment refusal.
+    undefined = quantile_outputs(
+        p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8, mean_undefined_reason="synthetic refusal"
+    )
+    assert undefined.mean_of_quantiles is None
+    assert undefined.mean_undefined_reason == "synthetic refusal"
+
+
+def test_raw_quantile_mean_preserves_ordinary_rounded_product_path() -> None:
+    p = particles(draws=((1.3,), (2.7,), (5.1,)), log_weights=(log(3.0), log(2.0), 0.0))
+    expected = fsum(w * draw[0] for w, draw in zip(p.weights, p.draws, strict=True))
+    out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
+    assert out.mean_of_quantiles == expected
+
+
+def test_raw_quantile_mean_preserves_smallest_normal_boundary() -> None:
+    # Both half-products round into the subnormal range. The exact sum
+    # is the predecessor of the smallest normal, not the smallest normal.
+    unit = nextafter(0.0, 1.0)
+    value = nextafter(float.fromhex("0x1p-1022"), 0.0)
+    p = particles(draws=((value,), (value,)), log_weights=(0.0, 0.0))
+    assert fsum(w * value for w in p.weights) == value + unit
+    out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
+    assert out.mean_of_quantiles == value
 
 
 class BadCDFKernel(ExponentialKernel):
