@@ -52,6 +52,7 @@ from ffa_methods.family_posterior import (
     execute_estimated_scale_posterior,
     execute_fixed_family_posterior,
 )
+from ffa_methods.gp_precision import audit_gp_probability_precision, gp_probability_request
 from ffa_methods.importance_precision import PrecisionAudit, PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
 from ffa_methods.importance_sampling import (
@@ -369,7 +370,13 @@ def _reference_controls(
 
 
 def _precision(
-    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool, censored: bool
+    raw: object,
+    sampling: ExplicitSamplingControls,
+    outputs: OutputSettings,
+    *,
+    fixed: bool,
+    censored: bool,
+    gp: bool = False,
 ) -> AuditSettings | None:
     if raw == {"mode": "not_assessed"}:
         return None
@@ -388,6 +395,9 @@ def _precision(
         }
     )
     reference_mode = isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == REFERENCE_PRECISION_MODE
+    if gp and not reference_mode:
+        msg = "GP precision must be not_assessed or fixed_budget_reference/1"
+        raise ValueError(msg)
     if reference_mode:
         keys = keys | {"reference_controls"}
     v = _object(cast(object, raw), keys, name="precision")
@@ -395,6 +405,23 @@ def _precision(
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
+    gp_controls = None
+    if gp:
+        ref = _object(
+            v["reference_controls"],
+            frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
+            name="GP deterministic reference controls",
+        )
+        if ref["route"] != "gp_fixed_location_shape_probability":
+            msg = "GP precision requires gp_fixed_location_shape_probability"
+            raise ValueError(msg)
+        gp_controls = ReferenceControls(
+            extent=_integer(ref["extent"], name="reference extent"),
+            dyadic_level=_integer(ref["dyadic_level"], name="reference dyadic_level"),
+            maximum_cells=_integer(ref["maximum_cells"], name="reference maximum_cells"),
+            maximum_cell_terms=_integer(ref["maximum_cell_terms"], name="reference maximum_cell_terms"),
+            maximum_log_ratio=maximum_log_ratio,
+        )
     (
         fixed_controls,
         estimated_controls,
@@ -407,13 +434,16 @@ def _precision(
         _reference_controls(
             v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
         )
-        if reference_mode
+        if reference_mode and not gp
         else (None, None, False, False, False, False, False)
     )
     requests = tuple(
         _precision_request(item, outputs, allow_location_mean=fixed or estimated_controls is not None)
         for item in _items(v["requests"], name="precision requests")
     )
+    if gp:
+        for request in requests:
+            gp_probability_request(request)
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
         msg = "precision output identities must be unique, regardless of tolerance"
         raise ValueError(msg)
@@ -439,6 +469,7 @@ def _precision(
         estimated_scale_inverse=estimated_scale_inverse,
         return_period_inverse=return_period_inverse,
         fixed_scale_moments=fixed_scale_moments,
+        gp_probability_reference_controls=gp_controls,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)
@@ -953,16 +984,32 @@ def _calculate_additional(
     if prop["law"] != "supplied_prior" or _number(prop["gamma"], name="proposal gamma") != 1.0:
         msg = "this binding requires the explicitly supplied prior proposal with gamma=1"
         raise ValueError(msg)
-    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
-        msg = "Gumbel/GP output precision must be not_assessed"
-        raise ValueError(msg)
-    outputs = _outputs(v["outputs"])
-    run = execute_additional_posterior(
-        model, sampling=_sampling(v["sampling"]), settings_sha256=sha256(raw_settings).hexdigest()
-    )
     gumbel = model.family == PosteriorFamily.GUMBEL
+    outputs = _outputs(v["outputs"])
+    sampling = _sampling(v["sampling"])
+    if gumbel and v["precision"] != {"mode": "not_assessed"}:
+        msg = "Gumbel output precision must be not_assessed"
+        raise ValueError(msg)
+    audit_settings = _precision(v["precision"], sampling, outputs, fixed=False, censored=False, gp=True)
+    run = execute_additional_posterior(model, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest())
+    audit = (
+        None
+        if audit_settings is None
+        else audit_gp_probability_precision(
+            model=model,
+            provenance=run.particles.provenance,
+            plan=audit_settings.plan,
+            requests=audit_settings.requests,
+        )
+    )
+    precision_status = "not_assessed" if audit is None else f"selected_audit_estimates_{audit.state.value}"
     warnings = [
-        "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
+        "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty."
+        if audit is None
+        else (
+            f"Monte Carlo precision: {precision_status}; unaudited outputs remain unassessed. "
+            "Conditional audit acceptance is not posterior uncertainty or native qualification."
+        ),
         "The supplied Gaussian prior is the proposal (gamma=1); no native optimized proposal is inferred.",
     ]
     if not gumbel:
@@ -1019,11 +1066,16 @@ def _calculate_additional(
         "sampling": _json(v["sampling"]),
         "outputs": _json(v["outputs"]),
         "random_stream": run.particles.random_stream_description,
-        "precision_status": "not_assessed",
+        "precision_status": precision_status,
         "source_ams_file": "source-ams.csv",
         "source_settings_file": "source-settings.json",
     }
-    return replace(result, diagnostics=tuple(diag)), settings
+    if audit is not None and audit_settings is not None:
+        settings["precision_audit_attempted_primary_replay"] = audit.attempts[0].attempted
+        settings["precision_scheduled_draws_including_report"] = audit.plan.total_draws + sampling.draw_count
+        settings["precision_report_scalar_reservation"] = audit_settings.report_scalar_reservation
+        settings["precision_reference_mode"] = REFERENCE_PRECISION_MODE
+    return replace(result, diagnostics=tuple(diag), precision_audit=audit), settings
 
 
 def _fixed_shape_model(

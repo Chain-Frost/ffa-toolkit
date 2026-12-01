@@ -11,6 +11,7 @@ from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.importance_precision import PrecisionState, audit_lognormal_precision
+from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
 from ffa_methods.reporting import render_report_files, report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
@@ -43,6 +44,7 @@ def test_installed_estimated_reference_retains_whole_intervals_and_replay() -> N
     assert audit.plan.total_draws == 120
     assert report_settings["precision_scheduled_draws_including_report"] == 160
     assert bound.reference.normalizer.contains(Decimal("0.5"))
+    assert isinstance(audit.model, ClassifiedLognormalPosterior)
     assert audit == audit_lognormal_precision(
         model=audit.model,
         proposal=audit.proposal,
