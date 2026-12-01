@@ -31,7 +31,7 @@ from ffa_methods.bayesian_outputs import ImportanceParticles, quantile_outputs
 from ffa_methods.contracts import EvidenceStatus, RunProvenance
 from ffa_methods.importance_precision import _admit, _centered_sd_sample, PrecisionPlan
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
-from ffa_methods.importance_estimated_reference import EstimatedScaleKind, EstimatedScaleRequest
+from ffa_methods.estimated_scale_reference import EstimatedScaleKind, EstimatedScaleRequest
 from ffa_methods.lognormal_posterior import (
     MEAN_COORDINATE, LOG_SD_COORDINATE, SOURCE_CLASSIFICATION, bind_exact_lognormal_csv,
 )
