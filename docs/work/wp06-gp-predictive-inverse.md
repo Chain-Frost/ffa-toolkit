@@ -116,3 +116,7 @@ unsupported old route, fixed-location boundary and no audit attempts
 after reference-budget refusal. All original scalar #93 and lognormal
 precision schemas must remain compatible. Candidate implementation and
 validation only; independent scientific disposition still required.
+
+## First actual focused receipt
+
+[Run 46542059382](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46542059382), job 142283023252, exact source `71c05641b4bddc584abb2b6cc986bf2607fe850b`, validation-only #95. Ubuntu CPython 3.11.18: 26 focused tests passed in 118.87 s. Both positive-shape predictive inverse requests and the negative-shape moving-support request met every frozen primary/audit criterion, reference quantile containment and exact report-row identity. Retained #93 scalar and #104 endpoint tests passed. Strict Pyright zero diagnostics. Ruff reported exception-style, unused noqa, compound assertion and formatting diagnostics; fix only these without adjusting the numerical criteria or reference values. Final exact-head focused/installed wheel qualification and independent review remain separate. Independent reference arithmetic used Python 3.13.5, SciPy 1.17.0 and mpmath 1.3.0; no production imports.

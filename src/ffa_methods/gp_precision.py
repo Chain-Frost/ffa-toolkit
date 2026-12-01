@@ -174,7 +174,16 @@ def _inverse_endpoint(
         if (check.interval.upper < target if below else check.interval.lower > target)
         else PrecisionState.CRITERIA_NOT_MET
     )
-    return InverseEndpointCheck(endpoint.discharge, _aggregate((reference_state, containment, orientation)), check, None)
+    return InverseEndpointCheck(
+        endpoint.discharge, _aggregate((reference_state, containment, orientation)), check, None
+    )
+
+
+def _positive_predictive_estimate(value: float) -> float:
+    if not isfinite(value) or value <= 0:
+        msg = "GP predictive inverse is not finite and positive"
+        raise PrecisionUnavailableError(msg)
+    return value
 
 
 def _check_inverse(
@@ -198,9 +207,7 @@ def _check_inverse(
         survival = probability > 0.5
         target = 1 - probability if survival else probability
         estimate = predictive_quantile(particles, probability, model.kernel, direct_upper_tail=True)
-        if not isfinite(estimate) or estimate <= 0:
-            msg = "GP predictive inverse is not finite and positive"
-            raise PrecisionUnavailableError(msg)
+        _positive_predictive_estimate(estimate)
         if is_primary:
             window = _window(estimate, request.absolute_tolerance)
             reference = prepared.endpoints(window.lower, window.upper, survival=survival)
@@ -230,7 +237,9 @@ def _check_inverse(
         )
         inside = PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET
         state = _aggregate((inside, *(endpoint.state for endpoint in endpoint_checks)))
-        reason = None if state == PrecisionState.CONDITIONAL_PASS else "strict GP inverse endpoint criteria not established"
+        reason = (
+            None if state == PrecisionState.CONDITIONAL_PASS else "strict GP inverse endpoint criteria not established"
+        )
     except (PrecisionUnavailableError, CensoredReferenceError) as exc:
         state, reason = PrecisionState.INDETERMINATE, str(exc)
     except (ArithmeticError, ValueError) as exc:
