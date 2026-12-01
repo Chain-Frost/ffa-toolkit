@@ -19,8 +19,8 @@ This is not final delivery or native qualification.
 ## Remaining software requirements
 
 - Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
-- Extend the admitted quantity-specific precision to wider models and practical enclosures (#5);
-  adaptive stopping requires separately verified policy.
+- Simplify numerical components using maintained statistical libraries, verify practical output-specific
+  accuracy and representative end-to-end engineering runtime (#5); see [library-first numerical policy](work/library-first-numerics.md).
 - Admit free GP location/shape (#62), remaining family/parameter combinations and supplied
   regional priors (#63/#8); extend historical/grouped exposure (#9) and joint rating (#10).
 - Extend historical/censored and other supported reports (#7); install explicit low-flow screening

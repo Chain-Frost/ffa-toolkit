@@ -25,26 +25,12 @@ Do not interpret those older Python 3.14 timings as a measured speedup or new qu
 The 17 comparator cases jointly represent 34 streams and 514 comparisons; none of their code,
 reference reconstruction, independent oracles, criteria, seeds, budgets or receipt checks is edited.
 
-## GP predictive inverse extension
-
-The [Windows CPython 3.11 run 46676906707](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46676906707/job/142747188042)
-passed all 1,354 retained tests in 652.79s, including both full GP predictive inverse
-acceptance cases (83.19s and 65.14s), but exceeded the 15-minute job budget during
-installed-wheel smoke. The owner authorized two additional exact-node deferrals in
-#116 for these already executed acceptance cases. Their original tests, seeds,
-precision budgets, independent references and thresholds remain unchanged.
-The GP refusal, budget and partition regressions remain in routine CI. Retain the
-successful test receipt and explicitly execute applicable deferred acceptance cases
-on the final combined GP stack, separately from routine CI. Do not infer successful
-installed smoke from the cancelled job, or treat the measured 148.33s as a
-paired speedup on a different runner.
-
 ## Execution contract and retained coverage
 
 - Routine PR/main check retains its required name, Windows CPython 3.11, static quality, patch
   checks, distribution build/verification and clean installed-wheel smoke. Its total runner job
   timeout is 15 minutes; queue delays are external and not controlled by the job timeout.
-- `python -m scripts.ci_tests` collects the normal suite, deselects only the 29
+- `python -m scripts.ci_tests` collects the normal suite, deselects only the 27
   exact node IDs listed in [scripts/ci_tests.py](../../scripts/ci_tests.py), prints them and
   reports durations. Missing/stale IDs cause a failed check, not a silent pass. A future
   parametrization or unlisted regression is not excluded. No test files are removed or changed.
@@ -73,3 +59,14 @@ distribution and installed checks on the actual candidate; remove the correspond
 selector entries and confirm no lost test IDs. If the full job still exceeds the
 budget, obtain explicit owner approval of any enduring separate qualification schedule.
 Do not close #116 merely because the shortened routine run passes.
+
+## GP certificate retirement (2 December 2026)
+
+The intermediate #104 source preserved the #107 two-node extension (29 exclusions) and its
+15-case targeted Windows evidence in #126. The first library-first simplification removes the
+unreleased GP certificate implementation and its dedicated certificate tests; the two associated
+selector entries are removed together. This restores the original 27 exact deferrals rather than
+silently accepting stale IDs. The retired tests remain in commit `0ed5aa05f4f6e9f5d040c3c07a098d8dbdb8f60d` and source PRs
+#93/#107/#112; retain the independent ordinary GP comparator, endpoint and refusal regressions.
+No other test deferral, required check or workflow timeout is changed. Qualification of the
+remaining ordinary numerical methods and restoration under #116 remain required.

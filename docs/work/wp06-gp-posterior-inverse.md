@@ -1,5 +1,7 @@
 # WP06 — GP posterior design and return-period inverse precision (Refs #5)
 
+**Historical research/qualification record — 2 December 2026.** The unreleased GP-specific certificate routes described below were withdrawn under the [library-first numerical policy](library-first-numerics.md); the original code, tests and scientific receipts are preserved in the actual #93/#107/#112 merges at `0ed5aa05f4f6e9f5d040c3c07a098d8dbdb8f60d`. Do not treat the earlier settings/ledgers or audit requirements as installed admissions.
+
 ## Scope
 
 Dependent on exact #107 head `ae070e7f6941151b0054f8f295aa9b74262c9055`

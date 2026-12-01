@@ -1,0 +1,59 @@
+# Library-first numerical strategy
+
+Owner direction, 2 December 2026; active [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5) and [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
+
+## Scope and acceptance
+
+Implement the specified flood frequency analysis methods, not new statistical algorithms.
+Prefer maintained NumPy and SciPy functions for distributions and direct/log tails, reductions,
+random variates, linear algebra, optimization, integration and root finding. Reuse other
+maintained licence-compatible statistical libraries where their law and API match the requirement;
+review version, dependency, licence and suitability before adding one. Keep FFA-specific source
+classification, parameter conventions, likelihood composition, priors/Jacobians, estimand and
+report logic as thin as practicable. Do not substitute a different estimator or claim an unknown
+Flike default. The reference importance-sampling profile remains until an alternative is explicitly
+specified and accepted; deterministic SciPy quadrature is already useful for independent low-dimensional
+checks and may replace a numerical subproblem when the same estimand is verified.
+
+For every ordinary calculation, require useful, reproducible engineering accuracy, independent
+analytic or maintained-library checks and practical convergence/diagnostics. Distinguish posterior
+uncertainty from numerical error. Keep meaningful direct-tail, support, proper covariance, moment
+existence, structural infinity, nonfinite and failure tests. Do not promise correct rounding,
+rigorous interval coverage or universal finite-sample convergence from standard library estimates.
+Only use a narrow custom workaround for a demonstrated material numerical failure in an admitted
+engineering case; cite the reproducer, upstream limitation, practical impact, alternative and test.
+Do not build a new multiprecision/interval engine or require certification of every output.
+
+Ordinary fits and reports should run in seconds; demanding analyses should take minutes at most.
+Measure actual installed Windows CPython 3.11 CLI workloads on identified hardware with fixed
+source/settings/draw count, warm/cold distinction where useful, repeated paired runs and output
+comparison. Include all requested outputs and reporting; distinguish installation, qualification
+and test overhead from engineering calculation time. Record known native timings only for matched
+settings/hardware. The routine CI limit is independently 15 minutes (#116). A slow mathematical
+workflow is not made acceptable by moving it outside CI.
+
+## Repair sequence
+
+The held #104 parent `0ed5aa05f4f6e9f5d040c3c07a098d8dbdb8f60d` retains actual merges #93, #107 and #112, the endpoint
+correction, their scientific/code reviews and the 15-case Windows targeted validation 46688369352.
+This is an intermediate preservation point, not a production acceptance claim. All simplification
+work is separate actual source PRs into #104. No protected main merge until the revised accuracy,
+runtime, installed and review gates pass. #126 was squash-merged into the #95 evidence branch;
+never merge validation archives or their workflows to production.
+
+1. Withdraw the unreleased GP certificate routes /7–/9 and associated dedicated certificate tests.
+   Keep the established `ffa-gumbel-gp-bayesian/1` ordinary fitting/output behavior and explicit
+   `not_assessed` precision state; reject withdrawn settings. Preserve genuine #98 endpoint
+   correction and original endpoint tests. Restore shared LN audit code to its accepted baseline,
+   not a change to its mathematical outputs or schemas. Existing independent ordinary GP comparisons
+   and synthetic tests remain, including negative shape, direct AEP and all defined design/predictive
+   summaries. Historical reference work remains in the merge history. No new calculation engine.
+2. Inventory and simplify existing shared precision, distribution, covariance, sampler and output
+   implementations. Prefer library routines, vectorized ordinary paths and bounded practical
+   diagnostics; avoid reinvention. Coordinate #96/#97/#120/#121/#114 owners, preserve demonstrated
+   genuine correctness fixes and review actual supported reachability/materiality before retaining
+   custom exact arithmetic. Existing released/accepted settings must not silently change meaning.
+3. Verify independent ordinary/posterior results, classified censor/prior/rating semantics and
+   representative actual fit/report performance on the repair tree. Resolve remaining issues through
+   focused real PR merges; do not expand a research-only certificate engine into new family modes.
+   Keep #116 restoration and independent scientific review; native qualification and publication separate.

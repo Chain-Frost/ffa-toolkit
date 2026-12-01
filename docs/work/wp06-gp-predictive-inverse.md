@@ -1,5 +1,7 @@
 # WP06 — Bounded GP predictive inverse precision (Refs #5)
 
+**Historical research/qualification record — 2 December 2026.** The unreleased GP-specific certificate routes described below were withdrawn under the [library-first numerical policy](library-first-numerics.md); the original code, tests and scientific receipts are preserved in the actual #93/#107/#112 merges at `0ed5aa05f4f6e9f5d040c3c07a098d8dbdb8f60d`. Do not treat the earlier settings/ledgers or audit requirements as installed admissions.
+
 ## Dependencies and admission
 
 The first scalar GP candidate #93 at `8e492634a101e06466b1382b4ff29ba8d1f89c5f`

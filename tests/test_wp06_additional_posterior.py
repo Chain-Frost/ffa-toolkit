@@ -254,6 +254,16 @@ def test_additional_report_contract(kind: str) -> None:
     settings["precision"] = {"mode": "audit"}
     with pytest.raises(ValueError, match="not_assessed"):
         calculate_from_bytes(raw, json.dumps(settings).encode())
+    if kind == "gp":
+        # Unreleased certificate routes must fail explicitly, not silently run a different audit.
+        for route in (
+            "gp_fixed_location_shape_probability",
+            "gp_fixed_location_shape_predictive_inverse",
+            "gp_fixed_location_shape_posterior_inverse",
+        ):
+            settings["precision"] = {"mode": "fixed_budget_reference/1", "reference_controls": {"route": route}}
+            with pytest.raises(ValueError, match="precision keys"):
+                calculate_from_bytes(raw, json.dumps(settings).encode())
     settings["precision"] = {"mode": "not_assessed"}
     settings["proposal"]["gamma"] = 1.5
     with pytest.raises(ValueError, match="gamma=1"):

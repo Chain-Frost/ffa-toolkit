@@ -1,5 +1,7 @@
 # WP06 — Fixed-location/fixed-shape GP probability precision (Refs #5)
 
+**Historical research/qualification record — 2 December 2026.** The unreleased GP-specific certificate routes described below were withdrawn under the [library-first numerical policy](library-first-numerics.md); the original code, tests and scientific receipts are preserved in the actual #93/#107/#112 merges at `0ed5aa05f4f6e9f5d040c3c07a098d8dbdb8f60d`. Do not treat the earlier settings/ledgers or audit requirements as installed admissions.
+
 ## Scope and frozen baseline
 
 Main `163ca0604cb1473a5cda13c41b93cb4e52712ab4`; H's #82/#83 integrated.
