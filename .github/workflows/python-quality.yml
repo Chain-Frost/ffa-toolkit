@@ -1,14 +1,14 @@
 name: Python quality
-# Validation-only branch; never merge. Exact #107 production head.
+# Validation-only branch; never merge. Exact #112 source.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    branches: [feat/issue-5-gp-predictive-inverse]
+    branches: [feat/issue-5-gp-posterior-inverse]
 permissions:
   contents: read
 jobs:
   focused:
-    name: GP inverse focused clean-wheel validation (not merge gate)
+    name: GP posterior inverse focused validation (not merge gate)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -31,58 +31,6 @@ jobs:
       - name: Strict Pyright
         if: always()
         run: python -m pyright
-      - name: Build and test isolated installed wheel
+      - name: GP posterior inverse and scalar regressions
         if: always()
-        shell: bash
-        run: |
-          python -m build --wheel --no-isolation
-          export GP_TEST_DIR="$RUNNER_TEMP/gp-inverse-wheel-check"
-          mkdir -p "$GP_TEST_DIR/tests" "$GP_TEST_DIR/docs/examples"
-          cp tests/test_gp_predictive_precision.py tests/test_gp_precision.py tests/test_gp_endpoint_tail.py "$GP_TEST_DIR/tests/"
-          cp docs/examples/bayesian-additional-ams.csv docs/examples/bayesian-gp-settings.json "$GP_TEST_DIR/docs/examples/"
-          python -m venv "$GP_TEST_DIR/venv"
-          "$GP_TEST_DIR/venv/bin/python" -m pip install dist/*.whl pytest==9.0.2
-          cd "$GP_TEST_DIR"
-          venv/bin/python - <<'PY'
-          from pathlib import Path
-          import ffa_methods
-          assert Path(ffa_methods.__file__).resolve().is_relative_to(Path("venv").resolve())
-          print("Isolated wheel import:", ffa_methods.__file__)
-          PY
-          venv/bin/python -m pytest -q tests --durations=10
-      - name: Installed console inverse report replay
-        if: always()
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP/gp-inverse-wheel-check"
-          venv/bin/python - <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "tests")
-          from test_gp_predictive_precision import _settings
-          raw, settings = _settings(True)
-          Path("ams.csv").write_bytes(raw)
-          Path("settings.json").write_bytes(json.dumps(settings).encode())
-          PY
-          venv/bin/ffa fit --ams ams.csv --settings settings.json --output report
-          venv/bin/python - <<'PY'
-          import json
-          from pathlib import Path
-          doc = json.loads(Path("report/results.json").read_text())
-          audit = doc["precision_audit"]
-          assert audit["reference_schema"] == "ffa-precision-reference/8"
-          assert audit["state"] == "conditional_pass" and audit["completed_count"] == 3
-          assert [a["seed"] for a in audit["attempts"]] == [87,51,123]
-          assert audit["inverse_reference_reservation"] == {"cells":8192,"cell_terms":139264}
-          assert Path("report/source-settings.json").read_bytes() == Path("settings.json").read_bytes()
-          assert Path("report/source-ams.csv").read_bytes() == Path("ams.csv").read_bytes()
-          request = audit["requests"][0]
-          rows = [r for r in doc["results"] if r["meaning"] == request["meaning"]]
-          assert len(rows) == 1 and rows[0]["precision_state"] == "conditional_pass"
-          assert rows[0]["value"] == audit["attempts"][0]["outputs"][0]["estimate"]
-          print("Installed GP predictive inverse CLI:", rows[0]["value"], audit["state"])
-          for attempt in audit["attempts"]:
-              check = attempt["outputs"][0]
-              print("Seed", attempt["seed"], "inverse", check["estimate"], "window", check["window"], "endpoints", check["inverse_reference"]["endpoints"])
-          PY
+        run: python -m pytest -q tests/test_gp_posterior_inverse.py tests/test_gp_precision.py --durations=10

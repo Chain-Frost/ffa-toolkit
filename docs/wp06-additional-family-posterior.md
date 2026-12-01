@@ -157,6 +157,9 @@ It does not inherit lognormal or moment admissions. The separate candidate
 `gp_fixed_location_shape_predictive_inverse` adds only bounded predictive
 inverse checks and preserves prior scalar admissions; see
 [the inverse reference contract](work/wp06-gp-predictive-inverse.md).
+The separate candidate `gp_fixed_location_shape_posterior_inverse` adds
+posterior design and finite/infinite return-period limit audits; see
+[the posterior indicator contract](work/wp06-gp-posterior-inverse.md).
 GP's fixed coordinates are recorded
 in settings, not in the posterior free-coordinate estimates.
 Predictions at or below the fixed GP lower endpoint have structurally
