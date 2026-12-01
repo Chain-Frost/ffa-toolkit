@@ -97,6 +97,7 @@ def test_ambiguous_signed_zero_uses_direct_fallback(monkeypatch: pytest.MonkeyPa
     weights = _gap_weights(20, 0)
     expected = _simulation_batches(20, 0.0, 70, weights, None)
     ambiguous = np.zeros((3, 64, 20), dtype=np.float64)
+
     def get_ambiguous(_count: int, _seed: int) -> NDArray[np.float64]:
         return ambiguous
 
