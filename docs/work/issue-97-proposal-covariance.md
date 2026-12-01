@@ -55,3 +55,39 @@ not execution of the installed package or repository suite; local Git HTTPS
 failed DNS. The actual repository regression of the independent determinant
 comparison is retained with the production constructor tests, to run through
 authenticated hosted CI. No near-singular general density claim.
+
+## Second increment — positive near-dependent covariance
+
+Rebind the four R paths without overlap on #103 main
+`c06a30f4b6f2d221df5be0e757faa880ff13328b`. The first gate's exact source `7cf0728d36afe779d85ae5a58c4b888395fdd48d`
+passed 1,364 tests and all primary quality/build/installed checks
+(run 46541759230), exact-head review clear.
+
+For C=((2,2),(2,nextafter(2,+inf))) the exact second pivot is 2^-51;
+the legacy binary64 calculation yields 2*2^-51, not the same
+conditional law. This corrects the earlier coordinator comment's
+factor-of-three typo. On 160 synthetic moderate Gram-plus-I matrices
+(dimensions 1–8), a standalone Python 3.13.5 experiment compared the
+candidate exact conditional quadratic and normalizer against a 100-digit
+mpmath direct determinant/inverse calculation. Maximum absolute logpdf
+difference 3.56e-15; all 160 retained the legacy route. The reported
+near-dependent positive matrices route to exact geometry. This experiment
+is independent arithmetic, not full production execution.
+
+Derivation and routing screens are in the installed importance sampling
+guide. The whitened Frobenius test bounds covariance error relative to the
+specified law even for mixed scales; the marginal-scale amplification
+test conservatively selects rational conditional solves for large
+cancellation risk. Exact square-root midpoint checks and the relative
+conditional scale guard control the fallback's SD representation.
+Preserve earlier rounded Cholesky refusals. The fallback's one-rounding
+draw arithmetic and exact quadratic differ deliberately from the inaccurate
+legacy result; ordinary paths retain their factor, arithmetic and RNG
+schedule. These are numerical implementation corrections, not new
+scientific tolerances. Regression tests exercise the positive near-dependent
+pair in dimensions 2–8, direct high-precision conditional draw references,
+independent conditional density, conditional-resolution refusal, and exact
+ordinary seeded identity. Full source, actual installed validation and
+independent review of this successor remain pending. Higher-dimensional
+prior factorization and broad density/tail certification remain separate
+assessment; no native claim.

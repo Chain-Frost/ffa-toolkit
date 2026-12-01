@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Callable
+from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from itertools import permutations
 from random import Random, getstate
@@ -474,3 +475,81 @@ def test_exact_proposal_admission_matches_independent_principal_minors() -> None
                 with pytest.raises(SamplingError, match="positive definite"):
                     _require_exact_covariance(matrix)
     assert positive == 409
+
+
+@pytest.mark.parametrize("dimension", range(2, 9))
+def test_near_singular_positive_proposal_matches_exact_conditional_density(dimension: int) -> None:
+    last = math.nextafter(2.0, math.inf)
+    rows = [[float(i == j) for j in range(dimension)] for i in range(dimension)]
+    rows[0][0] = rows[0][1] = rows[1][0] = 2.0
+    rows[1][1] = last
+    means = (0.25,) * dimension
+    covariance = tuple(tuple(row) for row in rows)
+    proposal = ExplicitNormalProposal(
+        coordinates=tuple(f"x{i}" for i in range(dimension)),
+        means=means,
+        covariance=covariance,
+        source="synthetic: resolved positive near-dependence",
+    )
+    x = (1.0, 1.0 + 2**-25, *((0.25,) * (dimension - 2)))
+    variance = Fraction(last) - 2
+    first = Fraction(x[0]) - Fraction(means[0])
+    second = Fraction(x[1]) - Fraction(means[1])
+    quadratic = first**2 / 2 + (second - first) ** 2 / variance
+    expected = -0.5 * dimension * math.log(2.0 * math.pi) - 0.5 * math.log(float(2 * variance))
+    expected -= float(quadratic / 2)
+    assert math.isclose(proposal.logpdf(x), expected, rel_tol=0.0, abs_tol=1e-13)
+
+
+def test_near_singular_proposal_draw_preserves_independent_normal_stream() -> None:
+    last = math.nextafter(2.0, math.inf)
+    means = (0.25, -0.5)
+    proposal = ExplicitNormalProposal(
+        coordinates=("x", "y"),
+        means=means,
+        covariance=((2.0, 2.0), (2.0, last)),
+        source="synthetic: exact conditional draws",
+    )
+    actual_rng = Random(97)  # noqa: S311 - reproducible numerical test
+    reference_rng = Random(97)  # noqa: S311 - same independent innovations
+    with localcontext(Context(prec=90)):
+        for _ in range(32):
+            first = Decimal(reference_rng.gauss(0.0, 1.0)) * Decimal(2).sqrt()
+            second = Decimal(reference_rng.gauss(0.0, 1.0)) * (Decimal(last) - 2).sqrt()
+            expected = (float(Decimal(means[0]) + first), float(Decimal(means[1]) + first + second))
+            actual = proposal.draw(actual_rng)
+            for value, reference in zip(actual, expected, strict=True):
+                assert math.isclose(value, reference, rel_tol=2e-15, abs_tol=2e-15)
+    assert actual_rng.getstate() == reference_rng.getstate()
+
+
+def test_near_singular_proposal_refuses_unresolved_conditional_coordinate() -> None:
+    with pytest.raises(SamplingError, match="conditional standard deviation"):
+        ExplicitNormalProposal(
+            coordinates=("x", "y"),
+            means=(2.0**30, 2.0**30),
+            covariance=((2.0, 2.0), (2.0, math.nextafter(2.0, math.inf))),
+            source="synthetic: unresolved conditional coordinate variation",
+        )
+
+
+def test_well_conditioned_proposal_retains_legacy_seed_and_density() -> None:
+    proposal = ExplicitNormalProposal(
+        coordinates=("x", "y"),
+        means=(0.25, -0.5),
+        covariance=((4.0, 1.5), (1.5, 9.0)),
+        source="synthetic: ordinary resolved covariance",
+    )
+    actual_rng = Random(87)  # noqa: S311 - reproducible numerical test
+    reference_rng = Random(87)  # noqa: S311 - same independent innovations
+    sd = math.sqrt(9.0 - 0.75**2)
+    expected_normalizer = -math.log(2.0 * math.pi) - math.fsum((math.log(2.0), math.log(sd)))
+    for _ in range(32):
+        z0, z1 = reference_rng.gauss(0.0, 1.0), reference_rng.gauss(0.0, 1.0)
+        expected = (0.25 + 2.0 * z0, -0.5 + math.fsum((0.75 * z0, sd * z1)))
+        actual = proposal.draw(actual_rng)
+        assert actual == expected
+        r0 = (actual[0] - 0.25) / 2.0
+        r1 = (actual[1] + 0.5 - 0.75 * r0) / sd
+        assert proposal.logpdf(actual) == expected_normalizer - 0.5 * math.fsum((r0 * r0, r1 * r1))
+    assert actual_rng.getstate() == reference_rng.getstate()

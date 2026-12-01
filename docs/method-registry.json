@@ -449,7 +449,7 @@
       "documentation": "methods/quantile-estimands.md",
       "validation_required": [
         "Distinct nonlinear estimands",
-        "Weighted quantities and interval construction",
+        "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
         "Natural-log parameter versus base-10 output-moment conventions",
         "Expected-probability/return-period correspondence",
         "Grid, interval level and bounds checked against each report",
