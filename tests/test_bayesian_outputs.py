@@ -153,6 +153,15 @@ def test_tail_resolution_avoids_subnormal_weight_squaring_and_endpoint_loss() ->
     assert tail_effective_sample_size((0.1, 0.9), (1.0, 2.0), 3.0, upper=True) == 0.0
 
 
+def test_empirical_inverse_resolves_mass_below_one_ulp_at_a_jump() -> None:
+    # Half the total is exactly 1 + 2**-55, strictly above the first point mass.
+    assert weighted_quantile((1.0, 2.0, 3.0), (1.0, 1.0, 2**-54), 0.5) == 2.0
+    # The endpoints depend only on positivity even across the full binary64 exponent range.
+    tiny = nextafter(0.0, 1.0)
+    assert weighted_quantile((0.0, 1.0, 2.0), (0.0, tiny, 1e308), 0.0) == 1.0
+    assert weighted_quantile((1.0, inf), (1e308, tiny), 1.0) == inf
+
+
 def test_nonlinearity_distinguishes_expected_parameters_quantile_average_median_and_predictive() -> None:
     p = particles(draws=((0.0,), (log(4.0),)), log_weights=(log(3.0), 0.0))
     out = quantile_outputs(p, 0.8, lambda x: ExponentialKernel(x[0]), interval_mass=0.9)

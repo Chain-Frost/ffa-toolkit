@@ -23,6 +23,12 @@ Moments of `log10(q_p)` are **not** the natural-log LP3 parameter coordinates. A
 
 ## Required inputs, status and diagnostics
 
+The empirical posterior quantile selects the first ordered value whose cumulative weight reaches
+the requested fraction of the total. The comparison uses the exact binary64 inputs expressed in a
+common power-of-two unit. At probabilities zero and one, the result is the extreme value with
+positive mass. This rule also applies to an infinite return period and to draws tied at the same value.
+The predictive quantile uses the separate mixture inverse described above.
+
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 
 The current CLI cannot fit source files; formatter output is always explicitly **not legacy-qualified** even when supplied provenance calls a case “qualified”. The RMC ModeCurve comparison-side interpretation does not establish historical Flike target estimands. Historical/censored plots require actual exposure and ARR §2.6.2, not re-ranking only uncensored years.
