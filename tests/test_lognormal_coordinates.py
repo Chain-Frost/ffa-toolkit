@@ -113,3 +113,17 @@ def test_inverse_with_cancellation_in_the_scaled_normal_score() -> None:
     kernel = Lognormal(LogCoordinates(-1.281551565544605e16, math.log(1e16), reference_discharge=2.5))
     assert kernel.ppf(0.9).hex() == "0x1.f3c833173b67cp+1"
     assert kernel.isf(1 - 0.9).hex() == "0x1.f3c833173b67cp+1"
+
+
+@pytest.mark.parametrize("base", [math.e, 10.0, 4.0])
+def test_unchanged_reference_preserves_exact_source_coordinates(base: float) -> None:
+    # The non-e base can otherwise round the source mean during the natural-log round-trip.
+    coordinates = LogCoordinates(float.fromhex("0x1.8000000000002p+0"), -0.2, base=base, reference_discharge=7.0)
+    assert coordinates.with_reference(7.0) is coordinates
+
+
+@pytest.mark.parametrize("reference", [0.0, -1.0, math.inf, math.nan])
+def test_reference_conversion_still_rejects_invalid_reference(reference: float) -> None:
+    coordinates = LogCoordinates(1.5, -0.2, base=4.0, reference_discharge=7.0)
+    with pytest.raises(ValueError, match="reference_discharge must be finite and positive"):
+        coordinates.with_reference(reference)

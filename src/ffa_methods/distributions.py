@@ -189,6 +189,8 @@ class LogCoordinates:
 
     def with_reference(self, reference_discharge: float) -> LogCoordinates:
         _positive(reference_discharge, "reference_discharge")
+        if reference_discharge == self.reference_discharge:
+            return self
         shifted = centered_log_coordinate(self.reference_discharge, reference_discharge, -self.natural_mean)
         return LogCoordinates(
             mean=shifted / math.log(self.base),

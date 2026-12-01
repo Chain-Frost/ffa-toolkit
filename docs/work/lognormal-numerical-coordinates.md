@@ -132,3 +132,14 @@ residuals to zero at 96 decimal digits. The two-particle SD regression uses inde
 GP and LP3 support certificates and empirical quantile selection
 have separate mathematical contracts. There is no array implementation or new scientific
 or native admission from this work.
+
+## Unchanged-reference identity correction
+
+The independent review of PR #111 at `d095482ba42721715fd8bc6b7f7b379afac2c8c9`
+confirmed that converting a source mean of `0x1.8000000000002p+0` with base 4 and unchanged
+reference 7 could return `0x1.8000000000003p+0`. The natural-coordinate round-trip was
+unnecessary for the identity transform. After validating the requested reference, return the
+original immutable coordinates when the reference is unchanged. Changed-reference arithmetic,
+validation and existing parameter and precision contracts are unchanged. Regression cases
+cover exact identity at natural, base-10 and base-4 coordinates and rejection of invalid
+references. See the [independent review receipt](https://github.com/Chain-Frost/ffa-toolkit/pull/111#issuecomment-7309897790).
