@@ -311,3 +311,61 @@ issues #5, #6, #8 and #9). Native settings-matched comparisons remain
 separate external qualification. No native runs, new dependencies or
 third-party code/data are introduced. Sustainable Use License 1.0 is
 unchanged.
+
+## Explicit proposal covariance admission
+
+A full-dimensional Gaussian requires an exactly symmetric positive-definite
+covariance in its stored binary64 coordinates. The explicit proposal constructor
+now certifies this before rounded Cholesky factorization: interpret the stored
+entries as exact dyadic rationals and perform exact Schur elimination (equivalent
+to LDL transpose). Each successive conditional variance must be strictly
+positive; this is Sylvester's criterion expressed as positive pivots. No
+regularization or implicit choice of one triangle of an asymmetric matrix is
+permitted. Additionally reject a conditional variance whose square root rounds
+to zero (at or below half the least positive binary64 subnormal, squared).
+The existing floating-factor, marginal coordinate resolution, normalization,
+draw and log-density checks remain. The exact check runs once per construction,
+not per importance draw.
+
+Issue #97 demonstrated that the matrix with rows (2,2) and (2,d) can have
+a positive rounded Cholesky remainder even when d=2 or its immediate
+binary64 predecessor. Its exact determinant is respectively zero or
+-2**-51. Both are refused, including when embedded in larger matrices.
+Strict symmetry replaces the former relative symmetry check because the
+supplied covariance, not a silently selected triangle, defines the proposal.
+The legacy floating factor and seed schedule remain unchanged on the
+resolved ordinary route; a separately screened conditional route handles
+positive but cancellation-prone matrices. The curvature builder already
+constructs symmetric covariance and scales the two triangles identically.
+Explicit exposure/rating settings and the additional-family prior-as-proposal
+path all reach this constructor. The independent prior factorization and
+curvature-Hessian checks are separate contracts.
+
+For exact covariance C = L D L^T, with unit-lower rational L and positive
+diagonal D, let T = L^-1. Check the legacy rounded factor B by forming
+W = T B exactly. Retain the legacy route only when the squared Frobenius
+norm of D^-1/2 (W W^T - D) D^-1/2 does not exceed 2^-80 and each squared
+marginal-scale perturbation amplification bound
+n sum_j (T_ij^2 C_jj) / D_ii does not exceed 2^24. Cauchy's inequality
+justifies the latter bound; the square-root amplification limit 2^12
+multiplied by binary64 epsilon 2^-52 gives 2^-40. These are conservative
+numerical routing screens, not universal forward-error, MCSE or tail
+criteria.
+
+If either screen fails, the conditional route uses exact rational L and
+D. Independently generated Normal innovations retain the same RNG call
+order; each rounded conditional SD is certified against the exact
+adjacent-float square-root midpoints, and its squared relative scale
+error must not exceed 2^-48. Evaluate L times the innovations and add
+the source means in rational arithmetic, rounding each output once.
+Refuse conditional SD at or below the spacing at the coordinate mean
+or marginal SD; retain earlier rounded-factor refusals rather than
+automatically enlarge admission. For the stored generated vector, solve
+L r = theta - mean exactly; the quadratic is sum_i r_i^2/D_ii.
+The normalizing log determinant uses the sum of Decimal logarithms of
+the exact positive pivots. Convert the quadratic only after dividing
+by two; retain explicit nonfinite refusal. No jitter or replacement
+covariance is introduced. This removes near-dependent conditional
+cancellation in the screened route, not a universal correct-rounding
+certificate for Gaussian sampling, all remote tails, or independent
+prior factorization. Assess those separately if applicable. See #97.

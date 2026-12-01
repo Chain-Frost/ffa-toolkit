@@ -15,7 +15,9 @@ from ffa_methods.bayesian_outputs import (
     tail_effective_sample_size,
     weighted_quantile,
 )
-from ffa_methods.contracts import EvidenceStatus, RunProvenance
+from ffa_methods.contracts import DistributionKernel, EvidenceStatus, RunProvenance
+from ffa_methods.distributions import LogCoordinates, Lognormal
+from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
 
 
 def near(expected: float | tuple[float, ...] | list[float]) -> object:
@@ -466,3 +468,20 @@ def test_conjugate_normal_benchmark_converges_by_deterministic_quadrature() -> N
     # required to decrease monotonically with each refinement.
     assert interval_errors[-1] < 0.0011
     assert interval_errors[-1] < interval_errors[0] / 10.0
+
+
+@pytest.mark.parametrize(
+    ("probability", "key"),
+    [(0.25, "0x1.249ad2594c37cp+332"), (0.75, "0x1.249ad2594c37fp+332"), (0.9, "0x1.249ad2594d46ap+332")],
+)
+def test_lognormal_mixed_scales_locate_independent_adjacent_boundary(probability: float, key: str) -> None:
+    def kernel(draw: tuple[float, ...]) -> DistributionKernel:
+        return _as_shared_kernel(Lognormal(LogCoordinates(0.0, draw[0], reference_discharge=1e100)))
+
+    p = particles(draws=((log(1e-16),), (log(1e-12),)), log_weights=(0.0, 0.0))
+    # Traverse successive binary64 flows using two independently evaluated 120-digit erfc tails.
+    for survival in (False, True):
+        assert predictive_quantile(p, probability, kernel, direct_upper_tail=survival) == float.fromhex(key)
+    invalid = particles(draws=((0.0,), (-800.0,)), log_weights=(0.0, -inf))
+    with pytest.raises(ValueError, match="scale"):
+        predictive_quantile(invalid, probability, kernel)

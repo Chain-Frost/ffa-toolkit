@@ -6,7 +6,7 @@ not posterior uncertainty, general convergence certification or native defaults.
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from enum import StrEnum
 from fractions import Fraction
 from math import erfc, exp, fsum, hypot, inf, isfinite, log, nextafter, sqrt
@@ -77,6 +77,7 @@ from ffa_methods.importance_sampling import (
     ExplicitSamplingControls,
     independent_importance_sample,
 )
+from ffa_methods.lognormal_coordinates import normal_score
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
 from ffa_methods.return_period_reference import (
     ReturnPeriodEndpoint,
@@ -575,40 +576,44 @@ def _discharge(request: PrecisionRequest) -> float:
 
 @dataclass(frozen=True, slots=True)
 class NormalAdmission:
-    mean: float
-    variance: float
-    log_flow_sd: float
-    log_reference: float
+    location: Decimal
+    posterior_variance: Decimal
+    sigma: Decimal
+    reference: Decimal
     log_ratio_bound: float
 
     @property
-    def posterior_sd(self) -> float:
-        return sqrt(self.variance)
+    def mean(self) -> float:
+        return float(self.location)
 
     @property
-    def predictive_sd(self) -> float:
-        return hypot(self.posterior_sd, self.log_flow_sd)
+    def variance(self) -> float:
+        return float(self.posterior_variance)
 
-    def log_design_offset(self, request: PrecisionRequest) -> float:
-        return self.log_reference + self.log_flow_sd * _NORMAL.inv_cdf(_level(request.non_exceedance))
+    def centered(self, discharge: float) -> Decimal:
+        return (Decimal(discharge) / self.reference).ln() - self.location
+
+    def predictive_sd(self) -> Decimal:
+        return (self.posterior_variance + self.sigma * self.sigma).sqrt()
+
+    def design_shift(self, request: PrecisionRequest) -> Decimal:
+        return self.sigma * normal_score(_level(request.non_exceedance))
 
     def probability(self, discharge: float, *, survival: bool) -> float:
-        return _normal_probability(
-            (log(discharge) - self.log_reference - self.mean) / self.predictive_sd, survival=survival
-        )
+        with localcontext(Context(prec=384)):
+            return _normal_probability(float(self.centered(discharge) / self.predictive_sd()), survival=survival)
 
     def inverse_probability(self, request: PrecisionRequest, bound: float, *, survival: bool) -> float:
         if request.meaning == _PREDICTIVE:
             return self.probability(bound, survival=survival)
-        if request.meaning == _PERIOD_LIMIT:
-            if bound <= 1:
-                return 1.0 if survival else 0.0
-            threshold = log(_discharge(request)) - self.log_reference
-            threshold += self.log_flow_sd * _NORMAL.inv_cdf(_level(1 / bound))
-            return _normal_probability((threshold - self.mean) / self.posterior_sd, survival=not survival)
-        return _normal_probability(
-            (log(bound) - self.log_design_offset(request) - self.mean) / self.posterior_sd, survival=survival
-        )
+        with localcontext(Context(prec=384)):
+            if request.meaning == _PERIOD_LIMIT:
+                if bound <= 1:
+                    return 1.0 if survival else 0.0
+                threshold = self.centered(_discharge(request)) + self.sigma * normal_score(_level(1 / bound))
+                return _normal_probability(float(threshold / self.posterior_variance.sqrt()), survival=not survival)
+            threshold = self.centered(bound) - self.design_shift(request)
+            return _normal_probability(float(threshold / self.posterior_variance.sqrt()), survival=survival)
 
 
 def _needs_nonconjugate_admission(model: ClassifiedLognormalPosterior) -> bool:
@@ -636,22 +641,28 @@ def _admit(
     if proposal_variance < prior_variance:
         msg = "bounded-ratio admission requires proposal variance at least the supplied prior variance"
         raise PrecisionUnavailableError(msg)
-    reference = log(model.reference_discharge)
-    logs = tuple(
-        log(row.value) - reference
-        for row in model.series.annual
-        if row.kind == ObservationKind.EXACT and row.value is not None
-    )
+    # Retain binary64 representability gates. Evaluate the independent conjugate
+    # solution from the original inputs, without projecting each log onto a float.
     sigma2 = _positive(sigma * sigma)
-    variance = _positive(1 / (1 / prior_variance + len(logs) / sigma2))
-    mean = variance * fsum((model.prior.means[0] / prior_variance, fsum(logs) / sigma2))
+    flows = tuple(
+        row.value for row in model.series.annual if row.kind == ObservationKind.EXACT and row.value is not None
+    )
+    _positive(1 / (1 / prior_variance + len(flows) / sigma2))
+    reference = Decimal.from_float(model.reference_discharge)  # noqa: FURB164
+    with localcontext(Context(prec=384)):
+        scale = Decimal(model.fixed_log_sd).exp()
+        prior = Decimal(prior_variance)
+        log_sum = sum((Decimal(flow) / reference).ln() for flow in flows)
+        post_variance = 1 / (1 / prior + len(flows) / scale**2)
+        location = post_variance * (Decimal(model.prior.means[0]) / prior + log_sum / scale**2)
+    mean, variance = float(location), _positive(float(post_variance))
     gap = _positive(proposal_variance - variance)
     displacement = (proposal.means[0] - mean) / sqrt(gap)
     log_bound = 0.5 * fsum((log(proposal_variance), -log(variance), displacement * displacement))
     if not isfinite(mean) or not isfinite(log_bound) or log_bound > plan.maximum_log_ratio:
         msg = "analytical ratio envelope exceeds the explicit ceiling or is not resolved"
         raise PrecisionUnavailableError(msg)
-    return NormalAdmission(mean, variance, sigma, reference, log_bound)
+    return NormalAdmission(location, post_variance, scale, reference, log_bound)
 
 
 @dataclass(frozen=True, slots=True)
@@ -701,23 +712,27 @@ def _reference_value(request: PrecisionRequest, admission: NormalAdmission) -> f
     if request.meaning in (_CDF, _AEP, _PERIOD):
         probability = admission.probability(_discharge(request), survival=request.meaning != _CDF)
         return _positive(1 / probability) if request.meaning == _PERIOD else probability
-    if request.meaning == _PERIOD_LIMIT:
-        mu = admission.mean - admission.posterior_sd * _NORMAL.inv_cdf(request.inverse_level)
-        z = (log(_discharge(request)) - admission.log_reference - mu) / admission.log_flow_sd
-        return _positive(1 / _normal_probability(z, survival=True))
     if request.meaning == "parameter_mean":
         return admission.mean
-    if request.meaning == _PREDICTIVE:
-        z = _NORMAL.inv_cdf(request.inverse_level)
-        return _positive(exp(admission.log_reference + admission.mean + admission.predictive_sd * z))
-    centre = admission.mean + admission.log_design_offset(request)
-    if request.meaning == _LOG:
-        return admission.posterior_sd / log(10) if request.log_moment == "standard_deviation" else centre / log(10)
-    if request.meaning == _MEAN:
-        centre += admission.variance / 2
-    elif request.meaning in (_QUANTILE_LIMIT, _MEDIAN):
-        centre += admission.posterior_sd * _NORMAL.inv_cdf(request.inverse_level)
-    return _positive(exp(centre))
+    with localcontext(Context(prec=384)):
+        posterior_sd = admission.posterior_variance.sqrt()
+        if request.meaning == _PERIOD_LIMIT:
+            displacement = admission.centered(_discharge(request)) + posterior_sd * normal_score(request.inverse_level)
+            return _positive(1 / _normal_probability(float(displacement / admission.sigma), survival=True))
+        if request.meaning == _PREDICTIVE:
+            centre = admission.location + admission.predictive_sd() * normal_score(request.inverse_level)
+        else:
+            centre = admission.location + admission.design_shift(request)
+            if request.meaning == _LOG:
+                statistic = (
+                    posterior_sd if request.log_moment == "standard_deviation" else admission.reference.ln() + centre
+                )
+                return float(statistic / Decimal(10).ln())
+            if request.meaning == _MEAN:
+                centre += admission.posterior_variance / 2
+            elif request.meaning in (_QUANTILE_LIMIT, _MEDIAN):
+                centre += posterior_sd * normal_score(request.inverse_level)
+        return _positive(float(admission.reference * centre.exp()))
 
 
 def _probability_values(
@@ -770,19 +785,16 @@ def _sample_quantile_output(
         # log10(q_p) is affine in mu at known scale. Discharge-space
         # exponentiation is unnecessary and can overflow/underflow even when
         # the requested logarithmic moment is representable.
-        if model.fixed_log_sd is None:
-            if request.non_exceedance != 0.5:
-                msg = "scale-dependent logarithmic precision requires an independent reference"
-                raise PrecisionUnavailableError(msg)
-            offset = log(model.reference_discharge)
-        else:
-            offset = fsum(
-                (
-                    log(model.reference_discharge),
-                    exp(model.fixed_log_sd) * _NORMAL.inv_cdf(_level(request.non_exceedance)),
-                )
-            )
-        values = tuple(fsum((offset, draw[0])) / log(10) for draw in particles.draws)
+        if model.fixed_log_sd is None and request.non_exceedance != 0.5:
+            msg = "scale-dependent logarithmic precision requires an independent reference"
+            raise PrecisionUnavailableError(msg)
+        score = normal_score(_level(request.non_exceedance))
+        with localcontext(Context(prec=96)):
+            shift = Decimal(model.reference_discharge).ln()
+            if model.fixed_log_sd is not None:
+                shift += Decimal(model.fixed_log_sd).exp() * score
+            log_ten = Decimal(10).ln()
+            values = tuple(float((shift + Decimal(draw[0])) / log_ten) for draw in particles.draws)
     elif request.meaning == _AT_MEAN:
         values = tuple(draw[0] for draw in particles.draws)
         mean = _weighted_mean(particles, values)
@@ -939,7 +951,9 @@ def _sd_check(
         raise PrecisionUnavailableError(msg)
     # Conditional on the primary stream, this centering constant is fixed.
     residuals = tuple(value - primary.centering_mean for value in sample.values)
-    a_ref = (admission.mean + admission.log_design_offset(request)) / log(10) - primary.centering_mean
+    with localcontext(Context(prec=384)):
+        log_design = admission.reference.ln() + admission.location + admission.design_shift(request)
+        a_ref = float(log_design / Decimal(10).ln() - Decimal(primary.centering_mean))
     b_ref = admission.variance / log(10) ** 2 + _square(a_ref)
     a = _scalar_check(particles, residuals, a_ref, plan, critical)
     try:
@@ -977,9 +991,11 @@ def _transform_interval(
         if isinstance(admission, ReflectionAdmission):
             lower, upper = reflected_discharge_bounds(admission.reference_discharge, interval.lower, interval.upper)
         else:
-            offset = admission.log_design_offset(request)
-            lower = nextafter(_positive(exp(interval.lower + offset)), -inf)
-            upper = nextafter(_positive(exp(interval.upper + offset)), inf)
+            with localcontext(Context(prec=384)):
+                shift = admission.design_shift(request)
+                low = admission.reference * (Decimal(interval.lower) + shift).exp()
+                high = admission.reference * (Decimal(interval.upper) + shift).exp()
+                lower, upper = nextafter(_positive(float(low)), -inf), nextafter(_positive(float(high)), inf)
     else:
         return interval
     if not isfinite(lower) or not isfinite(upper) or lower <= 0 or lower >= upper:
@@ -1800,20 +1816,6 @@ def _discharge_interval(reference: ReferenceBounds) -> Bounds:
     return Bounds(lower, upper)
 
 
-def _estimated_log_integrand(draw: tuple[float, ...], z: float, offset: float) -> float:
-    if z == 0:
-        return fsum((offset, draw[0])) / log(10)
-    try:
-        scale_term = z * exp(draw[1])
-    except OverflowError as exc:
-        msg = "scale-dependent logarithmic contribution is not representable"
-        raise PrecisionUnavailableError(msg) from exc
-    if scale_term == 0 or not isfinite(scale_term):
-        msg = "scale-dependent logarithmic contribution is not representable"
-        raise PrecisionUnavailableError(msg)
-    return fsum((offset, draw[0], scale_term)) / log(10)
-
-
 @dataclass(frozen=True, slots=True)
 class _TransformedSample:
     estimate: float
@@ -1829,9 +1831,11 @@ def _transformed_sample(
         scale = tuple(draw[1] for draw in particles.draws)
         means = (_weighted_mean(particles, location), _weighted_mean(particles, scale))
         return _TransformedSample(_positive(model.kernel(means).ppf(p)), (location, scale))
-    z = _NORMAL.inv_cdf(p)
-    offset = log(model.reference_discharge)
-    values = tuple(_estimated_log_integrand(draw, z, offset) for draw in particles.draws)
+    score = normal_score(p)
+    with localcontext(Context(prec=96)):
+        offset = Decimal(model.reference_discharge).ln()
+        log_ten = Decimal(10).ln()
+        values = tuple(float((_log_design(draw, score) + offset) / log_ten) for draw in particles.draws)
     return _TransformedSample(_weighted_mean(particles, values), (values,))
 
 
@@ -1966,26 +1970,39 @@ def _audit_estimated_transform(
     return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
 
 
-def _natural_log_residual(draw: tuple[float, ...], score: float, center: float) -> float:
+def _log_design(draw: tuple[float, ...], score: Decimal, *, center: Decimal | None = None) -> Decimal:
+    mu = Decimal(draw[0])
+    if center is not None:
+        # Remove the shared location before a small scale contribution is added.
+        mu -= center
     if score == 0:
-        return fsum((draw[0], -center))
+        return mu
+    # Preserve the existing binary64 scale/product representability checks
+    # before evaluating the centered sum in original coordinates.
     try:
-        term = score * exp(draw[1])
+        rounded_term = float(score) * exp(draw[1])
     except OverflowError as exc:
-        msg = "scale-dependent centered log contribution is not representable"
+        msg = "scale-dependent logarithmic contribution is not representable"
         raise PrecisionUnavailableError(msg) from exc
-    if term == 0 or not isfinite(term):
-        msg = "scale-dependent centered log contribution is not representable"
+    if rounded_term == 0 or not isfinite(rounded_term):
+        msg = "scale-dependent logarithmic contribution is not representable"
         raise PrecisionUnavailableError(msg)
-    return fsum((draw[0], term, -center))
+    sigma = Decimal(draw[1]).exp()
+    term = sigma * score
+    if float(term) == 0 or not isfinite(float(term)):
+        msg = "scale-dependent logarithmic contribution is not representable"
+        raise PrecisionUnavailableError(msg)
+    return mu + term
 
 
 def _centered_sd_sample(particles: ImportanceParticles, identity: EstimatedScaleRequest) -> _TransformedSample:
     if identity.argument is None:
         msg = "centered log moment identity lacks its natural-log center"
         raise PrecisionUnavailableError(msg)
-    score = _NORMAL.inv_cdf(_level(identity.non_exceedance))
-    residuals = tuple(_natural_log_residual(draw, score, identity.argument) for draw in particles.draws)
+    score = normal_score(_level(identity.non_exceedance))
+    with localcontext(Context(prec=96)):
+        center = Decimal(identity.argument)
+        residuals = tuple(float(_log_design(draw, score, center=center)) for draw in particles.draws)
     squares = tuple(_square(value) for value in residuals)
     mean = _weighted_mean(particles, residuals)
     # Center the empirical variance about its own weighted mean for

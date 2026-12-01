@@ -90,7 +90,7 @@
         "Density Jacobian",
         "Legacy coordinate mapping"
       ],
-      "validation_status": "Independent mathematical tests and Python 3.14 CI evidence tracked in PR #15; no native Flike qualification",
+      "validation_status": "Independent mathematical tests from PR #15 and exact-input lognormal coordinate, subnormal, direct-tail, likelihood and adjacent-inverse regressions in issue #96. Native Flike qualification remains open.",
       "evidence_gaps": [
         "Full FLIKE 5.0.306.0 parameter mapping and matched reference cases unavailable"
       ]
