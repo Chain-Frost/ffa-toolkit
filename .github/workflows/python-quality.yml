@@ -8,7 +8,9 @@ permissions:
   contents: read
 
 env:
-  SOURCE_HEAD: b6f4c7ca388f45f68ea257a4d9c3ac5af15fbd2c
+  SOURCE_HEAD: 0f004274b5dc8c4bbc5348e64ef4b1db8e733660
+  LOGNORMAL_HEAD: 6f5fd65966c74d6c5459832ebe66643d0af8282b
+  COMMON_BASE: b28f5b5b5e526e1cddce5ad7c7f885a36146259d
   OMP_NUM_THREADS: "1"
   OPENBLAS_NUM_THREADS: "1"
   MKL_NUM_THREADS: "1"
@@ -58,8 +60,7 @@ jobs:
           root = Path(os.environ["RUNNER_TEMP"]) / "issue120-pair"
           root.mkdir()
           refs = {
-              "main": "b28f5b5b5e526e1cddce5ad7c7f885a36146259d",
-              "first": "b41c88c4baddce73c6bd72a679cfd765b63d79b4",
+              "parent": "b6f4c7ca388f45f68ea257a4d9c3ac5af15fbd2c",
               "candidate": os.environ["SOURCE_HEAD"],
           }
           assert sys.platform == "win32" and sys.version_info[:2] == (3, 11)
@@ -97,7 +98,7 @@ jobs:
                           str(sources["candidate"] / "tests/test_wp06_importance_sampling.py")],
                          cwd=root, env=envs["candidate"], check=True)
 
-          examples = sources["main"] / "docs/examples"
+          examples = sources["parent"] / "docs/examples"
           fixed = json.loads((examples / "bayesian-fixed-settings.json").read_text(encoding="utf-8"))
           estimated = json.loads((examples / "bayesian-estimated-settings.json").read_text(encoding="utf-8"))
           large = json.loads(json.dumps(fixed))
@@ -174,3 +175,208 @@ jobs:
       - name: Execute all 24 affected deferred cases (17 comparators and 7 output audits)
         run: |
           python -c "import pytest,sys; from scripts.ci_tests import DEFERRED_NODEIDS; cases=sorted(x for x in DEFERRED_NODEIDS if not x.startswith('tests/test_estimated_scale_reference.py::')); assert len(cases)==24; print(*cases,sep='\n',flush=True); sys.exit(pytest.main(['--durations=25',*cases]))"
+
+
+  combined_lognormal:
+    if: ${{ github.head_ref == 'validation/issue-120-weighted-expectations' }}
+    name: Issue 120 and 111 combined installed replay (Windows 3.11, validation only)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Identify source and validation checkout
+        run: |
+          git rev-parse HEAD
+          git rev-parse 'HEAD^{tree}'
+          git rev-parse "$env:SOURCE_HEAD"
+          git rev-parse "$env:SOURCE_HEAD^{tree}"
+          $changed = @(git diff --name-only "$env:SOURCE_HEAD" HEAD)
+          if ($changed.Count -ne 1 -or $changed[0] -ne ".github/workflows/python-quality.yml") { throw "Unexpected validation tree delta" }
+          python -VV
+      - name: Install pinned development requirements
+        run: python -m pip install -e ".[dev]"
+      - name: Exact source combination and isolated wheel replay
+        run: |
+          @'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          assert sys.platform == "win32" and sys.version_info[:2] == (3, 11)
+          s, q, base = (os.environ[k] for k in ("SOURCE_HEAD", "LOGNORMAL_HEAD", "COMMON_BASE"))
+          root = Path(os.environ["RUNNER_TEMP"]) / "issue120-111"
+          root.mkdir()
+          def git(*args, cwd=None):
+              return subprocess.check_output(["git", *args], cwd=cwd, text=True, encoding="utf-8").strip()
+          assert git("merge-base", s, q) == base
+          sources = {}
+          for name, ref in (("q", q), ("combined", s)):
+              src = root / name
+              subprocess.run(["git", "worktree", "add", "--detach", str(src), ref], check=True)
+              assert git("rev-parse", "HEAD", cwd=src) == ref
+              print(json.dumps({"label": name, "head": ref, "tree": git("rev-parse", "HEAD^{tree}", cwd=src)}), flush=True)
+              sources[name] = src
+
+          combined = sources["combined"]
+          merge = subprocess.run(["git", "-c", "user.name=Validation only",
+                                  "-c", "user.email=validation@example.invalid", "merge", "--no-commit", "--no-ff", q],
+                                 cwd=combined, text=True, capture_output=True)
+          print(merge.stdout, merge.stderr, flush=True)
+          conflicts = set(git("diff", "--name-only", "--diff-filter=U", cwd=combined).splitlines())
+          expected_conflicts = {"tests/test_bayesian_outputs.py", "src/ffa_methods/importance_precision.py"}
+          assert conflicts <= expected_conflicts, conflicts
+          assert merge.returncode == 0 or conflicts, merge.returncode
+
+          def source_text(ref, path):
+              return subprocess.check_output(["git", "show", ref + ":" + path], cwd=combined, encoding="utf-8")
+          # Q changes only the imports and appends its existing three inverse regressions.
+          path = "tests/test_bayesian_outputs.py"
+          a, b, c = (source_text(ref, path) for ref in (base, s, q))
+          original = "from ffa_methods.contracts import EvidenceStatus, RunProvenance\n"
+          qimports = ("from ffa_methods.contracts import DistributionKernel, EvidenceStatus, RunProvenance\n"
+                      "from ffa_methods.distributions import LogCoordinates, Lognormal\n"
+                      "from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]\n")
+          assert a.count(original) == b.count(original) == c.count(qimports) == 1
+          normalized = c.replace(qimports, original)
+          assert normalized.startswith(a)
+          tail = normalized[len(a):]
+          assert "def test_lognormal_mixed_scales_locate_independent_adjacent_boundary" in tail
+          union = b.replace(original, qimports.rsplit("from ffa_methods.likelihood_integration", 1)[0])
+          marker = "from ffa_methods.importance_sampling import _weighted_mean_mcse  # pyright: ignore[reportPrivateUsage]\n"
+          assert union.count(marker) == 1
+          union = union.replace(marker, marker + "from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]\n")
+          (combined / path).write_text(union + tail, encoding="utf-8", newline="\n")
+          subprocess.run(["git", "add", "--", path], cwd=combined, check=True)
+
+          # Q and S have disjoint changes in the audit module. Compose its
+          # imports and weighted-mean function without replacing Q's changes.
+          path = "src/ffa_methods/importance_precision.py"
+          a, b, c = (source_text(ref, path) for ref in (base, s, q))
+          start, end = "def _weighted_mean(", "\ndef _scalar_check("
+          def mean_block(value):
+              return value[value.index(start):value.index(end, value.index(start))]
+          old_mean, new_mean = mean_block(a), mean_block(b)
+          assert mean_block(c) == old_mean
+          old_import = "from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantile, weighted_quantile\n"
+          new_import = ("from ffa_methods.bayesian_outputs import (\n"
+                        "    ImportanceParticles,\n"
+                        "    predictive_quantile,\n"
+                        "    weighted_probability_mean,\n"
+                        "    weighted_quantile,\n"
+                        ")\n")
+          old_sys = "from statistics import NormalDist\n"
+          new_sys = old_sys + "from sys import float_info\n"
+          assert a.count(old_import) == c.count(old_import) == b.count(new_import) == 1
+          assert a.count(old_sys) == c.count(old_sys) == b.count(new_sys) == 1
+          assert a.replace(old_mean, new_mean).replace(old_import, new_import).replace(old_sys, new_sys) == b
+          union = c.replace(old_mean, new_mean).replace(old_import, new_import).replace(old_sys, new_sys)
+          (combined / path).write_text(union, encoding="utf-8", newline="\n")
+          subprocess.run(["git", "add", "--", path], cwd=combined, check=True)
+          assert not git("diff", "--name-only", "--diff-filter=U", cwd=combined)
+          subprocess.run(["git", "diff", "--cached", "--check"], cwd=combined, check=True)
+          tree = git("write-tree", cwd=combined)
+          def changed(left, right):
+              return set(git("diff", "--name-only", left, right, cwd=combined).splitlines())
+          qpaths, spaths = changed(base, q), changed(base, s)
+          assert changed(s, tree) <= qpaths | {"tests/test_bayesian_outputs.py", "src/ffa_methods/importance_precision.py"}
+          for ref, paths in ((q, qpaths - spaths), (s, spaths - qpaths)):
+              for path in paths:
+                  assert git("rev-parse", tree + ":" + path, cwd=combined) == git("rev-parse", ref + ":" + path, cwd=combined), path
+          assert qpaths & spaths <= {"tests/test_bayesian_outputs.py", "src/ffa_methods/importance_precision.py", "docs/method-registry.json"}
+          print(json.dumps({"combined_tree": tree, "source_s": s, "source_q": q, "common_base": base,
+                            "overlap": sorted(qpaths & spaths), "resolved_conflicts": sorted(conflicts),
+                            "q_only": sorted(qpaths - spaths), "s_only": sorted(spaths - qpaths)}), flush=True)
+          # Compare registry edits as parsed JSON, preserving each source's
+          # unrelated entries. The merge result itself is not a production branch.
+          path = "docs/method-registry.json"
+          print(git("diff", s, tree, "--", path, cwd=combined), flush=True)
+
+          settings = json.loads((sources["q"] / "docs/examples/bayesian-fixed-settings.json").read_text(encoding="utf-8"))
+          settings["source"] = "synthetic tight-prior least-subnormal replay"
+          settings["reference_discharge"] = 1.0
+          settings["fixed_log_sd"] = 0.0
+          settings["prior"]["means"] = [-745.05]
+          settings["prior"]["covariance"] = [[1e-10]]
+          settings["proposal"]["start"] = [-745.05]
+          settings["proposal"]["scales"] = [1e-5]
+          settings["outputs"]["non_exceedance_probabilities"] = [0.5]
+          settings["outputs"]["discharges"] = [5e-324]
+          settings["precision"] = {"mode": "not_assessed"}
+          ams = root / "ams.csv"
+          config = root / "settings.json"
+          ams.write_bytes(b"Year,AMS\n2001,5e-324\n2002,5e-324\n")
+          config.write_text(json.dumps(settings, sort_keys=True), encoding="utf-8")
+          replay = root / "replay.py"
+          replay.write_text("""import json, sys
+          from fractions import Fraction
+          from math import nextafter
+          from pathlib import Path
+          from unittest.mock import patch
+          import ffa_methods
+          from ffa_methods import bayesian_workflow as bw
+          from ffa_methods.deterministic_workflow import calculate_from_bytes
+          from ffa_methods.reporting import report_document
+          ams, settings, output, installed, name = sys.argv[1:]
+          assert Path(ffa_methods.__file__).resolve().is_relative_to(Path(installed).resolve())
+          unit = nextafter(0.0, 1.0)
+          original = bw.quantile_outputs
+          captures = []
+          def observe(particles, level, factory, **kwargs):
+              values = tuple(factory(draw).ppf(level) for draw in particles.draws)
+              assert level == 0.5 and len(values) == 1800 and all(value == unit for value in values)
+              exact = sum((Fraction(w) * Fraction(x) for w, x in zip(particles.weights, values, strict=True)), Fraction(0))
+              assert float(exact) == unit
+              result = original(particles, level, factory, **kwargs)
+              expected = 0.0 if name == "q" else unit
+              assert result.mean_of_quantiles == expected
+              assert result.at_expected_parameters == result.median_of_quantiles == unit
+              assert result.probability_limits == (unit, unit)
+              captures.append({"weights": len(particles.weights), "sum_stored_weights": str(sum(map(Fraction, particles.weights))),
+                               "exact_mean_hex": float(exact).hex(), "actual_mean_hex": result.mean_of_quantiles.hex(),
+                               "particle_min": min(values).hex(), "particle_max": max(values).hex(),
+                               "draw_sha256": __import__("hashlib").sha256(repr(particles.draws).encode()).hexdigest(),
+                               "weight_sha256": __import__("hashlib").sha256(repr(particles.weights).encode()).hexdigest()})
+              return result
+          raw, options = Path(ams).read_bytes(), Path(settings).read_bytes()
+          with patch.object(bw, "quantile_outputs", observe):
+              result, report_settings = calculate_from_bytes(raw, options)
+          assert len(captures) == 1
+          document = report_document(result, settings=report_settings)
+          actual = json.loads((Path(output) / "results.json").read_text(encoding="utf-8"))
+          assert document["results"] == actual["results"]
+          assert (Path(output) / "source-ams.csv").read_bytes() == raw
+          assert (Path(output) / "source-settings.json").read_bytes() == options
+          rows = [row for row in actual["results"] if row["input_probability"] == 0.5]
+          means = [row["value"] for row in rows if row["meaning"] == "posterior_mean_quantile"]
+          assert means == [0.0 if name == "q" else unit]
+          print(json.dumps({"label": name, "capture": captures[0], "rows": rows}, allow_nan=False), flush=True)
+          """.replace("\n          ", "\n"), encoding="utf-8")
+          for name, src in sources.items():
+              wheels = root / ("wheels-" + name)
+              subprocess.run([sys.executable, "-m", "build", "--wheel", "--no-isolation", "--outdir", str(wheels)],
+                             cwd=src, check=True)
+              wheel, = wheels.glob("*.whl")
+              install = root / ("installed-" + name)
+              subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(install), str(wheel)],
+                             cwd=root, check=True)
+              env = dict(os.environ, PYTHONPATH=str(install), PYTHONNOUSERSITE="1")
+              output = root / ("report-" + name)
+              print(json.dumps({"label": name, "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}), flush=True)
+              subprocess.run([sys.executable, "-m", "ffa_methods", "fit", "--ams", str(ams), "--settings", str(config),
+                              "--output", str(output)], cwd=root, env=env, check=True)
+              subprocess.run([sys.executable, str(replay), str(ams), str(config), str(output), str(install), name],
+                             cwd=root, env=env, check=True)
+          '@ | Set-Content -Path "$env:RUNNER_TEMP/issue120-111.py" -Encoding utf8
+          python "$env:RUNNER_TEMP/issue120-111.py"
