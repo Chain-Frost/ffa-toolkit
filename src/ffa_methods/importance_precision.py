@@ -326,6 +326,7 @@ class PrecisionPlan:
         ):
             msg = "choose exactly one deterministic reference route"
             raise ValueError(msg)
+
     def _check_reference_routes(self) -> None:
         self._check_gp_reference_routes()
         if type(self.fixed_scale_inverse) is not bool or (
