@@ -458,3 +458,31 @@ def test_second_log_moment_failure_retains_first_scalar_diagnostic(monkeypatch: 
     assert len(result.attempts[1].outputs[0].scalar_checks) == 1
     assert result.attempts[1].outputs[0].reason == "synthetic unrepresentable second moment"
     assert len(result.attempts[2].outputs[0].scalar_checks) == 2
+
+
+def test_exact_conjugate_reference_at_adjacent_discharge() -> None:
+    q = nextafter(100.0, 101.0)
+    template = _model()
+    model = bind_exact_lognormal_csv(
+        f"Year,AMS\n2001,100\n2002,{q}\n".encode(),
+        source=template.source,
+        discharge_unit="m3/s",
+        year_definition="calendar year",
+        source_classification=SOURCE_CLASSIFICATION,
+        reference_discharge=100.0,
+        fixed_log_sd=log(1e-16),
+        prior=replace(template.prior, covariance=((1e-32,),)),
+    )
+    proposal = replace(_proposal(), means=(0.0,), covariance=((1e-32,),))
+    request = PrecisionRequest(
+        meaning=ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY, discharge=q, absolute_tolerance=0.09
+    )
+    result = audit_lognormal_precision(
+        model=model, proposal=proposal, provenance=_provenance(model), plan=_plan(), requests=(request,)
+    )
+    assert isinstance(result.admission, importance_precision.NormalAdmission)
+    # Complete the square at 120 digits with one log observation zero and the other ln(q/100).
+    assert result.admission.mean == 4.736951571734012e-17
+    assert result.admission.variance == 3.333333333333318e-33
+    assert isclose(result.admission.probability(q, survival=True), 0.20597579921906758, rel_tol=5e-16)
+    assert tuple(attempt.seed for attempt in result.attempts) == (51, 52, 53)

@@ -85,7 +85,7 @@ shape/location conventions; [likelihood integration](wp05-integration.md) for so
 
 | Requirement | Accepted foundation | Remaining requirement |
 | --- | --- | --- |
-| Python, quality and installation | Distribution `ffa-toolkit`, import `ffa_methods`, CLI `ffa`; Python 3.11–3.14 supported; public baseline and main qualification passed | Use [current development commands](development.md); publication remains disabled |
+| Python, quality and installation | Distribution `ffa-toolkit`, import `ffa_methods`, CLI `ffa`; Windows Python 3.11 is the sole current validation target; retain historical baseline and main qualification receipts | Use [current development commands](development.md); publication remains disabled |
 | Source readers and chronology | Legacy/Year,AMS parsing, observation adapters and admitted neutral case-a/case-b fixture/manifest; synthetic custody and tamper coverage | Workflow-specific classification, unit/exposure conservation and settings validation [#9]/[#6]/[#11]; do not alter fixture identity or infer a matching run |
 | Five distribution kernels | Probability/quantile/support/log-tail and coordinate tests; [kernel documentation](distribution-kernels.md); admitted report-internal replay | Family binding [#8]; native matching separately |
 | Likelihood, prior and shared rating | Exact/left/right/interval, defined historical/counted terms, named densities/joint rating composition; explicit LN binding and executed references | Remaining family/exposure/rating posterior bindings [#8]/[#9]/[#10], regional-prior admission and installed paths [#63]; no assumed native model |
@@ -145,8 +145,8 @@ not the calculation work.
 - [ ] Supply installed help, explanations/references and original rerunnable offline examples for
   every selectable path, with declared assumptions, sources, verification and limitations.
 - [ ] Record actual Ruff lint/format, strict Pyright, pytest, build, distribution, clean installed
-  CLI smoke and patch whitespace under the current CI policy. Confirm applicable Python 3.11
-  and 3.14 qualification and obtain independent final-head review with substantive findings
+  CLI smoke and patch whitespace under the current CI policy. Confirm applicable Windows Python 3.11
+  qualification and obtain independent final-head review with substantive findings
   resolved. Distinguish local, hosted, skipped and unexecuted checks.
 - [ ] Report native qualification separately; externally admitted evidence and the existing native
   gate are required for any equivalence claim, not for independent mathematical delivery.
