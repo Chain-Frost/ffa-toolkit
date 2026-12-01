@@ -41,7 +41,7 @@ New production methods and WMAwater additions remain future scope.
 ## Setup and validation
 
 ```powershell
-python -m venv .venv
+py -3.11 -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"
 python -m ruff check .
 python -m ruff format --check .
@@ -53,11 +53,25 @@ python scripts/smoke_installed.py dist
 git diff --check
 ```
 
-Activate the environment or invoke its Python explicitly. Run both Python 3.11 and 3.14 qualification.
+Activate the Windows Python 3.11 environment or invoke its Python explicitly. As directed by the owner
+on 1 December 2026, all new software tests and qualification use Windows CPython 3.11 only.
+Do not schedule Linux, macOS, other Python versions or cross-runtime comparison runs. Existing
+historical evidence remains valid within its recorded scope and need not be repeated solely for compatibility.
 Pinned development tool versions and strict typing configuration are in `pyproject.toml`; Ruff uses
 120 columns. Run focused tests during development and the complete applicable contract before review.
-Routine ready PR validation uses one Ubuntu Python 3.11 runner; main uses Ubuntu 3.11/3.14 and Windows
-3.14. Manual pre-release qualification covers both OS/Python endpoints. Draft PRs skip automatic jobs.
+Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
+limit. The owner temporarily deferred expensive scientific qualification cases in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116).
+Run `python -m scripts.ci_tests` for the identical routine test selection: only explicit collected test
+IDs are deselected; every unlisted or newly added test remains enabled. The full suite remains the
+default for `python -m pytest`, the manual Python quality workflow and release preparation (one
+Windows Python 3.11 job each, extended timeout). Draft PRs skip automatic jobs; reviewed
+documentation-only PRs retain the existing preflight-only path. Lint, formatting, strict typing,
+packaging, distribution and clean installed-wheel checks remain required. Routine green status does
+not establish full scientific qualification. Record deferred evidence for affected methods; run the
+applicable extended checks before claiming their qualification or releasing. See the
+[temporary CI budget record](work/ci-runtime-budget.md) for the restoration criteria. The required protected-main check is
+`Quality (windows-latest, Python 3.11)` after the owner completes the status-check migration from
+`Quality (ubuntu-latest, Python 3.11)`. Preserve the remaining protection settings.
 A build or green workflow does not authorize a release or publication.
 
 [External evidence](external-evidence.md) is optional and separate from ordinary public tests.
