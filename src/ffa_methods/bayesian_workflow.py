@@ -453,9 +453,7 @@ def _precision(
     )
     if gp:
         for request in requests:
-            validate_gp_precision_request(
-                request, predictive=gp_predictive_inverse, posterior=gp_posterior_inverse
-            )
+            validate_gp_precision_request(request, predictive=gp_predictive_inverse, posterior=gp_posterior_inverse)
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
         msg = "precision output identities must be unique, regardless of tolerance"
         raise ValueError(msg)

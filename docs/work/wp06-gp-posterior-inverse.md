@@ -139,3 +139,7 @@ conditional_pass and the infinite quantity positive_infinity, full
 reference/replicate containment, exact source/report identities and
 retained refusal states. Do not change criteria after production execution.
 Validation and independent scientific disposition pending.
+
+## First actual focused receipt
+
+[Run 46545845487](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46545845487), job 142296208883, source `8d5c9e148f55f9c94e9960344694b711c4cad3de`, Ubuntu Python 3.11.18: 14 focused tests passed in 83.39 s. Both actual installed-workflow synthetic cases met all frozen criteria, including nine finite outputs and the structural infinite upper period limit, exact report identity, budget and support refusal checks; scalar regressions retained. Static-only failures: two complexity checks, five formatting diffs, 21 strict typing diagnostics in older lognormal tests due to expanded typed reference unions. Separate GP reservation/route validation helpers, exact formatting changes and explicit lognormal reference type assertions address these without changing any numerical assertion, tolerance, seed or budget. Final focused installed-wheel and independent review required.

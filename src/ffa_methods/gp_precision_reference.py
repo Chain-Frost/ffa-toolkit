@@ -186,9 +186,7 @@ def _infinity_indicator(model: ClassifiedAdditionalPosterior, gp: _GP, discharge
     return GPIndicator(threshold, "le")
 
 
-def classify_gp_period(
-    mass: ReferenceBounds, level: float
-) -> Literal["finite", "positive_infinity", "indeterminate"]:
+def classify_gp_period(mass: ReferenceBounds, level: float) -> Literal["finite", "positive_infinity", "indeterminate"]:
     """Compare with the exact complement of the encoded posterior level."""
     target = 1 - Fraction(level)
     if Fraction(mass.lower) > target:

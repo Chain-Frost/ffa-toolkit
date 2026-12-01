@@ -210,19 +210,12 @@ def _request_reservation(
     return_period_inverse: bool = False,
     fixed_scale_moments: bool = False,
     gp_predictive_inverse: bool = False,
-    gp_posterior_inverse: bool = False,
 ) -> tuple[int, int, int]:
     """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
     if fixed_scale_moments and request.meaning in (_MEAN, _AT_MEAN, _LOG):
         if request.log_moment == "standard_deviation":
             return 12, 8, 4
         return 8, 400, 2
-    if gp_posterior_inverse:
-        if request.meaning == _PERIOD_LIMIT:
-            # Finite endpoints and structural infinity mass always reserved.
-            return 24, 0, 6
-        if request.meaning in (_MEDIAN, _QUANTILE_LIMIT):
-            return 16, 0, 4
     if return_period_inverse and request.meaning == _PERIOD_LIMIT:
         # Direct component survival, reciprocal, two directed indicator comparisons and weighted checks.
         return 16, 0, 4
@@ -252,6 +245,15 @@ def _request_reservation(
         0,
         4 if request.log_moment == "standard_deviation" else 2,
     )
+
+
+def _gp_posterior_reservation(request: PrecisionRequest) -> tuple[int, int, int]:
+    if request.meaning == _PERIOD_LIMIT:
+        # Finite endpoints and structural infinity mass always reserved.
+        return 24, 0, 6
+    if request.meaning in (_MEDIAN, _QUANTILE_LIMIT):
+        return 16, 0, 4
+    return _request_reservation(request, estimated=False, gp_predictive_inverse=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -308,7 +310,7 @@ class PrecisionPlan:
             msg = "explicit feasible side-resolution criteria and log-ratio ceiling are required"
             raise ValueError(msg)
 
-    def _check_reference_routes(self) -> None:
+    def _check_gp_reference_routes(self) -> None:
         if type(self.gp_posterior_inverse) is not bool or (
             self.gp_posterior_inverse and not self.gp_predictive_inverse
         ):
@@ -324,6 +326,8 @@ class PrecisionPlan:
         ):
             msg = "choose exactly one deterministic reference route"
             raise ValueError(msg)
+    def _check_reference_routes(self) -> None:
+        self._check_gp_reference_routes()
         if type(self.fixed_scale_inverse) is not bool or (
             self.fixed_scale_inverse and self.censored_reference_controls is None
         ):
@@ -381,7 +385,9 @@ class PrecisionPlan:
         # uses at most 2*64 bracket expansions + 64 search evaluations, plus
         # component PPFs and two fixed-point audit evaluations.
         costs = tuple(
-            _request_reservation(
+            _gp_posterior_reservation(item)
+            if self.gp_posterior_inverse
+            else _request_reservation(
                 item,
                 estimated=self.estimated_scale_reference_controls is not None,
                 fixed_scale_inverse=self.fixed_scale_inverse,
@@ -390,7 +396,6 @@ class PrecisionPlan:
                 return_period_inverse=self.return_period_inverse,
                 fixed_scale_moments=self.fixed_scale_moments,
                 gp_predictive_inverse=self.gp_predictive_inverse,
-                gp_posterior_inverse=self.gp_posterior_inverse,
             )
             for item in requests
         )
@@ -2256,10 +2261,11 @@ class PrecisionAudit:
             if not self.plan.gp_predictive_inverse or controls is None:
                 return None
             terms = sum(
-                3 if request.meaning == _PERIOD_LIMIT and self.plan.gp_posterior_inverse
-                else 2 if request.meaning == _PREDICTIVE or (
-                    self.plan.gp_posterior_inverse and request.meaning in (_MEDIAN, _QUANTILE_LIMIT)
-                )
+                3
+                if request.meaning == _PERIOD_LIMIT and self.plan.gp_posterior_inverse
+                else 2
+                if request.meaning == _PREDICTIVE
+                or (self.plan.gp_posterior_inverse and request.meaning in (_MEDIAN, _QUANTILE_LIMIT))
                 else 1
                 for request in self.requests
             )
