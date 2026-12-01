@@ -33,7 +33,6 @@ from ffa_methods.lognormal_posterior import (
     ClassifiedLognormalPosterior,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
-from ffa_methods.return_period_reference import ReturnPeriodInverseReference
 
 
 def _inputs() -> tuple[ClassifiedLognormalPosterior, ExplicitNormalProposal, RunProvenance, PrecisionPlan]:
@@ -790,7 +789,7 @@ def test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance()
         assert first.window is not None
         assert first.window.contains(population)
         reference = first.return_period_reference
-        assert isinstance(reference, ReturnPeriodInverseReference)
+        assert reference is not None
         assert reference.discharge == 4.0
         assert reference.survival == (index == 1)
         assert reference.evidence.reserved_cell_terms == 55956
