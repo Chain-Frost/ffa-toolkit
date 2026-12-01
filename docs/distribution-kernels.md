@@ -19,6 +19,29 @@ when survival would underflow or become subnormal in probability
 space. This calculation still requires representable standardization
 and support arithmetic. [ARR Book 3](references.md)
 
+### Lognormal scalar coordinates
+
+For positive Q and R, the standardized value is `(ln(Q/R) − mu) / exp(eta)` in natural-log
+coordinates. Subtracting rounded binary64 logs can erase an entire standardized unit when Q is
+adjacent to R. The kernel encloses both logarithms and the scale of the exact stored inputs using
+neighbours of correctly rounded Decimal transforms. Directed subtraction, centering and division
+carry the sign of the numerator through the enclosure. The two bounds must round to the same
+binary64 value. It tries 48, 120 and 800 digits and reports unresolved rounding if needed. Equality
+of Q and R gives a zero log-ratio exactly. CDF and SF evaluate opposite signed Normal arguments
+directly. The small subnormal probability tail uses its log probability before exponentiation.
+Exact positive observations retain the discharge-density Jacobian `−ln(Q)`.
+
+A conditional inverse scales in physical units as `R exp(mu + exp(eta) z)`. Multiplication precedes
+discharge rounding, including at the zero/subnormal boundary. A nonmedian Normal score uses the
+supplied tail probability directly. Newton refinement with the integrated Gaussian power series
+limits amplification of score error before cancellation of location and scale. The median uses
+zero exactly. The finite-score transform carries a directed enclosure for the supplied refined
+score; its numerical verification is separate from the forward-coordinate rounding certificate.
+The predictive mixture continues to locate the first binary64 discharge satisfying its evaluated
+tail predicate. Algorithm derivation, reproduction and limitations appear in the
+[scalar correction record](https://github.com/Chain-Frost/ffa-toolkit/issues/96).
+The lognormal definition follows [NIST](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3669.htm).
+
 ## Coordinates, support and sign conventions
 
 | Family | Coordinates | Support and SciPy mapping |

@@ -15,7 +15,7 @@ from dataclasses import asdict
 from decimal import Decimal
 from hashlib import sha256
 from io import StringIO
-from math import isfinite
+from math import isfinite, log
 from pathlib import Path, PureWindowsPath
 from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISLNK
 from typing import TypeAlias, cast
@@ -35,7 +35,7 @@ from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
-from ffa_methods.importance_precision import Attempt, PrecisionPlan
+from ffa_methods.importance_precision import Attempt, NormalAdmission, PrecisionPlan
 
 ReportScalar: TypeAlias = str | int | float | bool | None
 
@@ -478,6 +478,19 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
     )
     plan = _precision_plan_record(audit.plan, versioned=versioned)
+    admission = audit.admission
+    if isinstance(admission, NormalAdmission):
+        # Keep the installed report schema in binary64. The internal conjugate
+        # calculation retains its original reference and higher precision.
+        admission_record = {
+            "mean": admission.mean,
+            "variance": admission.variance,
+            "log_flow_sd": float(admission.sigma),
+            "log_reference": log(float(admission.reference)),
+            "log_ratio_bound": admission.log_ratio_bound,
+        }
+    else:
+        admission_record = None if admission is None else asdict(admission)
     ledger: dict[str, object] = {
         "scope": "selected_output_fixed_budget_audit",
         "state_applies_to": "audit primary estimates, not the whole report",
@@ -485,7 +498,7 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "states": [state.value for state in audit.states],
         "requests": [asdict(request) for request in audit.requests],
         "plan": plan,
-        "admission": None if audit.admission is None else asdict(audit.admission),
+        "admission": admission_record,
         "proposal_coordinates": audit.proposal.coordinates,
         "proposal_means": audit.proposal.means,
         "proposal_covariance": audit.proposal.covariance,

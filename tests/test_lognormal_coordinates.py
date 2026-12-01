@@ -1,0 +1,115 @@
+"""Exact-input scalar regression vectors for issue #96 (independent 440-digit defining laws)."""
+
+import math
+
+import pytest
+
+from ffa_methods.distributions import LogCoordinates, Lognormal
+
+
+@pytest.mark.parametrize(
+    ("reference", "flow", "mu", "eta", "cdf", "sf", "logcdf", "logsf", "logpdf"),
+    [
+        (
+            100.0,
+            math.nextafter(100.0, math.inf),
+            0.0,
+            math.log(1e-16),
+            0.92235404344992,
+            0.07764595655008,
+            -0.08082613406779084,
+            -2.5555958035046396,
+            30.30751081002907,
+        ),
+        (
+            1e100,
+            math.nextafter(1e100, math.inf),
+            0.0,
+            math.log(1e-16),
+            0.9739719114339013,
+            0.02602808856609874,
+            -0.02637281411898662,
+            -3.6485789946312477,
+            -196.2230675571153,
+        ),
+        (
+            1.0,
+            2.0,
+            math.log(2.0),
+            math.log(1e-16),
+            0.5916939757887646,
+            0.40830602421123535,
+            -0.5247657105431973,
+            -0.8957383263906407,
+            35.202385883516065,
+        ),
+        (
+            5e-324,
+            1e308,
+            1453.0,
+            0.0,
+            0.737703214489652,
+            0.262296785510348,
+            -0.30421368365301843,
+            -1.3382786471964192,
+            -710.3175736531448,
+        ),
+        (
+            1.0,
+            1.0,
+            5e-324,
+            -745.05,
+            0.032862173331794635,
+            0.9671378266682054,
+            -3.415433029430633,
+            -0.033414263521697136,
+            742.4377111936851,
+        ),
+        (1.0, 1.0, 38.0, 0.0, 2.88542835e-316, 1.0, -726.5572160188201, -2.88542835e-316, -722.9189385332047),
+    ],
+)
+def test_direct_tails_and_density(
+    reference: float,
+    flow: float,
+    mu: float,
+    eta: float,
+    cdf: float,
+    sf: float,
+    logcdf: float,
+    logsf: float,
+    logpdf: float,
+) -> None:
+    law = Lognormal(LogCoordinates(mu, eta, reference_discharge=reference))
+    for actual, target in (
+        (law.cdf(flow), cdf),
+        (law.sf(flow), sf),
+        (law.logcdf(flow), logcdf),
+        (law.logsf(flow), logsf),
+    ):
+        # Includes Normal backend and final rounding; one spacing in the subnormal tail.
+        spacings = 1 if abs(target) < 1e-307 else 8
+        assert abs(actual - target) <= spacings * math.ulp(target)
+    assert abs(law.logpdf(flow) - logpdf) <= 2 * math.ulp(logpdf)
+
+
+@pytest.mark.parametrize(
+    ("reference", "mu", "expected"),
+    [
+        (1e100, 0.0, "0x1.249ad2594c37dp+332"),
+        (1.0, -745.05, "0x0.0000000000001p-1022"),
+        (1e-300, 1000.0, "0x1.158d3878a2f84p+446"),
+        (1e300, -1000.0, "0x1.d83e5fa0f1bd0p-447"),
+        (5e-324, 1450.0, "0x1.e04e460d5f564p+1017"),
+        (1e308, -1450.0, "0x0.0000000000026p-1022"),
+    ],
+)
+def test_median_rounds_in_discharge_units(reference: float, mu: float, expected: str) -> None:
+    law = Lognormal(LogCoordinates(mu, 0.0, reference_discharge=reference))
+    assert law.ppf(0.5) == law.isf(0.5) == float.fromhex(expected)
+
+
+def test_inverse_with_cancellation_in_the_scaled_normal_score() -> None:
+    # Multiplying the rounded binary64 ndtri(.9) changes the discharge by a factor of order one.
+    kernel = Lognormal(LogCoordinates(-1.281551565544605e16, math.log(1e16), reference_discharge=2.5))
+    assert kernel.ppf(0.9).hex() == "0x1.f3c833173b67cp+1"
+    assert kernel.isf(1 - 0.9).hex() == "0x1.f3c833173b67cp+1"

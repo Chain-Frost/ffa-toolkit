@@ -15,6 +15,8 @@ from typing import Protocol, cast
 from scipy.special import log_ndtr, ndtr
 from scipy.stats import gamma, genextreme, genpareto, gumbel_r, norm
 
+from ffa_methods.lognormal_coordinates import centered_log_coordinate, normal_score, scaled_discharge
+
 
 class _ContinuousLaw(Protocol):
     """Scalar statistic-space law operations needed by the kernels."""
@@ -187,9 +189,9 @@ class LogCoordinates:
 
     def with_reference(self, reference_discharge: float) -> LogCoordinates:
         _positive(reference_discharge, "reference_discharge")
-        offset = (math.log(self.reference_discharge) - math.log(reference_discharge)) / math.log(self.base)
+        shifted = centered_log_coordinate(self.reference_discharge, reference_discharge, -self.natural_mean)
         return LogCoordinates(
-            mean=self.mean + offset,
+            mean=shifted / math.log(self.base),
             log_sd=self.log_sd,
             base=self.base,
             reference_discharge=reference_discharge,
@@ -306,29 +308,59 @@ class Lognormal(_LogFlowKernel):
         discharge = _point(discharge)
         if discharge <= 0:
             return -math.inf
-        return (self._to_statistic(discharge) - self.log.natural_mean) / math.exp(self.log.natural_log_sd)
+        return centered_log_coordinate(
+            discharge, self.log.reference_discharge, self.log.natural_mean, self.log.natural_log_sd
+        )
 
     def logpdf(self, discharge: float) -> float:
         discharge = _point(discharge)
         if math.isinf(discharge) or discharge <= 0:
             return -math.inf
-        # Parameterized SciPy call is identical to the frozen Normal's logpdf.
-        value = norm.logpdf(
-            self._to_statistic(discharge), loc=self.log.natural_mean, scale=math.exp(self.log.natural_log_sd)
-        )
-        return float(value) - math.log(discharge)
+        z = self._z(discharge)
+        return math.fsum((-0.5 * z * z, -0.5 * math.log(2 * math.pi), -self.log.natural_log_sd, -math.log(discharge)))
+
+    @staticmethod
+    def _probability(z: float) -> float:
+        probability = float(ndtr(z))
+        if probability == 0 and z > -39:
+            return math.exp(float(log_ndtr(z)))
+        return probability
+
+    @staticmethod
+    def _log_probability(z: float) -> float:
+        if z > 37:
+            return math.log1p(-Lognormal._probability(-z))
+        return float(log_ndtr(z))
 
     def cdf(self, discharge: float) -> float:
-        return float(ndtr(self._z(discharge)))
+        return self._probability(self._z(discharge))
 
     def sf(self, discharge: float) -> float:
-        return float(ndtr(-self._z(discharge)))
+        return self._probability(-self._z(discharge))
 
     def logcdf(self, discharge: float) -> float:
-        return float(log_ndtr(self._z(discharge)))
+        return self._log_probability(self._z(discharge))
 
     def logsf(self, discharge: float) -> float:
-        return float(log_ndtr(-self._z(discharge)))
+        return self._log_probability(-self._z(discharge))
+
+    def ppf(self, probability: float) -> float:
+        p = _probability(probability)
+        if p == 0 or p == 1:
+            return 0.0 if p == 0 else math.inf
+        score = normal_score(p)
+        return scaled_discharge(
+            self.log.reference_discharge, self.log.natural_mean, eta=self.log.natural_log_sd, score=score
+        )
+
+    def isf(self, probability: float) -> float:
+        p = _probability(probability)
+        if p == 0 or p == 1:
+            return math.inf if p == 0 else 0.0
+        score = normal_score(p).copy_negate()
+        return scaled_discharge(
+            self.log.reference_discharge, self.log.natural_mean, eta=self.log.natural_log_sd, score=score
+        )
 
 
 def _gamma_upper_fraction(shape: float, x: float) -> float:
