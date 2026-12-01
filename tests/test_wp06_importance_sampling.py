@@ -3,7 +3,8 @@
 import math
 from collections.abc import Callable
 from fractions import Fraction
-from random import getstate
+from itertools import permutations
+from random import Random, getstate
 
 import pytest
 from scipy.stats import multivariate_normal
@@ -26,6 +27,7 @@ from ffa_methods.importance_sampling import (
     independent_importance_sample,
     standardized_independent_replication_difference,
 )
+from ffa_methods.importance_sampling import _require_exact_covariance  # pyright: ignore[reportPrivateUsage]  # test-only
 from ffa_methods.likelihood import log_likelihood
 from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]  # test-only
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
@@ -438,3 +440,37 @@ def test_proposal_preserves_mixed_scale_diagonal_covariance() -> None:
     )
     expected = -math.log(2.0 * math.pi) - 0.5 * math.fsum((math.log(small), math.log(large)))
     assert math.isclose(proposal.logpdf((0.0, 0.0)), expected, rel_tol=0.0, abs_tol=1e-13)
+
+
+def _determinant_by_permutation(matrix: tuple[tuple[float, ...], ...], size: int) -> Fraction:
+    # Independent Leibniz formula, no elimination or rounded square roots.
+    total = Fraction(0)
+    for order in permutations(range(size)):
+        inversions = sum(order[i] > order[j] for i in range(size) for j in range(i + 1, size))
+        term = Fraction((-1) ** inversions)
+        for i, j in enumerate(order):
+            term *= Fraction(matrix[i][j])
+        total += term
+    return total
+
+
+def test_exact_proposal_admission_matches_independent_principal_minors() -> None:
+    rng = Random(97)  # noqa: S311 - deterministic synthetic matrix generation
+    positive = 0
+    for n in range(1, 6):
+        for case in range(200):
+            rows = [[0.0] * n for _ in range(n)]
+            for i in range(n):
+                for j in range(i + 1):
+                    rows[i][j] = rows[j][i] = rng.randint(-6, 8) / 4
+            if case % 3 == 0:
+                a = [[rng.randint(-4, 4) for _ in range(n)] for _ in range(n)]
+                rows = [[float(sum(a[i][k] * a[j][k] for k in range(n))) for j in range(n)] for i in range(n)]
+            matrix = tuple(tuple(row) for row in rows)
+            if all(_determinant_by_permutation(matrix, k) > 0 for k in range(1, n + 1)):
+                _require_exact_covariance(matrix)
+                positive += 1
+            else:
+                with pytest.raises(SamplingError, match="positive definite"):
+                    _require_exact_covariance(matrix)
+    assert positive == 409

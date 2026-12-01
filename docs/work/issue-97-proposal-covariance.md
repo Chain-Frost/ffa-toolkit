@@ -41,3 +41,17 @@ tests, retained source and installed workflows, unchanged ordinary seeded
 receipts and applicable primary CI, then independent review and combined
 qualification. Full repository tests have not yet been executed on this
 candidate. Keep #97 open.
+
+## Isolated independent check
+
+The exact Schur helper was reproduced verbatim in a standalone Python process
+and checked against independently evaluated Leibniz determinants of every
+leading principal minor for 1,000 deterministic symmetric integer/dyadic
+matrices in dimensions 1–5 (including exact Gram matrices). All 1,000
+admission decisions agreed, 409 SPD; both reported binary64 counterexamples
+refused. The resolved near-singular and mixed-scale diagonal normalization
+calculations agreed exactly at the mean. This is a helper/reference check,
+not execution of the installed package or repository suite; local Git HTTPS
+failed DNS. The actual repository regression of the independent determinant
+comparison is retained with the production constructor tests, to run through
+authenticated hosted CI. No near-singular general density claim.
