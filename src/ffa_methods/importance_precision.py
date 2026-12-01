@@ -57,7 +57,7 @@ from ffa_methods.fixed_scale_transforms import (
     fixed_scale_design_moment_reference,
     fixed_scale_log_design_offset_reference,
 )
-from ffa_methods.gp_precision_reference import GPProbabilityReference
+from ffa_methods.gp_precision_reference import GPInverseReference, GPProbabilityReference, gp_reference_cell_terms
 from ffa_methods.importance_censor_reference import BoundFixedScaleReference, bound_fixed_scale_reference
 from ffa_methods.importance_estimated_reference import BoundEstimatedScaleReference, bound_estimated_scale_reference
 from ffa_methods.importance_ratio_envelope import RatioEnvelopeError, normalized_log_ratio_bound
@@ -202,6 +202,7 @@ def _request_reservation(
     estimated_scale_inverse: bool = False,
     return_period_inverse: bool = False,
     fixed_scale_moments: bool = False,
+    gp_predictive_inverse: bool = False,
 ) -> tuple[int, int, int]:
     """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
     if fixed_scale_moments and request.meaning in (_MEAN, _AT_MEAN, _LOG):
@@ -222,7 +223,9 @@ def _request_reservation(
         # bounded reference/replicate transforms. The grid separately
         # reserves the certified inverse Normal and omitted-tail work.
         return 12, 8, 4
-    if (estimated_scale_predictive_inverse or estimated_scale_inverse) and request.meaning == _PREDICTIVE:
+    if (estimated_scale_predictive_inverse or estimated_scale_inverse or gp_predictive_inverse) and (
+        request.meaning == _PREDICTIVE
+    ):
         return 260, 0, 4
     if estimated_scale_inverse and request.meaning in (_MEDIAN, _QUANTILE_LIMIT):
         # Raw inverse, two directed log-space comparisons and their weighted checks.
@@ -258,6 +261,7 @@ class PrecisionPlan:
     return_period_inverse: bool = False
     fixed_scale_moments: bool = False
     gp_probability_reference_controls: ReferenceControls | None = None
+    gp_predictive_inverse: bool = False
 
     def __post_init__(self) -> None:
         self._check_reference_routes()
@@ -290,6 +294,11 @@ class PrecisionPlan:
             raise ValueError(msg)
 
     def _check_reference_routes(self) -> None:
+        if type(self.gp_predictive_inverse) is not bool or (
+            self.gp_predictive_inverse and self.gp_probability_reference_controls is None
+        ):
+            msg = "GP predictive inverse requires explicit GP reference controls"
+            raise ValueError(msg)
         if self.gp_probability_reference_controls is not None and (
             self.censored_reference_controls is not None or self.estimated_scale_reference_controls is not None
         ):
@@ -329,7 +338,12 @@ class PrecisionPlan:
 
     @property
     def inverse_enabled(self) -> bool:
-        return self.fixed_scale_inverse or self.estimated_scale_predictive_inverse or self.estimated_scale_inverse
+        return (
+            self.fixed_scale_inverse
+            or self.estimated_scale_predictive_inverse
+            or self.estimated_scale_inverse
+            or self.gp_predictive_inverse
+        )
 
     @property
     def seeds(self) -> tuple[int, ...]:
@@ -355,6 +369,7 @@ class PrecisionPlan:
                 estimated_scale_inverse=self.estimated_scale_inverse,
                 return_period_inverse=self.return_period_inverse,
                 fixed_scale_moments=self.fixed_scale_moments,
+                gp_predictive_inverse=self.gp_predictive_inverse,
             )
             for item in requests
         )
@@ -787,7 +802,7 @@ class OutputCheck:
     integration_interval: Bounds | None = None
     reference_interval: ReferenceBounds | None = None
     inverse_reference: (
-        FixedScaleInverseReference | EstimatedScalePredictiveReference | EstimatedScaleDesignReference | None
+        FixedScaleInverseReference | EstimatedScalePredictiveReference | EstimatedScaleDesignReference | GPInverseReference | None
     ) = None
     inverse_endpoint_checks: tuple[InverseEndpointCheck, ...] = ()
     return_period_reference: ReturnPeriodInverseReference | None = None
@@ -1479,6 +1494,9 @@ def _audit_bounded_inverse(
     estimate: float | None = None
     window = primary.window if primary is not None else None
     reference = primary.inverse_reference if primary is not None else None
+    if isinstance(reference, GPInverseReference):
+        msg = "GP inverse reference cannot be reused for a lognormal audit"
+        raise ValueError(msg)
     checks: list[ScalarCheck] = []
     endpoint_checks: list[InverseEndpointCheck] = []
     try:
@@ -2202,7 +2220,13 @@ class PrecisionAudit:
     @property
     def inverse_reference_reservation(self) -> InverseReferenceReservation | None:
         if not isinstance(self.model, ClassifiedLognormalPosterior):
-            return None
+            controls = self.plan.gp_probability_reference_controls
+            if not self.plan.gp_predictive_inverse or controls is None:
+                return None
+            terms = sum(2 if request.meaning == _PREDICTIVE else 1 for request in self.requests)
+            return InverseReferenceReservation(
+                controls.cells, gp_reference_cell_terms(controls, len(self.model.series.annual), terms)
+            )
         if self.plan.estimated_scale_predictive_inverse or self.plan.estimated_scale_inverse:
             return _estimated_inverse_reservation(self.model, self.plan, self.requests)
         if self.plan.fixed_scale_inverse:

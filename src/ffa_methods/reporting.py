@@ -464,6 +464,8 @@ def _precision_plan_record(plan: PrecisionPlan, *, versioned: bool) -> dict[str,
         del record["fixed_scale_moments"]
     if plan.gp_probability_reference_controls is None:
         del record["gp_probability_reference_controls"]
+    if not plan.gp_predictive_inverse:
+        del record["gp_predictive_inverse"]
     if not versioned:
         del record["estimated_scale_reference_controls"]
     return record
@@ -510,9 +512,12 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     }
     if audit.plan.gp_probability_reference_controls is not None:
         gp = audit.gp_probability_reference
-        ledger["reference_schema"] = "ffa-precision-reference/7"
+        ledger["reference_schema"] = "ffa-precision-reference/8" if audit.plan.gp_predictive_inverse else "ffa-precision-reference/7"
+        reservation = audit.inverse_reference_reservation
+        if reservation is not None:
+            ledger["inverse_reference_reservation"] = asdict(reservation)
         ledger["deterministic_reference"] = {
-            "route": "gp_fixed_location_shape_probability",
+            "route": "gp_fixed_location_shape_predictive_inverse" if audit.plan.gp_predictive_inverse else "gp_fixed_location_shape_probability",
             "gp_probability": None if gp is None else asdict(gp),
             "normalizer_definition": "prior expectation of likelihood times product of exact distances",
             "ratio_eligible": None if gp is None else gp.ratio_eligible,
