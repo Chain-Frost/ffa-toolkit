@@ -41,7 +41,7 @@ New production methods and WMAwater additions remain future scope.
 ## Setup and validation
 
 ```powershell
-python -m venv .venv
+py -3.11 -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"
 python -m ruff check .
 python -m ruff format --check .
@@ -53,11 +53,18 @@ python scripts/smoke_installed.py dist
 git diff --check
 ```
 
-Activate the environment or invoke its Python explicitly. Run both Python 3.11 and 3.14 qualification.
+Activate the Windows Python 3.11 environment or invoke its Python explicitly. As directed by the owner
+on 1 December 2026, all new software tests and qualification use Windows CPython 3.11 only.
+Do not schedule Linux, macOS, other Python versions or cross-runtime comparison runs. Existing
+historical evidence remains valid within its recorded scope and need not be repeated solely for compatibility.
 Pinned development tool versions and strict typing configuration are in `pyproject.toml`; Ruff uses
 120 columns. Run focused tests during development and the complete applicable contract before review.
-Routine ready PR validation uses one Ubuntu Python 3.11 runner; main uses Ubuntu 3.11/3.14 and Windows
-3.14. Manual pre-release qualification covers both OS/Python endpoints. Draft PRs skip automatic jobs.
+Routine ready PR, main, manual qualification and release-preparation validation each use one
+Windows Python 3.11 job. Draft PRs skip automatic jobs; reviewed documentation-only PRs retain the
+existing preflight-only path. All applicable scientific, lint, formatting, strict typing, packaging,
+distribution and clean installed-wheel checks remain required. The required protected-main check is
+`Quality (windows-latest, Python 3.11)` after the owner completes the status-check migration from
+`Quality (ubuntu-latest, Python 3.11)`. Preserve the remaining protection settings.
 A build or green workflow does not authorize a release or publication.
 
 [External evidence](external-evidence.md) is optional and separate from ordinary public tests.

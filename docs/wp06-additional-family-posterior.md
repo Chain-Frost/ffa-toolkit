@@ -49,8 +49,12 @@ Missing/excluded years remain in the classified input. For the GP kernel,
 enclose exp(eta) as in the existing estimated-scale kernel; compare the
 standardized bounds with the exact upper endpoint before rounding.
 Refuse unresolved interior coordinates and distances within 32 binary64
-spacings of the endpoint. Use the log1p ratio form for the exponential
-limit; forward-check finite conditional quantiles in the smaller log tail.
+spacings of the endpoint. For the cancellation-prone negative-shape tail,
+retain the original rational coordinate enclosure through the endpoint
+residual and certify the rounded log survival and density as described in
+[the #98 correction](work/wp06-gp-endpoint-tail.md). Use the log1p ratio
+form away from cancellation, including the exponential limit; forward-check
+finite conditional quantiles in the smaller log tail.
 These are representability checks, not integration-precision claims.
 
 ## Propriety and proposal
@@ -144,9 +148,19 @@ Use the existing source, unit, year, source-classification, sampling,
 outputs and supplied Gaussian prior format. `reference_discharge` must
 be null. `fixed_location` and `fixed_shape` must both be null for Gumbel
 and numeric for GP. The proposal must be
-`{"law":"supplied_prior","gamma":1}`; precision must be
-`{"mode":"not_assessed"}`. Output-specific precision is not inherited
-from the lognormal implementation. GP's fixed coordinates are recorded
+`{"law":"supplied_prior","gamma":1}`. Gumbel and default GP precision
+remain `{"mode":"not_assessed"}`. An explicit candidate GP-only
+`fixed_budget_reference/1` route `gp_fixed_location_shape_probability`
+assesses selected expected CDF/direct AEP values using the
+[separate reference and audit contract](work/wp06-gp-probability-precision.md).
+It does not inherit lognormal or moment admissions. The separate candidate
+`gp_fixed_location_shape_predictive_inverse` adds only bounded predictive
+inverse checks and preserves prior scalar admissions; see
+[the inverse reference contract](work/wp06-gp-predictive-inverse.md).
+The separate candidate `gp_fixed_location_shape_posterior_inverse` adds
+posterior design and finite/infinite return-period limit audits; see
+[the posterior indicator contract](work/wp06-gp-posterior-inverse.md).
+GP's fixed coordinates are recorded
 in settings, not in the posterior free-coordinate estimates.
 Predictions at or below the fixed GP lower endpoint have structurally
 zero non-exceedance and AEP one, not underflow or missed posterior mass.

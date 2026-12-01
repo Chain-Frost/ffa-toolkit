@@ -17,6 +17,7 @@ from scipy.special import betainc, erfinv
 
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, LogCoordinates, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import sample_lh_moments
+from ffa_methods.lognormal_coordinates import centered_log_coordinate
 
 _EULER_GAMMA = 0.5772156649015329
 _MIN_GAMMA_SHAPE = 0.01
@@ -115,7 +116,7 @@ def fit_lognormal_lmoments(
         msg = "positive sample has no representable two-parameter lognormal L-moment fit"
         raise ValueError(msg)
     log_sd = 2.0 * float(erfinv(ratio))
-    log_mean = log(first) - log(reference) - log_sd * log_sd / 2.0
+    log_mean = centered_log_coordinate(first, reference, log_sd * log_sd / 2.0)
     if not isfinite(log_mean) or not isfinite(log_sd) or log_sd <= 0.0:
         msg = "lognormal L-moment parameters are not representable"
         raise ValueError(msg)
