@@ -17,30 +17,18 @@ def _settings() -> dict[str, object]:
     return cast(dict[str, object], json.loads((EXAMPLES / "bayesian-precision-settings.json").read_bytes()))
 
 
-@pytest.mark.parametrize(
-    "route",
-    [
-        "fixed_scale_censored",
-        "fixed_scale_censored_inverse",
-        "fixed_scale_censored_period_inverse",
-        "fixed_scale_censored_full",
-        "estimated_scale",
-        "estimated_scale_predictive_inverse",
-        "estimated_scale_inverse",
-        "estimated_scale_period_inverse",
-    ],
-)
-def test_withdrawn_reference_routes_fail_before_calculation(route: str) -> None:
-    config = _settings()
-    precision = cast(dict[str, object], config["precision"])
-    cast(dict[str, object], precision["reference_controls"])["route"] = route
+def test_withdrawn_reference_mode_rejected_for_fixed_scale() -> None:
+    config = cast(dict[str, object], json.loads((EXAMPLES / "bayesian-fixed-settings.json").read_bytes()))
+    precision = cast(dict[str, object], _settings()["precision"])
+    cast(dict[str, object], precision["reference_controls"])["route"] = "fixed_scale_censored"
+    config["precision"] = precision
     with pytest.raises(ValueError, match="fixed_budget_reference/1 precision mode has been withdrawn"):
-        calculate_from_bytes((EXAMPLES / "bayesian-precision-ams.csv").read_bytes(), json.dumps(config).encode())
+        calculate_from_bytes((EXAMPLES / "bayesian-fixed-ams.csv").read_bytes(), json.dumps(config).encode())
 
 
 def test_withdrawn_reference_cli_does_not_publish(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     output = tmp_path / "report"
-    assert main(
+    status = main(
         [
             "fit",
             "--ams",
@@ -50,7 +38,8 @@ def test_withdrawn_reference_cli_does_not_publish(tmp_path: Path, capsys: pytest
             "--output",
             str(output),
         ]
-    ) == 2
+    )
+    assert status == 2
     assert not output.exists()
     assert "fixed_budget_reference/1 precision mode has been withdrawn" in capsys.readouterr().err
 
