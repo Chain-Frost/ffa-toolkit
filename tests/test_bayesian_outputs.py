@@ -508,6 +508,76 @@ def test_predictive_mixed_scale_inversion_and_adjacent_float_boundary() -> None:
     assert mixture_cdf(nextafter(quantile, -inf)) < 0.5
 
 
+@pytest.mark.parametrize(
+    ("scales", "level_units", "crossing_units"),
+    [((1.0, 1.0), 1, 1), ((1.0, 1.0), 4, 4), ((1.0, 2.0), 2, 2)],
+)
+def test_predictive_subnormal_crossing_matches_rounded_stored_expectation(
+    scales: tuple[float, float], level_units: int, crossing_units: int
+) -> None:
+    unit = nextafter(0.0, 1.0)
+    p = particles(draws=tuple((log(scale),) for scale in scales), log_weights=(0.0, 0.0))
+    assert p.weights == (0.5, 0.5)
+    target, crossing = level_units * unit, crossing_units * unit
+    for discharge in (nextafter(crossing, 0.0), crossing):
+        # Here every exponential CDF rounds to the rounded discharge/scale;
+        # the quadratic remainder is far below half a subnormal unit.
+        expected = float(sum((Fraction(discharge / scale) / 2 for scale in scales), Fraction(0)))
+        actual = probability_outputs(p, discharge, lambda x: ExponentialKernel(x[0]), interval_mass=0.8)
+        assert actual.expected_non_exceedance == expected
+        assert (expected >= target) == (discharge == crossing)
+    for direct_upper_tail in (False, True):
+        result = predictive_quantile(p, target, lambda x: ExponentialKernel(x[0]), direct_upper_tail=direct_upper_tail)
+        assert result == crossing
+        out = quantile_outputs(
+            p, target, lambda x: ExponentialKernel(x[0]), interval_mass=0.8, direct_upper_tail=direct_upper_tail
+        )
+        assert out.predictive_quantile == crossing
+
+
+class TwoPointTailKernel(PointMassKernel):
+    """Two atoms at 1 and 2; stored direct survival of the first atom is explicit."""
+
+    def __init__(self, survival_at_one: float) -> None:
+        super().__init__(1.0)
+        self.survival_at_one = survival_at_one
+
+    def sf(self, discharge: float) -> float:
+        if discharge < 1.0:
+            return 1.0
+        return self.survival_at_one if discharge < 2.0 else 0.0
+
+    def cdf(self, discharge: float) -> float:
+        return 1.0 - self.sf(discharge)
+
+    def logcdf(self, discharge: float) -> float:
+        probability = self.cdf(discharge)
+        return log(probability) if probability > 0 else -inf
+
+    def logsf(self, discharge: float) -> float:
+        probability = self.sf(discharge)
+        return log(probability) if probability > 0 else -inf
+
+    def ppf(self, non_exceedance_probability: float) -> float:
+        return 1.0 if non_exceedance_probability <= self.cdf(1.0) else 2.0
+
+    def isf(self, survival_probability: float) -> float:
+        return 1.0 if survival_probability >= self.survival_at_one else 2.0
+
+
+def test_predictive_direct_upper_tail_retains_rounded_comparison_not_exact_inequality() -> None:
+    unit = nextafter(0.0, 1.0)
+    target = nextafter(1.0, 0.0)
+    p = particles(draws=((2.0**-52,), (unit,)), log_weights=(0.0, 0.0))
+    # The exact survival at q=1 is strictly above 1-F. Its nearest
+    # binary64 value equals 1-F; the existing evaluated-tail rule reaches
+    # the target. An exact-rational inequality would instead select q=2.
+    assert Fraction(2.0**-52) / 2 + Fraction(unit) / 2 > Fraction(1 - target)
+    out = probability_outputs(p, 1.0, lambda x: TwoPointTailKernel(x[0]), interval_mass=0.8)
+    assert out.expected_aep == 1.0 - target
+    assert predictive_quantile(p, target, lambda x: TwoPointTailKernel(x[0]), direct_upper_tail=True) == 1.0
+
+
 def test_predictive_component_ppf_rounds_below_requested_cdf() -> None:
     # The analytic PPF is valid but CDF(PPF(.25)) rounds to 0.24999999999999997.
     root = -log1p(-0.25)

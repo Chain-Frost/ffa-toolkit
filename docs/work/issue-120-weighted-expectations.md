@@ -130,3 +130,57 @@ large pathological clouds; measure typical installed workloads separately.
   use Windows CPython 3.11 only with existing 27 #116 deferrals and no new
   routine exclusions. Independent numerical/code review and affected-route
   qualification remain pending; no merge or publication authorization.
+
+## Verified bounded increment and focused predictive child
+
+Frozen #122 source b6f4c7ca388f45f68ea257a4d9c3ac5af15fbd2c, tree
+8afbb5d14ceca3afaa3624fafa5c0b9e48410c1b. Routine merge checkout
+a422b3b2fd21bd8c835571dc5937fdfa5a554a05 has the identical tree.
+[Windows CPython 3.11 routine](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46679024136/job/142754873211):
+1,348 passed, 27 original deferrals, one inherited warning, pytest 440.12 s;
+static/build/distribution/installed smoke all passed within 15 minutes.
+[Exact-head review](https://github.com/Chain-Frost/ffa-toolkit/pull/122#issuecomment-7316068367) clear.
+Validation-only #125, checkout 39a556cae623ca04ae7a617a84cd70d22e848edb,
+tree 548e55161907c03b301348ccdee769f4f56fe5af, differed only by its workflow.
+[Extended checks](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46679564089/job/142756827594)
+24/24 passed in 413.22 s, including 17 independent comparator cases, 34 streams,
+514 passed comparisons, zero support mismatches and four recorded numerical
+zero weights on support within the retained criteria. Three independent-reference-only
+deferred cases were not affected by the bounded change and were not rerun.
+[Installed paired study](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46679564089/job/142756828249)
+80 focused tests passed, 27 report bundles identical within each workload.
+Three same-runner alternating repetitions on Windows 3.11.9, four logical CPUs:
+
+| Workload | main median (s) | first raw correction (s) | bounded S candidate (s) |
+| --- | ---: | ---: | ---: |
+| Fixed scale, audit | 3.1660 | 3.1313 | 3.1530 |
+| Estimated scale | 4.1453 | 4.1340 | 4.2091 |
+| Fixed scale, 20k draws | 17.4592 | 17.2902 | 17.3893 |
+
+The new child changes only the shared predictive reduction and its focused
+tests/docs. Earlier empirical inverse, ordinary weighted product order,
+reference routes, precision gates, seeds, and normalized stored weights are
+retained. It uses the identical recovery criterion as direct expected F/AEP,
+then applies the original comparison to the rounded binary64 expectation.
+Do not compare an exact dyadic sum directly against the target: at an atom
+or rounding midpoint that defines a different inverse. Example with u=2^-1074:
+identical unit-scale exponential components, equal half weights, F=u. At
+q=u both stored CDFs equal u; two rounded half-unit products give zero in
+the old predicate. At F=4u, the old predicate can cross at q=3u instead of
+4u. Both defects are fixed by the existing bounded recovery, while for scales
+1 and 2 at q=2u the exact sum 1.5u rounds to 2u and legitimately reaches the
+binary64 target 2u. For direct upper tail F=nextafter(1,0), two half weights
+on component survivals 2^-52 and u at an atom give an exact sum strictly
+above 2^-53 but correctly round to 2^-53, reaching the existing target.
+This freezes the evaluated-tail policy rather than silently introducing an
+exact-inequality rule. All invalid component checks remain before reduction.
+
+GP integration owner notified on #5 before the child. The current GP stack
+uses the shared predictive inverse and extends the audit weighted mean with
+an explicit structural-zero gate; compose both that gate and the S replay
+identity safeguard when the source PRs are actually integrated. No change
+to GP precision admission, independent reference or temporary CI budget.
+For #111, test a validation-only combined source before acceptance; the
+accepted-dependency replay remains a separate final gate. Independent
+scientific disposition and exact-child qualification pending. No merge,
+release or native compatibility claim.

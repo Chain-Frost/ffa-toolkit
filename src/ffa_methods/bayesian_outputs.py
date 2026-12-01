@@ -404,7 +404,7 @@ def _mixture_probability(
         kind = "survival" if survival else "non-exceedance"
         msg = f"a posterior component returned an invalid {kind} probability"
         raise ValueError(msg)
-    return fsum(w * p for w, p in zip(weights, probabilities, strict=True))
+    return _weighted_expectation(weights, probabilities)
 
 
 _FLOAT_SIGN = 1 << 63

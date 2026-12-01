@@ -450,7 +450,7 @@
       "validation_required": [
         "Distinct nonlinear estimands",
         "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
-        "Posterior raw-quantile, parameter and log means and direct expected F/AEP recover tiny products through exact stored-weight dyadic accumulation; centered covariance, SD, correlation and mean MCSE recover selected intermediate losses; predictive predicate and precision admission assessment remains issue #120",
+        "Posterior raw-quantile, parameter and log means and direct expected F/AEP recover tiny products through exact stored-weight dyadic accumulation; centered covariance, SD, correlation and mean MCSE recover selected intermediate losses; predictive inverse uses the same bounded recovery and retains rounded-tail comparison; precision admission remains independently gated",
         "Natural-log parameter versus base-10 output-moment conventions",
         "Expected-probability/return-period correspondence",
         "Grid, interval level and bounds checked against each report",

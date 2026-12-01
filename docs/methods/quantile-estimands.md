@@ -53,7 +53,12 @@ the norm of exact tiny centered contributions without changing its meaning.
 These are finite-sample arithmetic corrections, not evidence of posterior
 moment existence or integration precision. Direct reciprocal overflow retains
 the existing nonfinite return-period representation; it is not evidence of
-structural infinity. Predictive mixture predicates remain unchanged.
+structural infinity. Predictive inversion uses the same weighted probability
+reduction as direct expected F/AEP. The tiny-product fallback recovers the
+rounded evaluated mixture tail before applying the existing comparison with
+the binary64 target, not an exact rational inequality against the target.
+The direct-upper-tail selection and empirical cumulative-mass rule are
+unchanged. Component CDF/SF rounding is not corrected by this reduction.
 Precision audits retain their existing refusal gates and additionally refuse
 a nonzero tiny-product reduction if its legacy estimate differs from the
 corrected shared expectation; this does not admit any new precision route.
