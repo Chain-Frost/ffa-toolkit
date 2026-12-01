@@ -13,6 +13,7 @@ from math import erfc, exp, fsum, hypot, inf, isfinite, log, nextafter, sqrt
 from statistics import NormalDist
 from typing import Literal
 
+from ffa_methods.additional_posterior import ClassifiedAdditionalPosterior
 from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantile, weighted_quantile
 from ffa_methods.censored_inverse_reference import (
     FixedScaleInverseReference,
@@ -56,6 +57,7 @@ from ffa_methods.fixed_scale_transforms import (
     fixed_scale_design_moment_reference,
     fixed_scale_log_design_offset_reference,
 )
+from ffa_methods.gp_precision_reference import GPProbabilityReference
 from ffa_methods.importance_censor_reference import BoundFixedScaleReference, bound_fixed_scale_reference
 from ffa_methods.importance_estimated_reference import BoundEstimatedScaleReference, bound_estimated_scale_reference
 from ffa_methods.importance_ratio_envelope import RatioEnvelopeError, normalized_log_ratio_bound
@@ -255,6 +257,7 @@ class PrecisionPlan:
     estimated_scale_inverse: bool = False
     return_period_inverse: bool = False
     fixed_scale_moments: bool = False
+    gp_probability_reference_controls: ReferenceControls | None = None
 
     def __post_init__(self) -> None:
         self._check_reference_routes()
@@ -287,6 +290,11 @@ class PrecisionPlan:
             raise ValueError(msg)
 
     def _check_reference_routes(self) -> None:
+        if self.gp_probability_reference_controls is not None and (
+            self.censored_reference_controls is not None or self.estimated_scale_reference_controls is not None
+        ):
+            msg = "choose exactly one deterministic reference route"
+            raise ValueError(msg)
         if type(self.fixed_scale_inverse) is not bool or (
             self.fixed_scale_inverse and self.censored_reference_controls is None
         ):
@@ -437,17 +445,25 @@ class ScalarCheck:
     reason: str | None = None
 
 
-def _weighted_mean(particles: ImportanceParticles, values: tuple[float, ...]) -> float:
+def _weighted_mean(
+    particles: ImportanceParticles, values: tuple[float, ...], *, structural_zeros: bool = False
+) -> float:
     if len(values) != len(particles.weights) or any(not isfinite(value) for value in values):
         msg = "invalid or nonfinite scalar integrand"
         raise PrecisionUnavailableError(msg)
-    # This admitted Normal target is everywhere positive. A stored zero weight
-    # cannot represent genuine out-of-support mass in this component.
-    if any(weight <= 0 for weight in particles.weights):
+    # Normal targets retain the original all-positive gate. The GP route
+    # permits only true zero likelihood, not lost positive weights.
+    if any(
+        weight <= 0 and not (structural_zeros and weight == 0 and like == -inf)
+        for weight, like in zip(particles.weights, particles.log_likelihood, strict=True)
+    ):
         msg = "positive target weight lost numerical resolution"
         raise PrecisionUnavailableError(msg)
     products = tuple(w * x for w, x in zip(particles.weights, values, strict=True))
-    if any(product == 0 and value != 0 for product, value in zip(products, values, strict=True)):
+    if any(
+        product == 0 and value != 0 and weight > 0
+        for product, value, weight in zip(products, values, particles.weights, strict=True)
+    ):
         msg = "weighted integrand underflow"
         raise PrecisionUnavailableError(msg)
     estimate = fsum(products)
@@ -463,11 +479,15 @@ def _scalar_check(
     reference: float | ReferenceBounds | None,
     plan: PrecisionPlan,
     critical: float,
+    *,
+    structural_zeros: bool = False,
 ) -> ScalarCheck:
-    estimate = _weighted_mean(particles, values)
+    estimate = _weighted_mean(particles, values, structural_zeros=structural_zeros)
     positive: list[tuple[float, float]] = []
     negative: list[tuple[float, float]] = []
     for weight, value in zip(particles.weights, values, strict=True):
+        if structural_zeros and weight == 0:
+            continue
         residual = value - estimate
         product = weight * residual if isfinite(residual) else weight * value - weight * estimate
         if not isfinite(product) or (product == 0 and value != estimate):
@@ -1177,8 +1197,9 @@ def _bounded_replicate(
     critical: float,
     *,
     interval_transform: Callable[[Bounds], Bounds] | None = None,
+    structural_zeros: bool = False,
 ) -> OutputCheck:
-    check = _scalar_check(particles, sample.values, scalar_reference, plan, critical)
+    check = _scalar_check(particles, sample.values, scalar_reference, plan, critical, structural_zeros=structural_zeros)
     interval = check.interval
     reason = check.reason
     state = PrecisionState.INDETERMINATE
@@ -2137,7 +2158,7 @@ class Attempt:
 class PrecisionAudit:
     """All fixed-budget attempts and complete model, proposal and output identities."""
 
-    model: ClassifiedLognormalPosterior
+    model: ClassifiedLognormalPosterior | ClassifiedAdditionalPosterior
     proposal: ExplicitNormalProposal
     provenance: RunProvenance
     plan: PrecisionPlan
@@ -2148,6 +2169,7 @@ class PrecisionAudit:
     attempts: tuple[Attempt, ...]
     censored_reference: BoundFixedScaleReference | None = None
     estimated_scale_reference: BoundEstimatedScaleReference | None = None
+    gp_probability_reference: GPProbabilityReference | None = None
 
     @property
     def attempted_count(self) -> int:
@@ -2179,6 +2201,8 @@ class PrecisionAudit:
 
     @property
     def inverse_reference_reservation(self) -> InverseReferenceReservation | None:
+        if not isinstance(self.model, ClassifiedLognormalPosterior):
+            return None
         if self.plan.estimated_scale_predictive_inverse or self.plan.estimated_scale_inverse:
             return _estimated_inverse_reservation(self.model, self.plan, self.requests)
         if self.plan.fixed_scale_inverse:
@@ -2417,6 +2441,9 @@ def audit_lognormal_precision(
     Without those controls, nonconjugate cases require exact reflection. All routes
     require a normalized ratio ceiling. Conjugate models use the exact-record gate.
     """
+    if plan.gp_probability_reference_controls is not None:
+        msg = "GP precision controls cannot be used for a lognormal audit"
+        raise ValueError(msg)
     reserved, critical = plan.preflight(requests)
     if (
         proposal.coordinates != model.coordinates
