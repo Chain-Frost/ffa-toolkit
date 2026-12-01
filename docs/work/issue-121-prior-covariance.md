@@ -46,10 +46,19 @@ certificate. Prior and proposal are separate defects (#121 and #97).
 ## Shared dependency needed before general production correction
 
 Proposal #106 at `76316f043296702373a42ea70c3d38e35700228a` has historical
-code review and 1,375-test gate; U's separate scientific review is pending.
-Do not duplicate or modify that geometry before the agreed disposition.
+code review and 1,375-test gate. U's independent [scientific review](https://github.com/Chain-Frost/ffa-toolkit/pull/106#pullrequestreview-6134218582)
+accepts the exact SPD/LDL and bounded stored-coordinate density geometry,
+but withholds overall #106 acceptance because cross-coordinate storage
+rounding can destroy a sampled conditional innovation (U1). The actual
+[Windows 3.11.9 focused receipt](https://github.com/Chain-Frost/ffa-toolkit/pull/106#issuecomment-7315731103)
+reports 116 exact principal-minor decisions, 60 valid and 56 invalid,
+all correct, and moderate density errors up to 5.684341886080802e-14.
+This is evidence for the shared geometry, not validation of this prior PR.
+U [agrees](https://github.com/Chain-Frost/ffa-toolkit/issues/121#issuecomment-7315712744)
+with neutral extraction subject to R/coordinator agreement.
 [Coordination](https://github.com/Chain-Frost/ffa-toolkit/pull/106#issuecomment-7315615823)
-requests a neutral internal geometry module from the accepted #106 implementation.
+requests an explicit shared-module dependency; ownership/stacking has not
+yet been settled. Do not duplicate or modify R's geometry.
 
 Mathematical contract: finite square matrix, exact stored-entry symmetry,
 and strictly positive exact rational LDL-transpose pivots (Sylvester's
@@ -68,7 +77,10 @@ Proposal-specific marginal/conditional ULP checks protect *draw generation*,
 not density-only evaluation at stored values. Do not import them wholesale.
 Coordinate admission/refusal of genuinely unrepresentable conditional scales
 with U/R; a variance may underflow even when its SD and density are
-representable. An inaccurate legacy factor is not evidence of an invalid
+representable. U's example with C=((2,2),(2,nextafter(2,+inf))),
+means=(3*2^51,0), and stored values=(means[0],0.3535534011299859)
+has a valid defining-law density despite being an unacceptable draw.
+A prior-only regression checks this distinction. An inaccurate legacy factor is not evidence of an invalid
 covariance. A prior may return -inf if the actual negative log density
 overflows; an intermediate square, sum of squares or mean subtraction
 overflow does not establish that. Do not introduce NaN or +inf density.
@@ -86,16 +98,18 @@ then the defining log density is evaluated in 100-digit Decimal.
 Cases include embedded/permuted 2–8D blocks, adjacent invalid/valid pivots,
 one-ULP asymmetry, zero versus least subnormal, dense ordinary and mixed
 scales, a positive pivot below least-subnormal variance, far-tail final
-half-quadratic representability, and log/logit Jacobians. The prospective
+half-quadratic representability, and log/logit Jacobians, with additional exact power-of-two scaling and
+coordinate permutation invariance controls. The prospective
 comparison for these n<=8 cases is abs_tol=2e-12 (allows cancellation of
 binary64 log-normalizer terms of order thousands) or rel_tol=2e-14 for
 large-magnitude log densities. This is a regression check of the defining
 law, not a universal density, posterior, or native tolerance.
 
 Further acceptance: add independent deterministic positive/invalid
-principal-minor cohorts, explicit conditional-SD nonrepresentability
-boundary cases and permutation/scale/translation adversaries after U/R
-agreement. Compare paired ordinary source and installed model results,
+principal-minor cohorts and explicit conditional-SD nonrepresentability
+boundary cases after U/R agreement. A neutral rational density evaluator
+can in principle handle an unrepresentable conditional SD without ever
+rounding it; distinguish this from proposal sampling refusal. Compare paired ordinary source and installed model results,
 proposal seed schedule and ledgers against the same base; measure
 construction separately from density calls on ordinary 1D/2D and 3D,
 and exact fallback cost. Include affected deferred scientific references
