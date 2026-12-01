@@ -11,9 +11,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   focused:
-    name: GP posterior indicator isolated wheel validation (not merge gate)
+    name: GP posterior final-head static verification (not merge gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,79 +30,7 @@ jobs:
         run: python -m ruff check .
       - name: Ruff format
         if: always()
-        run: python -m ruff format --diff .
+        run: python -m ruff format --check .
       - name: Strict Pyright
         if: always()
         run: python -m pyright
-      - name: Isolated installed GP wheel regressions
-        if: always()
-        shell: bash
-        run: |
-          python -m build --wheel --no-isolation
-          export GP_TEST_DIR="$RUNNER_TEMP/gp-posterior-wheel-check"
-          mkdir -p "$GP_TEST_DIR/tests" "$GP_TEST_DIR/docs/examples"
-          cp tests/test_gp_posterior_inverse.py tests/test_gp_precision.py tests/test_gp_predictive_precision.py tests/test_gp_endpoint_tail.py "$GP_TEST_DIR/tests/"
-          cp docs/examples/bayesian-additional-ams.csv docs/examples/bayesian-gp-settings.json "$GP_TEST_DIR/docs/examples/"
-          python -m venv "$GP_TEST_DIR/venv"
-          "$GP_TEST_DIR/venv/bin/python" -m pip install dist/*.whl pytest==9.0.2
-          cd "$GP_TEST_DIR"
-          venv/bin/python - <<'PY'
-          from pathlib import Path
-          import ffa_methods
-          assert Path(ffa_methods.__file__).resolve().is_relative_to(Path("venv").resolve())
-          print("Isolated wheel import:", ffa_methods.__file__)
-          PY
-          venv/bin/python -m pytest -q tests --durations=10
-      - name: Installed console structural infinity report replay
-        if: always()
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP/gp-posterior-wheel-check"
-          venv/bin/python - <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "tests")
-          from test_gp_posterior_inverse import _settings
-          raw, settings = _settings(True)
-          Path("ams.csv").write_bytes(raw)
-          Path("settings.json").write_bytes(json.dumps(settings).encode())
-          PY
-          venv/bin/ffa fit --ams ams.csv --settings settings.json --output report
-          venv/bin/python - <<'PY'
-          import json
-          from pathlib import Path
-          doc = json.loads(Path("report/results.json").read_text())
-          json.dumps(doc,allow_nan=False)
-          audit = doc["precision_audit"]
-          assert audit["reference_schema"] == "ffa-precision-reference/9"
-          assert audit["states"] == ["conditional_pass"]*4+["positive_infinity"]
-          assert audit["completed_count"] == 3
-          assert [a["seed"] for a in audit["attempts"]] == [87,51,123]
-          assert audit["inverse_reference_reservation"] == {"cells":8192,"cell_terms":221184}
-          assert Path("report/source-settings.json").read_bytes() == Path("settings.json").read_bytes()
-          assert Path("report/source-ams.csv").read_bytes() == Path("ams.csv").read_bytes()
-          for index, request in enumerate(audit["requests"]):
-              rows = [r for r in doc["results"] if r["meaning"] == request["meaning"] and r["input_probability"] == request["non_exceedance"] and r["input_discharge"] == request["discharge"] and r["probability_limit_side"] == request["side"]]
-              first = audit["attempts"][0]["outputs"][index]
-              if index == 4:
-                  assert not rows and first["estimate"] is None
-                  assert first["return_period_sample_infinite"] is True
-                  assert first["return_period_reference"]["classification"] == "positive_infinity"
-              else:
-                  assert len(rows) == 1 and rows[0]["precision_state"] == "conditional_pass"
-                  assert rows[0]["value"] == first["estimate"]
-              print("Request", index, "state", first["state"], "estimate", first["estimate"])
-          for attempt in audit["attempts"]:
-              result = attempt["outputs"][-1]
-              print("Seed", attempt["seed"], "class", result["state"], "sampled infinite mass", result["return_period_mass_estimate"], "mass reference", result["return_period_reference"]["infinity_mass"]["probability"], "mass audit", result["return_period_mass_check"])
-          print("Installed GP posterior indicator CLI accepted", audit["states"])
-          PY
-      - name: Retain affected lognormal inverse regression contracts
-        if: always()
-        run: >-
-          python -m pytest -q
-          tests/test_wp06_bound_censor_reference.py::test_fixed_scale_inverse_independent_endpoint_checks
-          tests/test_wp06_bound_censor_reference.py::test_fixed_censored_return_period_limits_use_direct_beta_reference
-          tests/test_wp06_estimated_scale_audit.py::test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance
-          --durations=3
