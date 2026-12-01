@@ -6,9 +6,11 @@ The first scalar GP candidate #93 at `8e492634a101e06466b1382b4ff29ba8d1f89c5f`
 and the shared endpoint correction #104 at
 `76449d3d0690464eefb82e279a23be697820665e` have clear independent
 scientific and automated reviews in combination (run 46540047050).
-Compose their exact source trees, not validation-only #95. Preserve both
-parent heads and all earlier qualification receipts; grouped acceptance
-and Python 3.14 qualification remain coordinator responsibilities.
+The corrected scalar pair has been integrated by an actual PR #93 squash into
+#104. Preserve the archived original heads and historical qualification receipts;
+qualify the combined tree on Windows CPython 3.11 only, under the current
+15-minute routine CI policy and explicit applicable deferred-test qualification
+(#113, #116, #117). The coordinator retains responsibility for final acceptance.
 
 Only the same fixed-location/fixed-shape GP systematic annual-maxima
 binding and supplied-prior gamma=1 proposal is admitted. No new prior,
