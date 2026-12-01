@@ -168,26 +168,30 @@ def weighted_quantile(values: Sequence[float], weights: Sequence[float], probabi
     if any(not isfinite(w) or w < 0 for w in weights):
         msg = "weights must be finite and nonnegative"
         raise ValueError(msg)
-    scale = max(weights)
-    if scale == 0.0:
+    positive = sorted(
+        ((value, weight) for value, weight in zip(values, weights, strict=True) if weight > 0), key=lambda pair: pair[0]
+    )
+    if not positive:
         msg = "positive finite total weight is required"
         raise ValueError(msg)
-    # Finite unnormalised weights may overflow when summed; normalise first.
-    scaled = tuple(w / scale for w in weights)
-    total = fsum(scaled)
-    ordered = sorted(zip(values, scaled, strict=True), key=lambda pair: pair[0])
-    positive = [(value, weight) for value, weight in ordered if weight > 0]
     if probability == 0:
         return positive[0][0]
     if probability == 1:
         return positive[-1][0]
-    target = total * probability
-    cumulative = 0.0
-    for value, weight in positive:
-        cumulative += weight
+    # Each binary64 weight is an integer multiple of the smallest common dyadic unit.
+    # Compare integer masses so that rounding at a CDF jump cannot select another discharge.
+    ratios = [weight.as_integer_ratio() for _, weight in positive]
+    denominator_bits = max(divisor.bit_length() for _, divisor in ratios)
+    masses = [numerator << (denominator_bits - divisor.bit_length()) for numerator, divisor in ratios]
+    p_num, p_den = probability.as_integer_ratio()
+    target = (sum(masses) * p_num + p_den - 1) // p_den
+    cumulative = 0
+    for (value, _), mass in zip(positive, masses, strict=True):
+        cumulative += mass
         if cumulative >= target:
             return value
-    return positive[-1][0]  # finite-precision cumulative rounding at p=1
+    msg = "positive total empirical mass must reach the requested probability"
+    raise AssertionError(msg)
 
 
 def posterior_moments(particles: ImportanceParticles) -> PosteriorMoments:
@@ -356,10 +360,22 @@ def predictive_quantile(
     if any(not isfinite(x) for x in brackets):
         msg = "cannot bracket the predictive quantile: non-finite component quantile"
         raise ValueError(msg)
+    return _invert_mixture(non_exceedance, kernels, particles.weights, brackets, direct_upper_tail=direct_upper_tail)
+
+
+def _invert_mixture(
+    non_exceedance: float,
+    kernels: Sequence[DistributionKernel],
+    weights: Sequence[float],
+    brackets: Sequence[float],
+    *,
+    direct_upper_tail: bool,
+) -> float:
+    """Invert with the same validated components and finite PPFs used by the requesting output."""
     survival = direct_upper_tail and non_exceedance > 0.5
 
     def reached(discharge: float) -> bool:
-        tail = _mixture_probability(discharge, kernels, particles.weights, survival=survival)
+        tail = _mixture_probability(discharge, kernels, weights, survival=survival)
         return tail <= 1 - non_exceedance if survival else tail >= non_exceedance
 
     low_key, high_key = _predictive_bracket(min(brackets), max(brackets), reached)
@@ -416,8 +432,8 @@ def quantile_outputs(
             fsum(w * q for w, q in zip(weights, quantiles, strict=True)) if mean_undefined_reason is None else None
         ),
         median_of_quantiles=weighted_quantile(quantiles, weights, 0.5),
-        predictive_quantile=predictive_quantile(
-            particles, non_exceedance, factory, direct_upper_tail=direct_upper_tail
+        predictive_quantile=_invert_mixture(
+            non_exceedance, kernels, weights, quantiles, direct_upper_tail=direct_upper_tail
         ),
         probability_limits=(lower_limit, upper_limit),
         mean_log10_quantile=mean_log,
