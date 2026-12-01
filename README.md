@@ -6,7 +6,9 @@ FFA Toolkit is not affiliated with or endorsed by TUFLOW, BMT or WMAwater.
 
 ## Install and run
 
-Requires Python 3.11–3.14 (3.14 preferred).
+Use Python 3.11 on Windows, the sole current software qualification target.
+The installation metadata retains its minimum Python 3.11 requirement; other versions and platforms
+are not independently qualified under the current policy.
 
 ```powershell
 python -m pip install .
