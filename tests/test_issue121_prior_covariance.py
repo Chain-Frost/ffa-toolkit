@@ -174,6 +174,42 @@ def test_three_coordinate_prior_retains_source_jacobians() -> None:
     assert near(actual, expected, abs_tol=2e-12, rel_tol=2e-14)
 
 
+def test_density_only_prior_does_not_require_resolvable_sampling_innovations() -> None:
+    # Independent U review of #106: a draw loses the first innovation on storage,
+    # but the density at this stored vector still has a well-defined exact law.
+    matrix = _embedded_pair(2, 0, 1, nextafter(2.0, inf))
+    means = (3 * 2.0**51, 0.0)
+    values = (means[0], 0.3535534011299859)
+    prior = _prior(matrix, means)
+    expected = _defining_logpdf(matrix, means, values)
+    assert near(prior.logpdf(values), expected, abs_tol=2e-12, rel_tol=2e-14)
+
+
+def test_dense_covariance_permutation_preserves_defining_density() -> None:
+    matrix = ((4.0, 1.0, -0.5), (1.0, 3.0, 0.75), (-0.5, 0.75, 2.0))
+    means = (1.0, 0.25, -0.25)
+    values = (2.0, 0.75, 0.2)
+    expected = _defining_logpdf(matrix, means, values)
+    for order in ((0, 1, 2), (2, 1, 0), (1, 2, 0)):
+        permuted = tuple(tuple(matrix[i][j] for j in order) for i in order)
+        prior = _prior(permuted, tuple(means[i] for i in order))
+        assert all(minor > 0 for minor in _leading_minors(_exact(permuted)))
+        assert near(prior.logpdf(tuple(values[i] for i in order)), expected, abs_tol=2e-12, rel_tol=2e-14)
+
+
+def test_exact_power_of_two_coordinate_scaling_retains_density_jacobian() -> None:
+    matrix = ((4.0, 1.0, -0.5), (1.0, 3.0, 0.75), (-0.5, 0.75, 2.0))
+    means = (1.0, 0.25, -0.25)
+    values = (2.0, 0.75, 0.5)
+    scales = (2.0**450, 2.0**-450, 2.0**100)
+    scaled = tuple(tuple(matrix[i][j] * scales[i] * scales[j] for j in range(3)) for i in range(3))
+    prior = _prior(scaled, tuple(v * scale for v, scale in zip(means, scales, strict=True)))
+    stored = tuple(v * scale for v, scale in zip(values, scales, strict=True))
+    assert all(minor > 0 for minor in _leading_minors(_exact(scaled)))
+    expected = _defining_logpdf(matrix, means, values) - sum(log(scale) for scale in scales)
+    assert near(prior.logpdf(stored), expected, abs_tol=2e-12, rel_tol=2e-14)
+
+
 def _estimated_settings() -> dict[str, object]:
     return cast(dict[str, object], json.loads((EXAMPLES / "bayesian-estimated-settings.json").read_bytes()))
 
