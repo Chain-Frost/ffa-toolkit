@@ -18,8 +18,10 @@ from ffa_methods.bayesian_outputs import (
     weighted_quantile,
 )
 from ffa_methods.contracts import EvidenceStatus, RunProvenance
-from ffa_methods.importance_precision import PrecisionUnavailableError
-from ffa_methods.importance_precision import _weighted_mean  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.importance_precision import (
+    PrecisionUnavailableError,
+    _weighted_mean,  # pyright: ignore[reportPrivateUsage]
+)
 from ffa_methods.importance_sampling import _weighted_mean_mcse  # pyright: ignore[reportPrivateUsage]
 
 
