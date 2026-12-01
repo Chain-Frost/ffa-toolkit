@@ -273,7 +273,10 @@ def _finite_period_checks(
         return result.output(PrecisionState.INDETERMINATE, "primary GP finite-period endpoint enclosure unavailable")
     level = Fraction(result.request.inverse_level)
     target = 1 - level if reference.survival else level
-    states = [mass_state, PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET]
+    states = [
+        mass_state,
+        PrecisionState.CONDITIONAL_PASS if window.contains(estimate) else PrecisionState.CRITERIA_NOT_MET,
+    ]
     checks: list[ScalarCheck] = []
     endpoint_checks: list[ReturnPeriodEndpointCheck] = []
     for index, endpoint in enumerate(reference.endpoints):
@@ -340,7 +343,9 @@ def check_gp_period_inverse(
         if mass.state != PrecisionState.CONDITIONAL_PASS:
             return result.output(mass.state, mass.reason or "GP infinity-mass criteria not established")
         if infinite != result.sampled_infinite:
-            return result.output(PrecisionState.CRITERIA_NOT_MET, "sampled period and certified infinity class disagree")
+            return result.output(
+                PrecisionState.CRITERIA_NOT_MET, "sampled period and certified infinity class disagree"
+            )
         if infinite:
             return result.output(PrecisionState.POSITIVE_INFINITY, "structural positive-infinity period limit")
         if reference.classification == "constant_one":

@@ -11,7 +11,11 @@ from unittest.mock import patch
 import pytest
 
 from ffa_methods import censored_reference, importance_precision
-from ffa_methods.censored_inverse_reference import fixed_scale_inverse_reference, posterior_design_indicators
+from ffa_methods.censored_inverse_reference import (
+    FixedScaleInverseReference,
+    fixed_scale_inverse_reference,
+    posterior_design_indicators,
+)
 from ffa_methods.censored_reference import (
     CensoredReferenceError,
     ReferenceBounds,
@@ -45,6 +49,7 @@ from ffa_methods.lognormal_posterior import (
     ClassifiedLognormalPosterior,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_methods.return_period_reference import ReturnPeriodInverseReference
 
 
 def _model() -> ClassifiedLognormalPosterior:
@@ -337,7 +342,7 @@ def test_fixed_scale_inverse_independent_endpoint_checks() -> None:
         primary = audit.attempts[0].outputs[index]
         evidence = primary.inverse_reference
         window = primary.window
-        assert evidence is not None
+        assert isinstance(evidence, FixedScaleInverseReference)
         assert window is not None
         assert evidence.survival == (request.inverse_level > 0.5)
         level = 1 - request.inverse_level if evidence.survival else request.inverse_level
@@ -470,7 +475,7 @@ def test_fixed_censored_return_period_limits_use_direct_beta_reference() -> None
         assert first.window is not None
         assert first.window.contains(population)
         reference = first.return_period_reference
-        assert reference is not None
+        assert isinstance(reference, ReturnPeriodInverseReference)
         assert reference.discharge == 2.0
         assert reference.survival == (index == 1)
         assert first.inverse_reference is None
