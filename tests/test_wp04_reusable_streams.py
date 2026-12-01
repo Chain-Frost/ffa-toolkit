@@ -2,18 +2,26 @@
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from ffa_methods.estimators import gev_lh_calibration as calibration
-from ffa_methods.estimators.gev_lh_calibration import LHCalibrationStreams, LHPrecisionError, calibrate_fitted_lh
+from ffa_methods.estimators.gev_lh_calibration import (
+    LHCalibrationStreams,
+    LHPrecisionError,
+    _cached_ratios,  # pyright: ignore[reportPrivateUsage]
+    _gap_weights,  # pyright: ignore[reportPrivateUsage]
+    _simulation_batches,  # pyright: ignore[reportPrivateUsage]
+    calibrate_fitted_lh,
+)
 
 
 @pytest.mark.parametrize(("count", "shift", "seed"), [(20, 4, 2026125100), (60, 0, 2026125120)])
 def test_full_stream_ratio_and_calibration_identity(count: int, shift: int, seed: int) -> None:
     streams = LHCalibrationStreams(count, seed)
-    weights = calibration._gap_weights(count, shift)  # pyright: ignore[reportPrivateUsage]
+    weights = _gap_weights(count, shift)
     for shape in (-0.8, -1e-12, 0.0, 1e-12, 0.6):
-        direct = calibration._simulation_batches(count, shape, seed, weights, None)  # pyright: ignore[reportPrivateUsage]
-        cached = calibration._cached_ratios(streams, count, shape, seed, weights)  # pyright: ignore[reportPrivateUsage]
+        direct = _simulation_batches(count, shape, seed, weights, None)
+        cached = _cached_ratios(streams, count, shape, seed, weights)
         assert cached is not None
         assert np.array_equal(cached.view(np.uint64), direct.view(np.uint64))
         try:
@@ -66,14 +74,14 @@ def test_allocation_failure_discards_cache_and_reuses_direct_stream(monkeypatch:
     monkeypatch.setattr(calibration, "_RECORDS_PER_BATCH", 64)
     streams = LHCalibrationStreams(20, 70)
     assert streams.get(20, 70) is not None
-    weights = calibration._gap_weights(20, 2)  # pyright: ignore[reportPrivateUsage]
-    expected = calibration._simulation_batches(20, 0.2, 72, weights, None)  # pyright: ignore[reportPrivateUsage]
+    weights = _gap_weights(20, 2)
+    expected = _simulation_batches(20, 0.2, 72, weights, None)
 
     def fail(_count: int, _seed: int) -> None:
         raise MemoryError
 
     monkeypatch.setattr(streams, "get", fail)
-    actual = calibration._simulation_batches(20, 0.2, 72, weights, streams)  # pyright: ignore[reportPrivateUsage]
+    actual = _simulation_batches(20, 0.2, 72, weights, streams)
     assert streams.cached_bytes == 0
     assert np.array_equal(actual.view(np.uint64), expected.view(np.uint64))
 
@@ -82,9 +90,12 @@ def test_ambiguous_signed_zero_uses_direct_fallback(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(calibration, "_BATCHES", 3)
     monkeypatch.setattr(calibration, "_RECORDS_PER_BATCH", 64)
     streams = LHCalibrationStreams(20, 70)
-    weights = calibration._gap_weights(20, 0)  # pyright: ignore[reportPrivateUsage]
-    expected = calibration._simulation_batches(20, 0.0, 70, weights, None)  # pyright: ignore[reportPrivateUsage]
+    weights = _gap_weights(20, 0)
+    expected = _simulation_batches(20, 0.0, 70, weights, None)
     ambiguous = np.zeros((3, 64, 20), dtype=np.float64)
-    monkeypatch.setattr(streams, "get", lambda _count, _seed: ambiguous)
-    actual = calibration._simulation_batches(20, 0.0, 70, weights, streams)  # pyright: ignore[reportPrivateUsage]
+    def get_ambiguous(_count: int, _seed: int) -> NDArray[np.float64]:
+        return ambiguous
+
+    monkeypatch.setattr(streams, "get", get_ambiguous)
+    actual = _simulation_batches(20, 0.0, 70, weights, streams)
     assert np.array_equal(actual.view(np.uint64), expected.view(np.uint64))
