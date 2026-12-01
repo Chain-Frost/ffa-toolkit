@@ -40,10 +40,25 @@ This recovers representable means such as two equal weights on two least
 positive subnormal quantiles, while allowing a genuinely unrepresentable
 half-minimum mean to round to zero. It does not establish population-moment
 existence, alter the omission of undefined means, or certify ordinary
-cancellation errors. Parameter/covariance/log-moment reductions, predictive
-mixture predicates, direct probability outputs and precision-audit checks
-retain their existing arithmetic and refusal rules pending their separate
-affected-route assessment under #120. No native reporting rule is inferred.
+cancellation errors. The same stored-input recovery applies to direct expected
+F/AEP and parameter/log-quantile means. Population covariance retains the
+rounded reported center and legacy multiplication order on its ordinary path;
+when intermediate products are tiny or nonfinite, its fallback sums exact
+stored-input centered products. On that fallback SD and correlation are
+rounded independently from the exact variance and covariance: a variance
+may genuinely round to zero while its SD remains representable. The log10 SD
+uses its legacy square-first order except where tiny products require exact
+centered recovery. The sampler's approximate mean MCSE similarly recovers
+the norm of exact tiny centered contributions without changing its meaning.
+These are finite-sample arithmetic corrections, not evidence of posterior
+moment existence or integration precision. Direct reciprocal overflow retains
+the existing nonfinite return-period representation; it is not evidence of
+structural infinity. Predictive mixture predicates remain unchanged.
+Precision audits retain their existing refusal gates and additionally refuse
+a nonzero tiny-product reduction if its legacy estimate differs from the
+corrected shared expectation; this does not admit any new precision route.
+Broader affected-route qualification remains under #120.
+No native reporting rule is inferred.
 
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 

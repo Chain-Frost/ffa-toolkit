@@ -7,7 +7,7 @@ composition component, not a complete FLIKE-compatible fitting workflow.
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
-from math import exp, fsum, inf, isfinite, log, log10, sqrt
+from math import exp, fsum, inf, isfinite, isqrt, ldexp, log, log10, sqrt
 from struct import pack, unpack
 from sys import float_info
 from typing import TypeAlias
@@ -195,25 +195,119 @@ def weighted_quantile(values: Sequence[float], weights: Sequence[float], probabi
     raise AssertionError(msg)
 
 
-def posterior_moments(particles: ImportanceParticles) -> PosteriorMoments:
-    """Weighted covariance uses posterior-population (not unbiased sample) units."""
-    weights = particles.weights
-    dim = len(particles.coordinates)
-    means = tuple(fsum(w * draw[i] for w, draw in zip(weights, particles.draws, strict=True)) for i in range(dim))
-    covariance = tuple(
-        tuple(
-            fsum(
-                w * (draw[i] - means[i]) * (draw[j] - means[j])
-                for w, draw in zip(weights, particles.draws, strict=True)
-            )
-            for j in range(dim)
-        )
+def sqrt_fraction(value: Fraction) -> float:
+    """Round the square root of a nonnegative exact rational directly to binary64.
+
+    Scale the root to its binary64 integer significand (or subnormal unit).
+    Compare squared midpoint integers before the final ties-to-even rounding.
+    This avoids rounding a tiny variance to zero before taking its root.
+    """
+    if value == 0:
+        return 0.0
+    numerator, denominator = value.numerator, value.denominator
+    exponent = numerator.bit_length() - denominator.bit_length()
+    if exponent >= 0:
+        if numerator < denominator << exponent:
+            exponent -= 1
+    elif numerator << -exponent < denominator:
+        exponent -= 1
+    shift = max(exponent // 2 - 52, -1074)
+    if shift < 0:
+        numerator <<= -2 * shift
+    else:
+        denominator <<= 2 * shift
+    root = isqrt(numerator // denominator)
+    midpoint = (2 * root + 1) ** 2 * denominator
+    if 4 * numerator > midpoint or (4 * numerator == midpoint and root % 2):
+        root += 1
+    return ldexp(float(root), shift)
+
+
+def _exact_centered_sum(
+    weights: Sequence[float],
+    left: Sequence[float],
+    right: Sequence[float],
+    left_mean: float,
+    right_mean: float,
+) -> Fraction:
+    a, b = Fraction(left_mean), Fraction(right_mean)
+    return sum(
+        (
+            Fraction(w) * (Fraction(x) - a) * (Fraction(y) - b)
+            for w, x, y in zip(weights, left, right, strict=True)
+            if w != 0
+        ),
+        Fraction(0),
+    )
+
+
+def _covariance_needs_exact(weights: tuple[float, ...], residuals: tuple[tuple[float, ...], ...]) -> bool:
+    # In this conservative exponent box every nonzero intermediate product
+    # is normal and finite: at most three factors, each at least 2**-300,
+    # with weights <= 1 and residuals at most 2**300. Zero is harmless.
+    if all(w == 0 or w >= 2.0**-300 for w in weights) and all(
+        value == 0 or 2.0**-300 <= abs(value) <= 2.0**300 for column in residuals for value in column
+    ):
+        return False
+    # Outside the fast box inspect the actual multiplication order. Do not
+    # run rational accumulation merely because a weight is very small.
+    for left in residuals:
+        for right in residuals:
+            for w, a, b in zip(weights, left, right, strict=True):
+                if not isfinite(a) or not isfinite(b):
+                    return True
+                if w == 0 or a == 0 or b == 0:
+                    continue
+                first = w * a
+                product = first * b
+                if abs(first) <= float_info.min or abs(product) <= float_info.min or not isfinite(product):
+                    return True
+    return False
+
+
+def _exact_parameter_moments(
+    weights: tuple[float, ...], columns: tuple[tuple[float, ...], ...], means: tuple[float, ...]
+) -> tuple[tuple[tuple[float, ...], ...], tuple[float, ...], tuple[tuple[float | None, ...], ...]]:
+    dim = len(means)
+    exact = tuple(
+        tuple(_exact_centered_sum(weights, columns[i], columns[j], means[i], means[j]) for j in range(dim))
         for i in range(dim)
     )
-    deviations = tuple(sqrt(covariance[i][i]) for i in range(dim))
-    if any(not isfinite(x) for x in (*means, *deviations, *(x for row in covariance for x in row))):
+    try:
+        covariance = tuple(tuple(float(value) for value in row) for row in exact)
+        deviations = tuple(sqrt_fraction(exact[i][i]) for i in range(dim))
+    except OverflowError as exc:
         msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
-        raise ValueError(msg)
+        raise ValueError(msg) from exc
+    correlations: list[tuple[float | None, ...]] = []
+    for i in range(dim):
+        row: list[float | None] = []
+        for j in range(dim):
+            if exact[i][i] == 0 or exact[j][j] == 0:
+                row.append(None)
+            else:
+                # Exact Cauchy-Schwarz ratio; do not divide rounded tiny SDs.
+                value = sqrt_fraction(exact[i][j] ** 2 / (exact[i][i] * exact[j][j]))
+                row.append(-value if exact[i][j] < 0 else value)
+        correlations.append(tuple(row))
+    return covariance, deviations, tuple(correlations)
+
+
+def _centered_parameter_moments(
+    weights: tuple[float, ...], columns: tuple[tuple[float, ...], ...], means: tuple[float, ...]
+) -> tuple[tuple[tuple[float, ...], ...], tuple[float, ...], tuple[tuple[float | None, ...], ...]]:
+    residuals = tuple(tuple(x - mean for x in column) for column, mean in zip(columns, means, strict=True))
+    if _covariance_needs_exact(weights, residuals):
+        return _exact_parameter_moments(weights, columns, means)
+    try:
+        covariance = tuple(
+            tuple(fsum(w * a * b for w, a, b in zip(weights, left, right, strict=True)) for right in residuals)
+            for left in residuals
+        )
+    except OverflowError:
+        return _exact_parameter_moments(weights, columns, means)
+    dim = len(means)
+    deviations = tuple(sqrt(covariance[i][i]) for i in range(dim))
     correlations = tuple(
         tuple(
             max(-1.0, min(1.0, covariance[i][j] / (deviations[i] * deviations[j])))
@@ -223,6 +317,19 @@ def posterior_moments(particles: ImportanceParticles) -> PosteriorMoments:
         )
         for i in range(dim)
     )
+    return covariance, deviations, correlations
+
+
+def posterior_moments(particles: ImportanceParticles) -> PosteriorMoments:
+    """Weighted covariance uses posterior-population (not unbiased sample) units."""
+    weights = particles.weights
+    dim = len(particles.coordinates)
+    columns = tuple(tuple(draw[i] for draw in particles.draws) for i in range(dim))
+    means = tuple(_weighted_expectation(weights, column) for column in columns)
+    covariance, deviations, correlations = _centered_parameter_moments(weights, columns, means)
+    if any(not isfinite(x) for x in (*means, *deviations, *(x for row in covariance for x in row))):
+        msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
+        raise ValueError(msg)
     ess = 1.0 / fsum(w * w for w in weights)
     entropy = exp(-fsum(w * log(w) for w in weights if w > 0))
     return PosteriorMoments(
@@ -392,19 +499,32 @@ def _invert_mixture(
     return _float_from_ordered_key(high_key)
 
 
-def _mean_of_quantiles(weights: tuple[float, ...], quantiles: tuple[float, ...]) -> float:
+def _weighted_expectation(weights: Sequence[float], values: Sequence[float]) -> float:
     """Retain the ordinary reduction, recovering rounded tiny products exactly."""
-    products = tuple(w * q for w, q in zip(weights, quantiles, strict=True))
+    products = tuple(w * x for w, x in zip(weights, values, strict=True))
     # A nonzero exact product may round to zero, a subnormal or the least
     # normal. Summing the rounded products cannot recover the lost mass.
     # Use the original finite binary64 inputs, not their rounded products.
     if any(
-        abs(product) <= float_info.min and weight != 0 and quantile != 0
-        for product, weight, quantile in zip(products, weights, quantiles, strict=True)
+        abs(product) <= float_info.min and weight != 0 and value != 0
+        for product, weight, value in zip(products, weights, values, strict=True)
     ):
-        exact = sum((Fraction(w) * Fraction(q) for w, q in zip(weights, quantiles, strict=True)), Fraction(0))
+        exact = sum((Fraction(w) * Fraction(x) for w, x in zip(weights, values, strict=True)), Fraction(0))
         return float(exact)
     return fsum(products)
+
+
+def _log_standard_deviation(weights: tuple[float, ...], values: tuple[float, ...], mean: float) -> float:
+    # Retain the legacy square-first arithmetic on the ordinary route.
+    residuals = tuple(x - mean for x in values)
+    squares = tuple(x**2 for x in residuals)
+    products = tuple(w * square for w, square in zip(weights, squares, strict=True))
+    if any(
+        w != 0 and residual != 0 and (square <= float_info.min or product <= float_info.min)
+        for w, residual, square, product in zip(weights, residuals, squares, products, strict=True)
+    ):
+        return sqrt_fraction(_exact_centered_sum(weights, values, values, mean, mean))
+    return sqrt(fsum(products))
 
 
 def quantile_outputs(
@@ -439,12 +559,12 @@ def quantile_outputs(
         mean_log = sd_log = None
     else:
         log_quantiles = tuple(log10(q) if w > 0 else 0.0 for w, q in zip(weights, quantiles, strict=True))
-        mean_log = fsum(w * x for w, x in zip(weights, log_quantiles, strict=True))
-        sd_log = sqrt(fsum(w * (x - mean_log) ** 2 for w, x in zip(weights, log_quantiles, strict=True)))
+        mean_log = _weighted_expectation(weights, log_quantiles)
+        sd_log = _log_standard_deviation(weights, log_quantiles, mean_log)
     return QuantileOutputs(
         non_exceedance=non_exceedance,
         at_expected_parameters=at_expected,
-        mean_of_quantiles=_mean_of_quantiles(weights, quantiles) if mean_undefined_reason is None else None,
+        mean_of_quantiles=_weighted_expectation(weights, quantiles) if mean_undefined_reason is None else None,
         median_of_quantiles=weighted_quantile(quantiles, weights, 0.5),
         predictive_quantile=_invert_mixture(
             non_exceedance, kernels, weights, quantiles, direct_upper_tail=direct_upper_tail
@@ -475,8 +595,8 @@ def probability_outputs(
     if any(not isfinite(p) or not 0.0 <= p <= 1.0 for p in (*non_exceedances, *survivals)):
         msg = "posterior component probability is outside [0, 1]"
         raise ValueError(msg)
-    expected_f = fsum(w * p for w, p in zip(particles.weights, non_exceedances, strict=True))
-    expected_aep = fsum(w * p for w, p in zip(particles.weights, survivals, strict=True))
+    expected_f = _weighted_expectation(particles.weights, non_exceedances)
+    expected_aep = _weighted_expectation(particles.weights, survivals)
     periods = tuple(inf if p == 0 else 1.0 / p for p in survivals)
     tail = (1.0 - interval_mass) / 2.0
     return ProbabilityOutputs(

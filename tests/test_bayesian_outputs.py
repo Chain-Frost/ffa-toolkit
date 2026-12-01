@@ -1,5 +1,6 @@
 """Synthetic, independently calculable WP06 weighted-estimand verification."""
 
+from fractions import Fraction
 from math import exp, expm1, fsum, inf, isclose, log, log1p, log10, nextafter, pi, sqrt
 from statistics import NormalDist
 
@@ -12,10 +13,14 @@ from ffa_methods.bayesian_outputs import (
     probability_outputs,
     quantile_outputs,
     require_weight_adequacy,
+    sqrt_fraction,
     tail_effective_sample_size,
     weighted_quantile,
 )
 from ffa_methods.contracts import EvidenceStatus, RunProvenance
+from ffa_methods.importance_precision import PrecisionUnavailableError
+from ffa_methods.importance_precision import _weighted_mean  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.importance_sampling import _weighted_mean_mcse  # pyright: ignore[reportPrivateUsage]
 
 
 def near(expected: float | tuple[float, ...] | list[float]) -> object:
@@ -343,6 +348,133 @@ def test_raw_quantile_mean_preserves_smallest_normal_boundary() -> None:
     assert fsum(w * value for w in p.weights) == value + unit
     out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
     assert out.mean_of_quantiles == value
+
+
+def test_expected_probability_recovers_subnormal_products_in_both_tails() -> None:
+    unit = nextafter(0.0, 1.0)
+    p = particles(draws=((0.0,), (0.0,)), log_weights=(0.0, 0.0))
+    small_f = probability_outputs(p, unit, lambda x: ExponentialKernel(x[0]), interval_mass=0.8)
+    small_s = probability_outputs(p, -log(unit), lambda x: ExponentialKernel(x[0]), interval_mass=0.8)
+    assert ExponentialKernel(0.0).sf(-log(unit)) == unit
+    assert small_f.expected_non_exceedance == unit
+    assert small_s.expected_aep == unit
+    assert small_s.zero_survival_weight == 0.0
+    # The reciprocal is genuinely outside binary64, not a zero component survival.
+    assert small_s.return_period == inf
+
+
+def test_direct_probability_allows_true_final_underflow_and_support_zero() -> None:
+    unit = nextafter(0.0, 1.0)
+    p = particles(draws=((0.0,), (log(2.0),)), log_weights=(0.0, 0.0))
+    # The stored component CDFs are one and zero minimum units. Their
+    # exact half-unit weighted mean rounds to zero, unlike the two-unit case.
+    assert ExponentialKernel(0.0).cdf(unit) == unit
+    assert ExponentialKernel(log(2.0)).cdf(unit) == 0.0
+    out = probability_outputs(p, unit, lambda x: ExponentialKernel(x[0]), interval_mass=0.8)
+    assert out.expected_non_exceedance == 0.0
+    support = probability_outputs(p, 1.0, lambda x: PointMassKernel(x[0]), interval_mass=0.8)
+    assert support.expected_aep == 0.0
+    assert support.zero_survival_weight == 1.0
+    assert support.return_period_limits == (inf, inf)
+
+
+def test_precision_retains_existing_refusal_and_refuses_replay_mismatch() -> None:
+    unit = nextafter(0.0, 1.0)
+    p = particles(draws=((0.0,), (0.0,)), log_weights=(0.0, 0.0))
+    with pytest.raises(PrecisionUnavailableError, match="weighted integrand underflow"):
+        _weighted_mean(p, (unit, unit))
+    # Neither product is zero, but each rounds from 1.5 to 2 minimum units.
+    with pytest.raises(PrecisionUnavailableError, match="weighted expectation replay differs"):
+        _weighted_mean(p, (3 * unit, 3 * unit))
+    # An accurately resolved stored-input expectation is not newly refused.
+    assert _weighted_mean(p, (2 * unit, 2 * unit)) == 2 * unit
+
+
+def test_weighted_source_mean_recovers_signed_tiny_products() -> None:
+    unit = nextafter(0.0, 1.0)
+    p = particles(draws=((-unit,), (3 * unit,), (1.0,)), log_weights=(0.0, 0.0, -inf))
+    assert posterior_moments(p).parameters[0].mean == unit
+
+
+def test_covariance_recovers_an_intermediate_product_rounded_to_zero() -> None:
+    # A least-subnormal weight times 0.5 is a halfway tie to zero. The
+    # additional factor 2**500 makes the covariance representable.
+    unit = nextafter(0.0, 1.0)
+    p = particles(
+        coords=("small", "large"),
+        draws=((0.0, 0.0), (0.5, 2.0**500)),
+        log_weights=(0.0, log(unit)),
+    )
+    assert p.weights == (1.0, unit)
+    result = posterior_moments(p)
+    means = tuple(Fraction(x.mean) for x in result.parameters)
+    reference = sum(
+        (
+            Fraction(w) * (Fraction(draw[0]) - means[0]) * (Fraction(draw[1]) - means[1])
+            for w, draw in zip(p.weights, p.draws, strict=True)
+        ),
+        Fraction(0),
+    )
+    assert float(reference) == 2.0**-575
+    assert result.covariance[0][1] == result.covariance[1][0] == float(reference)
+    assert result.covariance[0][0] == 0.0  # final variance truly rounds to zero
+    assert result.parameters[0].standard_deviation == 2.0**-538
+    assert result.correlation[0][1] == 1.0
+
+
+def test_centered_sd_and_correlation_survive_final_variance_underflow() -> None:
+    a = 2.0**-600
+    p = particles(coords=("a", "b"), draws=((-a, 2 * a), (a, -2 * a)), log_weights=(0.0, 0.0))
+    result = posterior_moments(p)
+    assert result.covariance == ((0.0, 0.0), (0.0, 0.0))
+    assert tuple(item.standard_deviation for item in result.parameters) == (a, 2 * a)
+    assert result.correlation == ((1.0, -1.0), (-1.0, 1.0))
+
+
+def test_log_sd_survives_true_variance_underflow() -> None:
+    unit = nextafter(0.0, 1.0)
+    p = particles(draws=((1.0,), (1.1,)), log_weights=(0.0, log(unit)))
+    out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
+    # The weighted log variance rounds to zero, but its root is representable.
+    expected = 2.0**-537 * log10(1.1)
+    assert out.standard_deviation_log10_quantile == expected
+
+
+def test_weighted_mcse_recovers_multiple_half_unit_residuals() -> None:
+    unit = nextafter(0.0, 1.0)
+    # Both products individually round to zero; their exact L2 norm is
+    # sqrt(2)/2 minimum units and rounds to one minimum unit.
+    assert _weighted_mean_mcse((0.5, 0.5), (-unit, unit), 0.0) == unit
+
+
+@pytest.mark.parametrize(
+    ("midpoint_units", "expected_units"),
+    [(1, 0), (3, 2), (5, 2), (7, 4)],
+)
+def test_exact_root_rounds_subnormal_midpoint_ties(midpoint_units: int, expected_units: int) -> None:
+    unit = Fraction(1, 2**1074)
+    assert sqrt_fraction((midpoint_units * unit / 2) ** 2) == float(expected_units * unit)
+
+
+def test_ordinary_covariance_and_log_reductions_keep_legacy_arithmetic() -> None:
+    p = particles(coords=("a", "b"), draws=((1.3, 0.7), (2.7, 4.1), (5.1, 3.3)), log_weights=(log(3), log(2), 0.0))
+    result = posterior_moments(p)
+    means = tuple(fsum(w * draw[i] for w, draw in zip(p.weights, p.draws, strict=True)) for i in range(2))
+    expected_cov = tuple(
+        tuple(
+            fsum(w * (draw[i] - means[i]) * (draw[j] - means[j]) for w, draw in zip(p.weights, p.draws, strict=True))
+            for j in range(2)
+        )
+        for i in range(2)
+    )
+    assert tuple(item.mean for item in result.parameters) == means
+    assert result.covariance == expected_cov
+    out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
+    mean_log = fsum(w * log10(draw[0]) for w, draw in zip(p.weights, p.draws, strict=True))
+    assert out.mean_log10_quantile == mean_log
+    assert out.standard_deviation_log10_quantile == sqrt(
+        fsum(w * (log10(draw[0]) - mean_log) ** 2 for w, draw in zip(p.weights, p.draws, strict=True))
+    )
 
 
 class BadCDFKernel(ExponentialKernel):

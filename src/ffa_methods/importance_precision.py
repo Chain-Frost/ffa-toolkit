@@ -11,6 +11,7 @@ from enum import StrEnum
 from fractions import Fraction
 from math import erfc, exp, fsum, hypot, inf, isfinite, log, nextafter, sqrt
 from statistics import NormalDist
+from sys import float_info
 from typing import Literal
 
 from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantile, weighted_quantile
@@ -454,6 +455,16 @@ def _weighted_mean(particles: ImportanceParticles, values: tuple[float, ...]) ->
     if not isfinite(estimate):
         msg = "weighted expectation is not finite"
         raise PrecisionUnavailableError(msg)
+    # Preserve all existing refusal gates. A nonzero rounded subnormal can
+    # also change the shared primary estimate; do not certify the old sum
+    # when the bounded exact-product recovery would return another value.
+    if any(0 < abs(product) <= float_info.min for product in products):
+        exact = sum(
+            (Fraction(w) * Fraction(x) for w, x in zip(particles.weights, values, strict=True)), Fraction(0)
+        )
+        if float(exact) != estimate:
+            msg = "weighted expectation replay differs under exact tiny-product recovery"
+            raise PrecisionUnavailableError(msg)
     return estimate
 
 
