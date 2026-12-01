@@ -24,10 +24,10 @@ from ffa_methods.importance_sampling import (
     ExplicitSamplingControls,
     IndependentSamplingResult,
     SamplingError,
+    _require_exact_covariance,  # pyright: ignore[reportPrivateUsage]  # test-only
     independent_importance_sample,
     standardized_independent_replication_difference,
 )
-from ffa_methods.importance_sampling import _require_exact_covariance  # pyright: ignore[reportPrivateUsage]  # test-only
 from ffa_methods.likelihood import log_likelihood
 from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]  # test-only
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
