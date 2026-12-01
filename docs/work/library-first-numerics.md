@@ -57,3 +57,9 @@ never merge validation archives or their workflows to production.
    representative actual fit/report performance on the repair tree. Resolve remaining issues through
    focused real PR merges; do not expand a research-only certificate engine into new family modes.
    Keep #116 restoration and independent scientific review; native qualification and publication separate.
+
+## Installed reference withdrawal (first lognormal increment)
+
+After #128, withdraw the eight legacy `fixed_budget_reference/1` routes at the installed settings boundary. Retain ordinary `not_assessed` fits, existing `fixed_budget` diagnostics, all distribution/likelihood/estimand calculations, undefined upper-mean refusals, and the old reference components and independent tests in this increment. The old example becomes a refusal regression, not a usable settings template. Do not reinterpret a certificate request as an unassessed result. The original route-specific installed tests and receipts are preserved at the parent commit `0a4150f21dfae79f34d06e5b97f330c95f96ca65`.
+
+Next remove unreachable reference-specific orchestration, ledgers and directed Decimal modules once their actual remaining callers are identified; preserve independent mathematical checks and replace conventional numerical subproblems with maintained library calls. This boundary change is an intentional staged withdrawal, not a claim that arbitrary-precision code has already been removed from the package. No new deferrals.

@@ -1,5 +1,7 @@
 # Explicit lognormal Bayesian file-to-report workflow
 
+**Library-first repair (2 December 2026, held #104):** `fixed_budget_reference/1` and its eight routes are withdrawn from the CLI. The ordinary fits and existing `fixed_budget` diagnostic mode remain supported. Historical route descriptions and the former precision example below are retained for traceability only; do not run them as current settings. Choose an explicit supported mode; no silent migration or certificate claim. See [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5).
+
 **Current acceptance (29 November 2026):** #6 is closed for the bounded installed explicit lognormal workflow. #48/#52 added admitted bounded-shape and additional-family workflows; #51 completed their exact-record reports. #53/#55 accepted internal precision routes, not installed controls. The 30 November grouped candidate adds bounded installed fixed-shape, historical/grouped and shared-rating paths (#57, #56/#64, #58/#67) and opt-in precision controls/inverses/finite lower means (#59/#65/#68/#69). Their standalone receipts are recorded in the source PRs; combined-tree qualification is pending. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
 
 Tracking: [#6](https://github.com/Chain-Frost/ffa-toolkit/issues/6).
@@ -44,23 +46,8 @@ All nested settings keys are explicit; no hidden defaults are selected.
   object as in the fixed example. Requests identify a meaning, tolerance in
   that output's unit, and all applicable axes; unused axes are JSON null.
   Legacy parameter mean requests apply to the single known-scale free coordinate.
-  Under the versioned estimated-scale mode, `parameter_mean` identifies only
-  the location coordinate (`lognormal.mean_loge_flow`), recorded in the ledger;
-  the log-SD parameter mean remains unassessed.
   Exactly reflected records can use the bounded reflection route for eligible requested scalars.
-  Inverse acceptance still requires independent endpoint probability bounds.
-  The explicit versioned mode `fixed_budget_reference/1` additionally requires
-  a `reference_controls` object with exactly these keys:
-  `route` (the explicit reference routes listed below), integer
-  `extent`, `dyadic_level`, `maximum_cells` and `maximum_cell_terms`.
-  The fixed route requires known log-SD and at least one included censor;
-  the estimated route requires free log-SD. The existing `maximum_log_ratio`
-  sets the ratio ceiling. Neither route grants admission to new exposure,
-  rating or family bindings. The controls select the accepted internal
-  deterministic reference routes, including estimated-coordinate transforms
-  and centered log10 design SD. Unsupported, undefined and indeterminate
-  results retain their explicit states. The cell-term budget is separate
-  from the stochastic scalar-evaluation budget. No adaptive refinement.
+  The former `fixed_budget_reference/1` mode is rejected before fitting; no deterministic certificate is generated.
   No adaptive stopping. The declared total draw and scalar-evaluation budgets
   reserve a report run in addition to the unchanged audit schedule (the audit
   replays the same primary seed; independent seeds are never pooled). The
@@ -75,17 +62,7 @@ per-request states. CSV and text show result-point precision states. JSON and te
 also show parameter-mean precision states. The ledger shows whether the primary
 replay was attempted. A conditional
 pass applies only to the audited primary estimate; a different numerical
-result path cannot inherit it. Unrequested outputs remain not_assessed.
-The top-level settings and report schema versions remain /1. The new opt-in
-mode adds a `precision_audit.reference_schema` discriminator
-(`ffa-precision-reference/1` through `/6`, depending on the selected route) and complete deterministic reference records
-with Decimal endpoints encoded as exact strings, including nested scalar
-checks, normalizer and omitted-tail bounds. A refused reference retains
-the plan, every scheduled attempt and reason. Fixed-budget legacy reports
-retain their existing shape. Selected estimated-scale log moments use the
-accepted direct log-space primary replay arithmetic when available,
-regardless of acceptance state; other outputs retain the existing primary
-path and cannot inherit a conditional pass if estimates differ.
+result path cannot inherit it. Unrequested outputs remain not_assessed. Existing fixed-budget reports retain their shape.
 Numerical integration intervals are not posterior probability limits or
 bootstrap sampling uncertainty.
 Existing deterministic report schemas and contents are retained. Existing
@@ -142,7 +119,7 @@ the versioned deterministic-reference mode.
 
 ## Example and acceptance
 
-The opt-in [precision settings](examples/bayesian-precision-settings.json)
+The **historical, now refused** [precision settings](examples/bayesian-precision-settings.json)
 and [single left-censored annual maximum](examples/bayesian-precision-ams.csv)
 use narrow independent Gaussian priors, a deliberately broad local proposal
 and 40 draws per stream, with synthetic criteria only. The reference flow
@@ -150,8 +127,8 @@ is 2 m3/s. Conditional integration over eta gives the normalizer 1/2,
 location mean -0.0007803205570087061 and expected AEP at the threshold
 0.49968702530850073. See the independently derived
 [centered SD regression](work/wp06-estimated-scale-sd-audit.md).
-Run the same fit command as above, substituting these two paths; inspect
-the ledger rather than assuming a pass. The undefined upper design mean
+These settings now fail explicitly; the example is retained as a regression fixture.
+For an ordinary fit, explicitly replace the entire precision object with `{"mode":"not_assessed"}`. The undefined upper design mean
 is retained as an explicit refusal, never a finite result.
 The synthetic configuration is included in wheel/sdist and exercised by
 the clean installed-wheel smoke.
@@ -175,7 +152,9 @@ The same installed route additionally accepts [Gumbel and fixed-location/fixed-s
 
 
 
-## Fixed-scale censored inverse audit (opt-in)
+## Historical reference-certificate routes (withdrawn from CLI)
+
+The following describes the old settings and ledgers for historical interpretation only.
 
 Select `fixed_scale_censored_inverse` instead of `fixed_scale_censored`
 in the `fixed_budget_reference/1` precision reference_controls object.
