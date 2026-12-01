@@ -16,7 +16,7 @@ The owner-configured pending PyPI trusted publisher must match these exact value
 
 The workflow has only a manual dispatch trigger. Its `publish` input defaults to false and the
 repository variable `PYPI_PUBLISH_ENABLED` is false. Pushes, tags and GitHub releases never trigger
-this workflow. A manual preparation run builds, tests and smoke-installs on Python 3.11 and 3.14
+this workflow. A manual preparation run builds, tests and smoke-installs only on Windows CPython 3.11
 without uploading to PyPI or TestPyPI. Artifacts stay in GitHub for seven days.
 
 The publishing job requires both a deliberately selected publish input and the separately enabled
@@ -29,7 +29,7 @@ that exact main commit. Environment deployment is restricted to main with owner 
 
 This setup does not authorize a release. Before enabling the publishing gate: complete the supported
 scope, scientific/user documentation and release acceptance, obtain independent review and successful
-current hosted qualification across the supported platforms, choose the version and approved tag,
+current hosted qualification on Windows Python 3.11, choose the version and approved tag,
 confirm PyPI pending-publisher details, and obtain explicit owner release approval. Keep build/test
 jobs without OIDC permissions. Do not create a dummy upload to activate the pending PyPI project.
 
