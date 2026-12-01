@@ -404,7 +404,7 @@ def _mixture_probability(
         kind = "survival" if survival else "non-exceedance"
         msg = f"a posterior component returned an invalid {kind} probability"
         raise ValueError(msg)
-    return fsum(w * p for w, p in zip(weights, probabilities, strict=True))
+    return weighted_probability_mean(weights, probabilities)
 
 
 _FLOAT_SIGN = 1 << 63
@@ -514,6 +514,30 @@ def _weighted_expectation(weights: Sequence[float], values: Sequence[float]) -> 
     return fsum(products)
 
 
+def weighted_probability_mean(weights: Sequence[float], probabilities: Sequence[float]) -> float:
+    """Reduce validated nonnegative stored probabilities without a nonmonotone mode switch.
+
+    Recover only tiny products exactly; retain each ordinarily rounded
+    normal product. Sum those dyadics exactly on the rare path, then round
+    once. Each transformed product is nondecreasing in its probability,
+    including at the threshold where its normal rounding resumes.
+    """
+    products = tuple(w * p for w, p in zip(weights, probabilities, strict=True))
+    if any(
+        product <= float_info.min and weight != 0 and probability != 0
+        for product, weight, probability in zip(products, weights, probabilities, strict=True)
+    ):
+        exact = sum(
+            (
+                Fraction(w) * Fraction(p) if product <= float_info.min else Fraction(product)
+                for product, w, p in zip(products, weights, probabilities, strict=True)
+            ),
+            Fraction(0),
+        )
+        return float(exact)
+    return fsum(products)
+
+
 def _log_standard_deviation(weights: tuple[float, ...], values: tuple[float, ...], mean: float) -> float:
     # Retain the legacy square-first arithmetic on the ordinary route.
     residuals = tuple(x - mean for x in values)
@@ -595,8 +619,8 @@ def probability_outputs(
     if any(not isfinite(p) or not 0.0 <= p <= 1.0 for p in (*non_exceedances, *survivals)):
         msg = "posterior component probability is outside [0, 1]"
         raise ValueError(msg)
-    expected_f = _weighted_expectation(particles.weights, non_exceedances)
-    expected_aep = _weighted_expectation(particles.weights, survivals)
+    expected_f = weighted_probability_mean(particles.weights, non_exceedances)
+    expected_aep = weighted_probability_mean(particles.weights, survivals)
     periods = tuple(inf if p == 0 else 1.0 / p for p in survivals)
     tail = (1.0 - interval_mass) / 2.0
     return ProbabilityOutputs(

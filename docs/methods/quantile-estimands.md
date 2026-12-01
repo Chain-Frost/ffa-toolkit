@@ -40,8 +40,12 @@ This recovers representable means such as two equal weights on two least
 positive subnormal quantiles, while allowing a genuinely unrepresentable
 half-minimum mean to round to zero. It does not establish population-moment
 existence, alter the omission of undefined means, or certify ordinary
-cancellation errors. The same stored-input recovery applies to direct expected
-F/AEP and parameter/log-quantile means. Population covariance retains the
+cancellation errors. The same whole-dot recovery applies to parameter and
+log-quantile means. For nonnegative probabilities, instead recover only the
+at-risk tiny products exactly, retain the ordinary rounded normal products,
+sum these dyadics and round once. This prevents an unrelated change to normal
+products when a tiny probability appears or vanishes, which can otherwise
+reverse a monotone evaluated CDF or survival at an atom. Population covariance retains the
 rounded reported center and legacy multiplication order on its ordinary path;
 when intermediate products are tiny or nonfinite, its fallback sums exact
 stored-input centered products. On that fallback SD and correlation are
@@ -53,10 +57,16 @@ the norm of exact tiny centered contributions without changing its meaning.
 These are finite-sample arithmetic corrections, not evidence of posterior
 moment existence or integration precision. Direct reciprocal overflow retains
 the existing nonfinite return-period representation; it is not evidence of
-structural infinity. Predictive mixture predicates remain unchanged.
+structural infinity. Predictive inversion uses the same weighted probability
+reduction as direct expected F/AEP. The tiny-product fallback recovers the
+rounded evaluated mixture tail before applying the existing comparison with
+the binary64 target, not an exact rational inequality against the target.
+The direct-upper-tail selection and empirical cumulative-mass rule are
+unchanged. Component CDF/SF rounding is not corrected by this reduction.
 Precision audits retain their existing refusal gates and additionally refuse
-a nonzero tiny-product reduction if its legacy estimate differs from the
-corrected shared expectation; this does not admit any new precision route.
+a nonzero tiny-product reduction if its legacy estimate differs from either
+applicable recovered shared expectation (whole-dot or probability-specific);
+this does not admit any new precision route.
 Broader affected-route qualification remains under #120.
 No native reporting rule is inferred.
 
