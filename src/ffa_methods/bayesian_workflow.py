@@ -369,14 +369,18 @@ def _reference_controls(
     raise ValueError(msg)
 
 
-def _gp_reference_controls(raw: object, maximum_log_ratio: float) -> tuple[ReferenceControls, bool]:
+def _gp_reference_controls(raw: object, maximum_log_ratio: float) -> tuple[ReferenceControls, bool, bool]:
     ref = _object(
         raw,
         frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
         name="GP deterministic reference controls",
     )
-    if ref["route"] not in ("gp_fixed_location_shape_probability", "gp_fixed_location_shape_predictive_inverse"):
-        msg = "GP precision requires an explicit fixed-location/fixed-shape probability or predictive inverse route"
+    if ref["route"] not in (
+        "gp_fixed_location_shape_probability",
+        "gp_fixed_location_shape_predictive_inverse",
+        "gp_fixed_location_shape_posterior_inverse",
+    ):
+        msg = "GP precision requires an explicit fixed-location/fixed-shape reference route"
         raise ValueError(msg)
     controls = ReferenceControls(
         extent=_integer(ref["extent"], name="reference extent"),
@@ -385,7 +389,8 @@ def _gp_reference_controls(raw: object, maximum_log_ratio: float) -> tuple[Refer
         maximum_cell_terms=_integer(ref["maximum_cell_terms"], name="reference maximum_cell_terms"),
         maximum_log_ratio=maximum_log_ratio,
     )
-    return controls, ref["route"] == "gp_fixed_location_shape_predictive_inverse"
+    posterior = ref["route"] == "gp_fixed_location_shape_posterior_inverse"
+    return controls, posterior or ref["route"] == "gp_fixed_location_shape_predictive_inverse", posterior
 
 
 def _precision(
@@ -424,8 +429,8 @@ def _precision(
         msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    gp_controls, gp_predictive_inverse = (
-        _gp_reference_controls(v["reference_controls"], maximum_log_ratio) if gp else (None, False)
+    gp_controls, gp_predictive_inverse, gp_posterior_inverse = (
+        _gp_reference_controls(v["reference_controls"], maximum_log_ratio) if gp else (None, False, False)
     )
     (
         fixed_controls,
@@ -448,7 +453,9 @@ def _precision(
     )
     if gp:
         for request in requests:
-            validate_gp_precision_request(request, predictive=gp_predictive_inverse)
+            validate_gp_precision_request(
+                request, predictive=gp_predictive_inverse, posterior=gp_posterior_inverse
+            )
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
         msg = "precision output identities must be unique, regardless of tolerance"
         raise ValueError(msg)
@@ -476,6 +483,7 @@ def _precision(
         fixed_scale_moments=fixed_scale_moments,
         gp_probability_reference_controls=gp_controls,
         gp_predictive_inverse=gp_predictive_inverse,
+        gp_posterior_inverse=gp_posterior_inverse,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)

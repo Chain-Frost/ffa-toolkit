@@ -4,6 +4,8 @@ The real-valued model is evaluated on the exact stored binary64 inputs.
 No production GP probability or density routine is used.
 """
 
+from __future__ import annotations
+
 from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException
@@ -139,9 +141,7 @@ def _coefficient(a: _Arithmetic, intensity: ReferenceBounds, shape: ReferenceBou
     return result
 
 
-def _threshold(
-    a: _Arithmetic, gp: _GP, discharge: float, intensity: ReferenceBounds
-) -> ReferenceBounds:
+def _threshold(a: _Arithmetic, gp: _GP, discharge: float, intensity: ReferenceBounds) -> ReferenceBounds:
     distance = a.sub(_point(discharge), _point(gp.location))
     if distance.lower <= 0:
         msg = "GP indicator requires discharge strictly above the fixed location"
@@ -171,8 +171,12 @@ def _infinity_indicator(model: ClassifiedAdditionalPosterior, gp: _GP, discharge
     # structurally absent. Missing, excluded and left-censored rows impose
     # no lower bound on the upper endpoint.
     for row in model.series.annual:
-        bound = row.value if row.kind == ObservationKind.EXACT else (
-            row.lower_bound if row.kind in (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED) else None
+        bound = (
+            row.value
+            if row.kind == ObservationKind.EXACT
+            else row.lower_bound
+            if row.kind in (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+            else None
         )
         if bound is not None and bound >= discharge:
             return GPIndicator(None, "le", False)
