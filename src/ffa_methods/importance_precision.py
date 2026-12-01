@@ -1893,8 +1893,11 @@ def _audit_estimated_transform(
     return OutputCheck(request, state, estimate, None, window, reason=reason, reference_interval=reference)
 
 
-def _log_design(draw: tuple[float, ...], score: Decimal) -> Decimal:
+def _log_design(draw: tuple[float, ...], score: Decimal, *, center: Decimal | None = None) -> Decimal:
     mu = Decimal(draw[0])
+    if center is not None:
+        # Remove the shared location before a small scale contribution is added.
+        mu -= center
     if score == 0:
         return mu
     # Preserve the existing binary64 scale/product representability checks
@@ -1922,7 +1925,7 @@ def _centered_sd_sample(particles: ImportanceParticles, identity: EstimatedScale
     score = normal_score(_level(identity.non_exceedance))
     with localcontext(Context(prec=96)):
         center = Decimal(identity.argument)
-        residuals = tuple(float(_log_design(draw, score) - center) for draw in particles.draws)
+        residuals = tuple(float(_log_design(draw, score, center=center)) for draw in particles.draws)
     squares = tuple(_square(value) for value in residuals)
     mean = _weighted_mean(particles, residuals)
     # Center the empirical variance about its own weighted mean for

@@ -856,3 +856,26 @@ def test_return_period_sample_refuses_saturated_component_probability() -> None:
     sample = importance_precision._inverse_sample  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(importance_precision.PrecisionUnavailableError, match="saturated or underflowed"):
         sample(model, particles, request)
+
+
+def test_centered_log_sd_retains_small_scale_contributions_at_a_common_location() -> None:
+    model, _, provenance, _ = _inputs()
+    particles = ImportanceParticles(
+        coordinates=model.coordinates,
+        draws=((100.0, -270.0), (100.0, -271.0)),
+        log_likelihood=(0.0, 0.0),
+        log_prior=(0.0, 0.0),
+        log_proposal=(0.0, 0.0),
+        provenance=provenance,
+        proposal_description="two equal masses",
+        random_stream_description="deterministic test",
+    )
+    request = EstimatedScaleRequest(kind=EstimatedScaleKind.CENTERED_LOG_MEAN, argument=100.0, non_exceedance=0.75)
+    sample = importance_precision._centered_sd_sample  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    result = sample(particles, request)
+    # At mu=center each residual is exp(eta)*sqrt(2)*erfinv(1/2).
+    # For two equal masses, log10 SD is their absolute difference divided by 2*ln(10).
+    # Reference values evaluated independently at 200 decimal digits.
+    assert result.integrands[0] == (float.fromhex("0x1.df1bac3bc3fb9p-391"), float.fromhex("0x1.60820ec496cf0p-392"))
+    expected_sd = float.fromhex("0x1.070e42fdda8d6p-393")
+    assert isclose(result.estimate, expected_sd, rel_tol=2**-52)

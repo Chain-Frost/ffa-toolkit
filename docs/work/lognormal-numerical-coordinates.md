@@ -123,6 +123,12 @@ predictive discharges from the original inputs at higher precision. Saturated-pr
 representability, ratio and work gates remain applicable. Estimated-scale and fixed-censor
 directed reference integrators, their reservations, reflection tests and return-period indicators
 already enclose the original inputs. The precision sample transforms also retain the original
-reference during centering. GP and LP3 support certificates and empirical quantile selection
+reference during centering. In the estimated-scale SD audit, subtract the fixed center from the
+location before adding the scale contribution. For two equal-weight particles with location
+and center both 100, eta equal to −270 and −271, and F=0.75, this preserves residuals of
+3.71078e−118 and 1.36512e−118. Forming each design value before subtracting 100 rounded both
+residuals to zero at 96 decimal digits. The two-particle SD regression uses independent
+200-digit values for the residuals and their absolute difference divided by 2 ln(10).
+GP and LP3 support certificates and empirical quantile selection
 have separate mathematical contracts. There is no array implementation or new scientific
 or native admission from this work.
