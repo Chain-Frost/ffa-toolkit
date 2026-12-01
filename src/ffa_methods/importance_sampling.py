@@ -115,9 +115,7 @@ def _legacy_factor_resolved(
     error = Fraction(0)
     for i in range(n):
         for j in range(n):
-            difference = sum(
-                (transformed[i][k] * transformed[j][k] for k in range(min(i, j) + 1)), Fraction(0)
-            )
+            difference = sum((transformed[i][k] * transformed[j][k] for k in range(min(i, j) + 1)), Fraction(0))
             if i == j:
                 difference -= geometry.pivots[i]
             error += difference**2 / (geometry.pivots[i] * geometry.pivots[j])
@@ -165,10 +163,7 @@ class _ConditionalProposal:
     def draw(self, means: tuple[float, ...], normals: tuple[float, ...]) -> tuple[float, ...]:
         innovations = tuple(Fraction(sd) * Fraction(z) for sd, z in zip(self.deviations, normals, strict=True))
         return tuple(
-            float(
-                Fraction(mean)
-                + sum((self.geometry.lower[i][j] * innovations[j] for j in range(i + 1)), Fraction(0))
-            )
+            float(Fraction(mean) + sum((self.geometry.lower[i][j] * innovations[j] for j in range(i + 1)), Fraction(0)))
             for i, mean in enumerate(means)
         )
 
@@ -180,9 +175,7 @@ class _ConditionalProposal:
                 - Fraction(means[i])
                 - sum((self.geometry.lower[i][j] * residuals[j] for j in range(i)), Fraction(0))
             )
-        squared = sum(
-            (r * r / pivot for r, pivot in zip(residuals, self.geometry.pivots, strict=True)), Fraction(0)
-        )
+        squared = sum((r * r / pivot for r, pivot in zip(residuals, self.geometry.pivots, strict=True)), Fraction(0))
         return float(squared / 2)
 
     def log_normalizer(self) -> float:
