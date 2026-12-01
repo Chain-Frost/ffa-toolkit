@@ -206,8 +206,9 @@ def _check_inverse(
         probability = request.inverse_level
         survival = probability > 0.5
         target = 1 - probability if survival else probability
-        estimate = predictive_quantile(particles, probability, model.kernel, direct_upper_tail=True)
-        _positive_predictive_estimate(estimate)
+        estimate = _positive_predictive_estimate(
+            predictive_quantile(particles, probability, model.kernel, direct_upper_tail=True)
+        )
         if is_primary:
             window = _window(estimate, request.absolute_tolerance)
             reference = prepared.endpoints(window.lower, window.upper, survival=survival)

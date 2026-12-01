@@ -3,12 +3,15 @@
 import json
 from dataclasses import replace
 from decimal import Decimal
+from math import inf
 from pathlib import Path
 from statistics import NormalDist
 from typing import cast
+from unittest.mock import Mock
 
 import pytest
 
+from ffa_methods import gp_precision
 from ffa_methods.bayesian_workflow import _additional_model  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.censored_reference import CensoredReferenceError, ReferenceControls
 from ffa_methods.contracts import ResultMeaning
@@ -210,3 +213,27 @@ def test_gp_inverse_primary_window_refusal_retains_schedule() -> None:
     assert audit.attempts[0].outputs[0].inverse_reference is None
     assert "strictly above" in (audit.attempts[0].outputs[0].reason or "")
     assert all(attempt.outputs[0].state == PrecisionState.INDETERMINATE for attempt in audit.attempts)
+
+
+@pytest.mark.parametrize("bad", [inf, float("nan"), 0.0])
+def test_gp_inverse_nonfinite_or_nonpositive_sample_refuses(bad: float, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw, settings = _settings()
+    sampling = cast(dict[str, object], settings["sampling"])
+    sampling.update(draw_count=80, minimum_effective_size=10, maximum_single_weight=0.2)
+    outputs = cast(dict[str, object], settings["outputs"])
+    outputs["non_exceedance_probabilities"] = [0.2]
+    precision = cast(dict[str, object], settings["precision"])
+    precision["requests"] = [_request(0.2, 0.025)]
+    ref = cast(dict[str, object], precision["reference_controls"])
+    ref.update(extent=8, dyadic_level=4, maximum_cells=256, maximum_cell_terms=4352)
+    # Fault injection is confined to the audit inverse. The independent
+    # report sampler and reference partition still execute.
+    monkeypatch.setattr(gp_precision, "predictive_quantile", Mock(return_value=bad))
+    result, meta = calculate_from_bytes(raw, json.dumps(settings).encode())
+    audit = result.precision_audit
+    assert audit is not None
+    assert audit.completed_count == 3
+    assert audit.state == PrecisionState.INDETERMINATE
+    assert all(attempt.outputs[0].estimate is None for attempt in audit.attempts)
+    doc = report_document(result, settings=meta)
+    json.dumps(doc, allow_nan=False)
