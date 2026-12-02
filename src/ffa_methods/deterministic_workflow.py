@@ -14,7 +14,7 @@ from math import exp, isfinite, sqrt
 from pathlib import Path
 from typing import Literal, cast
 
-from scipy import __version__ as SCIPY_VERSION
+import scipy
 
 from ffa_methods import __version__
 from ffa_methods.bayesian_workflow import BAYESIAN_SCHEMAS, calculate_bayesian
@@ -318,7 +318,7 @@ def _report_fixed_gev(
         "lh_shift": config.lh_shift,
         "sample_lmoment_backend": "scipy.stats.lmoment" if config.lh_shift == 0 else "Wang 1997 shifted LH",
         "shape_inversion_backend": "scipy.optimize.brentq",
-        "scipy_version": SCIPY_VERSION,
+        "scipy_version": scipy.__version__,
         "year_definition": config.year_definition,
         "discharge_unit": config.discharge_unit,
         "source_classification": EXACT_ASSERTION,
@@ -585,7 +585,7 @@ def _ordinary_report_settings(config: OrdinarySettings, moments: str) -> dict[st
         "estimator": config.estimator,
         "lh_shift": 0,
         "sample_lmoment_backend": "scipy.stats.lmoment",
-        "scipy_version": SCIPY_VERSION,
+        "scipy_version": scipy.__version__,
         "year_definition": config.year_definition,
         "discharge_unit": config.discharge_unit,
         "source_classification": EXACT_ASSERTION,
