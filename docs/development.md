@@ -60,9 +60,10 @@ historical evidence remains valid within its recorded scope and need not be repe
 Pinned development tool versions and strict typing configuration are in `pyproject.toml`; Ruff uses
 120 columns. Run focused tests during development and the complete applicable contract before review.
 Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
-limit. The owner temporarily deferred expensive scientific qualification cases in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116).
-Run `python -m scripts.ci_tests` for the identical routine test selection: only explicit collected test
-IDs are deselected; every unlisted or newly added test remains enabled. The full suite remains the
+limit. The temporary scientific qualification deferrals in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116) are restored by the library-first CI restoration candidate.
+Run `python -m scripts.ci_tests` for the identical routine test selection: the current exact-node
+manifest is empty, so every collected test runs. Any future temporary exclusions require explicit
+owner approval and exact collected test IDs; every unlisted or newly added test remains enabled. The full suite remains the
 default for `python -m pytest`, the manual Python quality workflow and release preparation (one
 Windows Python 3.11 job each, extended timeout). Draft PRs skip automatic jobs; reviewed
 documentation-only PRs retain the existing preflight-only path. Lint, formatting, strict typing,
