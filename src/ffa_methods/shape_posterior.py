@@ -1,13 +1,16 @@
 """Three-coordinate GEV and LP3 posteriors under a supplied bounded logit-Normal shape law."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from decimal import Context, Decimal, localcontext
-from fractions import Fraction
-from math import exp, fsum, inf, isclose, isfinite, log, log1p, nextafter, pi, tanh
+from functools import lru_cache
+from math import exp, fsum, hypot, inf, isclose, isfinite, log, log1p, nextafter, pi, sqrt, tanh, ulp
 from random import Random
 from sys import float_info
 from typing import ClassVar
 
+import numpy as np
+from numpy.typing import NDArray
+from scipy.linalg import solve_triangular
 from scipy.special import gammainc, gammaincc
 
 from ffa_methods import __version__
@@ -31,6 +34,7 @@ from ffa_methods.importance_sampling import (
     independent_importance_sample,
 )
 from ffa_methods.likelihood import log_likelihood
+from ffa_methods.lognormal_coordinates import log_ratio
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 
 GEV_COORDINATES = (GEV_LOCATION, GEV_LOG_SCALE, "gev.shape_xi")
@@ -40,25 +44,7 @@ LP3_LATENT = (LP3_MEAN, LP3_LOG_SD, "lp3.logit_skew_fraction")
 METHOD_VERSION = "bounded-shape-posterior/1"
 
 
-def _conditional_logit(odds: Fraction, center: Fraction, sd: Fraction) -> float:
-    """Enclose the conditional innovation before converting to binary64.
-
-    The exactly supplied binary64 center can be much closer to the true
-    log odds than one ulp of a rounded logit. Normalizing first preserves
-    that difference even for a small positive conditional SD.
-    """
-    if odds == 1:
-        return float(-center / sd)
-    for digits in (48, 96, 192, 384, 768, 1536):
-        with localcontext(Context(prec=digits)):
-            ratio = Decimal(odds.numerator) / Decimal(odds.denominator)
-            low = Fraction(ratio.next_minus().ln().next_minus())
-            high = Fraction(ratio.next_plus().ln().next_plus())
-        u = float((low - center) / sd)
-        if u == float((high - center) / sd) and isfinite(u):
-            return u
-    msg = "conditional shape innovation is numerically unresolved"
-    raise PosteriorBindingError(msg)
+_InnovationEvaluator = Callable[[tuple[float, ...]], tuple[float, ...]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -71,6 +57,8 @@ class BoundedShapePrior:
     bounds: tuple[float, float]
     source: str
     _log_det: float = field(init=False, repr=False)
+    _lower: NDArray[np.float64] = field(init=False, repr=False, compare=False)
+    _row_scales: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.coordinates not in (GEV_LATENT, LP3_LATENT) or not self.source.strip():
@@ -87,6 +75,26 @@ class BoundedShapePrior:
         if not isfinite(b - a) or nextafter(a, inf) >= b:
             msg = "shape bounds require a finite width and a representable open interior"
             raise PosteriorBindingError(msg)
+        # Normalize by row scale, so conditioning does not depend on units.
+        # The supplied factor, rather than a reconstructed covariance, defines the law.
+        scales = tuple(hypot(*row) for row in self.lower_factor)
+        if not all(isfinite(scale) for scale in scales):
+            msg = "prior factor row scale is unresolved"
+            raise PosteriorBindingError(msg)
+        lower = np.asarray(self.lower_factor, dtype=np.float64) / np.asarray(scales, dtype=np.float64)[:, None]
+        try:
+            condition = float(np.linalg.cond(lower))
+        except np.linalg.LinAlgError as exc:
+            msg = "prior factor conditioning is unresolved"
+            raise PosteriorBindingError(msg) from exc
+        # The squared factor condition is the correlation condition; use
+        # the same practical 1e8 cap as the shared Gaussian geometry.
+        if not isfinite(condition) or condition >= 1e4:
+            msg = "prior factor must be numerically well-conditioned in correlation coordinates"
+            raise PosteriorBindingError(msg)
+        lower.setflags(write=False)
+        object.__setattr__(self, "_lower", lower)
+        object.__setattr__(self, "_row_scales", scales)
         object.__setattr__(self, "_log_det", fsum(log(row[i]) for i, row in enumerate(self.lower_factor)))
 
     def physical(self, u: tuple[float, ...]) -> tuple[float, ...]:
@@ -110,26 +118,53 @@ class BoundedShapePrior:
         return mu, eta, shape
 
     def innovations(self, physical: tuple[float, ...]) -> tuple[float, ...]:
-        """Invert the exact supplied triangular factor without forming a rounded covariance."""
+        """Invert the stored physical coordinates with a scaled triangular solve."""
+        if len(physical) != 3 or not all(isfinite(v) for v in physical):
+            msg = "three finite physical coordinates are required"
+            raise PosteriorBindingError(msg)
         mu, eta, s = physical
         a, b = self.bounds
-        left, right = Fraction(s) - Fraction(a), Fraction(b) - Fraction(s)
+        left, right = s - a, b - s
         if min(left, right) <= 0:
             msg = "shape must be inside the declared open interval"
             raise PosteriorBindingError(msg)
-        residuals: list[Fraction] = []
-        for i, value in enumerate((mu, eta)):
-            row = self.lower_factor[i]
-            residual = (
-                Fraction(value) - Fraction(self.means[i]) - sum(Fraction(row[j]) * u for j, u in enumerate(residuals))
-            )
-            residuals.append(residual / Fraction(row[i]))
+        z = log_ratio(left, right)
+        residuals: list[float] = []
+        for value, mean, scale in zip((mu, eta, z), self.means, self._row_scales, strict=True):
+            delta = value - mean
+            residuals.append(delta / scale if isfinite(delta) else value / scale - mean / scale)
+        if not all(isfinite(v) for v in residuals):
+            msg = "shape innovations are numerically unresolved"
+            raise PosteriorBindingError(msg)
+        solved = solve_triangular(self._lower, np.asarray(residuals, dtype=np.float64), lower=True, check_finite=False)
+        u = tuple(float(value) for value in solved)
+        if not all(isfinite(v) for v in u):
+            msg = "shape innovations are numerically unresolved"
+            raise PosteriorBindingError(msg)
         row = self.lower_factor[2]
-        center = Fraction(self.means[2]) + sum(Fraction(row[j]) * u for j, u in enumerate(residuals))
-        last = _conditional_logit(left / right, center, Fraction(row[2]))
-        return float(residuals[0]), float(residuals[1]), last
+        # Estimate whether float64 log-odds/conditional-center spacing is
+        # material in units of the conditional SD. This is a practical
+        # admission check, not a certified error bound.
+        spacing = max(
+            ulp(left) / left,
+            ulp(right) / right,
+            ulp(z),
+            ulp(self.means[2]),
+            ulp(row[0] * u[0]),
+            ulp(row[1] * u[1]),
+        )
+        if spacing > 1e-6 * row[2]:
+            msg = "conditional shape logit is ill-conditioned at float64 precision"
+            raise PosteriorBindingError(msg)
+        return u
 
-    def logpdf(self, values: tuple[float, ...], *, gamma: float = 1.0) -> float:
+    def logpdf(
+        self,
+        values: tuple[float, ...],
+        *,
+        gamma: float = 1.0,
+        _recover: _InnovationEvaluator | None = None,
+    ) -> float:
         if len(values) != 3 or not all(isfinite(v) for v in values) or not isfinite(gamma) or gamma <= 0:
             msg = "density requires finite physical coordinates and a positive finite innovation scale"
             raise PosteriorBindingError(msg)
@@ -137,9 +172,10 @@ class BoundedShapePrior:
         shape = values[2]
         if not a < shape < b:
             return -inf
-        u = self.innovations(values)
+        u = self.innovations(values) if _recover is None else _recover(values)
         log_jacobian = self._log_det + log(shape - a) + log(b - shape) - log(b - a)
-        value = -1.5 * log(2 * pi) - 3 * log(gamma) - 0.5 * fsum((x / gamma) ** 2 for x in u) - log_jacobian
+        radius = hypot(*(x / gamma for x in u))
+        value = -1.5 * log(2 * pi) - 3 * log(gamma) - (0.5 * radius) * radius - log_jacobian
         if not isfinite(value):
             msg = "interior shape prior/proposal density is unresolved"
             raise PosteriorBindingError(msg)
@@ -249,6 +285,7 @@ class _ShapeProposal:
     normal: ExplicitNormalProposal
     gamma: float
     coordinates: tuple[str, ...]
+    recover: _InnovationEvaluator
     algorithm: ClassVar[str] = "independent transformed-Normal self-normalized importance sampling"
 
     @property
@@ -258,14 +295,14 @@ class _ShapeProposal:
     def draw(self, rng: Random) -> tuple[float, ...]:
         u = self.normal.draw(rng)
         values = self.prior.physical(u)
-        recovered = self.prior.innovations(values)
+        recovered = self.recover(values)
         if any(not isclose(x, y, rel_tol=1e-10, abs_tol=1e-10) for x, y in zip(u, recovered, strict=True)):
             msg = "sampled physical coordinates cannot resolve the Gaussian innovations"
             raise PosteriorBindingError(msg)
         return values
 
     def logpdf(self, values: tuple[float, ...]) -> float:
-        return self.prior.logpdf(values, gamma=self.gamma)
+        return self.prior.logpdf(values, gamma=self.gamma, _recover=self.recover)
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,7 +319,8 @@ def execute_shape_posterior(
     sampling: ExplicitSamplingControls,
     settings_sha256: str | None = None,
 ) -> ExecutedShapePosterior:
-    if not isfinite(gamma) or gamma <= 0 or 2 * Fraction(gamma) ** 2 <= 1 or not isfinite(gamma * gamma):
+    # sqrt(0.5) rounds above the exact threshold in binary64.
+    if not isfinite(gamma) or gamma < sqrt(0.5) or not isfinite(gamma * gamma):
         msg = "proposal requires finite innovation variance and 2 gamma squared > 1 for the second-weight-moment bound"
         raise PosteriorBindingError(msg)
     variance = gamma * gamma
@@ -292,11 +330,15 @@ def execute_shape_posterior(
         covariance=((variance, 0.0, 0.0), (0.0, variance, 0.0), (0.0, 0.0, variance)),
         source=f"N(0, gamma^2 I), gamma={gamma!r}",
     )
-    proposal = _ShapeProposal(model.prior, normal, gamma, model.coordinates)
+    # Share one inversion of the stored physical tuple across the draw
+    # check, proposal density and prior density. Cache is local to this fit;
+    # never use the pre-transform random innovation for density evaluation.
+    recover = lru_cache(maxsize=1)(model.prior.innovations)
+    proposal = _ShapeProposal(model.prior, normal, gamma, model.coordinates, recover)
     target = ExplicitPosteriorTarget(
         coordinates=model.coordinates,
         log_likelihood=model.log_likelihood,
-        log_prior=model.prior.logpdf,
+        log_prior=lambda values: model.prior.logpdf(values, _recover=recover),
         source=f"{model.source}; {model.series.year_definition}; {model.series.discharge_unit}; reference={model.reference_discharge}; {model.source_classification}; prior={model.prior!r}",
     )
     result = independent_importance_sample(
