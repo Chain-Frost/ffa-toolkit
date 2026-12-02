@@ -461,11 +461,16 @@ def _frozen_metrics(case: Case, frozen: FrozenReference) -> dict[str, Metric]:
     metrics: dict[str, Metric] = {}
     for name in expected:
         value, coefficient = values[name]
-        assert value is not None and isfinite(value), name
-        assert coefficient is not None and isfinite(coefficient) and coefficient > 0, name
+        assert value is not None, name
+        assert isfinite(value), name
+        assert coefficient is not None, name
+        assert isfinite(coefficient), name
+        assert coefficient > 0, name
         metrics[name] = Metric(value, coefficient, levels.get(name))
     plugin, coefficient = values["expected_parameter_design"]
-    assert plugin is not None and isfinite(plugin) and coefficient is None
+    assert plugin is not None
+    assert isfinite(plugin)
+    assert coefficient is None
     assert abs(plugin - case.design(metrics["parameter_mean"].reference)) <= 5e-8 * (1 + abs(plugin))
     return metrics
 
