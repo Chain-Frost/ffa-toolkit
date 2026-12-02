@@ -324,8 +324,9 @@ def test_unresolved_interior_endpoint() -> None:
 
 def test_small_covariance_symmetry() -> None:
     model = _estimated(PosteriorFamily.GEV, 0.0)
-    with pytest.raises(PosteriorBindingError, match="symmetric"):
-        replace(model, prior=replace(model.prior, covariance=((1e-18, 1e-15), (0.0, 1e-18))))
+    # Invalid covariance must fail at prior construction, before model binding.
+    with pytest.raises(PriorEvidenceError, match="symmetric"):
+        replace(model.prior, covariance=((1e-18, 1e-15), (0.0, 1e-18)))
     valid = replace(model, prior=replace(model.prior, covariance=((1e-18, 1e-19), (1e-19, 1e-18))))
     assert valid.prior.logpdf(valid.prior.means) > 0
     with pytest.raises(PosteriorBindingError, match="finite"):
