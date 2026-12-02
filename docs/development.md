@@ -60,17 +60,22 @@ historical evidence remains valid within its recorded scope and need not be repe
 Pinned development tool versions and strict typing configuration are in `pyproject.toml`; Ruff uses
 120 columns. Run focused tests during development and the complete applicable contract before review.
 Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
-limit. The temporary scientific qualification deferrals in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116) are restored by the library-first CI restoration candidate.
-Run `python -m scripts.ci_tests` for the identical routine test selection: the current exact-node
-manifest is empty, so every collected test runs. Any future temporary exclusions require explicit
-owner approval and exact collected test IDs; every unlisted or newly added test remains enabled. The full suite remains the
-default for `python -m pytest`, the manual Python quality workflow and release preparation (one
-Windows Python 3.11 job each, extended timeout). Draft PRs skip automatic jobs; reviewed
+limit. The temporary scientific qualification deferrals in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116)
+have been restored. Run `python -m scripts.ci_tests` for the identical routine selection: the exact-node
+manifest is empty, so every collected test runs. Routine CI passes `--routine-comparators`, selecting
+seed 87 for the 17 existing issue #13 synthetic comparator cases (all other test controls unchanged).
+A normal `python -m pytest` invocation runs both original seeds, 51 and 87, for those cases.
+The existing manual Python quality and release-preparation workflows use that full suite.
+Re-run applicable full comparators for substantive inference or mathematical-contract changes;
+reconstruct the independent frozen references only when the oracle, case or relevant numerical
+library changes or a discrepancy requires investigation. Any future exclusions or changes to
+scientific criteria require explicit owner approval. Record results on the owning PR, not a separate
+validation PR. Draft PRs skip automatic jobs; reviewed
 documentation-only PRs retain the existing preflight-only path. Lint, formatting, strict typing,
 packaging, distribution and clean installed-wheel checks remain required. Routine green status does
-not establish full scientific qualification. Record deferred evidence for affected methods; run the
-applicable extended checks before claiming their qualification or releasing. See the
-[temporary CI budget record](work/ci-runtime-budget.md) for the restoration criteria. The required protected-main check is
+not establish fresh full multi-seed scientific qualification. Record the actual comparator mode and
+completed evidence; run applicable full checks before claiming their qualification or releasing. See
+the [CI runtime and regression policy record](work/ci-runtime-budget.md). The required protected-main check is
 `Quality (windows-latest, Python 3.11)` after the owner completes the status-check migration from
 `Quality (ubuntu-latest, Python 3.11)`. Preserve the remaining protection settings.
 A build or green workflow does not authorize a release or publication.

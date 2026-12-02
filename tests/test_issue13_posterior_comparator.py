@@ -48,7 +48,6 @@ from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 P = 0.99
 MASS = 0.8
 DRAWS = 3200
-SEEDS = (51, 87)
 NORMAL = NormalDist()
 Scalar = Callable[[float], float]
 Model = ClassifiedLognormalPosterior | ClassifiedFixedFamilyPosterior | ClassifiedAdditionalPosterior
@@ -668,7 +667,7 @@ def _stream(case: Case, ref: Reference, metrics: dict[str, Metric], seed: int) -
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> None:
+def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]) -> None:
     """Emit only aggregate synthetic results, including nonpasses, into CI logs."""
     receipt: dict[str, object] = {
         "schema": "issue13-comparator/1",
@@ -679,7 +678,8 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
         "credible_mass": MASS,
         "fixed_discharge": case.fixed_q,
         "draw_count": DRAWS,
-        "seeds": SEEDS,
+        "seeds": issue13_seeds,
+        "qualification_mode": "routine_regression" if len(issue13_seeds) == 1 else "full_comparator",
         "minimum_ess": 300,
         "maximum_single_weight": 0.03,
         "python": platform.python_version(),
@@ -717,7 +717,7 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
         # The references and influence coefficients are resolved before any draw.
         streams: list[dict[str, object]] = []
         failures: list[str] = []
-        for seed in SEEDS:
+        for seed in issue13_seeds:
             stream: dict[str, object]
             try:
                 stream, reasons = _stream(case, refined, second, seed)

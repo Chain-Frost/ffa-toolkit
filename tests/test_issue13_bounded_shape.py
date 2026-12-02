@@ -30,7 +30,6 @@ Array = NDArray[np.float64]
 P = 0.9
 MASS = 0.8
 DRAWS = 1600
-SEEDS = (51, 87)
 PAIRS = tuple(combinations_with_replacement(range(3), 2))
 LOG10 = log(10.0)
 
@@ -479,7 +478,7 @@ def verify_frozen_references() -> None:
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
-def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str]) -> None:
+def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]) -> None:
     receipt: dict[str, object] = {
         "schema": "issue13-bounded-shape-comparator/1",
         "case": case.name,
@@ -488,7 +487,8 @@ def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str]) -
         "python": platform.python_version(),
         "numpy": np.__version__,
         "scipy": scipy.__version__,
-        "seeds": SEEDS,
+        "seeds": issue13_seeds,
+        "qualification_mode": "routine_regression" if len(issue13_seeds) == 1 else "full_comparator",
         "draw_count": DRAWS,
         "p": P,
         "credible_mass": MASS,
@@ -518,7 +518,7 @@ def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str]) -
         start = perf_counter()
         streams: list[dict[str, object]] = []
         receipt["streams"] = streams
-        streams.extend(_stream(case, seed, ref, metrics) for seed in SEEDS)
+        streams.extend(_stream(case, seed, ref, metrics) for seed in issue13_seeds)
         receipt["sampling_and_comparison_seconds"] = perf_counter() - start
         assert all(s["status"] == "pass" for s in streams), streams
     except (ArithmeticError, AssertionError, ValueError) as exc:

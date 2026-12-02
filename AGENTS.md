@@ -37,10 +37,14 @@ The owner-authorized exception recorded in `docs/work/lmoment-library-assessment
 raw L4 in `test_external_exact_rational_large_l_moments`: retain its 1e-12 relative term and use the
 existing L-kurtosis absolute tolerance of 1e-13 multiplied by reference L2 as the raw absolute floor.
 All L1–L3, ratio and other reference checks remain unchanged. This is not permission to relax other tests.
-Routine CI has a 15-minute total job budget. Only the explicit temporary scientific test deferrals in #116
-are permitted; use `python -m scripts.ci_tests` for the routine selection and `python -m pytest` for full
-qualification. Preserve deferred tests and their acceptance criteria; do not claim full qualification from
-a routine pass or silently add exclusions. See [development requirements](docs/development.md).
+Routine CI has a 15-minute total job budget. All test cases are enabled. The owner-authorized routine
+regression policy uses seed 87 in the existing issue #13 synthetic comparator tests, with unchanged
+draw counts, independent references and numerical acceptance criteria. Use `python -m scripts.ci_tests`
+for routine CI and `python -m pytest` for full two-seed qualification (51 and 87). Re-run applicable
+full comparators when inference algorithms or their mathematical contracts change and before release.
+Do not claim full multi-seed qualification from routine acceptance or silently add test exclusions.
+Record performance and qualification results on the owning implementation PR; do not create
+validation-only PRs. See [development requirements](docs/development.md).
 Report checks actually run and distinguish local from hosted results.
 
 ## Licence and third-party material

@@ -148,3 +148,30 @@ smoke workflow remains unchanged. Record measured acceptance against #104
 itself; do not open another validation PR. A broader reduction of the
 original two-seed scientific comparator requirement should be explicit,
 not hidden inside changes to tolerances or test selection.
+
+## Routine single-seed regression; retain full scientific qualification
+
+Owner direction following the completed runtime reassessment: routine CI should
+not repeat every original multi-seed qualification campaign. The shared actual
+posterior and presentation-only reductions passed the complete two-seed Windows
+suite [46874153311](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46874153311)
+at `24de9fdf39ce40aa3883e204f724974bda857d0e`: 1,364 passed, zero exclusions, pytest 307.95 s, all static,
+package and installed checks passed, exact-head review clear. This is retained
+full-scope evidence, not a timing claim for the next candidate.
+
+All 17 original #13 comparator cases remain collected. The routine runner now
+passes `--routine-comparators` to pytest; a small shared fixture selects seed 87,
+the existing WP06 regression seed, so matching cases can reuse the same actual
+posterior. The default `python -m pytest`, including existing manual and release
+qualification, retains both original seeds (51 and 87). All original draw
+counts, cases, support/ESS/weight gates, independent reference values, influence
+coefficients, inverse probability checks and numerical tolerances are unchanged.
+The explicit nonpass evidence control still runs seed 51; intentional repeatability
+checks remain unchanged. Each comparator receipt records the actual seeds and
+routine/full mode. No new exclusions, production algorithm changes, fixtures
+rewritten, dependencies, workflow or branch-protection changes. Do not infer
+fresh two-seed qualification from a single-seed routine result. Execute applicable
+full comparators for substantive inference or mathematical-contract changes and
+before release, and retain earlier full-scope evidence with its exact source.
+This is the owner-authorized successor policy to the historical temporary
+exclusion and later restoration records above, not permanent test deselection.

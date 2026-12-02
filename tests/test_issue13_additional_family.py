@@ -29,7 +29,6 @@ from tests.test_wp06_additional_posterior import (
 
 Array = NDArray[np.float64]
 DRAWS = 1600
-SEEDS = (51, 87)
 P = 0.99
 MASS = 0.8
 QUERY = 4.0
@@ -543,7 +542,9 @@ def verify_frozen_references() -> None:
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-def test_issue13_additional_family(case: Case, capsys: pytest.CaptureFixture[str]) -> None:
+def test_issue13_additional_family(
+    case: Case, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]
+) -> None:
     receipt: dict[str, object] = {
         "schema": "issue13-additional-family-comparator/1",
         "case": case.name,
@@ -552,7 +553,8 @@ def test_issue13_additional_family(case: Case, capsys: pytest.CaptureFixture[str
         "python": platform.python_version(),
         "numpy": np.__version__,
         "scipy": scipy.__version__,
-        "seeds": SEEDS,
+        "seeds": issue13_seeds,
+        "qualification_mode": "routine_regression" if len(issue13_seeds) == 1 else "full_comparator",
         "draw_count": DRAWS,
         "design_f": P,
         "credible_mass": MASS,
@@ -581,7 +583,7 @@ def test_issue13_additional_family(case: Case, capsys: pytest.CaptureFixture[str
         start = perf_counter()
         streams: list[dict[str, object]] = []
         receipt["streams"] = streams
-        streams.extend(_stream(case, seed, ref, metrics) for seed in SEEDS)
+        streams.extend(_stream(case, seed, ref, metrics) for seed in issue13_seeds)
         receipt["sampling_and_comparison_seconds"] = perf_counter() - start
         assert all(stream["status"] == "pass" for stream in streams), streams
     except (ArithmeticError, AssertionError, ValueError) as exc:

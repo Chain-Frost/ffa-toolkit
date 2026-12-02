@@ -36,8 +36,9 @@ def main() -> int:
     print(f"Routine CI: {len(DEFERRED_NODEIDS)} temporarily deferred scientific tests; issue #116.", flush=True)
     for nodeid in sorted(DEFERRED_NODEIDS):
         print(f"Deferred: {nodeid}", flush=True)
-    print("Full scientific qualification: python -m pytest (manual quality or release preparation).", flush=True)
-    return int(pytest.main(["--durations=25"], plugins=[RoutineSelection()]))
+    print("Routine issue #13 comparators: seed 87; no case or tolerance changes.", flush=True)
+    print("Full two-seed qualification: python -m pytest (manual quality or release preparation).", flush=True)
+    return int(pytest.main(["--routine-comparators", "--durations=25"], plugins=[RoutineSelection()]))
 
 
 if __name__ == "__main__":
