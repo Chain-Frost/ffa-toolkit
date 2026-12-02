@@ -10,6 +10,9 @@ from dataclasses import dataclass
 from math import comb, exp, expm1, fsum, isfinite, lgamma, log, pi
 from random import Random
 
+import numpy as np
+from scipy.stats import lmoment
+
 # Euler-Mascheroni constant, not Euler's number.
 _EULER_GAMMA = 0.5772156649015329
 _MIN_SHAPE = -0.999999
@@ -62,6 +65,21 @@ def sample_lh_moments(values: Iterable[float], *, shift: int = 0, order: int = 4
     if n < shift + order:
         msg = f"at least {shift + order} exact observations are required for H={shift}, order={order}"
         raise ValueError(msg)
+    if shift == 0:
+        anchor = sample[n // 2]
+        centered = np.asarray(sample, dtype=np.float64) - anchor
+        scale = float(np.max(np.abs(centered)))
+        if scale == 0.0:
+            return (anchor,) + (0.0,) * (order - 1)
+        if not isfinite(scale):
+            msg = "sample L-moments are not numerically representable"
+            raise ValueError(msg)
+        moments = lmoment(centered / scale, order=np.arange(1, order + 1), sorted=True, standardize=False) * scale
+        moments[0] += anchor
+        if not np.isfinite(moments).all():
+            msg = "sample L-moments are not numerically representable"
+            raise ValueError(msg)
+        return tuple(float(value) for value in moments)
     # Expand each order statistic about the smallest observation and express
     # all higher LH moments in adjacent sorted spacings.  The signed binomial
     # counts below are exact integers; only the final weighted gaps are floats.
