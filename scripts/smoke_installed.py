@@ -302,13 +302,7 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
             msg = "installed estimated-scale censored Bayesian fit failed independent quadrature reference"
             raise RuntimeError(msg)
         if kind == "fixed":
-            # Representative installed replay and collision; other regressions remain in pytest.
-            replay = output / f"bayesian-{kind}-replay"
-            _invoke([*args[:-1], str(replay)], cwd=output, env=env, expected_code=0)
-            if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
-                msg = "installed Bayesian same-environment seeded replay differs"
-                raise RuntimeError(msg)
-            _invoke(args, cwd=output, env=env, expected_code=2)
+            _check_bayesian_replay(args, destination, output, env)
         _check_classified_plot_request(kind, args, destination, output, env)
     bad_ams = output / "bayesian-invalid-ams.csv"
     bad_ams.write_bytes(b"Year,AMS\n2000,0\n")
@@ -331,6 +325,16 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
     if invalid_destination.exists():
         msg = "invalid installed Bayesian input created an output bundle"
         raise RuntimeError(msg)
+
+
+def _check_bayesian_replay(args: list[str], destination: Path, output: Path, env: dict[str, str]) -> None:
+    """Keep one representative installed seeded replay and output-collision check."""
+    replay = output / "bayesian-fixed-replay"
+    _invoke([*args[:-1], str(replay)], cwd=output, env=env, expected_code=0)
+    if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
+        msg = "installed Bayesian same-environment seeded replay differs"
+        raise RuntimeError(msg)
+    _invoke(args, cwd=output, env=env, expected_code=2)
 
 
 def _check_precision_installed(console: Path, output: Path, env: dict[str, str]) -> None:
