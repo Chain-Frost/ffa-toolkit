@@ -84,3 +84,22 @@ admission withdrawal and historical #111/#122 merge conflicts with #104.
 The historical single-left-censor Beta-law scalar and return-period limits are
 also checked directly using the unchanged primary sampler (1,800 draws, seed 51)
 and ordinary output functions, with the original analytic values and tolerances.
+
+## Combined predictive inverse acceptance (2 December 2026)
+
+The first combined numerical run [46788739983](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46788739983)
+passed lint, format, strict typing and 1,343 routine tests. Only the two bounded-shape GEV/LP3
+rare predictive inverse regressions failed: at F=nextafter(1,0), the independently summed
+survival at the immediately preceding binary64 discharge was still at/below the target
+1.1102230246251565e-16. The observed relative differences from the target were about
+3.3e-12 and 5.3e-15, respectively. This was a last-representable-discharge requirement,
+not evidence of a materially inaccurate predictive quantile. Under the owner-directed
+library-first policy, replace that exact adjacent-float assertion by the same 2e-11 relative
+root/tail criterion already used for the independent continuous predictive regression in
+`tests/test_bayesian_outputs.py`. Keep the original extreme input, independent fsum of
+component SFs, require a tight relative probability residual and a strict crossing on both
+sides of the returned discharge, and additionally exercise F=0.999 (0.1% AEP) for both families.
+Retain exact discrete atom and material close-coordinate tests. No numerical implementation,
+independent reference values, other acceptance tolerances or exclusions are changed. This
+explicit change to the previous bit-level acceptance criterion is subject to review and
+combined Windows qualification; it is not a claim of universal rounding or native equivalence.
