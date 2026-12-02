@@ -459,6 +459,7 @@ def test_second_log_moment_failure_retains_first_scalar_diagnostic(monkeypatch: 
     assert result.attempts[1].outputs[0].reason == "synthetic unrepresentable second moment"
     assert len(result.attempts[2].outputs[0].scalar_checks) == 2
 
+
 def test_exact_conjugate_reference_at_adjacent_discharge() -> None:
     q = nextafter(100.0, 101.0)
     template = _model()
