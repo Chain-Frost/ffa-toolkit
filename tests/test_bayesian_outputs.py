@@ -15,15 +15,22 @@ from ffa_methods.bayesian_outputs import (
     require_weight_adequacy,
     sqrt_fraction,
     tail_effective_sample_size,
+    weighted_expectation,
     weighted_probability_mean,
     weighted_quantile,
 )
-from ffa_methods.contracts import EvidenceStatus, RunProvenance
+from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ResultMeaning, RunProvenance
+from ffa_methods.distributions import GeneralizedPareto
 from ffa_methods.importance_precision import (
+    PrecisionRequest,
     PrecisionUnavailableError,
+    _sample_output,  # pyright: ignore[reportPrivateUsage]
     _weighted_mean,  # pyright: ignore[reportPrivateUsage]
 )
 from ffa_methods.importance_sampling import _weighted_mean_mcse  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.lognormal_posterior import MEAN_COORDINATE, SOURCE_CLASSIFICATION, bind_exact_lognormal_csv
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 
 def near(expected: float | tuple[float, ...] | list[float]) -> object:
@@ -819,3 +826,110 @@ def test_predictive_continuous_mixture_direct_tail_matches_independent_equation(
     survival = 0.75 * exp(-q / 2) + 0.25 * exp(-q / 5)
     assert isclose(survival, 1 - target, rel_tol=2e-11)
     assert 0.75 * exp(-q * (1 - 2e-11) / 2) + 0.25 * exp(-q * (1 - 2e-11) / 5) > 1 - target
+
+
+@pytest.mark.parametrize("level", (0.5, 0.75))
+@pytest.mark.parametrize("direct_upper_tail", (False, True))
+def test_predictive_near_zero_continuous_quantile_brackets_rounding_plateau(
+    level: float, direct_upper_tail: bool
+) -> None:
+    # Shift the unit exponential so its defining-law quantile is zero.
+    # The CDF of nearby negative flows can round to the same target.
+    p = particles(coords=("location",), draws=((log1p(-level),),), log_weights=(0.0,))
+
+    def factory(draw: tuple[float, ...]) -> DistributionKernel:
+        return _as_shared_kernel(GeneralizedPareto(draw[0], 0.0, 0.0))
+
+    result = predictive_quantile(p, level, factory, direct_upper_tail=direct_upper_tail)
+    assert isclose(result, 0.0, abs_tol=1e-12)
+    assert isclose(factory(p.draws[0]).cdf(result), level, abs_tol=1e-12)
+
+
+def test_retained_audit_uses_the_ordinary_weighted_reduction() -> None:
+    p = particles(draws=((0.1,), (0.2,), (0.3,)), log_weights=(0.0, 0.0, 0.0))
+    values = tuple(draw[0] for draw in p.draws)
+    expected = weighted_expectation(p.weights, values)
+    assert isclose(expected, 0.2, rel_tol=2e-15)
+    assert _weighted_mean(p, values) == expected
+    assert weighted_probability_mean(p.weights, values) == expected
+    assert posterior_moments(p).parameters[0].mean == expected
+
+
+def test_retained_audit_replays_all_continuous_primary_estimands() -> None:
+    model = bind_exact_lognormal_csv(
+        b"Year,AMS\n2001,2\n2002,3\n",
+        source="synthetic audit replay",
+        discharge_unit="m3/s",
+        year_definition="calendar year",
+        source_classification=SOURCE_CLASSIFICATION,
+        reference_discharge=1.0,
+        fixed_log_sd=0.0,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE,),
+            means=(0.0,),
+            covariance=((1.0,),),
+            source="synthetic Gaussian",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+    p = particles(coords=model.coordinates, draws=((-0.2,), (0.4,), (1.7,)), log_weights=(0.0, 0.0, 0.0))
+    q = quantile_outputs(p, 0.9, model.kernel, interval_mass=0.8)
+    prob = probability_outputs(p, 2.0, model.kernel, interval_mass=0.8)
+    requests = (
+        (PrecisionRequest(meaning="parameter_mean", absolute_tolerance=1.0), posterior_moments(p).parameters[0].mean),
+        (
+            PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0),
+            q.mean_of_quantiles,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS, non_exceedance=0.9, absolute_tolerance=1.0
+            ),
+            q.at_expected_parameters,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0
+            ),
+            q.predictive_quantile,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.EXPECTED_NON_EXCEEDANCE_PROBABILITY, discharge=2.0, absolute_tolerance=1.0
+            ),
+            prob.expected_non_exceedance,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY, discharge=2.0, absolute_tolerance=1.0
+            ),
+            prob.expected_aep,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP, discharge=2.0, absolute_tolerance=1.0
+            ),
+            prob.return_period,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+                non_exceedance=0.9,
+                absolute_tolerance=1.0,
+                log_moment="mean",
+            ),
+            q.mean_log10_quantile,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+                non_exceedance=0.9,
+                absolute_tolerance=1.0,
+                log_moment="standard_deviation",
+            ),
+            q.standard_deviation_log10_quantile,
+        ),
+    )
+    for request, expected in requests:
+        assert expected is not None
+        assert _sample_output(model, p, request).estimate == expected

@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  SOURCE_HEAD: 547b6bea3dd09925127872cb40309de3edea63f1
+  SOURCE_HEAD: 1a17c63b1ae989b814f3db0232e7275b2338fa8f
   PARENT_HEAD: 6742d28146607b31f2b33ff7f51726ee0446c713
   OMP_NUM_THREADS: "1"
   OPENBLAS_NUM_THREADS: "1"
@@ -43,10 +43,10 @@ jobs:
       - name: Install pinned development requirements
         run: python -m pip install -e ".[dev]"
       - name: Ruff lint
-        run: python -m ruff check src/ffa_methods/bayesian_outputs.py tests/test_bayesian_outputs.py
+        run: python -m ruff check src/ffa_methods/bayesian_outputs.py src/ffa_methods/importance_precision.py tests/test_bayesian_outputs.py
       - name: Ruff format
         if: ${{ !cancelled() }}
-        run: python -m ruff format --check src/ffa_methods/bayesian_outputs.py tests/test_bayesian_outputs.py
+        run: python -m ruff format --check src/ffa_methods/bayesian_outputs.py src/ffa_methods/importance_precision.py tests/test_bayesian_outputs.py
       - name: Strict typing
         if: ${{ !cancelled() }}
         run: python -m pyright
@@ -105,7 +105,10 @@ jobs:
           # Installed-wheel focused checks (the ordinary production CI is separate).
           focused = subprocess.run([sys.executable, "-m", "pytest", "-q",
                           str(sources["candidate"] / "tests/test_bayesian_outputs.py"),
-                          str(sources["candidate"] / "tests/test_wp06_importance_sampling.py")],
+                          str(sources["candidate"] / "tests/test_wp06_importance_sampling.py"),
+                          str(sources["candidate"] / "tests/test_wp06_importance_precision.py"),
+                          str(sources["candidate"] / "tests/test_wp08_bayesian_cli.py") + "::test_known_scale_bayesian_file_to_reports_and_precision_replay",
+                          str(sources["candidate"] / "tests/test_wp08_bayesian_cli.py") + "::test_reflected_censor_precision_reaches_the_published_primary"],
                          cwd=root, env=envs["candidate"], check=False)
 
           examples = sources["parent"] / "docs/examples"
