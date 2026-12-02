@@ -333,7 +333,7 @@ def _precision(
             "requests",
         }
     )
-    v = _object(raw, keys, name="precision")
+    v = _object(cast(object, raw), keys, name="precision")
     if v["mode"] != "fixed_budget":
         msg = "precision mode must explicitly be not_assessed or fixed_budget"
         raise ValueError(msg)

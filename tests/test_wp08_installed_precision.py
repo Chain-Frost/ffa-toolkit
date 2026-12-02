@@ -54,7 +54,7 @@ def test_explicit_unassessed_mode_preserves_ordinary_censored_fit() -> None:
     assert result.precision_audit is None
     assert settings["precision_status"] == "not_assessed"
     meanings = {point.meaning for point in result.values}
-    assert ResultMeaning.EXPECTED_AEP in meanings
+    assert ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY in meanings
     assert ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE in meanings
     assert ResultMeaning.POSTERIOR_MEAN_QUANTILE not in meanings
     assert any("diverges" in warning for warning in result.warnings)
