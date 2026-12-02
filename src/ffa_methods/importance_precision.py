@@ -11,13 +11,21 @@ from math import erfc, exp, fsum, hypot, inf, isfinite, log, nextafter, sqrt
 from statistics import NormalDist
 from typing import Literal
 
-from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantile, weighted_quantile
+from ffa_methods.bayesian_outputs import (
+    ImportanceParticles,
+    log10_quantiles,
+    predictive_quantile,
+    weighted_expectation,
+    weighted_quantile,
+    weighted_standard_deviation,
+)
 from ffa_methods.contracts import EvidenceStatus, ObservationKind, ResultMeaning, RunProvenance
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
     independent_importance_sample,
 )
+from ffa_methods.lognormal_coordinates import log_ratio, scaled_discharge
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
 
 _NORMAL = NormalDist()
@@ -287,7 +295,7 @@ def _weighted_mean(particles: ImportanceParticles, values: tuple[float, ...]) ->
     if any(product == 0 and value != 0 for product, value in zip(products, values, strict=True)):
         msg = "weighted integrand underflow"
         raise PrecisionUnavailableError(msg)
-    estimate = fsum(products)
+    estimate = weighted_expectation(particles.weights, values)
     if not isfinite(estimate):
         msg = "weighted expectation is not finite"
         raise PrecisionUnavailableError(msg)
@@ -353,8 +361,12 @@ class NormalAdmission:
     mean: float
     variance: float
     log_flow_sd: float
-    log_reference: float
+    reference_discharge: float
     log_ratio_bound: float
+
+    @property
+    def log_reference(self) -> float:
+        return log(self.reference_discharge)
 
     @property
     def posterior_sd(self) -> float:
@@ -364,12 +376,15 @@ class NormalAdmission:
     def predictive_sd(self) -> float:
         return hypot(self.posterior_sd, self.log_flow_sd)
 
+    def design_shift(self, request: PrecisionRequest) -> float:
+        return self.log_flow_sd * _NORMAL.inv_cdf(_level(request.non_exceedance))
+
     def log_design_offset(self, request: PrecisionRequest) -> float:
-        return self.log_reference + self.log_flow_sd * _NORMAL.inv_cdf(_level(request.non_exceedance))
+        return fsum((self.log_reference, self.design_shift(request)))
 
     def probability(self, discharge: float, *, survival: bool) -> float:
         return _normal_probability(
-            (log(discharge) - self.log_reference - self.mean) / self.predictive_sd, survival=survival
+            (log_ratio(discharge, self.reference_discharge) - self.mean) / self.predictive_sd, survival=survival
         )
 
     def inverse_probability(self, request: PrecisionRequest, bound: float, *, survival: bool) -> float:
@@ -378,11 +393,13 @@ class NormalAdmission:
         if request.meaning == _PERIOD_LIMIT:
             if bound <= 1:
                 return 1.0 if survival else 0.0
-            threshold = log(_discharge(request)) - self.log_reference
+            threshold = log_ratio(_discharge(request), self.reference_discharge)
             threshold += self.log_flow_sd * _NORMAL.inv_cdf(_level(1 / bound))
             return _normal_probability((threshold - self.mean) / self.posterior_sd, survival=not survival)
         return _normal_probability(
-            (log(bound) - self.log_design_offset(request) - self.mean) / self.posterior_sd, survival=survival
+            fsum((log_ratio(bound, self.reference_discharge), -self.design_shift(request), -self.mean))
+            / self.posterior_sd,
+            survival=survival,
         )
 
 
@@ -414,9 +431,9 @@ def _admit(
     if proposal_variance < prior_variance:
         msg = "bounded-ratio admission requires proposal variance at least the supplied prior variance"
         raise PrecisionUnavailableError(msg)
-    reference = log(model.reference_discharge)
+    reference = model.reference_discharge
     logs = tuple(
-        log(row.value) - reference
+        log_ratio(row.value, reference)
         for row in model.series.annual
         if row.kind == ObservationKind.EXACT and row.value is not None
     )
@@ -438,21 +455,26 @@ def _reference_value(request: PrecisionRequest, admission: NormalAdmission) -> f
         return _positive(1 / probability) if request.meaning == _PERIOD else probability
     if request.meaning == _PERIOD_LIMIT:
         mu = admission.mean - admission.posterior_sd * _NORMAL.inv_cdf(request.inverse_level)
-        z = (log(_discharge(request)) - admission.log_reference - mu) / admission.log_flow_sd
+        z = (log_ratio(_discharge(request), admission.reference_discharge) - mu) / admission.log_flow_sd
         return _positive(1 / _normal_probability(z, survival=True))
     if request.meaning == "parameter_mean":
         return admission.mean
     if request.meaning == _PREDICTIVE:
         z = _NORMAL.inv_cdf(request.inverse_level)
-        return _positive(exp(admission.log_reference + admission.mean + admission.predictive_sd * z))
-    centre = admission.mean + admission.log_design_offset(request)
+        centre = fsum((admission.mean, admission.predictive_sd * z))
+        return _positive(scaled_discharge(admission.reference_discharge, centre))
+    centre = fsum((admission.mean, admission.design_shift(request)))
     if request.meaning == _LOG:
-        return admission.posterior_sd / log(10) if request.log_moment == "standard_deviation" else centre / log(10)
+        return (
+            admission.posterior_sd / log(10)
+            if request.log_moment == "standard_deviation"
+            else fsum((admission.log_reference, centre)) / log(10)
+        )
     if request.meaning == _MEAN:
         centre += admission.variance / 2
     elif request.meaning in (_QUANTILE_LIMIT, _MEDIAN):
         centre += admission.posterior_sd * _NORMAL.inv_cdf(request.inverse_level)
-    return _positive(exp(centre))
+    return _positive(scaled_discharge(admission.reference_discharge, centre))
 
 
 def _probability_values(
@@ -496,28 +518,33 @@ def _sample_output(
     return _sample_quantile_output(model, particles, request)
 
 
+def _sample_log_quantiles(
+    model: ClassifiedLognormalPosterior, particles: ImportanceParticles, request: PrecisionRequest
+) -> tuple[float, ...]:
+    p = _level(request.non_exceedance)
+    if model.fixed_log_sd is None and p != 0.5:
+        msg = "scale-dependent logarithmic precision requires an independent reference"
+        raise PrecisionUnavailableError(msg)
+    quantiles = tuple(model.kernel(draw).ppf(p) for draw in particles.draws)
+    if all(isfinite(q) and q > 0 for q in quantiles):
+        # The installed report uses these same stored conditional discharges.
+        return tuple(float(value) for value in log10_quantiles(quantiles, particles.weights))
+    # A standalone log-only audit can remain well defined even when raw
+    # discharges are unrepresentable; retain its established affine integrand.
+    # No installed raw-discharge report or primary identity is claimed here.
+    offset = log(model.reference_discharge)
+    if model.fixed_log_sd is not None:
+        offset = fsum((offset, exp(model.fixed_log_sd) * _NORMAL.inv_cdf(p)))
+    return tuple(fsum((offset, draw[0])) / log(10) for draw in particles.draws)
+
+
 def _sample_quantile_output(
     model: ClassifiedLognormalPosterior, particles: ImportanceParticles, request: PrecisionRequest
 ) -> SampleOutput:
     if request.meaning == "parameter_mean":
         values = tuple(draw[0] for draw in particles.draws)
     elif request.meaning == _LOG:
-        # log10(q_p) is affine in mu at known scale. Discharge-space
-        # exponentiation is unnecessary and can overflow/underflow even when
-        # the requested logarithmic moment is representable.
-        if model.fixed_log_sd is None:
-            if request.non_exceedance != 0.5:
-                msg = "scale-dependent logarithmic precision requires an independent reference"
-                raise PrecisionUnavailableError(msg)
-            offset = log(model.reference_discharge)
-        else:
-            offset = fsum(
-                (
-                    log(model.reference_discharge),
-                    exp(model.fixed_log_sd) * _NORMAL.inv_cdf(_level(request.non_exceedance)),
-                )
-            )
-        values = tuple(fsum((offset, draw[0])) / log(10) for draw in particles.draws)
+        values = _sample_log_quantiles(model, particles, request)
     elif request.meaning == _AT_MEAN:
         values = tuple(draw[0] for draw in particles.draws)
         mean = _weighted_mean(particles, values)
@@ -528,7 +555,10 @@ def _sample_quantile_output(
         return SampleOutput(weighted_quantile(values, particles.weights, request.inverse_level), values)
     estimate = _weighted_mean(particles, values)
     if request.log_moment == "standard_deviation":
-        sd = _positive(sqrt(_weighted_mean(particles, tuple(_square(value - estimate) for value in values))))
+        # Preserve the existing squared-contribution refusal before using
+        # the exact same ordinary centered SD as the report.
+        _weighted_mean(particles, tuple(_square(value - estimate) for value in values))
+        sd = _positive(weighted_standard_deviation(particles.weights, values, estimate))
         return SampleOutput(sd, values, centering_mean=estimate)
     return SampleOutput(estimate, values)
 
@@ -666,9 +696,9 @@ def _transform_interval(request: PrecisionRequest, interval: Bounds, admission: 
     elif request.meaning == _AT_MEAN:
         # Known scale: the conditional design quantile is strictly increasing
         # in the sole free coordinate. Transform its scalar mean interval.
-        offset = admission.log_design_offset(request)
-        lower = nextafter(_positive(exp(interval.lower + offset)), -inf)
-        upper = nextafter(_positive(exp(interval.upper + offset)), inf)
+        shift = admission.design_shift(request)
+        lower = nextafter(_positive(scaled_discharge(admission.reference_discharge, interval.lower + shift)), -inf)
+        upper = nextafter(_positive(scaled_discharge(admission.reference_discharge, interval.upper + shift)), inf)
     else:
         return interval
     if not isfinite(lower) or not isfinite(upper) or lower <= 0 or lower >= upper:
