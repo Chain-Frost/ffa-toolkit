@@ -5,8 +5,11 @@ scales are numerical preconditioners only; no prior, density or Jacobian is chan
 """
 
 from dataclasses import dataclass, replace
-from math import frexp, fsum, isclose, isfinite, ldexp, sqrt, ulp
+from math import frexp, fsum, isclose, isfinite, ldexp, ulp
 from typing import TypeAlias
+
+import numpy as np
+from scipy.linalg import cho_solve, cholesky
 
 from .importance_sampling import ExplicitNormalProposal, ExplicitPosteriorTarget, SamplingError
 
@@ -192,45 +195,28 @@ def _adaptive(objective: _Objective, point: Vector, controls: CurvatureControls)
     raise ProposalConstructionError(msg)
 
 
-def _cholesky(matrix: Matrix) -> Matrix:
+def _inverse(matrix: Matrix) -> Matrix:
+    """Factor the scaled Hessian and solve against the identity using SciPy."""
     n = len(matrix)
-    lower = [[0.0] * n for _ in matrix]
-    for i in range(n):
-        for j in range(i + 1):
-            remainder = matrix[i][j] - fsum(lower[i][k] * lower[j][k] for k in range(j))
-            if i == j:
-                if not isfinite(remainder) or remainder <= 0:
-                    msg = "negative log-posterior curvature is not positive definite"
-                    raise ProposalConstructionError(msg)
-                lower[i][j] = sqrt(remainder)
-            else:
-                lower[i][j] = remainder / lower[j][j]
-    return tuple(tuple(row) for row in lower)
-
-
-def _solve(lower: Matrix, rhs: Vector) -> Vector:
-    n = len(rhs)
-    forward = [0.0] * n
-    result = [0.0] * n
-    for i in range(n):
-        forward[i] = (rhs[i] - fsum(lower[i][k] * forward[k] for k in range(i))) / lower[i][i]
-    for i in reversed(range(n)):
-        result[i] = (forward[i] - fsum(lower[k][i] * result[k] for k in range(i + 1, n))) / lower[i][i]
-    if any(not isfinite(v) for v in result):
+    try:
+        lower = cholesky(np.asarray(matrix, dtype=np.float64), lower=True)
+    except (np.linalg.LinAlgError, ValueError) as exc:
+        msg = "negative log-posterior curvature is not positive definite"
+        raise ProposalConstructionError(msg) from exc
+    try:
+        inverse = cho_solve((lower, True), np.eye(n, dtype=np.float64))
+    except (np.linalg.LinAlgError, ValueError) as exc:
+        msg = "curvature solve is not representable"
+        raise ProposalConstructionError(msg) from exc
+    if not np.isfinite(inverse).all():
         msg = "curvature solve is not representable"
         raise ProposalConstructionError(msg)
-    return tuple(result)
-
-
-def _inverse(lower: Matrix) -> Matrix:
-    n = len(lower)
-    columns = tuple(_solve(lower, tuple(float(i == j) for i in range(n))) for j in range(n))
-    return tuple(tuple(columns[i][j] / 2 + columns[j][i] / 2 for j in range(n)) for i in range(n))
+    return tuple(tuple(float(inverse[i, j]) / 2 + float(inverse[j, i]) / 2 for j in range(n)) for i in range(n))
 
 
 def _checked_inverse(derivatives: _Derivatives, controls: CurvatureControls) -> tuple[Matrix, float]:
     hessian = derivatives.stencil.hessian
-    inverse = _inverse(_cholesky(hessian))
+    inverse = _inverse(hessian)
     inverse_norm = _norm(inverse)
     condition = _norm(hessian) * inverse_norm
     if not isfinite(condition) or condition > controls.max_condition:
