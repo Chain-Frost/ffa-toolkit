@@ -319,3 +319,41 @@ verification remain outstanding (Toolkit issues #5, #8 and #9). Native settings-
 separate external qualification. No native runs, new dependencies or
 third-party code/data are introduced. Sustainable Use License 1.0 is
 unchanged.
+
+## Explicit Gaussian covariance admission
+
+Supplied Gaussian priors and explicit Normal proposals share float64
+geometry in `gaussian_geometry.py`. The source covariance must be finite,
+square and exactly symmetric, with positive variances. Divide by marginal
+standard deviations to form a correlation matrix; use SciPy 1.16.x
+`scipy.linalg.eigvalsh` and `cholesky` (lower factor). Reject if the
+smallest correlation eigenvalue is not greater than 1e-8 times the largest.
+The 1e8 condition cap is consistent with the existing curvature control
+maximum and limits amplification of binary64 rounding; it is an admission
+policy, not an exact SPD certificate or universal log-density error bound.
+A rounded Cholesky alone cannot establish positive definiteness:
+#97 and #121 reproduce singular and indefinite matrices with a positive
+rounded pivot. Valid but materially ill-conditioned matrices are also refused.
+
+Use the cached correlation factor for `solve_triangular` in standardized
+source coordinates and for transforming independent `random.Random.gauss`
+innovations. Include marginal-scale and correlation log determinants in
+the density. RNG call order and number are unchanged; floating-point draws
+and densities need not be bit-identical to the previous factorization.
+Prior transformations and Jacobians are unchanged. No jitter, covariance
+replacement or pseudoinverse.
+
+For proposals, require the Euclidean norm of marginal-standardized
+coordinate spacings divided by the square root of the smallest correlation
+eigenvalue to be at most 1e-6. Check a neighborhood of eight marginal SDs
+around the mean and any actual draw outside it. This practical innovation
+resolution screen includes cross-coordinate amplification and refuses the
+whole run, not individual draws or resampling. Density-only priors do not
+need the sampling-specific spacing check. This is not a posterior uncertainty
+or Monte Carlo error bound. Numerically unsuitable matrices are refused,
+not rescued by arbitrary precision. Original #106/#124 investigations and
+adverse examples remain in merged history and work notes; #106 review U1
+shows why local conditional spacing checks alone are insufficient.
+
+See [SciPy linear algebra](https://docs.scipy.org/doc/scipy-1.16.0/reference/linalg.html)
+and focused #97/#121 defining-law and RNG tests. No native qualification.

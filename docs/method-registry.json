@@ -322,7 +322,7 @@
       "qualification_status": "not_started",
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
-        "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py",
+        "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py; shared float64 scaled SciPy covariance factorization with explicit symmetry and conditioning admission (#97/#121)",
         "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests"
       ],
       "integration_documentation": "wp05-integration.md",
@@ -445,6 +445,7 @@
       "validation_required": [
         "Distinct nonlinear estimands",
         "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
+        "NumPy weighted population moments and direct F/AEP reductions, stable centered norms, empirical jump and endpoint semantics, and SciPy predictive inverse at practical discharge tolerance; independent accuracy checks and explicit unresolved-regime limits",
         "Natural-log parameter versus base-10 output-moment conventions",
         "Expected-probability/return-period correspondence",
         "Grid, interval level and bounds checked against each report",
@@ -456,7 +457,7 @@
       "qualification_status": "not_started",
       "evidence_gaps": [
         "Weighted estimands use an explicitly defined empirical interpolation; FLIKE reporting rules and the zero-threshold log10 calculation require native evidence.",
-        "Binary64 generalized inverse is independently tested; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified."
+        "Practical float64 generalized inverse and discrete steps require independent validation; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified."
       ]
     },
     {

@@ -11,7 +11,14 @@ from math import erfc, exp, fsum, hypot, inf, isfinite, log, nextafter, sqrt
 from statistics import NormalDist
 from typing import Literal
 
-from ffa_methods.bayesian_outputs import ImportanceParticles, predictive_quantile, weighted_quantile
+from ffa_methods.bayesian_outputs import (
+    ImportanceParticles,
+    log10_quantiles,
+    predictive_quantile,
+    weighted_expectation,
+    weighted_quantile,
+    weighted_standard_deviation,
+)
 from ffa_methods.contracts import EvidenceStatus, ObservationKind, ResultMeaning, RunProvenance
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
@@ -287,7 +294,7 @@ def _weighted_mean(particles: ImportanceParticles, values: tuple[float, ...]) ->
     if any(product == 0 and value != 0 for product, value in zip(products, values, strict=True)):
         msg = "weighted integrand underflow"
         raise PrecisionUnavailableError(msg)
-    estimate = fsum(products)
+    estimate = weighted_expectation(particles.weights, values)
     if not isfinite(estimate):
         msg = "weighted expectation is not finite"
         raise PrecisionUnavailableError(msg)
@@ -496,28 +503,33 @@ def _sample_output(
     return _sample_quantile_output(model, particles, request)
 
 
+def _sample_log_quantiles(
+    model: ClassifiedLognormalPosterior, particles: ImportanceParticles, request: PrecisionRequest
+) -> tuple[float, ...]:
+    p = _level(request.non_exceedance)
+    if model.fixed_log_sd is None and p != 0.5:
+        msg = "scale-dependent logarithmic precision requires an independent reference"
+        raise PrecisionUnavailableError(msg)
+    quantiles = tuple(model.kernel(draw).ppf(p) for draw in particles.draws)
+    if all(isfinite(q) and q > 0 for q in quantiles):
+        # The installed report uses these same stored conditional discharges.
+        return tuple(float(value) for value in log10_quantiles(quantiles, particles.weights))
+    # A standalone log-only audit can remain well defined even when raw
+    # discharges are unrepresentable; retain its established affine integrand.
+    # No installed raw-discharge report or primary identity is claimed here.
+    offset = log(model.reference_discharge)
+    if model.fixed_log_sd is not None:
+        offset = fsum((offset, exp(model.fixed_log_sd) * _NORMAL.inv_cdf(p)))
+    return tuple(fsum((offset, draw[0])) / log(10) for draw in particles.draws)
+
+
 def _sample_quantile_output(
     model: ClassifiedLognormalPosterior, particles: ImportanceParticles, request: PrecisionRequest
 ) -> SampleOutput:
     if request.meaning == "parameter_mean":
         values = tuple(draw[0] for draw in particles.draws)
     elif request.meaning == _LOG:
-        # log10(q_p) is affine in mu at known scale. Discharge-space
-        # exponentiation is unnecessary and can overflow/underflow even when
-        # the requested logarithmic moment is representable.
-        if model.fixed_log_sd is None:
-            if request.non_exceedance != 0.5:
-                msg = "scale-dependent logarithmic precision requires an independent reference"
-                raise PrecisionUnavailableError(msg)
-            offset = log(model.reference_discharge)
-        else:
-            offset = fsum(
-                (
-                    log(model.reference_discharge),
-                    exp(model.fixed_log_sd) * _NORMAL.inv_cdf(_level(request.non_exceedance)),
-                )
-            )
-        values = tuple(fsum((offset, draw[0])) / log(10) for draw in particles.draws)
+        values = _sample_log_quantiles(model, particles, request)
     elif request.meaning == _AT_MEAN:
         values = tuple(draw[0] for draw in particles.draws)
         mean = _weighted_mean(particles, values)
@@ -528,7 +540,10 @@ def _sample_quantile_output(
         return SampleOutput(weighted_quantile(values, particles.weights, request.inverse_level), values)
     estimate = _weighted_mean(particles, values)
     if request.log_moment == "standard_deviation":
-        sd = _positive(sqrt(_weighted_mean(particles, tuple(_square(value - estimate) for value in values))))
+        # Preserve the existing squared-contribution refusal before using
+        # the exact same ordinary centered SD as the report.
+        _weighted_mean(particles, tuple(_square(value - estimate) for value in values))
+        sd = _positive(weighted_standard_deviation(particles.weights, values, estimate))
         return SampleOutput(sd, values, centering_mean=estimate)
     return SampleOutput(estimate, values)
 
