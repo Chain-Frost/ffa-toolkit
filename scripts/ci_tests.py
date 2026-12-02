@@ -4,27 +4,7 @@ import pytest
 
 # Exact collected node IDs only. New tests and new parametrizations remain enabled.
 # Remove individual entries after reviewed reinstatement; never broaden to file/pattern exclusions.
-DEFERRED_NODEIDS = frozenset(
-    {
-        "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-negative]",
-        "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-positive]",
-        "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-zero]",
-        "tests/test_issue13_additional_family.py::test_issue13_additional_family[gumbel]",
-        "tests/test_issue13_bounded_shape.py::test_issue13_bounded_shape[gev]",
-        "tests/test_issue13_bounded_shape.py::test_issue13_bounded_shape[lp3-negative]",
-        "tests/test_issue13_bounded_shape.py::test_issue13_bounded_shape[lp3-positive]",
-        "tests/test_issue13_installed_exposure_rating.py::test_issue13_installed_exposure_rating[exposure]",
-        "tests/test_issue13_installed_exposure_rating.py::test_issue13_installed_exposure_rating[rating]",
-        "tests/test_issue13_joint_lognormal.py::test_issue13_joint_estimated_scale",
-        "tests/test_issue13_posterior_comparator.py::test_matched_posterior[gev-negative]",
-        "tests/test_issue13_posterior_comparator.py::test_matched_posterior[gev-positive]",
-        "tests/test_issue13_posterior_comparator.py::test_matched_posterior[gp-negative]",
-        "tests/test_issue13_posterior_comparator.py::test_matched_posterior[ln-censored]",
-        "tests/test_issue13_posterior_comparator.py::test_matched_posterior[ln-exact]",
-        "tests/test_issue13_posterior_comparator.py::test_matched_posterior[lp3-negative]",
-        "tests/test_issue13_posterior_comparator.py::test_matched_posterior[lp3-positive]",
-    }
-)
+DEFERRED_NODEIDS: frozenset[str] = frozenset()
 
 
 def select_routine_nodeids(nodeids: list[str], deferred: frozenset[str]) -> list[str]:

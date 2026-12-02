@@ -92,3 +92,26 @@ checks remain in the routine suite.
 - `tests/test_wp06_estimated_scale_audit.py::test_estimated_predictive_inverse_strict_reference_and_replicate_brackets`
 - `tests/test_wp06_estimated_scale_audit.py::test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance`
 - `tests/test_wp06_estimated_scale_audit.py::test_estimated_scale_finite_lower_design_mean_fixed_budget`
+
+## Restore all surviving independent comparator tests (2 December 2026)
+
+The numerical repair parent #104 at `c4dd2041623ca881466716abb6e3b69780496e74`, tree
+`4f8fe0b96ba15555ec9d0e36cfd3ab0cea8f8350`, is qualified on its exact source.
+[Routine 46791038102](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46791038102)
+passed 1,347 tests in 116.95 s and all static, packaging and installed checks.
+[Separate scientific qualification 46791354613](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46791354613)
+passed all 17 surviving comparator tests in 281.61 s. Their original case, seed,
+reference and acceptance criteria are unchanged. These separate runner timings
+suggest that the full retained suite can fit the existing 15-minute job budget;
+they are not a measured duration of a single all-test routine job.
+
+This focused CI-only candidate empties the temporary exact-node deferral manifest.
+The expected collection is 1,364 tests with no deselections. The normal protected
+check name, Windows CPython 3.11, 15-minute timeout, static checks, complete
+packaging/distribution and clean-wheel smoke are unchanged. The selector's
+stale-ID and nonempty-suite checks remain in place; no production numerical code,
+test inputs, test acceptance criteria, workflow or branch protection is changed.
+Require a measured passing routine all-test job before acceptance. Keep #116
+open until the restoration is verified and integrated. The ten retired lognormal
+certificate cases and unreleased GP certificate cases remain historical scope
+retirements, not omitted surviving tests.
