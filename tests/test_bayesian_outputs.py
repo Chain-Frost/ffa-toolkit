@@ -13,7 +13,6 @@ from ffa_methods.bayesian_outputs import (
     probability_outputs,
     quantile_outputs,
     require_weight_adequacy,
-    sqrt_fraction,
     tail_effective_sample_size,
     weighted_expectation,
     weighted_probability_mean,
@@ -27,7 +26,6 @@ from ffa_methods.importance_precision import (
     _sample_output,  # pyright: ignore[reportPrivateUsage]
     _weighted_mean,  # pyright: ignore[reportPrivateUsage]
 )
-from ffa_methods.importance_sampling import _weighted_mean_mcse  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.lognormal_posterior import MEAN_COORDINATE, SOURCE_CLASSIFICATION, bind_exact_lognormal_csv
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
@@ -456,22 +454,6 @@ def test_log_sd_survives_true_variance_underflow() -> None:
     expected = 2.0**-537 * log10(1.1)
     assert out.standard_deviation_log10_quantile is not None
     assert isclose(out.standard_deviation_log10_quantile, expected, rel_tol=2e-15)
-
-
-def test_weighted_mcse_recovers_multiple_half_unit_residuals() -> None:
-    unit = nextafter(0.0, 1.0)
-    # Both products individually round to zero; their exact L2 norm is
-    # sqrt(2)/2 minimum units and rounds to one minimum unit.
-    assert _weighted_mean_mcse((0.5, 0.5), (-unit, unit), 0.0) == unit
-
-
-@pytest.mark.parametrize(
-    ("midpoint_units", "expected_units"),
-    [(1, 0), (3, 2), (5, 2), (7, 4)],
-)
-def test_exact_root_rounds_subnormal_midpoint_ties(midpoint_units: int, expected_units: int) -> None:
-    unit = Fraction(1, 2**1074)
-    assert sqrt_fraction((midpoint_units * unit / 2) ** 2) == float(expected_units * unit)
 
 
 def test_ordinary_covariance_and_log_reductions_match_independent_scalar_reference() -> None:

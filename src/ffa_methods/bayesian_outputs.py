@@ -6,8 +6,7 @@ composition component, not a complete FLIKE-compatible fitting workflow.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from fractions import Fraction
-from math import exp, fsum, inf, isfinite, isqrt, ldexp, log, nextafter
+from math import exp, fsum, inf, isfinite, ldexp, log, nextafter
 from sys import float_info
 from typing import TypeAlias, cast
 
@@ -234,35 +233,6 @@ def _weighted_quantiles(
                 index = _exact_mass_index(w, p)
         result.append(float(x[index]))
     return tuple(result)
-
-
-def sqrt_fraction(value: Fraction) -> float:
-    """Legacy sampler-only helper; remove with the sampler's exact MCSE path (#97/#121).
-
-    Round the square root of a nonnegative exact rational directly to binary64.
-    Scale the root to its binary64 integer significand (or subnormal unit).
-    Compare squared midpoint integers before the final ties-to-even rounding.
-    This avoids rounding a tiny variance to zero before taking its root.
-    """
-    if value == 0:
-        return 0.0
-    numerator, denominator = value.numerator, value.denominator
-    exponent = numerator.bit_length() - denominator.bit_length()
-    if exponent >= 0:
-        if numerator < denominator << exponent:
-            exponent -= 1
-    elif numerator << -exponent < denominator:
-        exponent -= 1
-    shift = max(exponent // 2 - 52, -1074)
-    if shift < 0:
-        numerator <<= -2 * shift
-    else:
-        denominator <<= 2 * shift
-    root = isqrt(numerator // denominator)
-    midpoint = (2 * root + 1) ** 2 * denominator
-    if 4 * numerator > midpoint or (4 * numerator == midpoint and root % 2):
-        root += 1
-    return ldexp(float(root), shift)
 
 
 def _centered_parameter_moments(

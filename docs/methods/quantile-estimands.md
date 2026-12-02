@@ -61,8 +61,9 @@ The historical exact subnormal experiments and qualification are retained in
 [issue #120](https://github.com/Chain-Frost/ffa-toolkit/issues/120) and actual source PRs #122/#127.
 This simplification follows the library-first numerical policy in #5. Independent references,
 ordinary accepted tolerances, support, atom and moment-existence tests remain required.
-The remaining historical precision and sampler paths are separate A/B work; no new certificate
-or native reporting claim is made.
+The historical exact sampler MCSE fallback has been withdrawn; the existing scaled Euclidean
+norm and its meaningful small-scale diagnostic regression are retained. No new certificate or
+native reporting claim is made.
 
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 
