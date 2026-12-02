@@ -73,24 +73,58 @@ Existing independent population-grid and adversarial tests are in
 and the WP04 evidence files. The LP3 and GP special boundary formulas solve real representability
 and support problems; do not change their acceptance just to match a candidate library.
 
-## Validation and performance status
+## Executed Windows 3.11 evaluation — 2 December 2026
 
-Source/licence/requirements and estimator conventions reviewed; analytic check values above
-follow directly from the defining order-statistic formulas. No executed lmo numerical
-comparison, installation test or measured runtime yet; no speedup claimed. To complete a
-candidate comparison, use isolated Windows CPython 3.11 runtime environments with the same
-resolved NumPy/SciPy versions, one with lmo==0.14.2. Record pip resolution/install and import
-results (including any SciPy extension side effects); compare H=0 L1–L4 on the public examples,
-smallest admitted sample sizes, ties, affine transformations and independent population grids.
-Pass candidate sample moments into the specified parameter laws (not MLE/GMM); compare
-parameters and independently computed design quantiles with existing analytic tolerances.
-Include actual GP support, nonzero skew, geometric Normal limit, and fixed-location cases.
-Measure repeated paired warm sample-moment and full ordinary fit times, exact sample size,
-versions and processor. Keep all existing test tolerances and restrictions. Do not add candidate
-to runtime, dev extras, shipped notices or CI solely for this assessment. Existing shifted LH
-and hydrology-specific code remains unchanged.
+[Focused validation run 46780239009](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46780239009),
+job 143116189615, validation tree `11c1fc2e0d6af8e8ff6c38f041efb2387d34afb2`.
+Reproduction scripts are retained on `validation/issue-5-assignment-e`, not production.
+Windows 10.0.26100, AMD64 Family 25 Model 17 Stepping 1, 4 logical CPUs, CPython 3.11.9,
+NumPy 2.4.6, SciPy 1.16.3. In a clean installed runtime-only wheel environment,
+`lmo==0.14.2` installed and imported with optype 0.6.1. The separate project dev environment
+resolved optype 0.15.0 and SciPy stubs 1.16.3.3, confirming the differing requirements.
+No production requirement was changed. Focused independent optimizer and ordinary L-moment
+tests passed (123 tests, 7.84 seconds), strict Pyright passed.
 
-A favorable future runtime measurement is necessary but not sufficient: the optype conflict,
-global extension behavior and failure/estimator contracts must also be resolved, and dependency
-admission separately approved. The present recommendation is to retain the compact existing
-published formulas and shared sample estimator.
+The evaluation replaced only the shared H=0 sample-moment call with `lmo.l_moment` (trim=0),
+leaving the exact existing distribution inversion, transformations and support rules in place.
+For each family, the deterministic 200-point midpoint population quantile grid uses maintained
+SciPy Gumbel/lognormal/gamma/GP quantiles; compare fitted parameter values and estimated
+quantiles at F=0.5, 0.9, 0.99. This is not an assessment of generic `l_fit` equivalence.
+
+| Family / configuration | Maximum absolute fitted quantile difference (m3/s) |
+| --- | ---: |
+| Gumbel | 0 |
+| Lognormal | 1.78e-14 |
+| LP3 positive skew | 2.66e-14 |
+| LP3 negative skew | 0 |
+| GP free location, positive shape | 0 |
+| GP fixed location, negative shape | 0 |
+
+The ordinary small/tied samples agree within floating-point roundoff. Exact constant samples
+and large-offset affine samples reveal cancellation in the candidate's direct inner product.
+For [1e12, 1e12+1, 1e12+2], exact L2=2/3 and L3=0; current implementation returns those values,
+while lmo returns L2=0.6666685080016729 and L3=9.80425904042459e-5. For four identical
+1e12 values, exact L2–L4=0; lmo gives -3.0517578125e-5, 3.0517578125e-5, 0.0001220703125.
+These are deliberately stressed numerical cases, not claimed representative flood records.
+The existing gap-based formula also preserves ordinary zero L-moments exactly for arithmetic
+series, unlike lmo's small residuals. This supports retaining explicit application validation
+and stable published sample formulas; it does not establish that every library workaround
+would be inappropriate.
+
+Warm sample-moment timings (L1–L4, lognormal quantile grids, best of three repeats of 100 calls;
+seconds per individual call, excludes distribution inversion, startup and reporting):
+
+| Sample size | Current | lmo | Sample calculation speed-up |
+| ---: | ---: | ---: | ---: |
+| 30 | 0.000153564 | 0.000026652 | 5.76x |
+| 100 | 0.000494578 | 0.000029545 | 16.74x |
+| 1000 | 0.005217876 | 0.000072120 | 72.35x |
+
+The measured vectorized speed-up is real for this isolated statistic, but absolute savings
+are under half a millisecond at n=100. Full ordinary-fit and bootstrap runtime improvements
+have not been measured; do not extrapolate sample-moment timings to full engineering fits.
+The package's incompatible development dependency, import-time extension and estimator
+semantics are more consequential than this saving for a single ordinary fit. Retain the
+existing implementation and no new runtime dependency. A future dependency-admission
+proposal (e.g. for a proven high-volume bootstrap bottleneck) must address the resolver,
+support/estimator correctness and actual end-to-end benefits before adoption.
