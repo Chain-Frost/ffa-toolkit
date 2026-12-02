@@ -451,7 +451,17 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "states": [state.value for state in audit.states],
         "requests": [asdict(request) for request in audit.requests],
         "plan": {**asdict(audit.plan), "censored_reference_controls": None},
-        "admission": None if audit.admission is None else asdict(audit.admission),
+        "admission": (
+            None
+            if audit.admission is None
+            else {
+                "mean": audit.admission.mean,
+                "variance": audit.admission.variance,
+                "log_flow_sd": audit.admission.log_flow_sd,
+                "log_reference": audit.admission.log_reference,
+                "log_ratio_bound": audit.admission.log_ratio_bound,
+            }
+        ),
         "proposal_coordinates": audit.proposal.coordinates,
         "proposal_means": audit.proposal.means,
         "proposal_covariance": audit.proposal.covariance,

@@ -471,7 +471,17 @@ def _initial_mixture_bracket(low: float, high: float, score: Callable[[float], f
 def _solve_mixture_bracket(low: float, high: float, score: Callable[[float], float]) -> None:
     """Solve on the real or log-discharge coordinate; score records the reached side."""
     try:
-        if low > 0 and high / low > 1e8:
+        if low > 0 and high - low <= 1e-6 * high:
+            # A discharge-relative tolerance may span the entire interval for a
+            # tightly concentrated mixture. Precondition the same Brent solve
+            # on the unit bracket, retaining the evaluated reached-side flow.
+            width = high - low
+
+            def scaled_score(value: float) -> float:
+                return score(min(high, max(low, low + width * value)))
+
+            brentq(scaled_score, 0.0, 1.0, xtol=1e-12, rtol=4 * float_info.epsilon, maxiter=128)
+        elif low > 0 and high / low > 1e8:
             a, b = log(low), log(high)
             low_score, high_score = score(low), score(high)
 

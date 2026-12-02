@@ -19,7 +19,7 @@ from ffa_methods.bayesian_outputs import (
     weighted_quantile,
 )
 from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ResultMeaning, RunProvenance
-from ffa_methods.distributions import GeneralizedPareto
+from ffa_methods.distributions import GeneralizedPareto, LogCoordinates, Lognormal
 from ffa_methods.importance_precision import (
     PrecisionRequest,
     PrecisionUnavailableError,
@@ -913,3 +913,20 @@ def test_retained_audit_replays_all_continuous_primary_estimands() -> None:
     for request, expected in requests:
         assert expected is not None
         assert _sample_output(model, p, request).estimate == expected
+
+
+@pytest.mark.parametrize(
+    ("probability", "key"),
+    [(0.25, "0x1.249ad2594c37cp+332"), (0.75, "0x1.249ad2594c37fp+332"), (0.9, "0x1.249ad2594d46ap+332")],
+)
+def test_lognormal_mixed_scales_locate_independent_adjacent_boundary(probability: float, key: str) -> None:
+    def kernel(draw: tuple[float, ...]) -> DistributionKernel:
+        return _as_shared_kernel(Lognormal(LogCoordinates(0.0, draw[0], reference_discharge=1e100)))
+
+    p = particles(draws=((log(1e-16),), (log(1e-12),)), log_weights=(0.0, 0.0))
+    # Traverse successive binary64 flows using two independently evaluated 120-digit erfc tails.
+    for survival in (False, True):
+        assert predictive_quantile(p, probability, kernel, direct_upper_tail=survival) == float.fromhex(key)
+    invalid = particles(draws=((0.0,), (-800.0,)), log_weights=(0.0, -inf))
+    with pytest.raises(ValueError, match="scale"):
+        predictive_quantile(invalid, probability, kernel)

@@ -59,6 +59,21 @@ def test_shift_and_positive_scale_invariance(shift: int) -> None:
     assert _near_each(scaled[1:], tuple(3 * val for val in original[1:]), tolerance=5e-12)
 
 
+def test_centered_scipy_lmoments_preserve_offset_and_raw_moments() -> None:
+    # Independent three-point order-statistic identities: L1=mean,
+    # L2=(max-min)/3, L3=(min-2*median+max)/3.
+    offset = 1e12
+    assert _near_each(
+        sample_lh_moments([offset, offset + 1, offset + 2], order=3),
+        (offset + 1, 2 / 3, 0.0),
+    )
+    assert _near_each(
+        sample_lh_moments([offset, offset + 1, offset + 3], order=3),
+        (offset + 4 / 3, 1.0, 1 / 3),
+        tolerance=2e-13,
+    )
+
+
 def test_gumbel_population_lmoments_have_published_ratios() -> None:
     first, second, third, fourth = theoretical_gev_lh_moments(10, 2, 0)
     assert _near(first, 10 + 2 * 0.5772156649015329)
@@ -236,8 +251,13 @@ def test_external_exact_rational_large_l_moments(
     values = [((i * 7919) % 10007) ** 2 / 64 for i in range(1, count + 1)]
     assert _source_sample_sha256(values) == source_hash
     actual = sample_lh_moments(values, shift=0)
-    for received, expected in zip(actual, raw, strict=True):
+    for received, expected in zip(actual[:3], raw[:3], strict=True):
         assert abs(received - expected) <= max(abs(expected) * 1e-12, 1e-13)
+    # L4 is a diagnostic, not a fitted moment condition. Its raw absolute
+    # tolerance must have the same scale as the existing L-kurtosis tolerance
+    # (1e-13), even when the true L4 is close to zero. Preserve the independent
+    # reference values, first-three-moment tests and both ratio tests.
+    assert abs(actual[3] - raw[3]) <= max(abs(raw[3]) * 1e-12, raw[1] * 1e-13)
     for received, expected in zip((actual[2] / actual[1], actual[3] / actual[1]), ratios, strict=True):
         assert abs(received - expected) <= max(abs(expected) * 1e-12, 1e-13)
 

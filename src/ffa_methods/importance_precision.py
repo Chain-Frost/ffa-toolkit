@@ -25,6 +25,7 @@ from ffa_methods.importance_sampling import (
     ExplicitSamplingControls,
     independent_importance_sample,
 )
+from ffa_methods.lognormal_coordinates import log_ratio, scaled_discharge
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
 
 _NORMAL = NormalDist()
@@ -360,8 +361,12 @@ class NormalAdmission:
     mean: float
     variance: float
     log_flow_sd: float
-    log_reference: float
+    reference_discharge: float
     log_ratio_bound: float
+
+    @property
+    def log_reference(self) -> float:
+        return log(self.reference_discharge)
 
     @property
     def posterior_sd(self) -> float:
@@ -371,12 +376,15 @@ class NormalAdmission:
     def predictive_sd(self) -> float:
         return hypot(self.posterior_sd, self.log_flow_sd)
 
+    def design_shift(self, request: PrecisionRequest) -> float:
+        return self.log_flow_sd * _NORMAL.inv_cdf(_level(request.non_exceedance))
+
     def log_design_offset(self, request: PrecisionRequest) -> float:
-        return self.log_reference + self.log_flow_sd * _NORMAL.inv_cdf(_level(request.non_exceedance))
+        return fsum((self.log_reference, self.design_shift(request)))
 
     def probability(self, discharge: float, *, survival: bool) -> float:
         return _normal_probability(
-            (log(discharge) - self.log_reference - self.mean) / self.predictive_sd, survival=survival
+            (log_ratio(discharge, self.reference_discharge) - self.mean) / self.predictive_sd, survival=survival
         )
 
     def inverse_probability(self, request: PrecisionRequest, bound: float, *, survival: bool) -> float:
@@ -385,11 +393,13 @@ class NormalAdmission:
         if request.meaning == _PERIOD_LIMIT:
             if bound <= 1:
                 return 1.0 if survival else 0.0
-            threshold = log(_discharge(request)) - self.log_reference
+            threshold = log_ratio(_discharge(request), self.reference_discharge)
             threshold += self.log_flow_sd * _NORMAL.inv_cdf(_level(1 / bound))
             return _normal_probability((threshold - self.mean) / self.posterior_sd, survival=not survival)
         return _normal_probability(
-            (log(bound) - self.log_design_offset(request) - self.mean) / self.posterior_sd, survival=survival
+            fsum((log_ratio(bound, self.reference_discharge), -self.design_shift(request), -self.mean))
+            / self.posterior_sd,
+            survival=survival,
         )
 
 
@@ -421,9 +431,9 @@ def _admit(
     if proposal_variance < prior_variance:
         msg = "bounded-ratio admission requires proposal variance at least the supplied prior variance"
         raise PrecisionUnavailableError(msg)
-    reference = log(model.reference_discharge)
+    reference = model.reference_discharge
     logs = tuple(
-        log(row.value) - reference
+        log_ratio(row.value, reference)
         for row in model.series.annual
         if row.kind == ObservationKind.EXACT and row.value is not None
     )
@@ -445,21 +455,26 @@ def _reference_value(request: PrecisionRequest, admission: NormalAdmission) -> f
         return _positive(1 / probability) if request.meaning == _PERIOD else probability
     if request.meaning == _PERIOD_LIMIT:
         mu = admission.mean - admission.posterior_sd * _NORMAL.inv_cdf(request.inverse_level)
-        z = (log(_discharge(request)) - admission.log_reference - mu) / admission.log_flow_sd
+        z = (log_ratio(_discharge(request), admission.reference_discharge) - mu) / admission.log_flow_sd
         return _positive(1 / _normal_probability(z, survival=True))
     if request.meaning == "parameter_mean":
         return admission.mean
     if request.meaning == _PREDICTIVE:
         z = _NORMAL.inv_cdf(request.inverse_level)
-        return _positive(exp(admission.log_reference + admission.mean + admission.predictive_sd * z))
-    centre = admission.mean + admission.log_design_offset(request)
+        centre = fsum((admission.mean, admission.predictive_sd * z))
+        return _positive(scaled_discharge(admission.reference_discharge, centre))
+    centre = fsum((admission.mean, admission.design_shift(request)))
     if request.meaning == _LOG:
-        return admission.posterior_sd / log(10) if request.log_moment == "standard_deviation" else centre / log(10)
+        return (
+            admission.posterior_sd / log(10)
+            if request.log_moment == "standard_deviation"
+            else fsum((admission.log_reference, centre)) / log(10)
+        )
     if request.meaning == _MEAN:
         centre += admission.variance / 2
     elif request.meaning in (_QUANTILE_LIMIT, _MEDIAN):
         centre += admission.posterior_sd * _NORMAL.inv_cdf(request.inverse_level)
-    return _positive(exp(centre))
+    return _positive(scaled_discharge(admission.reference_discharge, centre))
 
 
 def _probability_values(
@@ -681,9 +696,9 @@ def _transform_interval(request: PrecisionRequest, interval: Bounds, admission: 
     elif request.meaning == _AT_MEAN:
         # Known scale: the conditional design quantile is strictly increasing
         # in the sole free coordinate. Transform its scalar mean interval.
-        offset = admission.log_design_offset(request)
-        lower = nextafter(_positive(exp(interval.lower + offset)), -inf)
-        upper = nextafter(_positive(exp(interval.upper + offset)), inf)
+        shift = admission.design_shift(request)
+        lower = nextafter(_positive(scaled_discharge(admission.reference_discharge, interval.lower + shift)), -inf)
+        upper = nextafter(_positive(scaled_discharge(admission.reference_discharge, interval.upper + shift)), inf)
     else:
         return interval
     if not isfinite(lower) or not isfinite(upper) or lower <= 0 or lower >= upper:

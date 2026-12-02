@@ -90,7 +90,7 @@
         "Density Jacobian",
         "Legacy coordinate mapping"
       ],
-      "validation_status": "Independent mathematical tests and Python 3.14 CI evidence tracked in PR #15; no native Flike qualification",
+      "validation_status": "Independent mathematical tests from PR #15 and retained material lognormal coordinate, subnormal discharge, direct-tail, likelihood and adjacent-inverse evidence in issue #96. Library-first float64 simplification passed its Windows source gate; combined qualification and native Flike qualification remain open.",
       "evidence_gaps": [
         "Full FLIKE 5.0.306.0 parameter mapping and matched reference cases unavailable"
       ]
@@ -483,8 +483,8 @@
       ],
       "documentation": "methods/l-moments.md",
       "validation_required": [
-        "Sample L-moments",
-        "Family-specific inversion and failure cases",
+        "Sample L-moments with SciPy centered/scaled raw L1-L4, independent order-statistic and scale-aware L-kurtosis checks",
+        "Family-specific inversion and failure cases; independent lmoments3 and defining-law SciPy quadrature comparisons (work/lmoment-library-assessment.md)",
         "Published and native legacy examples",
         "Bootstrap definitions and defaults where supported"
       ],
@@ -515,7 +515,7 @@
       ],
       "documentation": "methods/lh-moments-gev.md",
       "validation_required": [
-        "Full formula review",
+        "Full formula review; H=0 SciPy sample L-moments and SciPy brentq LH-skew inversion, unchanged H=1 to 4 Wang moment definitions",
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
         "Applicable uncertainty and failure behavior"
