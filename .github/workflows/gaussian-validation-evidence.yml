@@ -31,8 +31,8 @@ jobs:
           cache-dependency-path: candidate/pyproject.toml
       - name: Record source and environment
         run: |
-          git -C candidate rev-parse HEAD HEAD^{tree}
-          git -C baseline rev-parse HEAD HEAD^{tree}
+          git -C candidate rev-parse HEAD 'HEAD^{tree}'
+          git -C baseline rev-parse HEAD 'HEAD^{tree}'
           python --version
           Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
       - name: Install candidate development requirements
