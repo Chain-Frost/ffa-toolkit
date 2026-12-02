@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from math import exp, fsum, inf, isfinite, isqrt, ldexp, log, nextafter
 from sys import float_info
-from typing import TypeAlias
+from typing import TypeAlias, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -178,12 +178,7 @@ def _exact_mass_index(weights: FloatArray, probability: float) -> int:
     raise AssertionError(msg)
 
 
-def _weighted_quantiles(
-    values: FloatValues, weights: FloatValues, probabilities: tuple[float, ...]
-) -> tuple[float, ...]:
-    if any(not isfinite(p) or not 0.0 <= p <= 1.0 for p in probabilities):
-        msg = "weighted quantile probability must be within [0, 1]"
-        raise ValueError(msg)
+def _ordered_positive_weights(values: FloatValues, weights: FloatValues) -> tuple[FloatArray, FloatArray]:
     x = np.asarray(values, dtype=np.float64)
     w = np.asarray(weights, dtype=np.float64)
     if not x.size or x.ndim != 1 or x.shape != w.shape:
@@ -201,7 +196,16 @@ def _weighted_quantiles(
         raise ValueError(msg)
     x, w = x[positive], w[positive]
     order = np.argsort(x, kind="stable")
-    x, w = x[order], w[order]
+    return x[order], w[order]
+
+
+def _weighted_quantiles(
+    values: FloatValues, weights: FloatValues, probabilities: tuple[float, ...]
+) -> tuple[float, ...]:
+    if any(not isfinite(p) or not 0.0 <= p <= 1.0 for p in probabilities):
+        msg = "weighted quantile probability must be within [0, 1]"
+        raise ValueError(msg)
+    x, w = _ordered_positive_weights(values, weights)
     count = int(x.size)
     equal = bool(np.all(w == w[0]))
     # Scaling prevents overflow for unnormalized finite weights. Preserve the
@@ -230,6 +234,7 @@ def _weighted_quantiles(
                 index = _exact_mass_index(w, p)
         result.append(float(x[index]))
     return tuple(result)
+
 
 def sqrt_fraction(value: Fraction) -> float:
     """Legacy sampler-only helper; remove with the sampler's exact MCSE path (#97/#121).
@@ -266,13 +271,13 @@ def _centered_parameter_moments(
     """Population covariance as the Gram matrix of square-root weighted residuals."""
     positive = weights > 0
     with np.errstate(over="ignore", invalid="ignore", under="ignore"):
-        centered = np.sqrt(weights[positive, None]) * (draws[positive] - means)
+        centered: FloatArray = np.sqrt(weights[positive, None]) * (draws[positive] - means)
         covariance = centered.T @ centered
     if not np.all(np.isfinite(centered)) or not np.all(np.isfinite(covariance)):
         msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
         raise ValueError(msg)
     # BLAS's scaled Euclidean norm avoids squaring tiny residuals first.
-    deviations = np.asarray([float(norm(column)) for column in centered.T], dtype=np.float64)
+    deviations = np.asarray([cast(float, norm(column)) for column in centered.T], dtype=np.float64)
     standardized = np.divide(centered, deviations, out=np.zeros_like(centered), where=deviations > 0)
     correlation = np.clip(standardized.T @ standardized, -1.0, 1.0)
     dim = len(means)
@@ -284,6 +289,7 @@ def _centered_parameter_moments(
             for i in range(dim)
         ),
     )
+
 
 def posterior_moments(particles: ImportanceParticles) -> PosteriorMoments:
     """Weighted covariance uses posterior-population (not unbiased sample) units."""
@@ -361,14 +367,13 @@ def _tail_effective_sample_size(weights: FloatArray, quantiles: FloatArray, boun
     total = float(np.sum(relative))
     return total * total / float(np.dot(relative, relative))
 
+
 def _kernels(particles: ImportanceParticles, factory: KernelFactory) -> tuple[DistributionKernel, ...]:
     """Do not omit failed posterior components or change distributions."""
     return tuple(factory(draw) for draw in particles.draws)
 
 
-def _component_probabilities(
-    discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool
-) -> FloatArray:
+def _component_probabilities(discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool) -> FloatArray:
     if survival:
         return np.fromiter((kernel.sf(discharge) for kernel in kernels), dtype=np.float64, count=len(kernels))
     return np.fromiter((kernel.cdf(discharge) for kernel in kernels), dtype=np.float64, count=len(kernels))
@@ -389,9 +394,7 @@ def _mixture_probability(
     return weighted_probability_mean(weights, probabilities)
 
 
-def _widen_bracket(
-    bound: float, score: Callable[[float], float], *, upper: bool
-) -> tuple[float, float]:
+def _widen_bracket(bound: float, score: Callable[[float], float], *, upper: bool) -> tuple[float, float]:
     """Correct component PPF roundoff with a bounded real-space expansion."""
     direction = inf if upper else -inf
     adjacent = nextafter(bound, direction)
@@ -410,6 +413,7 @@ def _widen_bracket(
         step *= 2
     msg = "posterior-predictive quantile cannot be bracketed at float64 resolution"
     raise ValueError(msg)
+
 
 def predictive_quantile(
     particles: ImportanceParticles, non_exceedance: float, factory: KernelFactory, *, direct_upper_tail: bool = False
@@ -458,30 +462,46 @@ def _invert_mixture(
         # a root solver choose an arbitrary point within the plateau.
         return residual if residual != 0 else float_info.min
 
-    low_score = score(low)
-    if low_score >= 0:
-        previous = nextafter(low, -inf)
-        if isfinite(previous) and score(previous) < 0:
-            return low
-        low, low_score = _widen_bracket(low, score, upper=False)
-    high_score = score(high)
-    if high_score < 0:
-        high, high_score = _widen_bracket(high, score, upper=True)
+    low, high = _initial_mixture_bracket(low, high, score)
     if low < 0 < high:
         # Preserve the exact zero atom when it is the crossing.
         if score(0.0) >= 0 and score(nextafter(0.0, -inf)) < 0:
             return 0.0
         low, high = max(low, left), min(high, right)
-    # A component quantile may be rounded by one float. For the ordinary
-    # continuous case this also avoids unnecessary root iterations.
     if nextafter(high, -inf) <= low:
         return right
+    _solve_mixture_bracket(low, high, score)
+    if not isfinite(right):
+        msg = "posterior-predictive quantile is not finite"
+        raise ValueError(msg)
+    # Discrete jumps at component quantiles can be returned exactly, without
+    # a universal search of adjacent binary64 keys.
+    candidates = q[(q > left) & (q <= right) & positive]
+    if candidates.size:
+        candidate = float(np.min(candidates))
+        if score(candidate) >= 0:
+            return candidate
+    return right
 
-    # Positive brackets separated by many orders of magnitude are better
-    # conditioned in log-discharge. The transform does not change the law.
+
+def _initial_mixture_bracket(low: float, high: float, score: Callable[[float], float]) -> tuple[float, float]:
+    """Ensure the lower endpoint has not reached the crossing and the upper has."""
+    if score(low) >= 0:
+        previous = nextafter(low, -inf)
+        if isfinite(previous) and score(previous) < 0:
+            return previous, low
+        low, _ = _widen_bracket(low, score, upper=False)
+    if score(high) < 0:
+        high, _ = _widen_bracket(high, score, upper=True)
+    return low, high
+
+
+def _solve_mixture_bracket(low: float, high: float, score: Callable[[float], float]) -> None:
+    """Solve on the real or log-discharge coordinate; score records the reached side."""
     try:
         if low > 0 and high / low > 1e8:
             a, b = log(low), log(high)
+            low_score, high_score = score(low), score(high)
 
             def log_score(value: float) -> float:
                 if value == a:
@@ -496,17 +516,7 @@ def _invert_mixture(
     except RuntimeError as exc:
         msg = "posterior-predictive quantile did not converge within the float64 solver budget"
         raise ValueError(msg) from exc
-    if not isfinite(right):
-        msg = "posterior-predictive quantile is not finite"
-        raise ValueError(msg)
-    # Discrete jumps at component quantiles can be returned exactly, without
-    # a universal search of adjacent binary64 keys.
-    candidates = q[(q > left) & (q <= right) & positive]
-    if candidates.size:
-        candidate = float(np.min(candidates))
-        if score(candidate) >= 0:
-            return candidate
-    return right
+
 
 def _weighted_expectation(weights: FloatValues, values: FloatValues) -> float:
     """Sum stored weights times values; never renormalize posterior weights."""
@@ -539,6 +549,7 @@ def weighted_probability_mean(weights: FloatValues, probabilities: FloatValues) 
 
 def _log_standard_deviation(weights: FloatArray, values: FloatArray, mean: float) -> float:
     return float(norm(np.sqrt(weights) * (values - mean)))
+
 
 def quantile_outputs(
     particles: ImportanceParticles,
