@@ -39,6 +39,9 @@ def test_bayesian_quantile_plot_keeps_report_identity(tmp_path: Path, probabilit
         outputs = cast(dict[str, object], config["outputs"])
         outputs["non_exceedance_probabilities"] = list(probabilities)
         config["precision"] = {"mode": "not_assessed"}
+        cast(dict[str, object], config["sampling"]).update(
+            draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7
+        )
     settings.write_text(json.dumps(config), encoding="utf-8")
     plain, plotted = tmp_path / "plain", tmp_path / "plotted"
     args = ["fit", "--ams", str(ams), "--settings", str(settings), "--output"]
@@ -78,7 +81,12 @@ def test_bayesian_quantile_plot_keeps_report_identity(tmp_path: Path, probabilit
 
 
 def test_bayesian_series_contract_rejects_bad_rows() -> None:
-    result, settings = calculate_from_bytes(_ams(), _settings())
+    config = cast(dict[str, object], json.loads(_settings()))
+    config["precision"] = {"mode": "not_assessed"}
+    cast(dict[str, object], config["sampling"]).update(
+        draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7
+    )
+    result, settings = calculate_from_bytes(_ams(), json.dumps(config).encode("utf-8"))
     canonical = _result_rows(report_document(result, settings=settings))
     rows = bayesian_quantile_rows(result, settings=settings, unit="m3/s", numerical_rows=canonical)
     assert len(rows) == 6
@@ -104,7 +112,12 @@ def test_bayesian_series_contract_rejects_bad_rows() -> None:
 
 
 def test_estimated_scale_retains_only_defined_means(tmp_path: Path) -> None:
-    settings = EXAMPLES / "bayesian-estimated-settings.json"
+    config = cast(dict[str, object], json.loads((EXAMPLES / "bayesian-estimated-settings.json").read_bytes()))
+    cast(dict[str, object], config["sampling"]).update(
+        draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7
+    )
+    settings = tmp_path / "estimated.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
     target = tmp_path / "plotted"
     plain = tmp_path / "plain"
     args = ["fit", "--ams", str(EXAMPLES / "bayesian-fixed-ams.csv"), "--settings", str(settings), "--output"]
@@ -124,15 +137,18 @@ def test_estimated_scale_retains_only_defined_means(tmp_path: Path) -> None:
 def test_bounded_shape_frequency_rows(tmp_path: Path, family: str) -> None:
     target = tmp_path / "plot"
     ams = EXAMPLES / "ordinary-ams.csv"
-    settings = EXAMPLES / f"bayesian-{family}-plot.json"
+    config = cast(dict[str, object], json.loads((EXAMPLES / f"bayesian-{family}-plot.json").read_bytes()))
+    # Presentation checks need real report rows, not a statistical precision campaign.
+    cast(dict[str, object], config["sampling"]).update(
+        draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7
+    )
     if family == "gev":
         # A signed lower-tail estimate must stay visible on the detached SVG.
         ams = tmp_path / "small.csv"
         ams.write_bytes(b"Year,AMS\n2000,0.01\n2001,0.02\n2002,0.03\n")
-        config = cast(dict[str, object], json.loads(settings.read_bytes()))
         cast(dict[str, object], config["prior"])["means"] = [0.1, 0, 0]
-        settings = tmp_path / "gev.json"
-        settings.write_text(json.dumps(config), encoding="utf-8")
+    settings = tmp_path / f"{family}.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
     args = ["fit", "--ams", str(ams), "--settings", str(settings), "--output"]
     assert main([*args, str(target), "--frequency-report"]) == 0
     doc = cast(dict[str, object], json.loads((target / "results.json").read_bytes()))

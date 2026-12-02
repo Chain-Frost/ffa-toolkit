@@ -115,3 +115,36 @@ Require a measured passing routine all-test job before acceptance. Keep #116
 open until the restoration is verified and integrated. The ten retired lognormal
 certificate cases and unreleased GP certificate cases remain historical scope
 retirements, not omitted surviving tests.
+
+## Reduce repeated fits and presentation-only work (2 December 2026)
+
+The restored full Windows suite passed 1,364 tests, zero exclusions in
+332.54 s (total job approximately 8m57s, run 46799819786). Frozen target
+reuse reduced the bounded-shape positive/negative LP3 test durations from
+75.70/51.81 s to 24.08/21.44 s (run 46866864653; different hosted runners).
+The successor full run [46868923716](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46868923716)
+passed all 1,364 tests in 340.51 s with all other quality steps successful.
+Live reference setup was below one second for every bounded-shape case;
+most remaining time was actual sampling, outputs and inverse comparisons.
+Do not infer a total CI speedup from these non-paired runner timings.
+
+WP06 and #13 use identical synthetic bounded-shape and additional-family
+models, 1,600 draws, seed 87, and identical sampling gates. Reuse the actual
+immutable sampled result within the pytest process using the two existing
+model helpers and the complete sampling controls as cache keys. Both
+independent sets of mathematical checks still run, as does the separate
+seed-51 stream; the deliberate GP zero-shape reproducibility replay still
+executes a fresh sampler. This is reuse of the same deterministic input and
+result, not a replacement of a scientific target with production output.
+
+Presentation-only Bayesian frequency tests use 72 draws, ESS>=2 and
+maximum weight 0.7, following the existing additional-family report test
+controls. Preserve every original report, row-identity, divergence, signed
+discharge, refusal and replay assertion. The fixed-scale conjugate audit
+presentation case retains its full original controls. Packaged examples,
+actual independent reference tests and their fixed draws, both seeds,
+acceptance thresholds and CI selection remain unchanged. The example
+smoke workflow remains unchanged. Record measured acceptance against #104
+itself; do not open another validation PR. A broader reduction of the
+original two-seed scientific comparator requirement should be explicit,
+not hidden inside changes to tolerances or test selection.

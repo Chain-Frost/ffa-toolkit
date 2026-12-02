@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from functools import cache
 from hashlib import sha256
 from math import exp, expm1, fsum, inf, isclose, log, log1p, nextafter, pi, sqrt
 from pathlib import Path
@@ -19,7 +20,7 @@ from ffa_methods.bayesian_outputs import probability_outputs
 from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries, ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.importance_sampling import ExplicitSamplingControls
+from ffa_methods.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.reporting import report_document
@@ -137,6 +138,14 @@ def _reference(
     return (evidence, *means), (fsum(m * like**2 for m, like, _ in cells) - evidence**2, *coefficients)
 
 
+@cache
+def sample_additional_case(
+    family: PosteriorFamily, shape: float | None, sampling: ExplicitSamplingControls
+) -> IndependentSamplingResult:
+    """Share the immutable actual posterior between matching independent regressions."""
+    return execute_additional_posterior(_model(family, shape), sampling=sampling)
+
+
 @pytest.mark.parametrize(("family", "shape"), CASES)
 def test_executed_additional_posterior(family: PosteriorFamily, shape: float | None) -> None:
     model = _model(family, shape)
@@ -145,7 +154,7 @@ def test_executed_additional_posterior(family: PosteriorFamily, shape: float | N
     assert isclose(model.log_likelihood(theta), log(like), rel_tol=0, abs_tol=2e-12)
     coarse, cvar = _reference(family, shape, 10, 101)
     refined, rvar = _reference(family, shape, 12, 161)
-    run = execute_additional_posterior(model, sampling=SAMPLING)
+    run = sample_additional_case(family, shape, SAMPLING)
     particles = run.particles
     evidence = (
         fsum(

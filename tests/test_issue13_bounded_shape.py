@@ -23,8 +23,8 @@ from ffa_methods import __version__
 from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.shape_posterior import ExecutedShapePosterior, execute_shape_posterior
-from tests.test_wp06_shape_reference import shape_reference, synthetic_shape_model
+from ffa_methods.shape_posterior import ExecutedShapePosterior
+from tests.test_wp06_shape_reference import sample_shape_case, shape_reference, synthetic_shape_model
 
 Array = NDArray[np.float64]
 P = 0.9
@@ -381,10 +381,10 @@ def _stream(case: Case, seed: int, reference: Reference, metrics: dict[str, Metr
     checks: dict[str, Check] = {}
     try:
         model = synthetic_shape_model(case.family, case.bounds)
-        run = execute_shape_posterior(
-            model,
-            gamma=1.0,
-            sampling=ExplicitSamplingControls(
+        run = sample_shape_case(
+            case.family,
+            case.bounds,
+            ExplicitSamplingControls(
                 draw_count=DRAWS, random_seed=seed, minimum_effective_size=300, maximum_single_weight=0.03
             ),
         )

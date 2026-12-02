@@ -18,11 +18,14 @@ from numpy.typing import NDArray
 from scipy.optimize import brentq
 
 from ffa_methods import __version__
-from ffa_methods.additional_posterior import execute_additional_posterior
 from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
-from tests.test_wp06_additional_posterior import _model, _reference  # pyright: ignore[reportPrivateUsage]
+from tests.test_wp06_additional_posterior import (
+    _model,  # pyright: ignore[reportPrivateUsage]
+    _reference,  # pyright: ignore[reportPrivateUsage]
+    sample_additional_case,
+)
 
 Array = NDArray[np.float64]
 DRAWS = 1600
@@ -427,9 +430,10 @@ def _stream(case: Case, seed: int, ref: Reference, metrics: dict[str, Metric]) -
     checks: dict[str, Check] = {}
     try:
         model = _model(case.family, case.shape)
-        run = execute_additional_posterior(
-            model,
-            sampling=ExplicitSamplingControls(
+        run = sample_additional_case(
+            case.family,
+            case.shape,
+            ExplicitSamplingControls(
                 draw_count=DRAWS, random_seed=seed, minimum_effective_size=300, maximum_single_weight=0.03
             ),
         )
