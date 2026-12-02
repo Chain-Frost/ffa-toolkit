@@ -295,7 +295,7 @@ def posterior_moments(particles: ImportanceParticles) -> PosteriorMoments:
     """Weighted covariance uses posterior-population (not unbiased sample) units."""
     weights = np.asarray(particles.weights, dtype=np.float64)
     draws = np.asarray(particles.draws, dtype=np.float64)
-    means = np.asarray([_weighted_expectation(weights, column) for column in draws.T], dtype=np.float64)
+    means = np.asarray([weighted_expectation(weights, column) for column in draws.T], dtype=np.float64)
     if not np.all(np.isfinite(means)):
         msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
         raise ValueError(msg)
@@ -402,7 +402,9 @@ def _widen_bracket(bound: float, score: Callable[[float], float], *, upper: bool
         value = score(adjacent)
         if (value >= 0) == upper:
             return adjacent, value
-    step = max(abs(bound) * 1e-12, float_info.min)
+    # An absolute discharge-scale floor escapes rounded CDF plateaus at zero.
+    # The adjacent-float trial above retains an inexpensive exact crossing.
+    step = max(abs(bound), 1.0) * 1e-12
     for _ in range(32):
         candidate = bound + step if upper else bound - step
         if not isfinite(candidate):
@@ -518,37 +520,43 @@ def _solve_mixture_bracket(low: float, high: float, score: Callable[[float], flo
         raise ValueError(msg) from exc
 
 
-def _weighted_expectation(weights: FloatValues, values: FloatValues) -> float:
-    """Sum stored weights times values; never renormalize posterior weights."""
+def weighted_expectation(weights: FloatValues, values: FloatValues) -> float:
+    """Shared stored-weight reduction for ordinary outputs and audit replay.
+
+    Integrands bounded in magnitude by one use a fixed binary scale to
+    limit early underflow. In particular this is monotone for probabilities.
+    The general finite-value path uses the same supplied normalized weights,
+    without further normalization.
+    """
     w = np.asarray(weights, dtype=np.float64)
     x = np.asarray(values, dtype=np.float64)
     if w.shape != x.shape:
         msg = "weights and values must be equally sized"
         raise ValueError(msg)
-    # A fixed binary power rescales uniformly tiny integrands without an
-    # arbitrary-precision product engine. Mixed extreme scales are subject
-    # to ordinary float64 resolution limits.
     positive = w > 0
-    maximum = float(np.max(np.abs(x), where=positive, initial=0.0))
-    if 0 < maximum < 2.0**-512:
-        return ldexp(float(np.dot(w[positive], np.ldexp(x[positive], 512))), -512)
+    if np.max(np.abs(x), where=positive, initial=0.0) <= 1.0:
+        scaled = np.ldexp(x, 512, out=np.zeros_like(x), where=positive)
+        return ldexp(float(np.sum(w * scaled)), -512)
     return float(np.dot(w, x))
 
 
 def weighted_probability_mean(weights: FloatValues, probabilities: FloatValues) -> float:
-    """Nonnegative float64 reduction with a fixed scale to avoid early underflow."""
+    """Use the same float64 reduction as general expectations and audit replay."""
+    return weighted_expectation(weights, probabilities)
+
+
+def log10_quantiles(values: FloatValues, weights: FloatValues) -> FloatArray:
+    """Logarithms of finite positive-mass quantiles; zero mass contributes zero."""
+    x = np.asarray(values, dtype=np.float64)
     w = np.asarray(weights, dtype=np.float64)
-    p = np.asarray(probabilities, dtype=np.float64)
-    if w.shape != p.shape:
-        msg = "weights and probabilities must be equally sized"
-        raise ValueError(msg)
-    # The fixed scale is independent of the component probabilities, so a
-    # tiny contribution appearing cannot switch the entire reduction method.
-    return ldexp(float(np.sum(w * np.ldexp(p, 512))), -512)
+    return np.log10(x, out=np.zeros_like(x), where=w > 0)
 
 
-def _log_standard_deviation(weights: FloatArray, values: FloatArray, mean: float) -> float:
-    return float(norm(np.sqrt(weights) * (values - mean)))
+def weighted_standard_deviation(weights: FloatValues, values: FloatValues, mean: float) -> float:
+    """Population SD about the same reported weighted mean, using a scaled norm."""
+    w = np.asarray(weights, dtype=np.float64)
+    x = np.asarray(values, dtype=np.float64)
+    return float(norm(np.sqrt(w) * (x - mean)))
 
 
 def quantile_outputs(
@@ -581,13 +589,13 @@ def quantile_outputs(
     if nonpositive or log_undefined_reason:
         mean_log = sd_log = None
     else:
-        log_quantiles = np.log10(quantiles, out=np.zeros_like(quantiles), where=weights > 0)
-        mean_log = _weighted_expectation(weights, log_quantiles)
-        sd_log = _log_standard_deviation(weights, log_quantiles, mean_log)
+        log_quantiles = log10_quantiles(quantiles, weights)
+        mean_log = weighted_expectation(weights, log_quantiles)
+        sd_log = weighted_standard_deviation(weights, log_quantiles, mean_log)
     return QuantileOutputs(
         non_exceedance=non_exceedance,
         at_expected_parameters=at_expected,
-        mean_of_quantiles=_weighted_expectation(weights, quantiles) if mean_undefined_reason is None else None,
+        mean_of_quantiles=weighted_expectation(weights, quantiles) if mean_undefined_reason is None else None,
         median_of_quantiles=median,
         predictive_quantile=_invert_mixture(
             non_exceedance, kernels, weights, quantiles, direct_upper_tail=direct_upper_tail

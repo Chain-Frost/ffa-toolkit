@@ -38,15 +38,18 @@ SciPy's Euclidean norm evaluates the centered SD without squaring tiny residuals
 correlation uses normalized centered columns and is undefined for zero SD. Zero-weight draws
 are excluded from covariance. Raw and log-quantile moment-existence decisions are unchanged.
 
-Direct expected F and AEP use the component CDF and SF separately. A fixed binary scaling of
-probability integrands reduces premature product underflow; uniformly tiny raw integrands
-use a similar scaling. These are ordinary float64 reductions, not exact-product or correctly
+Direct expected F and AEP use the component CDF and SF separately. The common weighted
+expectation uses a fixed binary scaling for integrands bounded in magnitude by one,
+reducing premature product underflow; general finite values use NumPy dot products.
+Retained fixed-budget audit replay uses the same weighted reduction and the same reported
+log10 integrands and centered SD; independent analytic references and refusal gates remain. These are ordinary float64 reductions, not exact-product or correctly
 rounded reference calculations. A positive quantity below float64 resolution may still round
 to zero; cancellation and highly mixed extreme scales have no universal accuracy guarantee.
 An infinite reciprocal of a rounded zero AEP does not establish structural support zero.
 
 The predictive inverse uses SciPy's Brent root solver on the selected mixture tail. Component
-quantiles provide the bracket, with bounded widening for PPF roundoff. The reached side is
+quantiles provide the bracket, with bounded widening for PPF roundoff, including an absolute
+step floor of 1e-12 discharge units to escape near-zero rounding plateaus. The reached side is
 retained at jumps and plateaus, including the zero atom; widely separated positive brackets are
 solved in log-discharge. The engineering tolerance is relative discharge resolution (1e-12
 in ordinary discharge space; 1e-12 absolute in log-discharge with the library relative floor),
