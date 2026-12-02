@@ -10,7 +10,9 @@ Missing cells, reported zeroes, unknown native flags, excluded observations, his
 
 ## Mathematical coordinates and estimator
 
-For sorted exact annual peaks `q(1) <= ... <= q(n)`, define sample LH moments from unbiased combinations of order statistics on subsets of `H+r` data (`r=1,2,3,4`; `H=0` yields ordinary L moments). The production estimator accumulates adjacent data spacings with exact combinatorial counts, preserving meaningful zero and one-ULP dispersion. It fits the first three sample moments to the corresponding GEV population LH moments (ARR Book 3, Table 3.2.4; equations 3.2.64–3.2.77; Wang 1997).
+For sorted exact annual peaks `q(1) <= ... <= q(n)`, define sample LH moments from unbiased combinations of order statistics on subsets of `H+r` data (`r=1,2,3,4`; `H=0` yields ordinary L moments). For H=0, the production estimator uses `scipy.stats.lmoment(standardize=False)` after centering and scaling the sample, preserving the raw moment definitions. For H>0 it retains Wang's adjacent-spacing formula with integer combinatorial counts. It fits the first three sample moments using `scipy.optimize.brentq` to invert the population LH-skew ratio, keeping the corresponding GEV population LH moments (ARR Book 3, Table 3.2.4; equations 3.2.64–3.2.77; Wang 1997).
+
+The numerical backend is versioned as `arr-wang-gev-fixed-h/2` (selected-H `wang-direct-lh-selected-h/2`); the result settings record the sample-moment and shape-inversion backends and SciPy version. Input schema and model are unchanged. See `docs/work/lmoment-library-assessment.md` for independent comparison evidence.
 
 The explicitly documented `k` convention is
 

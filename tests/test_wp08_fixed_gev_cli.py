@@ -61,7 +61,7 @@ def test_fixed_h_file_to_fit_report_has_independent_quantile_and_source_custody(
     doc = cast(dict[str, object], json.loads(files["results.json"].read_text(encoding="utf-8")))
     provenance = cast(dict[str, object], doc["provenance"])
     assert provenance["method_id"] == "lh-moments-gev"
-    assert provenance["method_version"] == "arr-wang-gev-fixed-h/1"
+    assert provenance["method_version"] == "arr-wang-gev-fixed-h/2"
     assert provenance["input_sha256"] == sha256(ams.read_bytes()).hexdigest()
     assert provenance["settings_sha256"] == sha256(settings.read_bytes()).hexdigest()
     assert provenance["reference_evidence_status"] == "observed_artifact"

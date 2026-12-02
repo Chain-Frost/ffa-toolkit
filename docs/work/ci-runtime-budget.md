@@ -59,3 +59,119 @@ distribution and installed checks on the actual candidate; remove the correspond
 selector entries and confirm no lost test IDs. If the full job still exceeds the
 budget, obtain explicit owner approval of any enduring separate qualification schedule.
 Do not close #116 merely because the shortened routine run passes.
+
+## GP certificate retirement (2 December 2026)
+
+The intermediate #104 source preserved the #107 two-node extension (29 exclusions) and its
+15-case targeted Windows evidence in #126. The first library-first simplification removes the
+unreleased GP certificate implementation and its dedicated certificate tests; the two associated
+selector entries are removed together. This restores the original 27 exact deferrals rather than
+silently accepting stale IDs. The retired tests remain in commit `0ed5aa05f4f6e9f5d040c3c07a098d8dbdb8f60d` and source PRs
+#93/#107/#112; retain the independent ordinary GP comparator, endpoint and refusal regressions.
+No other test deferral, required check or workflow timeout is changed. Qualification of the
+remaining ordinary numerical methods and restoration under #116 remain required.
+
+## Lognormal reference engine retirement (2 December 2026)
+
+Assignment A removes the ten certificate-only exclusions below together with their
+retired implementation tests. Historical test identities, inputs and reviewed
+evidence remain at #129 source head `468a2d7dcc0287cf8a6f6afa67e371631575d722`.
+This is removal of withdrawn functionality, not a new deferral or a claim that
+ordinary #13 comparator qualification has passed. All 17 independent comparator
+case exclusions remain unchanged; the routine selector still fails on stale IDs.
+The independent conjugate audit, mixed-censor quadrature, ordinary reflection and single-censor Beta-law output
+checks remain in the routine suite.
+
+- `tests/test_estimated_scale_reference.py::test_centered_log_moments_against_independent_correlated_quadrature`
+- `tests/test_estimated_scale_reference.py::test_estimated_design_endpoints_against_correlated_reference`
+- `tests/test_estimated_scale_reference.py::test_estimated_predictive_endpoints_against_correlated_reference`
+- `tests/test_wp06_bound_censor_reference.py::test_fixed_budget_censored_audit_uses_complete_reference_enclosures`
+- `tests/test_wp06_bound_censor_reference.py::test_fixed_scale_full_route_scalar_moments_against_analytic_reference`
+- `tests/test_wp06_bound_censor_reference.py::test_fixed_scale_inverse_independent_endpoint_checks`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_design_inverse_strict_reference_and_replicate_brackets`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_predictive_inverse_strict_reference_and_replicate_brackets`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_scale_finite_lower_design_mean_fixed_budget`
+
+## Restore all surviving independent comparator tests (2 December 2026)
+
+The numerical repair parent #104 at `c4dd2041623ca881466716abb6e3b69780496e74`, tree
+`4f8fe0b96ba15555ec9d0e36cfd3ab0cea8f8350`, is qualified on its exact source.
+[Routine 46791038102](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46791038102)
+passed 1,347 tests in 116.95 s and all static, packaging and installed checks.
+[Separate scientific qualification 46791354613](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46791354613)
+passed all 17 surviving comparator tests in 281.61 s. Their original case, seed,
+reference and acceptance criteria are unchanged. These separate runner timings
+suggest that the full retained suite can fit the existing 15-minute job budget;
+they are not a measured duration of a single all-test routine job.
+
+This focused CI-only candidate empties the temporary exact-node deferral manifest.
+The expected collection is 1,364 tests with no deselections. The normal protected
+check name, Windows CPython 3.11, 15-minute timeout, static checks, complete
+packaging/distribution and clean-wheel smoke are unchanged. The selector's
+stale-ID and nonempty-suite checks remain in place; no production numerical code,
+test inputs, test acceptance criteria, workflow or branch protection is changed.
+Require a measured passing routine all-test job before acceptance. Keep #116
+open until the restoration is verified and integrated. The ten retired lognormal
+certificate cases and unreleased GP certificate cases remain historical scope
+retirements, not omitted surviving tests.
+
+## Reduce repeated fits and presentation-only work (2 December 2026)
+
+The restored full Windows suite passed 1,364 tests, zero exclusions in
+332.54 s (total job approximately 8m57s, run 46799819786). Frozen target
+reuse reduced the bounded-shape positive/negative LP3 test durations from
+75.70/51.81 s to 24.08/21.44 s (run 46866864653; different hosted runners).
+The successor full run [46868923716](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46868923716)
+passed all 1,364 tests in 340.51 s with all other quality steps successful.
+Live reference setup was below one second for every bounded-shape case;
+most remaining time was actual sampling, outputs and inverse comparisons.
+Do not infer a total CI speedup from these non-paired runner timings.
+
+WP06 and #13 use identical synthetic bounded-shape and additional-family
+models, 1,600 draws, seed 87, and identical sampling gates. Reuse the actual
+immutable sampled result within the pytest process using the two existing
+model helpers and the complete sampling controls as cache keys. Both
+independent sets of mathematical checks still run, as does the separate
+seed-51 stream; the deliberate GP zero-shape reproducibility replay still
+executes a fresh sampler. This is reuse of the same deterministic input and
+result, not a replacement of a scientific target with production output.
+
+Presentation-only Bayesian frequency tests use 72 draws, ESS>=2 and
+maximum weight 0.7, following the existing additional-family report test
+controls. Preserve every original report, row-identity, divergence, signed
+discharge, refusal and replay assertion. The fixed-scale conjugate audit
+presentation case retains its full original controls. Packaged examples,
+actual independent reference tests and their fixed draws, both seeds,
+acceptance thresholds and CI selection remain unchanged. The example
+smoke workflow remains unchanged. Record measured acceptance against #104
+itself; do not open another validation PR. A broader reduction of the
+original two-seed scientific comparator requirement should be explicit,
+not hidden inside changes to tolerances or test selection.
+
+## Routine single-seed regression; retain full scientific qualification
+
+Owner direction following the completed runtime reassessment: routine CI should
+not repeat every original multi-seed qualification campaign. The shared actual
+posterior and presentation-only reductions passed the complete two-seed Windows
+suite [46874153311](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46874153311)
+at `24de9fdf39ce40aa3883e204f724974bda857d0e`: 1,364 passed, zero exclusions, pytest 307.95 s, all static,
+package and installed checks passed, exact-head review clear. This is retained
+full-scope evidence, not a timing claim for the next candidate.
+
+All 17 original #13 comparator cases remain collected. The routine runner now
+passes `--routine-comparators` to pytest; a small shared fixture selects seed 87,
+the existing WP06 regression seed, so matching cases can reuse the same actual
+posterior. The default `python -m pytest`, including existing manual and release
+qualification, retains both original seeds (51 and 87). All original draw
+counts, cases, support/ESS/weight gates, independent reference values, influence
+coefficients, inverse probability checks and numerical tolerances are unchanged.
+The explicit nonpass evidence control still runs seed 51; intentional repeatability
+checks remain unchanged. Each comparator receipt records the actual seeds and
+routine/full mode. No new exclusions, production algorithm changes, fixtures
+rewritten, dependencies, workflow or branch-protection changes. Do not infer
+fresh two-seed qualification from a single-seed routine result. Execute applicable
+full comparators for substantive inference or mathematical-contract changes and
+before release, and retain earlier full-scope evidence with its exact source.
+This is the owner-authorized successor policy to the historical temporary
+exclusion and later restoration records above, not permanent test deselection.

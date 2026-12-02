@@ -8,7 +8,14 @@
 
 Invalid parameters and NaN inputs raise `ValueError`. Impossible exact observations have `logpdf=-inf`. Predictions below or above a valid component's support remain mathematically valid with F=0/1 and S=1/0, even when averaging probabilities over posterior components. No GEV/Gumbel distribution is silently truncated at zero.
 
-SciPy primitives implement Gumbel, GEV, GP and normal. LP3 uses a gamma-transform Pearson III representation with log-domain incomplete-gamma series/continued-fraction fallback when SciPy's log-tail underflows, and with overflow-safe gamma coordinate arithmetic: the default SciPy Pearson III inverse survival lost precision in rare tails for some skew values during local tests. The *lower* series now has a decreasing-term remainder bound and an adaptive, finite iteration budget; near its large-shape mode the logarithmic prefactor uses the Stirling/deviance form to avoid subtracting enormous nearly equal terms. The exact zero-skew limit is normal; for |skew| below 1.6e-5 the numerical implementation uses a normal approximation to avoid catastrophic cancellation in the gamma density (a numerical rule, **not** a claimed legacy inference rule). This approximation is accurate at regular quantiles but **not** uniformly accurate in extremely deep log tails: immediately below the switch, the normal and exact-gamma log CDF at ln(q)=-40 can differ by about 0.17. Rare upper tails must use inverse survival directly; `ppf(1-p)` is not reliable when 1-p rounds to one. Finite endpoints and logarithmic tails beyond floating-point representability remain limited by binary64.
+SciPy primitives implement Gumbel, GEV, GP and normal. LP3 uses a reflected gamma transform because
+the direct SciPy Pearson III inverse survival has a demonstrated negative-skew rare-tail failure.
+Ordinary gamma densities, CDF/SF and inverses use SciPy. For a documented finite large-shape lower-tail
+error or log-tail underflow, SciPy QUADPACK integrates the factored endpoint identity documented below.
+The stable large-shape density prefactor remains a narrow workaround for demonstrated cancellation.
+The existing normal approximation for |skew| below 1.6e-5 is unchanged (not a legacy inference rule);
+it is not uniformly accurate in extremely deep tails. Rare exceedance quantiles use inverse survival
+directly. No new statistical law or numerical certification is introduced.
 
 For GEV right-tail log survival, write the CDF as `exp(-u)` with
 `log(u) = -log1p(xi*z)/xi` and `z = (q-mu)/scale`. At zero shape
@@ -18,6 +25,28 @@ Returning `log(u)` directly preserves the right-censor likelihood
 when survival would underflow or become subnormal in probability
 space. This calculation still requires representable standardization
 and support arithmetic. [ARR Book 3](references.md)
+
+### Lognormal scalar coordinates
+
+For positive Q and R, the standardized value is `(ln(Q/R) - mu) / exp(eta)` in natural-log
+coordinates. When Q and R are within a factor of two, their stored float64 difference is exact
+and `log1p((Q-R)/R)` avoids cancellation. Otherwise use the log of the ratio, or separate
+logarithms when the ratio overflows or underflows. Direct CDF/SF and log tails use opposite signed
+SciPy `ndtr` and `log_ndtr` arguments; the existing subnormal probability recovery remains.
+Exact positive observations retain the discharge-density Jacobian `-ln(Q)`.
+
+A conditional inverse uses SciPy `ndtri(p)` (negative score for inverse survival), then
+`R exp(mu + exp(eta) z)`; a zero score/mean preserves R and an extreme exponent is split into
+normal finite factors to avoid premature overflow or underflow. This preserves the demonstrated
+representable subnormal median. Central cancellation with log-ratio resolution above one
+millionth of the SD, subnormal SD, or a finite inverse with scaled-score resolution above
+one millionth in log discharge are explicitly refused; these are conservative numerical
+screening rules, not statistical accuracy tolerances or universal error bounds. No claim of
+correct rounding is made for all floating-point inputs. Historical exact-input evidence and
+the original held #111 implementation remain in the [scalar correction record](https://github.com/Chain-Frost/ffa-toolkit/issues/96).
+The lognormal definition follows [NIST](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3669.htm).
+The old Decimal Normal score function is temporarily retained solely for the held opt-in
+reference engine's callers, not ordinary distribution calculations; Assignment A removes them.
 
 ## Coordinates, support and sign conventions
 
@@ -42,6 +71,16 @@ LogCoordinates defines Y = log_base(Q/reference), and `log_sd=ln(sd(Y))`: the **
 - **GP:** `S(q)=[1+xi*(q-location)/sd]^(-1/xi)`, with exponential limit at xi=0. [SciPy GP](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.genpareto.html).
 
 ## LP3 rare-tail numerical justification and independent checks
+
+**Library-first disposition:** The historical series, continued fraction and fixed 16-node
+Laguerre rule described below are preserved as evidence, not the current implementation.
+The current fallback uses SciPy `integrate.quad` on the same independently derived endpoint
+integrals, with absolute/relative integration targets of 1e-12 and explicit refusal of
+nonfinite or unresolved results. Its error estimate is not a rigorous enclosure. The stable
+large-shape prefactor and small-skew finite-tail trigger remain because the independent
+counterexamples below establish material library failures. The ordinary gamma density uses
+SciPy outside the large-shape near-mode cancellation region. Original independent LP3
+regressions and their tolerances remain unchanged.
 
 For gamma shape `a=4/gÂ²` and argument `x>0`, the fallback computes `log P(a,x)` or `log Q(a,x)`, the regularized lower/upper incomplete gamma tails. The lower-series correction is
 

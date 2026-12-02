@@ -11,7 +11,7 @@ fixed- and bounded estimated-shape GEV/LP3, Gumbel and fixed-location/fixed-shap
 Bounded fixed-scale classified historical/grouped exposure and joint shared-rating lognormal are
 installed; the latter refuses plots. Optional frequency reports cover admitted consecutive exact
 positive annual maxima, completed bootstrap intervals and classified single-threshold exposure.
-Opt-in bounded systematic lognormal precision controls and inverse endpoints are installed.
+Ordinary lognormal fits and the legacy fixed_budget diagnostics remain installed. In the held numerical repair, versioned deterministic certificate settings are withdrawn explicitly; see #5.
 
 Accepted integration #70: `b3309893ac728feeaf2f757205607957ab528f4b`, tree `1439fb75bb3c85cd87aa51d8e4489dbcb6da2b1f`; [post-merge CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46423929967) passed all three lanes. Performance #83 subsequently integrated #82 at `163ca0604cb1473a5cda13c41b93cb4e52712ab4`, tree `8e959fed77ad67ea5905cf8e5b2de7f6ac169759`; [combined review and endpoint qualification](https://github.com/Chain-Frost/ffa-toolkit/pull/83#issuecomment-7292511158) passed 1,346 tests on Ubuntu 3.11 and Windows 3.14. [Post-merge main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46517820887) was in progress at this checkpoint; see #1 for subsequent disposition.
 This is not final delivery or native qualification.
@@ -19,8 +19,8 @@ This is not final delivery or native qualification.
 ## Remaining software requirements
 
 - Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
-- Extend the admitted quantity-specific precision to wider models and practical enclosures (#5);
-  adaptive stopping requires separately verified policy.
+- Simplify numerical components using maintained statistical libraries, verify practical output-specific
+  accuracy and representative end-to-end engineering runtime (#5); see [library-first numerical policy](work/library-first-numerics.md).
 - Admit free GP location/shape (#62), remaining family/parameter combinations and supplied
   regional priors (#63/#8); extend historical/grouped exposure (#9) and joint rating (#10).
 - Extend historical/censored and other supported reports (#7); install explicit low-flow screening
@@ -60,16 +60,22 @@ historical evidence remains valid within its recorded scope and need not be repe
 Pinned development tool versions and strict typing configuration are in `pyproject.toml`; Ruff uses
 120 columns. Run focused tests during development and the complete applicable contract before review.
 Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
-limit. The owner temporarily deferred expensive scientific qualification cases in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116).
-Run `python -m scripts.ci_tests` for the identical routine test selection: only explicit collected test
-IDs are deselected; every unlisted or newly added test remains enabled. The full suite remains the
-default for `python -m pytest`, the manual Python quality workflow and release preparation (one
-Windows Python 3.11 job each, extended timeout). Draft PRs skip automatic jobs; reviewed
+limit. The temporary scientific qualification deferrals in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116)
+have been restored. Run `python -m scripts.ci_tests` for the identical routine selection: the exact-node
+manifest is empty, so every collected test runs. Routine CI passes `--routine-comparators`, selecting
+seed 87 for the 17 existing issue #13 synthetic comparator cases (all other test controls unchanged).
+A normal `python -m pytest` invocation runs both original seeds, 51 and 87, for those cases.
+The existing manual Python quality and release-preparation workflows use that full suite.
+Re-run applicable full comparators for substantive inference or mathematical-contract changes;
+reconstruct the independent frozen references only when the oracle, case or relevant numerical
+library changes or a discrepancy requires investigation. Any future exclusions or changes to
+scientific criteria require explicit owner approval. Record results on the owning PR, not a separate
+validation PR. Draft PRs skip automatic jobs; reviewed
 documentation-only PRs retain the existing preflight-only path. Lint, formatting, strict typing,
 packaging, distribution and clean installed-wheel checks remain required. Routine green status does
-not establish full scientific qualification. Record deferred evidence for affected methods; run the
-applicable extended checks before claiming their qualification or releasing. See the
-[temporary CI budget record](work/ci-runtime-budget.md) for the restoration criteria. The required protected-main check is
+not establish fresh full multi-seed scientific qualification. Record the actual comparator mode and
+completed evidence; run applicable full checks before claiming their qualification or releasing. See
+the [CI runtime and regression policy record](work/ci-runtime-budget.md). The required protected-main check is
 `Quality (windows-latest, Python 3.11)` after the owner completes the status-check migration from
 `Quality (ubuntu-latest, Python 3.11)`. Preserve the remaining protection settings.
 A build or green workflow does not authorize a release or publication.
