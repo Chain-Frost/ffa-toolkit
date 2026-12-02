@@ -35,11 +35,11 @@ exact stored physical tuple across draw validation and the two
 densities. It does not substitute the initial latent random draws,
 alter the RNG stream, or persist between fits.
 
-FFA2-B interface agreed on #5: inherited prepared_likelihood initialized
-in ClassifiedFamilySource.validate_source(); bounded-shape log_likelihood
-will use prepared_likelihood.log_value(self.kernel(values)) after B's
-dependency is available. B does not edit shape_posterior.py. This PR
-does not yet claim the prepared-likelihood combined acceptance.
+FFA2-B #147 head `332ce1b686568f512a68a6d7a7bfb7e44d495a83` synchronized by a
+real two-parent commit, then A-owned shape hook uses the inherited
+prepared_likelihood.log_value(self.kernel(values)). No B file edited;
+PR #148 targets #147's branch for a scoped diff. Combined acceptance
+remains pending the applicable tests, review and exact integrated tree.
 
 Pending Windows CPython 3.11 routine gate, full applicable independent
 two-seed scientific comparators, installed paired GEV/LP3 comparisons,

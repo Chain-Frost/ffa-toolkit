@@ -1,12 +1,12 @@
 """Independent hand-calculated tests for the conditional continuous likelihood."""
 
-from math import comb, erfc, exp, log, pi, sqrt
+from math import comb, erfc, exp, fsum, log, pi, sqrt
 from statistics import NormalDist
 
 import pytest
 
 from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, log_likelihood
+from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, log_likelihood, prepare_likelihood
 from tests.analytic_kernels import ExponentialKernel
 from tests.numeric_assertions import near
 
@@ -279,6 +279,8 @@ def test_exposure_ambiguity_is_not_silently_counted(
     rows: tuple[AnnualObservation, ...], groups: tuple[CensorGroup, ...], periods: tuple[HistoricalPeriod, ...]
 ) -> None:
     with pytest.raises(LikelihoodEvidenceError):
+        prepare_likelihood(series(*rows, groups=groups), historical_periods=periods)
+    with pytest.raises(LikelihoodEvidenceError):
         log_likelihood(ExponentialKernel(), series(*rows, groups=groups), historical_periods=periods)
 
 
@@ -328,3 +330,98 @@ def test_interval_with_equal_endpoints_is_zero_probability() -> None:
         upper_bound=3,
     )
     assert log_likelihood(ExponentialKernel(), series(row)).log_value == float("-inf")
+
+
+def test_prepared_mixed_exposure_ledger_and_numerical_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = (
+        exact(2003, 2.0),
+        AnnualObservation(
+            year=2000, exposure=ExposureKind.SYSTEMATIC, kind=ObservationKind.LEFT_CENSORED, upper_bound=1.0
+        ),
+        AnnualObservation(
+            year=2001, exposure=ExposureKind.SYSTEMATIC, kind=ObservationKind.RIGHT_CENSORED, lower_bound=3.0
+        ),
+        AnnualObservation(
+            year=2002,
+            exposure=ExposureKind.SYSTEMATIC,
+            kind=ObservationKind.INTERVAL_CENSORED,
+            lower_bound=1.0,
+            upper_bound=2.0,
+        ),
+        AnnualObservation(year=2004, kind=ObservationKind.MISSING, exposure=ExposureKind.UNRESOLVED),
+        AnnualObservation(year=2005, kind=ObservationKind.EXCLUDED, exposure=ExposureKind.SYSTEMATIC, value=0.0),
+    )
+    group = CensorGroup(
+        threshold=log(2),
+        exposure=ExposureKind.HISTORICAL,
+        count_above=2,
+        count_at_or_below=8,
+        start_year=1890,
+        end_year=1899,
+    )
+    period = HistoricalPeriod(
+        start_year=1900,
+        end_year=1903,
+        threshold=1.0,
+        known_exceedances=((1900, 2.0),),
+        unmeasured_exceedances=1,
+    )
+    evidence = series(*rows, groups=(group,))
+    prepared = prepare_likelihood(evidence, historical_periods=(period,))
+    kernel = ExponentialKernel()
+    result = prepared.evaluate(kernel)
+    expected = (
+        -2.0,
+        log(1 - exp(-1)),
+        -3.0,
+        log(exp(-1) - exp(-2)),
+        0.0,
+        0.0,
+        log(comb(10, 2) / 2**10),
+        -2 + log(3) - 1 + 2 * log(1 - exp(-1)),
+    )
+    assert prepared.intervals == ((1890, 1899), (1900, 1903), *((year, year) for year in range(2000, 2006)))
+    assert tuple(term.source for term in result.terms) == (
+        "annual:2003:exact",
+        "annual:2000:left_censored",
+        "annual:2001:right_censored",
+        "annual:2002:interval_censored",
+        "annual:2004:missing",
+        "annual:2005:excluded",
+        "group:0",
+        "historical:0",
+    )
+    assert tuple(term.included for term in result.terms) == (True, True, True, True, False, False, True, True)
+    for term, reference in zip(result.terms, expected, strict=True):
+        assert near(term.log_value, reference, abs_tol=1e-12)
+    assert near(result.log_value, fsum(expected), abs_tol=1e-12)
+    assert result == log_likelihood(kernel, evidence, historical_periods=(period,))
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("repeated evaluation must not prepare data or allocate ledger records")
+
+    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.lgamma", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodResult", unexpected)
+    for _ in range(3):
+        assert prepared.log_value(kernel) == result.log_value
+
+
+@pytest.mark.parametrize("value", [float("-inf"), float("inf"), float("nan")])
+def test_prepared_invalid_density_distinguished_from_support(value: float) -> None:
+    class DensityKernel(ExponentialKernel):
+        def logpdf(self, discharge: float) -> float:
+            del discharge
+            return value
+
+    prepared = prepare_likelihood(series(exact(2000, 1.0)))
+    kernel = DensityKernel()
+    if value == float("-inf"):
+        assert prepared.log_value(kernel) == value
+        assert prepared.evaluate(kernel).log_value == value
+    else:
+        with pytest.raises(ValueError, match="invalid likelihood values"):
+            prepared.log_value(kernel)
+        with pytest.raises(ValueError, match="invalid likelihood values"):
+            prepared.evaluate(kernel)

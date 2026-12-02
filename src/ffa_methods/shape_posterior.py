@@ -33,7 +33,6 @@ from ffa_methods.importance_sampling import (
     ExplicitSamplingControls,
     independent_importance_sample,
 )
-from ffa_methods.likelihood import log_likelihood
 from ffa_methods.lognormal_coordinates import log_ratio
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 
@@ -257,7 +256,7 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
         return _ShapeKernel(LogPearsonIII(LogCoordinates(mu, eta, reference_discharge=self.reference_discharge), s))
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return log_likelihood(self.kernel(values), self.series).log_value
+        return self.prepared_likelihood.log_value(self.kernel(values))
 
     def raw_mean_undefined_reason(self, p: float) -> str | None:
         if not 0 < p < 1:

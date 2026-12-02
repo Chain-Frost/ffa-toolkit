@@ -1,0 +1,15 @@
+# FFA2-B — Prepare classified likelihood data once
+
+Refs #5, #9, #13. Base: `0dc2019cb76afe60fa0383a36201f08e00df08dc` (main after actual #104 squash merge). Initial implementation used #104 head `60b5deac3a57ccf467b34fca88495f86bc17590d`; its tree `19acb7caf70ea4039fea44481ed11621dbdf674b` exactly matches this main. The unpublished assignment branch was rebased before opening the PR. No changes to the inference algorithm, priors, sampling controls, source/settings identity, distribution kernels, or interval quadrature.
+
+## Caller and contract review
+
+The fixed/estimated lognormal, fixed/estimated-scale GEV/LP3, Gumbel/fixed-location GP and classified exposure bindings previously consumed only the scalar from a newly allocated ledger at every likelihood call (including curvature/proposal evaluation). The preparation boundary now validates disjoint intervals and classified records once during binding. The existing more restrictive model/source checks still apply. The immutable prepared object retains ledger order, precomputed binomial multiplicities and the fixed data required by each contribution. Both scalar and ledger paths share the same contribution code and invalid-value checks. Missing/excluded terms remain zero and explicitly excluded; exact year-labelled historical densities are unconditional, and the exchangeable counts cover only the remaining years. Direct tails, narrow-interval behaviour, support and explicit failures are unchanged.
+
+`log_likelihood` remains a one-off convenience for ledger consumers. `likelihood_integration.py`, rating-error marginalization and RNG are unchanged. `ClassifiedFamilySource.validate_source()` initializes `prepared_likelihood` for derived bindings; FFA2-A owns the shape model hookup (`self.prepared_likelihood.log_value(self.kernel(values))`). No shape source changes in this PR. Existing #89 and remaining family PRs must preserve their specific admission constraints when integrating.
+
+## Validation
+
+Pending Windows CPython 3.11 focused checks, normal quality gate, independent review, and paired installed timings. Existing independent likelihood and posterior fixtures remain unchanged; focused tests compare all ledger values and labels against hand-calculated mixed evidence and prove that repeated numerical evaluations do not repeat exposure validation, multiplicity evaluation or ledger allocation. No runtime or native compatibility claim until measured.
+
+Paired profiling: use the exact base and PR head in separate clean installed environments on the same Windows host with identical pinned dependencies, source/settings bytes and seeds. Measure preparation alone, repeated scalar likelihood and paired complete installed fit/report timings (exact/censored lognormal, fixed/estimated family, Gumbel/GP and classified exposure); record median timings, workload sizes, source/settings hashes, likelihood and report differences, and environment. Coordinate bounded-shape evidence with A after hookup. Do not introduce a validation-only PR or change CI selection/criteria. Evaluate the coalesced-interval fallback only as a separate follow-up after this refactor is verified.
