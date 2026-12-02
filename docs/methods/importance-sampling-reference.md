@@ -299,15 +299,16 @@ An estimated log-SD with the full untruncated Gaussian prior has a
 divergent upper-design-quantile mean (non-exceedance level greater than
 one half); the audit marks that population expectation undefined, not
 a finite numerical estimate. Censored known-scale and other estimated-
-scale precision routes remain indeterminate in this component, pending
-their own mathematical admission. The audit is not yet wired to the
-installed Bayesian workflow. See the
+scale precision routes remain indeterminate in this component. The reflected
+reference admission and all versioned deterministic certificate routes have
+been withdrawn. The retained exact-record audit is wired to the installed
+workflow as fixed_budget; ordinary censored and estimated-scale fits use
+explicit not_assessed, with ordinary weight diagnostics retained. See the
 [precision specification](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/wp06-output-precision.md)
 for the mathematical contract and limitations.
 
-Broader family and observation binding, remaining output-specific numerical
-precision and installed Bayesian fitting remain outstanding (Toolkit
-issues #5, #6, #8 and #9). Native settings-matched comparisons remain
+Broader family and observation binding and practical output-specific numerical
+verification remain outstanding (Toolkit issues #5, #8 and #9). Native settings-matched comparisons remain
 separate external qualification. No native runs, new dependencies or
 third-party code/data are introduced. Sustainable Use License 1.0 is
 unchanged.

@@ -6,9 +6,6 @@ import pytest
 # Remove individual entries after reviewed reinstatement; never broaden to file/pattern exclusions.
 DEFERRED_NODEIDS = frozenset(
     {
-        "tests/test_estimated_scale_reference.py::test_centered_log_moments_against_independent_correlated_quadrature",
-        "tests/test_estimated_scale_reference.py::test_estimated_design_endpoints_against_correlated_reference",
-        "tests/test_estimated_scale_reference.py::test_estimated_predictive_endpoints_against_correlated_reference",
         "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-negative]",
         "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-positive]",
         "tests/test_issue13_additional_family.py::test_issue13_additional_family[gp-zero]",
@@ -26,13 +23,6 @@ DEFERRED_NODEIDS = frozenset(
         "tests/test_issue13_posterior_comparator.py::test_matched_posterior[ln-exact]",
         "tests/test_issue13_posterior_comparator.py::test_matched_posterior[lp3-negative]",
         "tests/test_issue13_posterior_comparator.py::test_matched_posterior[lp3-positive]",
-        "tests/test_wp06_bound_censor_reference.py::test_fixed_budget_censored_audit_uses_complete_reference_enclosures",
-        "tests/test_wp06_bound_censor_reference.py::test_fixed_scale_full_route_scalar_moments_against_analytic_reference",
-        "tests/test_wp06_bound_censor_reference.py::test_fixed_scale_inverse_independent_endpoint_checks",
-        "tests/test_wp06_estimated_scale_audit.py::test_estimated_design_inverse_strict_reference_and_replicate_brackets",
-        "tests/test_wp06_estimated_scale_audit.py::test_estimated_predictive_inverse_strict_reference_and_replicate_brackets",
-        "tests/test_wp06_estimated_scale_audit.py::test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance",
-        "tests/test_wp06_estimated_scale_audit.py::test_estimated_scale_finite_lower_design_mean_fixed_budget",
     }
 )
 
