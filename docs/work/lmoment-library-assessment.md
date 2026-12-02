@@ -5,7 +5,7 @@ Refs [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5#issuecomment-73303
 Inspection 2 December 2026; held parent 0a4150f21dfae79f34d06e5b97f330c95f96ca65. This is a dependency and method assessment,
 not a change to the ordinary estimator, shifted LH, bootstrap, low-flow statistics or installed package.
 
-## Decision: retain the existing published estimator implementations
+## Initial decision (superseded in part by the follow-up below): retain the existing published estimator implementations
 
 Do not add a dependency at this time. `lmo` is a plausible permissively licensed sample L-moment
 library, but its released package cannot coexist with our current normal development requirements
@@ -128,3 +128,57 @@ semantics are more consequential than this saving for a single ordinary fit. Ret
 existing implementation and no new runtime dependency. A future dependency-admission
 proposal (e.g. for a proven high-volume bootstrap bottleneck) must address the resolver,
 support/estimator correctness and actual end-to-end benefits before adoption.
+
+
+## Follow-up: SciPy-first and independent inversion review (2 December 2026)
+
+Owner follow-up reopens the assessment. The earlier evaluation compared sample L-moment
+calculations only, not independent parameter inversion. It omitted the already available
+[`scipy.stats.lmoment`](https://docs.scipy.org/doc/scipy-1.16.3/reference/generated/scipy.stats.lmoment.html).
+The exact SciPy 1.16.3 tagged source implements unbiased probability-weighted sample
+L-moments; order 3 and above return ratios by default. Use `standardize=False` for the
+existing raw L-moment contract. It is a first-choice candidate requiring no new dependency.
+The 1.16.3 implementation uses weighted sums of order statistics, so ordinary centering
+and scaling must be assessed for offset/overflow cancellation; do not add a bespoke
+numerical rescue algorithm. Existing independent U-statistic, tied, small-dispersion,
+large-record, support and fitted-quantile checks remain the qualification basis.
+H>0 Wang shifted LH is distinct and is not replaced by this API.
+
+SciPy distribution `fit`/method MM do not implement L-moment fitting: the supported
+estimators are maximum likelihood, conventional product moments and (in stats.fit)
+maximum product spacing. Keep the specified L-moment equations; use the library's
+special functions and root solvers where exact family inversion is necessary.
+
+Established alternatives:
+- [Original IBM/Hosking LMOMENTS 3.04, StatLib distribution](https://lib.stat.cmu.edu/general/lmoments)
+  is directly accessible. The original bundle includes DISCLAIM.TXT with explicit
+  permission for use, copying, modification and distribution for any purpose subject to
+  preserving copyright and permission notice. It provides PELGUM, PELGEV, PELPE3 and
+  PELGPA. A separately pinned original-source wrapper (not a copy of the GPL Python
+  translation) is possible; assess approximation error and Windows build/packaging
+  cost before proposing adoption. No executable or data file imported.
+- [Hosking's R lmom 3.3](https://cran.r-project.org/web/packages/lmom/index.html)
+  is maintained by Hosking (2026-03-24 release), includes the family inversions and
+  has Common Public License 1.0 terms plus an R/compiled dependency. Not approved for
+  production use. The [manual](https://search.r-project.org/CRAN/refmans/lmom/help/lmom-package.html)
+  traces those routines to the original Fortran.
+- [pyextremes](https://georgebv.github.io/pyextremes/user-guide/11-moments/) wraps
+  lmoments3 for L-moment fits; its permissive wrapper licence does not remove that
+  GPL dependency, and its L-moment fitting does not fix parameters.
+- [lmoments3 distribution API](https://lmoments3.readthedocs.io/latest/distributions.html)
+  independently estimates Gumbel, GEV, Pearson III and free-location GP. Its generalized
+  Normal is a three-parameter family, not the specified zero-location raw-discharge LN2;
+  its GP fit is not the fixed-location two-condition estimator. Use independent
+  SciPy quadrature of the defining population L-moment integrals and numerical root
+  inversion for the constrained variants. Distinguish approximations in Hosking-style
+  fits from exact matching of the published L-moment conditions.
+
+A private evidence workflow in Chain-Frost/FFA-methods
+(`validation/toolkit-lmoment-libraries`, commit `c0e14c483b7b64e25be63c30acf160497f801a1d`)
+was prepared against public Toolkit `5e9d68523558871fc58b09b606bf9f7829dce849`.
+It uses separate Windows CPython 3.11 environments for the Toolkit and external
+lmoments3 1.0.8 comparison, transfers only synthetic case/result JSON, checks independently
+integrated population moments with SciPy, and tries a simple centered/scaled SciPy
+H=0 estimator against the unmodified Toolkit regression tests. No GPL code, requirement
+or test dependency enters the public production repo. This evaluation is pending;
+no numerical adoption decision or qualification result is asserted yet.
