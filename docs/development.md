@@ -61,9 +61,10 @@ Pinned development tool versions and strict typing configuration are in `pyproje
 120 columns. Run focused tests during development and the complete applicable contract before review.
 Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
 limit. The temporary scientific qualification deferrals in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116)
-have been restored. Run `python -m scripts.ci_tests` for the identical routine selection: the exact-node
-manifest is empty, so every collected test runs. Routine CI passes `--routine-comparators`, selecting
-seed 87 for the 17 existing issue #13 synthetic comparator cases (all other test controls unchanged).
+have been restored, and the temporary selector and its five selector-only tests are retired.
+Run `python -m pytest --routine-comparators --durations=25` for the identical routine scope:
+every collected test runs, with seed 87 for the 17 existing issue #13 synthetic comparator cases
+(all other test controls unchanged).
 A normal `python -m pytest` invocation runs both original seeds, 51 and 87, for those cases.
 The existing manual Python quality and release-preparation workflows use that full suite.
 Re-run applicable full comparators for substantive inference or mathematical-contract changes;

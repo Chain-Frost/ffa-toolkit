@@ -39,7 +39,7 @@ existing L-kurtosis absolute tolerance of 1e-13 multiplied by reference L2 as th
 All L1–L3, ratio and other reference checks remain unchanged. This is not permission to relax other tests.
 Routine CI has a 15-minute total job budget. All test cases are enabled. The owner-authorized routine
 regression policy uses seed 87 in the existing issue #13 synthetic comparator tests, with unchanged
-draw counts, independent references and numerical acceptance criteria. Use `python -m scripts.ci_tests`
+draw counts, independent references and numerical acceptance criteria. Use `python -m pytest --routine-comparators --durations=25`
 for routine CI and `python -m pytest` for full two-seed qualification (51 and 87). Re-run applicable
 full comparators when inference algorithms or their mathematical contracts change and before release.
 Do not claim full multi-seed qualification from routine acceptance or silently add test exclusions.

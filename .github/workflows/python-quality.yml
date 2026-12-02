@@ -55,9 +55,9 @@ jobs:
       - name: Strict Pyright
         if: ${{ steps.scope.outputs.full != 'false' }}
         run: python -m pyright
-      - name: Routine pytest (explicit temporary deferrals in #116)
+      - name: Routine pytest (all cases; seed 87 comparators)
         if: ${{ steps.scope.outputs.full != 'false' && github.event_name != 'workflow_dispatch' }}
-        run: python -m scripts.ci_tests
+        run: python -m pytest --routine-comparators --durations=25
       - name: Full scientific pytest (manual qualification)
         if: ${{ steps.scope.outputs.full != 'false' && github.event_name == 'workflow_dispatch' }}
         run: python -m pytest --durations=25
