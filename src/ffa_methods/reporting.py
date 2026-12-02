@@ -670,7 +670,11 @@ def _result_text_lines(points: list[dict[str, object]]) -> list[str]:
 
 def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object]) -> dict[str, str]:
     """Return a deterministic JSON, tabular CSV and text presentation of identical values."""
-    doc = report_document(result, settings=settings)
+    return _render_report_document(result, report_document(result, settings=settings))
+
+
+def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> dict[str, str]:
+    settings = cast(dict[str, ReportScalar], doc["settings"])
     typed_points = cast(list[dict[str, object]], doc["results"])
     keys: tuple[str, ...] = (
         "meaning",
@@ -734,7 +738,7 @@ def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object
         "",
         "RUN SETTINGS",
     ]
-    for key, value in cast(dict[str, ReportScalar], doc["settings"]).items():
+    for key, value in settings.items():
         lines.append(f"  {key}: {value!r}")
     lines.extend(("", "PARAMETERS (reported source coordinates)"))
     params = cast(list[dict[str, object]], doc["parameters"])
@@ -825,14 +829,14 @@ def write_report_bundle(
     A new directory is required. Files are staged beside the final destination, then
     the directory is renamed so consumers do not observe partially generated files.
     """
-    files = render_report_files(result, settings=settings)
+    document = report_document(result, settings=settings)
+    files = _render_report_document(result, document)
     if frequency_report:
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.
-        document = cast(dict[str, object], json.loads(files["results.json"]))
         numerical_rows = cast(list[dict[str, object]], document["results"])
         files.update(
             render_frequency_files(
