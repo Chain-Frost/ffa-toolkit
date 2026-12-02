@@ -80,3 +80,7 @@ quadrature checks, reflection identity, and ordinary #13 comparators remain.
 The actual estimated-scale family kernel is separate production likelihood code
 and is not removed in this assignment. Coordinate the narrower reflection
 admission withdrawal and historical #111/#122 merge conflicts with #104.
+
+The historical single-left-censor Beta-law scalar and return-period limits are
+also checked directly using the unchanged primary sampler (1,800 draws, seed 51)
+and ordinary output functions, with the original analytic values and tolerances.

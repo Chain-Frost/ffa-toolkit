@@ -399,7 +399,7 @@
         "Explicit gamma scaling: correlated covariance and Normal log-density identities, gamma=1 equivalence, representability and scaled builder-to-sampler posterior checks",
         "Exact CSV lognormal execution against analytic predictive probability; estimated-scale censored execution against independent quadrature, seeded replay, and independent censor, unit and prior checks",
         "Bounded known-scale exact-record precision audit against conjugate Normal reference outputs, centered residual MCSE, simultaneous inverse and transformed intervals, reproducibility and retained unsuccessful attempts",
-        "Independent mixed-censor quadrature, strict Gaussian moment existence conditions, ordinary reflection identities, explicit withdrawn-audit non-admission and genuine upper-mean divergence",
+        "Independent mixed-censor quadrature, strict Gaussian moment existence conditions, ordinary reflection and single-censor Beta-law output identities, explicit withdrawn-audit non-admission and genuine upper-mean divergence",
         "Fixed-scale/fixed-shape GEV and LP3 location-only binding with independent density/censor and posterior quadrature regression cases",
         "Fixed-shape GEV and LP3 estimated log-scale: joint supplied Gaussian, six independent 2D references for evidence, means, covariance and expected AEP, moving support, tied years and unit/reference transforms",
         "Bounded estimated-shape GEV and LP3 with correlated scaled-logit prior, physical density Jacobian, 36 independent 3D posterior comparisons, CLI and clean installed-wheel evidence",

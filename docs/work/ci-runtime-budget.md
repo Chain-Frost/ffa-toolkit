@@ -79,7 +79,7 @@ evidence remain at #129 source head `468a2d7dcc0287cf8a6f6afa67e371631575d722`.
 This is removal of withdrawn functionality, not a new deferral or a claim that
 ordinary #13 comparator qualification has passed. All 17 independent comparator
 case exclusions remain unchanged; the routine selector still fails on stale IDs.
-The independent conjugate audit, mixed-censor quadrature and ordinary reflection
+The independent conjugate audit, mixed-censor quadrature, ordinary reflection and single-censor Beta-law output
 checks remain in the routine suite.
 
 - `tests/test_estimated_scale_reference.py::test_centered_log_moments_against_independent_correlated_quadrature`

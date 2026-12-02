@@ -129,11 +129,10 @@ def test_reflected_censor_precision_withdrawn_without_changing_ordinary_fit(tmp_
     ordinary, ordinary_settings = calculate_from_bytes(ams.read_bytes(), _encode(settings))
     assert ordinary.precision_audit is None
     assert ordinary_settings["precision_status"] == "not_assessed"
-    assert aep["value"] == next(
-        point.value
-        for point in ordinary.values
-        if point.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
+    ordinary_aep = next(
+        point.value for point in ordinary.values if point.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
     )
+    assert aep["value"] == ordinary_aep
 
 
 def test_estimated_scale_censored_reference_and_undefined_mean() -> None:

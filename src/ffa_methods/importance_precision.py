@@ -125,13 +125,9 @@ class PrecisionRequest:
         return self.meaning in _QUANTILES and self.meaning != _LOG
 
 
-def _request_reservation(request: PrecisionRequest) -> tuple[int, int, int]:
-    """Per-draw evaluations, fixed evaluations per stream, one-sided bounds per audit."""
-    return (
-        260 if request.meaning == _PREDICTIVE else 4,
-        0,
-        4 if request.log_moment == "standard_deviation" else 2,
-    )
+def _request_reservation(request: PrecisionRequest) -> tuple[int, int]:
+    """Per-draw evaluations and one-sided bounds per audit."""
+    return 260 if request.meaning == _PREDICTIVE else 4, 4 if request.log_moment == "standard_deviation" else 2
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -193,14 +189,12 @@ class PrecisionPlan:
         # uses at most 2*64 bracket expansions + 64 search evaluations, plus
         # component PPFs and two fixed-point audit evaluations.
         costs = tuple(_request_reservation(item) for item in requests)
-        evaluations = self.total_draws * sum(cost[0] for cost in costs) + len(self.seeds) * sum(
-            cost[1] for cost in costs
-        )
+        evaluations = self.total_draws * sum(cost[0] for cost in costs)
         if evaluations > self.maximum_scalar_evaluations:
             msg = "precision output evaluations exceed the declared budget"
             raise ValueError(msg)
         # Keep slots for unsupported and failed outputs; never recycle alpha.
-        bounds = len(self.audit_seeds) * sum(cost[2] for cost in costs)
+        bounds = len(self.audit_seeds) * sum(cost[1] for cost in costs)
         tail = self.alpha / bounds
         # The allocated binary64 tail must not exceed the exact share, especially
         # when subnormal spacing is a substantial fraction of that share.
@@ -403,7 +397,10 @@ def _admit(
     model: ClassifiedLognormalPosterior, proposal: ExplicitNormalProposal, plan: PrecisionPlan
 ) -> NormalAdmission:
     if model.fixed_log_sd is None or _needs_nonconjugate_admission(model):
-        msg = "fixed_budget precision requires known log-SD and exact included observations; reflected reference audit withdrawn"
+        msg = (
+            "fixed_budget precision requires known log-SD and exact included observations; "
+            "reflected reference audit withdrawn"
+        )
         raise PrecisionUnavailableError(msg)
     if model.coordinates != proposal.coordinates:
         msg = "proposal and target coordinates differ"

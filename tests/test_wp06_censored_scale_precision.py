@@ -8,6 +8,7 @@ from statistics import NormalDist
 import pytest
 
 from ffa_methods import importance_precision
+from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.contracts import (
     AnnualObservation,
     EvidenceStatus,
@@ -334,8 +335,9 @@ def test_reflection_reference_audit_withdrawn_but_ordinary_identity_preserved(*,
         PrecisionState.UNDEFINED if free else PrecisionState.INDETERMINATE,
         PrecisionState.INDETERMINATE,
     )
-    assert audit.attempts[0].reason is not None
-    assert "reflected reference audit withdrawn" in audit.attempts[0].reason
+    reason = audit.attempts[0].reason
+    assert reason is not None
+    assert "reflected reference audit withdrawn" in reason
 
     # The symmetry is still a defining-law check of ordinary sampling, not a
     # deterministic certificate. Preserve the original mean and AEP tolerances.
@@ -347,3 +349,58 @@ def test_reflection_reference_audit_withdrawn_but_ordinary_identity_preserved(*,
     assert abs(fsum(w * draw[0] for w, draw in zip(weights, draws, strict=True))) < mean.absolute_tolerance
     expected_aep = fsum(w * model.kernel(draw).sf(1.0) for w, draw in zip(weights, draws, strict=True))
     assert abs(expected_aep - 0.5) < aep.absolute_tolerance
+
+
+def test_ordinary_fixed_censor_beta_law_matches_retained_reference() -> None:
+    """Replay the historical single-left-censor scientific fixture without certificates."""
+    model = ClassifiedLognormalPosterior(
+        series=ObservationSeries(
+            discharge_unit="m3/s",
+            year_definition="calendar year",
+            annual=(
+                _row(2000, ObservationKind.LEFT_CENSORED, upper=2.0),
+                _row(2001, ObservationKind.MISSING),
+                _row(2002, ObservationKind.EXCLUDED, value=0.0),
+            ),
+        ),
+        source="synthetic explicitly classified annual records",
+        source_sha256=sha256(b"synthetic all-censored source identity").hexdigest(),
+        source_classification=SOURCE_CLASSIFICATION,
+        reference_discharge=2.0,
+        fixed_log_sd=0.0,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE,),
+            means=(0.0,),
+            covariance=((1.0,),),
+            source="synthetic explicit Gaussian mean prior",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+    proposal = ExplicitNormalProposal(
+        coordinates=model.coordinates, means=(0.0,), covariance=((1.0,),), source="synthetic prior proposal"
+    )
+    sampling = ExplicitSamplingControls(
+        draw_count=1800, random_seed=51, minimum_effective_size=600, maximum_single_weight=0.05
+    )
+    run = independent_importance_sample(
+        proposal=proposal, target=model.target(), controls=sampling, provenance=_provenance(model)
+    )
+    q = quantile_outputs(run.particles, 0.9, model.kernel, interval_mass=0.8)
+    p = probability_outputs(run.particles, 2.0, model.kernel, interval_mass=0.8)
+    # With this prior and single left censor at the reference discharge,
+    # U=Phi(mu) ~ Beta(1,2). T=1/U, and P(T<=t)=(1-1/t)^2.
+    # Population values and tolerances retained from the historical
+    # test_wp06_bound_censor_reference.py scalar and return-period tests.
+    expected = (5.69556394322275, 4.0980414422184, 0.6125763459723905, 0.3585731852814924, 3.0)
+    actual = (
+        q.mean_of_quantiles,
+        q.at_expected_parameters,
+        q.mean_log10_quantile,
+        q.standard_deviation_log10_quantile,
+        p.return_period,
+    )
+    for observed, reference, tolerance in zip(actual, expected, (0.6, 0.45, 0.08, 0.10, 0.4), strict=True):
+        assert observed is not None
+        assert isclose(observed, reference, rel_tol=0, abs_tol=tolerance)
+    for observed, level, tolerance in zip(p.return_period_limits, (0.1, 0.9), (0.15, 10.0), strict=True):
+        assert isclose(observed, 1 / (1 - sqrt(level)), rel_tol=0, abs_tol=tolerance)
