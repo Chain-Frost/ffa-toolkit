@@ -13,7 +13,7 @@ counting the cover as page 1), gives the modal search in Eq. 3.2.52, the
 multivariate Normal approximation in Eq. 3.2.53 and its inverse negative
 log-posterior curvature in Eq. 3.2.54. The guidance recommends SCE as a search
 option and adaptive differences for the Hessian, with particular care near
-GEV/LP3 support limits. The implementation below is a narrower *local* Newton
+GEV/LP3 support limits. The implementation below is a narrower *local* SciPy optimization
 method, not SCE or a claim about the vendor algorithm. Section 2.6.3.7,
 printed p. 43 (PDF p. 60), describes weighted probability limits and expected
 probability (Eq. 3.2.56). Preserve the distinction between parameter and
@@ -64,15 +64,24 @@ particles or add a CLI fit mode. Supply a single finite named starting point
 in exactly the declared order, and all `CurvatureControls` fields.
 
 The admitted case has one to eight coordinates and a deterministic, smooth
-finite log target with positive-definite curvature throughout the visited
-local Newton basin and finite central probes. In internal scaled increments
-z, theta = point + S z, S = diag(scales), positive scales in [1e-12, 1e12].
-This is an affine numerical preconditioner, not a nonlinear change of
-posterior coordinates. The local objective is f = -log t.
+finite log target with positive-definite resolved curvature at the start
+and returned mode. Internal scaled coordinates use theta = start + S z,
+S = diag(scales), with positive scales in [1e-12, 1e12]. This is an affine
+numerical preconditioner, not a nonlinear change of posterior coordinates.
+The local objective is f = -log t.
 
-- `initial_step`: scaled central difference step in [1e-6, 0.1].
-- `max_refinements`: 1–8 successive step halvings.
-- `max_iterations`: 1–100 Newton updates.
+The backend identifier is `scipy-bfgs-jacobian-hessian/1`; SciPy's actual
+version is recorded in proposal provenance and generated CLI settings.
+This replaces the earlier custom local Newton/central-stencil backend.
+The same requested tolerances, coordinate scales and iteration budget
+remain explicit; identical modes, evaluation counts or random draws
+across numerical backends are not promised.
+
+- `initial_step`: scaled initial central difference step in [1e-6, 0.1].
+  Nested Hessian differentiation uses half that step per Jacobian.
+- `max_refinements`: 1–8 successive step halvings per library differentiation
+  (SciPy maxiter = max_refinements + 1 including the initial estimate).
+- `max_iterations`: 1–100 BFGS updates.
 - `gradient_tolerance`, `mode_tolerance`, `curvature_tolerance`: positive,
   at most 0.01. The first two are absolute scaled-coordinate stationarity
   and displacement limits; the third is relative matrix-norm agreement.
@@ -80,36 +89,33 @@ posterior coordinates. The local objective is f = -log t.
   number, in [1, 1e8]. Choose scales and tolerances for the numerical problem;
   no universal engineering or native defaults are claimed.
 
-At each visited point, evaluate the objective and central differences in z.
-For step h, the gradient component is (f(+h e_i)-f(-h e_i))/(2h).
-The diagonal curvature is (f(+h e_i)-2f(0)+f(-h e_i))/h^2.
-For i != j, use all four corners (+,+), (+,-), (-,+), (-,-),
-with signed sum (+,-,-,+)/(4h^2). Symmetric entries share the same value.
-Repeat at h/2, accepting the finer estimate only when adjacent estimates
-agree within the declared checks. Use max absolute gradient change plus
-16 times the largest binary64 spacing of evaluated log terms/objective
-divided by h, and Hessian maximum absolute row-sum change plus
-32 n times that spacing divided by h^2. These are conservative numerical
-resolution *indicators*, not rigorous bounds on arbitrary callback error or
-Taylor remainders. Deterministic accurately evaluated smooth callbacks are
-required. For derivative probes, reject rounded perturbations differing from
-the requested step by more than 1e-6 relative. Reject if agreement cannot be obtained before
-the refinement limit.
+Use `scipy.differentiate.jacobian` with fourth-order central differences
+for the scaled gradient and `scipy.differentiate.hessian` for the explicit
+Hessian at the initial point and returned mode. Check library success and
+finite estimates. The gradient resolution indicator includes the library
+error estimate and a binary64 spacing term at the finest gradient step.
+The curvature indicator includes the library error matrix infinity norm,
+asymmetry and a binary64 resolution floor at the initial Hessian scale;
+the Hessian API does not expose its last inner or outer step. These are
+practical numerical indicators, not rigorous error bounds or certificates.
+Reject unresolved coordinate perturbations, invalid targets and excessive
+estimated gradient or curvature error. All evaluated objective probes and
+optimizer trials must have finite likelihood and prior; a boundary crossing
+fails closed rather than substituting a finite penalty.
 
-Factor the fine Hessian by Cholesky and solve for its inverse; this is
-actual finite-difference curvature, not a quasi-Newton optimizer's inverse
-approximation. Require finite condition number below the configured limit,
-inverse times curvature-error indicator less than 0.05 in infinity norm,
-and identity-product inverse residual at most 1e-7. Newton steps use
-the full inverse curvature; backtrack with up to 24 fractions 2^-k and
-Armijo sufficient decrease (coefficient 1e-4), using the actual representable
-scaled trial displacement for the directional slope. Trial components may
-round to zero if their absolute error is at most mode_tolerance/16; otherwise
-the same relative resolution limit applies. Require actual descent and strict
-objective reduction. A nonfinite evaluation at
-any visited trial or probe terminates the builder; a boundary or
-nonconcave basin is not a supported search problem. A finite descent
-failure or iteration exhaustion is also an error.
+Factor the initial Hessian with `scipy.linalg.cholesky` and solve against
+the identity using `scipy.linalg.cho_solve`. Use its inverse to initialize
+`scipy.optimize.minimize(method="BFGS")` with the library gradient,
+explicit maximum iterations and a scaled infinity-norm gradient stopping
+criterion informed by the initial curvature and requested mode tolerance.
+If the start already passes both stationarity gates, no optimization is
+needed. Otherwise require successful optimization. Re-evaluate the full
+Hessian and gradient at the returned mode; the BFGS inverse approximation
+is never used as the final covariance. Require finite positive curvature
+with condition number below the configured limit, inverse norm times
+curvature-error indicator less than 0.05, and identity-product inverse
+residual at most 1e-7. A positive Hessian is checked at the start and
+returned mode, not at every line-search trial.
 
 Success requires both scaled maximum gradient plus its resolution
 indicator <= gradient_tolerance, and scaled maximum Newton displacement
@@ -136,8 +142,9 @@ correlation removal or fallback proposal.
 The result retains actual start, settings, mode, source-coordinate Hessian,
 proposal covariance, applied `gamma` and derivation (also propagated to
 sampler particle provenance), log target at mode, scaled gradient norm,
-gradient and curvature resolution indicators, condition number, last
-difference step, iteration/evaluation counts and termination description.
+gradient and curvature resolution indicators, condition number, finest
+final gradient difference step, iteration/evaluation counts, backend and
+SciPy version, and termination description.
 The caller owns the source data, model and prior provenance. Callback or
 arithmetic failure aborts construction; do not use partial results.
 
@@ -219,7 +226,7 @@ A Normal proposal has full real support; out-of-support sampled particles
 may have zero weight, even though the builder does not admit nonfinite
 optimization evaluations.
 
-The local Newton search does not prove unimodality, global mode,
+The local BFGS search does not prove unimodality, global mode,
 integrability or global/tail coverage. Heavy tails, other modes, narrow
 support, discontinuities, ill-conditioned or numerically unresolved
 curvature can invalidate this approach even when a finite proposal is
@@ -299,15 +306,54 @@ An estimated log-SD with the full untruncated Gaussian prior has a
 divergent upper-design-quantile mean (non-exceedance level greater than
 one half); the audit marks that population expectation undefined, not
 a finite numerical estimate. Censored known-scale and other estimated-
-scale precision routes remain indeterminate in this component, pending
-their own mathematical admission. The audit is not yet wired to the
-installed Bayesian workflow. See the
+scale precision routes remain indeterminate in this component. The reflected
+reference admission and all versioned deterministic certificate routes have
+been withdrawn. The retained exact-record audit is wired to the installed
+workflow as fixed_budget; ordinary censored and estimated-scale fits use
+explicit not_assessed, with ordinary weight diagnostics retained. See the
 [precision specification](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/wp06-output-precision.md)
 for the mathematical contract and limitations.
 
-Broader family and observation binding, remaining output-specific numerical
-precision and installed Bayesian fitting remain outstanding (Toolkit
-issues #5, #6, #8 and #9). Native settings-matched comparisons remain
+Broader family and observation binding and practical output-specific numerical
+verification remain outstanding (Toolkit issues #5, #8 and #9). Native settings-matched comparisons remain
 separate external qualification. No native runs, new dependencies or
 third-party code/data are introduced. Sustainable Use License 1.0 is
 unchanged.
+
+## Explicit Gaussian covariance admission
+
+Supplied Gaussian priors and explicit Normal proposals share float64
+geometry in `gaussian_geometry.py`. The source covariance must be finite,
+square and exactly symmetric, with positive variances. Divide by marginal
+standard deviations to form a correlation matrix; use SciPy 1.16.x
+`scipy.linalg.eigvalsh` and `cholesky` (lower factor). Reject if the
+smallest correlation eigenvalue is not greater than 1e-8 times the largest.
+The 1e8 condition cap is consistent with the existing curvature control
+maximum and limits amplification of binary64 rounding; it is an admission
+policy, not an exact SPD certificate or universal log-density error bound.
+A rounded Cholesky alone cannot establish positive definiteness:
+#97 and #121 reproduce singular and indefinite matrices with a positive
+rounded pivot. Valid but materially ill-conditioned matrices are also refused.
+
+Use the cached correlation factor for `solve_triangular` in standardized
+source coordinates and for transforming independent `random.Random.gauss`
+innovations. Include marginal-scale and correlation log determinants in
+the density. RNG call order and number are unchanged; floating-point draws
+and densities need not be bit-identical to the previous factorization.
+Prior transformations and Jacobians are unchanged. No jitter, covariance
+replacement or pseudoinverse.
+
+For proposals, require the Euclidean norm of marginal-standardized
+coordinate spacings divided by the square root of the smallest correlation
+eigenvalue to be at most 1e-6. Check a neighborhood of eight marginal SDs
+around the mean and any actual draw outside it. This practical innovation
+resolution screen includes cross-coordinate amplification and refuses the
+whole run, not individual draws or resampling. Density-only priors do not
+need the sampling-specific spacing check. This is not a posterior uncertainty
+or Monte Carlo error bound. Numerically unsuitable matrices are refused,
+not rescued by arbitrary precision. Original #106/#124 investigations and
+adverse examples remain in merged history and work notes; #106 review U1
+shows why local conditional spacing checks alone are insufficient.
+
+See [SciPy linear algebra](https://docs.scipy.org/doc/scipy-1.16.0/reference/linalg.html)
+and focused #97/#121 defining-law and RNG tests. No native qualification.

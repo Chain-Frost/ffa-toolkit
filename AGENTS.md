@@ -14,6 +14,19 @@ CLI only. Static plots/reports and offline documentation are permitted; GUI, TUI
 services and a separately supported public Python API are outside scope. Internal callable functions
 are appropriate. New production algorithms and WMAwater additions are future scope.
 
+## Library-first numerical policy
+
+Use maintained NumPy, SciPy and other licence-compatible established libraries for standard
+statistical and numerical operations. Do not write a competing numerical or statistical algorithm
+when a suitable maintained implementation exists. A custom workaround requires a demonstrated
+material defect in a supported engineering case, narrow scope, documented evidence and review.
+Preserve the specified model, estimator and estimands; library convergence estimates are not
+rigorous bounds. Do not extend custom interval certification or compulsory multi-stream audits
+as ordinary fit requirements. Verify with independent practical references and honest diagnostics.
+Ordinary installed fits/reports should take seconds, demanding analyses minutes at most;
+measure end-to-end representative Windows workloads, including outputs and reporting. Do not
+confuse CI duration with calculation runtime. See [numerical strategy](docs/work/library-first-numerics.md).
+
 Windows CPython 3.11 is the sole development and qualification test target. Use modern built-in
 annotations compatible with Python 3.11. Do not schedule tests on other Python versions or platforms.
 Use pinned tools in pyproject.toml, Ruff lint/format with 120 columns and strict Pyright across first-party
