@@ -72,6 +72,7 @@ def test_family_density_prior_and_censor_terms(
     assert tuple(term.included for term in actual.terms) == (True, True, True, True, False, False)
     for term, reference in zip(actual.terms[:4], expected, strict=True):
         assert isclose(term.log_value, reference, rel_tol=0, abs_tol=2e-12)
+
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("sampled likelihood must not repeat exposure validation or create ledger records")
 

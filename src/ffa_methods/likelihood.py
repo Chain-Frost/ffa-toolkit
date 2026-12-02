@@ -217,7 +217,10 @@ class _PreparedAnnual:
             return kernel.logsf(self.first)
         if self.kind == ObservationKind.INTERVAL_CENSORED:
             return _interval_log_probability(kernel, self.first, self.second)
-        return 0.0  # Only missing/excluded rows reach this branch after preparation.
+        if not self.included:
+            return 0.0
+        msg = f"unsupported observation kind {self.kind}"
+        raise LikelihoodEvidenceError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,28 +287,23 @@ def _prepare_annual(row: AnnualObservation) -> _PreparedAnnual:
     if row.kind == ObservationKind.AT_OR_BELOW_ZERO_THRESHOLD:
         msg = "legacy zero-threshold mass/likelihood is not established (WP07)"
         raise LikelihoodEvidenceError(msg)
+    first: float | None
+    second: float | None = 0.0
     if row.kind == ObservationKind.EXACT:
-        if row.value is None:
-            msg = "exact observation is missing its value"
-            raise LikelihoodEvidenceError(msg)
-        return _PreparedAnnual(name, row.kind, row.value)
-    if row.kind == ObservationKind.LEFT_CENSORED:
-        if row.upper_bound is None:
-            msg = "left-censored observation has no upper bound"
-            raise LikelihoodEvidenceError(msg)
-        return _PreparedAnnual(name, row.kind, row.upper_bound)
-    if row.kind == ObservationKind.RIGHT_CENSORED:
-        if row.lower_bound is None:
-            msg = "right-censored observation has no lower bound"
-            raise LikelihoodEvidenceError(msg)
-        return _PreparedAnnual(name, row.kind, row.lower_bound)
-    if row.kind == ObservationKind.INTERVAL_CENSORED:
-        if row.lower_bound is None or row.upper_bound is None:
-            msg = "interval-censored observation is missing a bound"
-            raise LikelihoodEvidenceError(msg)
-        return _PreparedAnnual(name, row.kind, row.lower_bound, row.upper_bound)
-    msg = f"unsupported observation kind {row.kind}"
-    raise LikelihoodEvidenceError(msg)
+        first = row.value
+    elif row.kind == ObservationKind.LEFT_CENSORED:
+        first = row.upper_bound
+    elif row.kind == ObservationKind.RIGHT_CENSORED:
+        first = row.lower_bound
+    elif row.kind == ObservationKind.INTERVAL_CENSORED:
+        first, second = row.lower_bound, row.upper_bound
+    else:
+        msg = f"unsupported observation kind {row.kind}"
+        raise LikelihoodEvidenceError(msg)
+    if first is None or second is None:
+        msg = f"observation is missing its required value or bound: {name}"
+        raise LikelihoodEvidenceError(msg)
+    return _PreparedAnnual(name, row.kind, first, second)
 
 
 def _prepare_group(group: CensorGroup, index: int) -> _PreparedCount:
