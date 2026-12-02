@@ -19,7 +19,7 @@ from ffa_methods.bayesian_outputs import (
     weighted_quantile,
 )
 from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ResultMeaning, RunProvenance
-from ffa_methods.distributions import GeneralizedPareto
+from ffa_methods.distributions import GeneralizedPareto, LogCoordinates, Lognormal
 from ffa_methods.importance_precision import (
     PrecisionRequest,
     PrecisionUnavailableError,
@@ -387,16 +387,14 @@ def test_direct_probability_allows_true_final_underflow_and_support_zero() -> No
     assert support.return_period_limits == (inf, inf)
 
 
-def test_precision_retains_existing_refusal_and_refuses_replay_mismatch() -> None:
+def test_precision_retains_existing_lost_positive_product_refusal() -> None:
     unit = nextafter(0.0, 1.0)
     p = particles(draws=((0.0,), (0.0,)), log_weights=(0.0, 0.0))
     with pytest.raises(PrecisionUnavailableError, match="weighted integrand underflow"):
         _weighted_mean(p, (unit, unit))
-    # Neither product is zero, but each rounds from 1.5 to 2 minimum units.
-    with pytest.raises(PrecisionUnavailableError, match="weighted expectation replay differs"):
-        _weighted_mean(p, (3 * unit, 3 * unit))
-    # An accurately resolved stored-input expectation is not newly refused.
-    assert _weighted_mean(p, (2 * unit, 2 * unit)) == 2 * unit
+    # The retired exact-product guard is not an ordinary audit requirement.
+    values = (1e-160, 3e-160)
+    assert isclose(_weighted_mean(p, values), 2e-160, rel_tol=2e-15)
 
 
 def test_weighted_source_mean_recovers_signed_tiny_products() -> None:
@@ -915,3 +913,20 @@ def test_retained_audit_replays_all_continuous_primary_estimands() -> None:
     for request, expected in requests:
         assert expected is not None
         assert _sample_output(model, p, request).estimate == expected
+
+
+@pytest.mark.parametrize(
+    ("probability", "key"),
+    [(0.25, "0x1.249ad2594c37cp+332"), (0.75, "0x1.249ad2594c37fp+332"), (0.9, "0x1.249ad2594d46ap+332")],
+)
+def test_lognormal_mixed_scales_locate_independent_adjacent_boundary(probability: float, key: str) -> None:
+    def kernel(draw: tuple[float, ...]) -> DistributionKernel:
+        return _as_shared_kernel(Lognormal(LogCoordinates(0.0, draw[0], reference_discharge=1e100)))
+
+    p = particles(draws=((log(1e-16),), (log(1e-12),)), log_weights=(0.0, 0.0))
+    # Traverse successive binary64 flows using two independently evaluated 120-digit erfc tails.
+    for survival in (False, True):
+        assert predictive_quantile(p, probability, kernel, direct_upper_tail=survival) == float.fromhex(key)
+    invalid = particles(draws=((0.0,), (-800.0,)), log_weights=(0.0, -inf))
+    with pytest.raises(ValueError, match="scale"):
+        predictive_quantile(invalid, probability, kernel)

@@ -55,7 +55,11 @@ step floor of 1e-12 discharge units to escape near-zero rounding plateaus. The r
 retained at jumps and plateaus, including the zero atom; widely separated positive brackets are
 solved in log-discharge. The engineering tolerance is relative discharge resolution (1e-12
 in ordinary discharge space; 1e-12 absolute in log-discharge with the library relative floor),
-not a guarantee of the first adjacent binary64. Unresolved finite brackets or failed solver
+not a guarantee of the first adjacent binary64. Tight positive brackets are normalized to a unit
+interval before the same Brent solve. The bounded-shape GEV and LP3 direct-SF regressions now
+check independently summed survival accuracy and crossing on both sides at 2e-11 relative
+resolution, including 0.1% AEP and the original nextafter(1, 0) non-exceedance case. Unresolved
+finite brackets or failed solver
 convergence are explicit errors. Direct expected probabilities and the predictive predicate use
 the same reduction; failed components are not dropped.
 

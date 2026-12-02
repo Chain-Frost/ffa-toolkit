@@ -33,17 +33,21 @@ See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 
 Installed bounded fixed-log-SD lognormal historical/grouped and shared-rating workflows use
 explicit classified source/settings or joint rating scenarios. Historical frequency plots are admitted
-only for the specified single-threshold exposure; shared-rating plots are refused. The opt-in
-systematic lognormal precision routes certify specified scalar, transformed and inverse quantities;
-other models do not inherit those certificates. Independent synthetic posterior comparisons and
+only for the specified single-threshold exposure; shared-rating plots are refused. The existing opt-in
+systematic lognormal fixed-budget audits remain bounded diagnostics under simplification review;
+other models do not inherit those audit claims. Independent synthetic posterior comparisons and
 bounded selected-H/bootstrap operational evidence are integrated through #70; #83 optimises runtime
 without changing the scientific contracts. See the matrix for admissions and limitations.
 
-Further GP/free-parameter and regional-prior bindings, exposure/rating extensions, wider precision,
+Further GP/free-parameter and regional-prior bindings, exposure/rating extensions, practical numerical accuracy,
 censored reports, installed low-flow screening with analyst-approved treatment, operational reliability
 and genuinely matched published-result comparisons remain active requirements. Unspecified no-prior,
 zero-threshold and unknown-year historical laws remain unsupported pending explicit disposition.
 Internal components are not all installed workflows. Unsupported workflows fail explicitly. The [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) records current assignments.
+
+Prefer maintained NumPy/SciPy statistical and numerical operations over custom algorithms.
+Routine engineering fits should take seconds, and demanding analyses minutes at most. See the
+[library-first numerical strategy](docs/work/library-first-numerics.md).
 
 Mathematical verification and native Flike qualification are separate. No native equivalence is claimed.
 The reference compatibility profile is Flike 5.0.306.0 / file3.10; it is not a certification.

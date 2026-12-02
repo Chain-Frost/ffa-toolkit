@@ -18,7 +18,6 @@ from ffa_methods.additional_posterior import (
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import ImportanceParticles, ProbabilityOutputs, probability_outputs, quantile_outputs
-from ffa_methods.censored_reference import ReferenceControls
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     AnalysisResult,
@@ -28,11 +27,9 @@ from ffa_methods.contracts import (
     ObservationKind,
     ObservationSeries,
     ResultMeaning,
-    ResultPoint,
     RunDiagnostic,
     RunProvenance,
 )
-from ffa_methods.estimated_scale_reference import EstimatedScaleControls
 from ffa_methods.exposure_inputs import (
     EXPOSURE_ESTIMATOR,
     EXPOSURE_SETTINGS_SCHEMA,
@@ -52,7 +49,7 @@ from ffa_methods.family_posterior import (
     execute_estimated_scale_posterior,
     execute_fixed_family_posterior,
 )
-from ffa_methods.importance_precision import PrecisionAudit, PrecisionPlan, PrecisionRequest, audit_lognormal_precision
+from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
@@ -91,7 +88,7 @@ BAYESIAN_SCHEMAS = (
     SHARED_RATING_SCHEMA,
 )
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
-REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
+WITHDRAWN_REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
 _FIELDS = frozenset(
     {
         "schema_version",
@@ -314,65 +311,14 @@ class AuditSettings:
     report_scalar_reservation: int
 
 
-def _reference_controls(
-    raw: object, *, fixed: bool, censored: bool, maximum_log_ratio: float
-) -> tuple[ReferenceControls | None, EstimatedScaleControls | None, bool, bool, bool, bool, bool]:
-    v = _object(
-        raw,
-        frozenset({"route", "extent", "dyadic_level", "maximum_cells", "maximum_cell_terms"}),
-        name="deterministic reference controls",
-    )
-    extent = _integer(v["extent"], name="reference extent")
-    level = _integer(v["dyadic_level"], name="reference dyadic_level")
-    cells = _integer(v["maximum_cells"], name="reference maximum_cells")
-    terms = _integer(v["maximum_cell_terms"], name="reference maximum_cell_terms")
-    fixed_routes = (
-        "fixed_scale_censored",
-        "fixed_scale_censored_inverse",
-        "fixed_scale_censored_period_inverse",
-        "fixed_scale_censored_full",
-    )
-    estimated_routes = (
-        "estimated_scale",
-        "estimated_scale_predictive_inverse",
-        "estimated_scale_inverse",
-        "estimated_scale_period_inverse",
-    )
-    if v["route"] in fixed_routes and fixed and censored:
-        return (
-            ReferenceControls(
-                extent=extent,
-                dyadic_level=level,
-                maximum_cells=cells,
-                maximum_cell_terms=terms,
-                maximum_log_ratio=maximum_log_ratio,
-            ),
-            None,
-            v["route"] != "fixed_scale_censored",
-            False,
-            False,
-            v["route"] in ("fixed_scale_censored_period_inverse", "fixed_scale_censored_full"),
-            v["route"] == "fixed_scale_censored_full",
-        )
-    if v["route"] in estimated_routes and not fixed:
-        return (
-            None,
-            EstimatedScaleControls(extent=extent, dyadic_level=level, maximum_cells=cells, maximum_cell_terms=terms),
-            False,
-            v["route"] == "estimated_scale_predictive_inverse",
-            v["route"] in ("estimated_scale_inverse", "estimated_scale_period_inverse"),
-            v["route"] == "estimated_scale_period_inverse",
-            False,
-        )
-    msg = "deterministic reference route must match the classified lognormal model and scale"
-    raise ValueError(msg)
-
-
 def _precision(
-    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool, censored: bool
+    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool
 ) -> AuditSettings | None:
     if raw == {"mode": "not_assessed"}:
         return None
+    if isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == WITHDRAWN_REFERENCE_PRECISION_MODE:
+        msg = "fixed_budget_reference/1 precision mode has been withdrawn; choose an explicit supported precision mode"
+        raise ValueError(msg)
     keys = frozenset(
         {
             "mode",
@@ -387,31 +333,13 @@ def _precision(
             "requests",
         }
     )
-    reference_mode = isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == REFERENCE_PRECISION_MODE
-    if reference_mode:
-        keys = keys | {"reference_controls"}
     v = _object(cast(object, raw), keys, name="precision")
-    if v["mode"] not in ("fixed_budget", REFERENCE_PRECISION_MODE):
-        msg = "precision mode must explicitly be not_assessed, fixed_budget or fixed_budget_reference/1"
+    if v["mode"] != "fixed_budget":
+        msg = "precision mode must explicitly be not_assessed or fixed_budget"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    (
-        fixed_controls,
-        estimated_controls,
-        fixed_scale_inverse,
-        estimated_scale_predictive_inverse,
-        estimated_scale_inverse,
-        return_period_inverse,
-        fixed_scale_moments,
-    ) = (
-        _reference_controls(
-            v["reference_controls"], fixed=fixed, censored=censored, maximum_log_ratio=maximum_log_ratio
-        )
-        if reference_mode
-        else (None, None, False, False, False, False, False)
-    )
     requests = tuple(
-        _precision_request(item, outputs, allow_location_mean=fixed or estimated_controls is not None)
+        _precision_request(item, outputs, allow_location_mean=fixed)
         for item in _items(v["requests"], name="precision requests")
     )
     if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
@@ -432,13 +360,6 @@ def _precision(
         minimum_side_ess=_number(v["minimum_side_ess"], name="minimum_side_ess"),
         maximum_log_ratio=maximum_log_ratio,
         criterion_source=_text(v["criterion_source"], name="criterion_source"),
-        censored_reference_controls=fixed_controls,
-        estimated_scale_reference_controls=estimated_controls,
-        fixed_scale_inverse=fixed_scale_inverse,
-        estimated_scale_predictive_inverse=estimated_scale_predictive_inverse,
-        estimated_scale_inverse=estimated_scale_inverse,
-        return_period_inverse=return_period_inverse,
-        fixed_scale_moments=fixed_scale_moments,
     )
     plan.preflight(requests)
     return AuditSettings(plan, requests, report_reservation)
@@ -537,30 +458,6 @@ def _json(value: object) -> str:
     return json.dumps(value, allow_nan=False, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
-def _replayed_log_moments(result: AnalysisResult, audit: PrecisionAudit) -> AnalysisResult:
-    """Use the admitted log-space arithmetic on the identical primary stream.
-
-    Do not select estimates by acceptance state or resurrect an omitted output.
-    The exact original settings/seed and model/proposal identify the replay.
-    """
-    if audit.plan.estimated_scale_reference_controls is None and not audit.plan.fixed_scale_moments:
-        return result
-    estimates: dict[tuple[float | None, str | None], float] = {
-        (output.request.non_exceedance, output.request.log_moment): output.estimate
-        for output in audit.attempts[0].outputs
-        if output.request.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT and output.estimate is not None
-    }
-    points: list[ResultPoint] = []
-    for point in result.values:
-        estimate = estimates.get((point.input_probability, point.log10_moment_kind))
-        points.append(
-            replace(point, value=estimate)
-            if point.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT and estimate is not None
-            else point
-        )
-    return replace(result, values=tuple(points))
-
-
 def calculate_bayesian(
     raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
 ) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
@@ -594,11 +491,6 @@ def _calculate_lognormal(
         sampling,
         outputs,
         fixed=model.fixed_log_sd is not None,
-        censored=any(
-            row.kind
-            in (ObservationKind.LEFT_CENSORED, ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
-            for row in model.series.annual
-        ),
     )
     provenance = RunProvenance(
         compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
@@ -637,7 +529,6 @@ def _calculate_lognormal(
                 p,
                 model.kernel,
                 interval_mass=outputs.interval_mass,
-                direct_upper_tail=audit_settings is not None and audit_settings.plan.inverse_enabled,
                 mean_undefined_reason=(
                     "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
                     if model.fixed_log_sd is None and p > 0.5
@@ -661,8 +552,6 @@ def _calculate_lognormal(
             plan=audit_settings.plan,
             requests=audit_settings.requests,
         )
-    if audit is not None:
-        result = _replayed_log_moments(result, audit)
     precision_status = "not_assessed" if audit is None else f"selected_audit_estimates_{audit.state.value}"
     result = replace(
         result,
@@ -710,6 +599,8 @@ def _calculate_lognormal(
         "prior_means": _json(model.prior.means),
         "prior_covariance": _json(model.prior.covariance),
         "proposal_gamma": construction.gamma,
+        "proposal_algorithm": construction.algorithm,
+        "proposal_scipy_version": construction.scipy_version,
         "proposal_means": _json(construction.proposal.means),
         "proposal_covariance": _json(construction.proposal.covariance),
         "proposal_controls": _json(asdict(proposal_settings.controls)),
@@ -730,11 +621,6 @@ def _calculate_lognormal(
     if audit is not None and audit_settings is not None:
         settings["precision_scheduled_draws_including_report"] = audit.plan.total_draws + sampling.draw_count
         settings["precision_report_scalar_reservation"] = audit_settings.report_scalar_reservation
-        if (
-            audit.plan.censored_reference_controls is not None
-            or audit.plan.estimated_scale_reference_controls is not None
-        ):
-            settings["precision_reference_mode"] = REFERENCE_PRECISION_MODE
     return result, settings
 
 
@@ -1191,6 +1077,8 @@ def _calculate_fixed_shape(
         "fixed_log_scale": fixed_scale,
         "prior": _json(v["prior"]),
         "proposal": _json(v["proposal"]),
+        "proposal_algorithm": construction.algorithm,
+        "proposal_scipy_version": construction.scipy_version,
         "proposal_means": _json(construction.proposal.means),
         "proposal_covariance": _json(construction.proposal.covariance),
         "sampling": _json(v["sampling"]),
