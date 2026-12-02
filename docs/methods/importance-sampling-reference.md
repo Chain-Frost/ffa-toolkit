@@ -96,7 +96,8 @@ required. For derivative probes, reject rounded perturbations differing from
 the requested step by more than 1e-6 relative. Reject if agreement cannot be obtained before
 the refinement limit.
 
-Factor the fine Hessian by Cholesky and solve for its inverse; this is
+Factor the fine Hessian with `scipy.linalg.cholesky` and solve against the identity using
+`scipy.linalg.cho_solve`; this is
 actual finite-difference curvature, not a quasi-Newton optimizer's inverse
 approximation. Require finite condition number below the configured limit,
 inverse times curvature-error indicator less than 0.05 in infinity norm,
