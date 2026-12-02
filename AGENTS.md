@@ -33,6 +33,10 @@ Use pinned tools in pyproject.toml, Ruff lint/format with 120 columns and strict
 source, tests and development scripts. Run the complete commands in docs/development.md, including
 build, distribution verification and a clean installed-wheel/CLI smoke outside checkout for packaging.
 Do not invent tests that mirror prose, weaken numerical tolerances or overwrite reference outputs.
+The owner-authorized exception recorded in `docs/work/lmoment-library-assessment.md` applies only to
+raw L4 in `test_external_exact_rational_large_l_moments`: retain its 1e-12 relative term and use the
+existing L-kurtosis absolute tolerance of 1e-13 multiplied by reference L2 as the raw absolute floor.
+All L1–L3, ratio and other reference checks remain unchanged. This is not permission to relax other tests.
 Routine CI has a 15-minute total job budget. Only the explicit temporary scientific test deferrals in #116
 are permitted; use `python -m scripts.ci_tests` for the routine selection and `python -m pytest` for full
 qualification. Preserve deferred tests and their acceptance criteria; do not claim full qualification from

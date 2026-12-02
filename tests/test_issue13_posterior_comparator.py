@@ -1,4 +1,4 @@
-"""Issue #13 matched one-coordinate posterior comparator; no production reference reuse.
+"""Issue #13 matched one-coordinate posterior comparator; independent frozen references.
 
 The frozen model/criteria specification is docs/work/issue13-posterior-comparator.md.
 Only synthetic inputs. Independent integration uses SciPy scalar quadrature and
@@ -14,6 +14,7 @@ from hashlib import sha256
 from math import erfc, exp, expm1, inf, isfinite, log, log10, pi, sqrt
 from pathlib import Path
 from statistics import NormalDist
+from time import perf_counter
 from typing import TypedDict, cast
 
 import numpy as np
@@ -415,20 +416,63 @@ class Reference:
 
 class FrozenCase(TypedDict):
     normalizers: list[float]
+    max_reference_refinement_difference: float
+    max_influence_refinement_difference: float
+    radius14_tail_over_z_squared: float
     metrics: dict[str, list[float | None]]
 
 
 class FrozenReference(TypedDict):
     schema: str
+    baseline: str
+    frozen_specification_commit: str
+    method: str
+    python: str
+    numpy: str
+    scipy: str
     cases: dict[str, FrozenCase]
+
+
+def _load_frozen_reference() -> FrozenReference:
+    path = Path(__file__).with_name("issue13_reference_v1.json")
+    frozen = cast(FrozenReference, json.loads(path.read_text(encoding="utf-8")))
+    assert frozen["schema"] == "issue13-independent-reference/1"
+    assert set(frozen["cases"]) == {case.name for case in CASES}
+    return frozen
+
+
+def _frozen_metrics(case: Case, frozen: FrozenReference) -> dict[str, Metric]:
+    values = frozen["cases"][case.name]["metrics"]
+    expected = {
+        "parameter_mean",
+        "parameter_variance",
+        "design_mean",
+        "expected_f",
+        "expected_aep",
+        "design_lower",
+        "design_median",
+        "design_upper",
+        "predictive_design",
+    }
+    if case.log_reason is None:
+        expected.update(("log_design_mean", "log_design_variance"))
+    assert set(values) == expected | {"expected_parameter_design"}
+    levels = {"design_lower": 0.1, "design_median": 0.5, "design_upper": 0.9, "predictive_design": 1 - P}
+    metrics: dict[str, Metric] = {}
+    for name in expected:
+        value, coefficient = values[name]
+        assert value is not None and isfinite(value), name
+        assert coefficient is not None and isfinite(coefficient) and coefficient > 0, name
+        metrics[name] = Metric(value, coefficient, levels.get(name))
+    plugin, coefficient = values["expected_parameter_design"]
+    assert plugin is not None and isfinite(plugin) and coefficient is None
+    assert abs(plugin - case.design(metrics["parameter_mean"].reference)) <= 5e-8 * (1 + abs(plugin))
+    return metrics
 
 
 def _check_frozen_reference(case: Case, ref: Reference, metrics: dict[str, Metric]) -> None:
     """Cross-check adaptive quadrature against retained, separate Legendre results."""
-    path = Path(__file__).with_name("issue13_reference_v1.json")
-    frozen = cast(FrozenReference, json.loads(path.read_text(encoding="utf-8")))
-    assert frozen["schema"] == "issue13-independent-reference/1"
-    row = frozen["cases"][case.name]
+    row = _load_frozen_reference()["cases"][case.name]
     assert abs(ref.normalizer - row["normalizers"][1]) <= 5e-8 * (1 + ref.normalizer)
     assert set(row["metrics"]) == {*metrics, "expected_parameter_design"}
     for name, metric in metrics.items():
@@ -640,25 +684,31 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
         "checkout": os.environ.get("GITHUB_SHA", "local: record git rev-parse HEAD"),
     }
     try:
-        coarse = Reference(case, 14, 2e-11)
+        start = perf_counter()
+        frozen = _load_frozen_reference()
+        second = _frozen_metrics(case, frozen)
+        row = frozen["cases"][case.name]
         refined = Reference(case, 16, 2e-12)
-        first, second = coarse.matrix(), refined.matrix()
-        assert abs(coarse.normalizer - refined.normalizer) <= 5e-8 * (1 + refined.normalizer)
-        for name, value in second.items():
-            initial = first[name]
-            assert abs(initial.reference - value.reference) <= 5e-8 * (1 + abs(value.reference)), name
-            assert abs(initial.influence - value.influence) <= 1e-6 * (1 + abs(value.influence)), name
-        _check_frozen_reference(case, refined, second)
+        assert abs(refined.normalizer - row["normalizers"][1]) <= 5e-8 * (1 + refined.normalizer)
         if case.name == "ln-exact":
             _check_conjugate(second, case)
-        receipt["reference"] = {
-            "normalizers": [coarse.normalizer, refined.normalizer],
-            "normalizer_errors": [coarse.normalizer_error, refined.normalizer_error],
-            "max_normalized_quad_errors": [coarse.max_error, refined.max_error],
-            "tail_bounds_over_z_squared": [coarse.tail / coarse.normalizer**2, refined.tail / refined.normalizer**2],
-            "coarse": {name: asdict(value) for name, value in first.items()},
-            "refined": {name: asdict(value) for name, value in second.items()},
+        receipt["reference_mode"] = "frozen_targets_live_probability"
+        receipt["reference_provenance"] = {
+            "baseline": frozen["baseline"],
+            "specification": frozen["frozen_specification_commit"],
+            "method": frozen["method"],
+            "python": frozen["python"],
+            "numpy": frozen["numpy"],
+            "scipy": frozen["scipy"],
         }
+        receipt["reference"] = row
+        receipt["live_reference"] = {
+            "normalizer": refined.normalizer,
+            "normalizer_error": refined.normalizer_error,
+            "tail_bound_over_z_squared": refined.tail / refined.normalizer**2,
+        }
+        receipt["reference_setup_seconds"] = perf_counter() - start
+        start = perf_counter()
         # The references and influence coefficients are resolved before any draw.
         streams: list[dict[str, object]] = []
         failures: list[str] = []
@@ -672,6 +722,8 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
             streams.append(stream)
             failures.extend(f"{seed}: {reason}" for reason in reasons)
         receipt["streams"] = streams
+        receipt["sampling_and_comparison_seconds"] = perf_counter() - start
+        receipt["live_max_normalized_quad_error"] = refined.max_error
         assert not failures, failures
     except (ArithmeticError, AssertionError, ValueError) as exc:
         receipt["nonpass"] = repr(exc)
@@ -679,3 +731,35 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str]) -> No
     finally:
         with capsys.disabled():
             print("ISSUE13_RECEIPT " + json.dumps(receipt, allow_nan=False, sort_keys=True))
+
+
+def verify_frozen_references() -> None:
+    """Reconstruct both original adaptive references and compare the frozen fixture."""
+    for case in CASES:
+        start = perf_counter()
+        coarse = Reference(case, 14, 2e-11)
+        refined = Reference(case, 16, 2e-12)
+        first, second = coarse.matrix(), refined.matrix()
+        assert abs(coarse.normalizer - refined.normalizer) <= 5e-8 * (1 + refined.normalizer)
+        for name, value in second.items():
+            initial = first[name]
+            assert abs(initial.reference - value.reference) <= 5e-8 * (1 + abs(value.reference)), name
+            assert abs(initial.influence - value.influence) <= 1e-6 * (1 + abs(value.influence)), name
+        _check_frozen_reference(case, refined, second)
+        if case.name == "ln-exact":
+            _check_conjugate(second, case)
+        receipt: dict[str, object] = {
+            "case": case.name,
+            "normalizers": [coarse.normalizer, refined.normalizer],
+            "normalizer_errors": [coarse.normalizer_error, refined.normalizer_error],
+            "max_normalized_quad_errors": [coarse.max_error, refined.max_error],
+            "tail_bounds_over_z_squared": [coarse.tail / coarse.normalizer**2, refined.tail / refined.normalizer**2],
+            "coarse": {name: asdict(value) for name, value in first.items()},
+            "refined": {name: asdict(value) for name, value in second.items()},
+        }
+        receipt["elapsed_s"] = perf_counter() - start
+        print("ISSUE13_REFERENCE_VERIFIED " + json.dumps(receipt, sort_keys=True, allow_nan=False))
+
+
+if __name__ == "__main__":
+    verify_frozen_references()
