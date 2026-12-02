@@ -130,7 +130,9 @@ def test_reflected_censor_precision_withdrawn_without_changing_ordinary_fit(tmp_
     assert ordinary.precision_audit is None
     assert ordinary_settings["precision_status"] == "not_assessed"
     ordinary_aep = next(
-        point.value for point in ordinary.values if point.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
+        point.value
+        for point in ordinary.values
+        if point.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
     )
     assert aep["value"] == ordinary_aep
 
