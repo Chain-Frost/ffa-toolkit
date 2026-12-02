@@ -34,15 +34,18 @@ years. Those constants cancel in normalized posterior expectations.
 ## Finite support in numerical evaluation
 
 Likelihood, CDF and survival queries use float64 centring/scaling and the WP03
-unit-scale law. LP3 uses the same stable log-ratio calculation and central
-cancellation check as the lognormal coordinates: a tiny SD cannot recover
-information lost in a rounded logarithm. Refuse an ill-conditioned central
-coordinate, a subnormal scale, or a nonfinite standardized interior score
-instead of escalating precision. The ordinary path does not claim correct
-rounding.
+unit-scale law. LP3 uses the shared stable log-ratio calculation. A
+practical screen estimates amplified log-ratio rounding in standardized
+units (eight log-value spacings divided by SD). Refuse when that estimate
+exceeds 1e-6 of max(1, abs(z)), including cancellation in either tail.
+A subnormal scale or nonfinite standardized interior score is refused
+after exceptional exterior-support resolution when applicable. The
+ordinary path does not claim correct rounding.
 
-A narrow exact-input fallback near a moving endpoint preserves the existing
-exterior-support decision and interior 32-spacing refusal. The original
+A narrow exact-input fallback near a moving endpoint accounts for the
+amplified log-coordinate spacing in addition to the scaled product
+rounding. It preserves the existing exterior-support decision and
+interior 32-spacing refusal. The original
 24/80-digit all-coordinate screening is retired; the exceptional endpoint
 decision and GP's separately demonstrated #98 correction remain. Direct
 probability/log-tail refusal and the existing conditional quantiles are

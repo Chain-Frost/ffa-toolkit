@@ -88,15 +88,15 @@ class FixedLocationGPKernel:
             if isfinite(delta)
             else discharge / self._float_scale - self.raw.location / self._float_scale
         )
-        if not isfinite(z):
-            msg = "unresolved standardized GP coordinate"
-            raise PosteriorBindingError(msg)
         # Retain the original #98 enclosure across the cancellation-prone
         # negative-shape region, including exact support and the 32-spacing guard.
         # Retain the subnormal-coordinate regressions as well.
         if self.raw.xi * z <= -0.5 or z < float_info.min or self._float_scale < float_info.min:
             exact_delta = Fraction(discharge) - Fraction(self.raw.location)
             return exact_delta / self._scale[1], exact_delta / self._scale[0]
+        if not isfinite(z):
+            msg = "unresolved standardized GP coordinate"
+            raise PosteriorBindingError(msg)
         return z
 
     def _standardized(self, discharge: float) -> tuple[float, Bounds | None]:

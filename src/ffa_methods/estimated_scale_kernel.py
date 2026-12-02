@@ -6,7 +6,7 @@ from math import exp, inf, isfinite, isnan, log, ulp
 from sys import float_info
 
 from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII
-from ffa_methods.lognormal_coordinates import centered_log_coordinate
+from ffa_methods.lognormal_coordinates import log_ratio
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 
 Bounds = tuple[Fraction, Fraction]
@@ -53,24 +53,42 @@ class EstimatedScaleKernel:
         if not isfinite(flow):
             return flow
         if self._scale < float_info.min:
+            # An exceptional scale still permits a proven exterior point.
+            if self._slope:
+                z = self._endpoint_coordinate(flow)
+                if not isfinite(z):
+                    return z
             msg = "unresolved standardized family coordinate: scale is below the normal float64 range"
             raise PosteriorBindingError(msg)
+        z, spacing = self._float_coordinate(flow)
+        return self._checked_support(flow, z, spacing)
+
+    def _float_coordinate(self, flow: float) -> tuple[float, float]:
         if self._reference is None:
             delta = flow - self._mean
             z = delta / self._scale if isfinite(delta) else flow / self._scale - self._mean / self._scale
-        else:
-            try:
-                z = centered_log_coordinate(flow, self._reference, self._mean, self._eta)
-            except ValueError as exc:
-                msg = f"unresolved standardized family coordinate: {exc}"
-                raise PosteriorBindingError(msg) from exc
+            return z, 0.0
+        statistic = log_ratio(flow, self._reference)
+        z = (statistic - self._mean) / self._scale
+        # The stable log ratio has a small rounding error in log units,
+        # which can be amplified by centring and dividing by the SD.
+        # Eight spacings are a practical screen, not a rigorous enclosure.
+        spacing = 0.0 if flow == self._reference else 8 * ulp(statistic) / self._scale
+        if isfinite(z) and spacing > 1e-6 * max(1.0, abs(z)):
+            msg = "unresolved standardized family coordinate: ill-conditioned LP3 log ratio"
+            raise PosteriorBindingError(msg)
+        return z, spacing
+
+    def _checked_support(self, flow: float, z: float, spacing: float) -> float:
+        product = self._slope * z
         if not isfinite(z):
+            if self._slope and product < 0:
+                return self._endpoint_coordinate(flow)
             msg = "unresolved standardized family coordinate"
             raise PosteriorBindingError(msg)
-        product = self._slope * z
-        # Preserve the exact support/refusal decision for a rounded moving
-        # endpoint. Ordinary coordinates do not need an enclosure.
-        if self._slope and abs(1 + product) <= 64 * ulp(1.0):
+        # Account for amplified log-coordinate rounding before assigning
+        # structural zero, as well as rounding of the scaled endpoint product.
+        if self._slope and abs(1 + product) <= 64 * ulp(1.0) + abs(self._slope) * spacing:
             return self._endpoint_coordinate(flow)
         if self._slope and product < -1:
             return -inf if self._slope > 0 else inf
@@ -83,6 +101,8 @@ class EstimatedScaleKernel:
         """Retain the original exact-input decision only close to moving support."""
         if self._reference is None:
             lower = upper = Fraction(flow)
+        elif flow == self._reference:
+            lower = upper = Fraction(0)
         else:
             low, high = _transform_bounds(flow, logarithm=True)
             ref_low, ref_high = _transform_bounds(self._reference, logarithm=True)

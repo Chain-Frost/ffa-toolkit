@@ -4,7 +4,8 @@ Base: `0dc2019cb76afe60fa0383a36201f08e00df08dc`, identical tree to merged #104 
 `60b5deac3a57ccf467b34fca88495f86bc17590d`.
 
 Ordinary GEV and LP3 coordinates now use binary64 centring and scale;
-LP3 reuses the maintained stable log-ratio and central cancellation check.
+LP3 reuses the stable log-ratio helper and screens amplified rounding
+in standardized units, including tail cancellation.
 The standardized law, physical log-density Jacobian, inverse functions
 and direct probability/log-tail checks are unchanged. The original
 80-digit exact-input support check is used only close to a moving
@@ -25,8 +26,9 @@ Intentional extreme-domain change: the LP3 log(2) cancellation example
 required 80-digit arithmetic to reproduce log density 35.8467913373.
 It now raises an explicit ill-conditioned-coordinate error. The
 neighbor-of-reference small-SD test remains unchanged (log1p is stable).
-Subnormal GEV/LP3 scales and overflowing standardized coordinates
-are explicitly refused; no numerical rescue or new tolerance is added
+Subnormal GEV/LP3 scales and overflowing standardized interior coordinates
+are explicitly refused after exceptional exterior-support resolution where
+applicable; no numerical rescue or new tolerance is added
 to the independent posterior criteria. The previous certification
 implementation-specific tests are retired; ordinary-path and existing
 independent mathematical/endpoint tests remain. Historical screening
@@ -35,3 +37,25 @@ evidence is preserved in Git and docs/work/certified-coordinate-screen.md.
 Validation pending: focused Windows CPython 3.11 tests, normal PR gate,
 applicable two-seed scientific comparator checks and paired installed
 GEV/LP3 timing/output comparisons. No performance or compatibility claim.
+
+Review findings at `3eddad504e4f52067db69bee7600472271d180b1` (Windows run 46913667323 stopped at
+Ruff C901; no pytest ran):
+
+- FFA2-F ordinary finite LP3 witness Q=10000, R=1, mean
+  9.190135930414225, eta=-4.595, skew=-1: independent z approximately
+  1.999999999999969; rounded z approximately 2.0000000000000546.
+  The new endpoint dispatch includes the amplified log-coordinate
+  spacing rather than relying only on 64 product spacings. Retain
+  the interior and exterior decision with the narrow existing fallback.
+- Codex tail-cancellation witness Q=2, R=1, mean nextafter(log(2),inf),
+  SD 5e-18, skew .1: independent z approximately -17.56637 versus
+  rounded -22.20446; the lower endpoint is -20. Explicitly refuse
+  this extreme log-coordinate resolution instead of assigning zero
+  likelihood. The screen applies also outside eight SDs.
+- Codex negative GP overflow witnesses eta=-710, Q=1 and eta=-700,
+  Q=1e10, location 0, shape -.25: route through exact support before
+  refusing unresolved interior overflow. Both are exterior observations.
+
+The three new regressions retain these independently supplied
+witnesses. Separate float-coordinate and support methods resolve
+the reported complexity warning without disabling lint.
