@@ -1,6 +1,6 @@
 # Explicit lognormal Bayesian file-to-report workflow
 
-**Library-first repair (2 December 2026, held #104):** `fixed_budget_reference/1` and its eight routes are withdrawn from the CLI. The ordinary fits and existing `fixed_budget` diagnostic mode remain supported. Historical route descriptions and the former precision example below are retained for traceability only; do not run them as current settings. Choose an explicit supported mode; no silent migration or certificate claim. See [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5).
+**Library-first repair (2 December 2026, held #104):** `fixed_budget_reference/1` and its eight routes are withdrawn from the CLI. The ordinary fits remain supported; `fixed_budget` retains the known-scale exact-record conjugate audit only. The formerly admitted reflected-record audit is now explicitly indeterminate with no audit streams attempted. Use explicit `not_assessed` for ordinary censored or estimated-scale fits. No fit or estimand is changed. Historical route descriptions and the former precision example below are retained for traceability only; do not run them as current settings. Choose an explicit supported mode; no silent migration or certificate claim. See [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5).
 
 **Current acceptance (29 November 2026):** #6 is closed for the bounded installed explicit lognormal workflow. #48/#52 added admitted bounded-shape and additional-family workflows; #51 completed their exact-record reports. #53/#55 accepted internal precision routes, not installed controls. The 30 November grouped candidate adds bounded installed fixed-shape, historical/grouped and shared-rating paths (#57, #56/#64, #58/#67) and opt-in precision controls/inverses/finite lower means (#59/#65/#68/#69). Their standalone receipts are recorded in the source PRs; combined-tree qualification is pending. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
 
@@ -46,7 +46,8 @@ All nested settings keys are explicit; no hidden defaults are selected.
   object as in the fixed example. Requests identify a meaning, tolerance in
   that output's unit, and all applicable axes; unused axes are JSON null.
   Legacy parameter mean requests apply to the single known-scale free coordinate.
-  Exactly reflected records can use the bounded reflection route for eligible requested scalars.
+  Reflected or other nonconjugate records cannot receive a fixed_budget audit pass; the
+  audit records an explicit indeterminate or undefined state without audit draws.
   The former `fixed_budget_reference/1` mode is rejected before fitting; no deterministic certificate is generated.
   No adaptive stopping. The declared total draw and scalar-evaluation budgets
   reserve a report run in addition to the unchanged audit schedule (the audit

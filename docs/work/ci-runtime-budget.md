@@ -70,3 +70,25 @@ silently accepting stale IDs. The retired tests remain in commit `0ed5aa05f4f6e9
 #93/#107/#112; retain the independent ordinary GP comparator, endpoint and refusal regressions.
 No other test deferral, required check or workflow timeout is changed. Qualification of the
 remaining ordinary numerical methods and restoration under #116 remain required.
+
+## Lognormal reference engine retirement (2 December 2026)
+
+Assignment A removes the ten certificate-only exclusions below together with their
+retired implementation tests. Historical test identities, inputs and reviewed
+evidence remain at #129 source head `468a2d7dcc0287cf8a6f6afa67e371631575d722`.
+This is removal of withdrawn functionality, not a new deferral or a claim that
+ordinary #13 comparator qualification has passed. All 17 independent comparator
+case exclusions remain unchanged; the routine selector still fails on stale IDs.
+The independent conjugate audit, mixed-censor quadrature and ordinary reflection
+checks remain in the routine suite.
+
+- `tests/test_estimated_scale_reference.py::test_centered_log_moments_against_independent_correlated_quadrature`
+- `tests/test_estimated_scale_reference.py::test_estimated_design_endpoints_against_correlated_reference`
+- `tests/test_estimated_scale_reference.py::test_estimated_predictive_endpoints_against_correlated_reference`
+- `tests/test_wp06_bound_censor_reference.py::test_fixed_budget_censored_audit_uses_complete_reference_enclosures`
+- `tests/test_wp06_bound_censor_reference.py::test_fixed_scale_full_route_scalar_moments_against_analytic_reference`
+- `tests/test_wp06_bound_censor_reference.py::test_fixed_scale_inverse_independent_endpoint_checks`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_design_inverse_strict_reference_and_replicate_brackets`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_predictive_inverse_strict_reference_and_replicate_brackets`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_return_period_limits_full_endpoint_and_replicate_acceptance`
+- `tests/test_wp06_estimated_scale_audit.py::test_estimated_scale_finite_lower_design_mean_fixed_budget`

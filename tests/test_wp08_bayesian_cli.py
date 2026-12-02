@@ -96,7 +96,7 @@ def test_known_scale_bayesian_file_to_reports_and_precision_replay(tmp_path: Pat
     assert "precision_state" in (first / "results.csv").read_text(encoding="utf-8").splitlines()[0]
 
 
-def test_reflected_censor_precision_reaches_the_published_primary(tmp_path: Path) -> None:
+def test_reflected_censor_precision_withdrawn_without_changing_ordinary_fit(tmp_path: Path) -> None:
     settings = _settings("fixed")
     settings["source_format"] = "classified_systematic_csv"
     settings["source"] = "synthetic left and right thresholds at the reference discharge"
@@ -115,14 +115,25 @@ def test_reflected_censor_precision_reaches_the_published_primary(tmp_path: Path
     assert main(_fit_args(ams, config, output)) == 0
     document = json.loads((output / "results.json").read_text(encoding="utf-8"))
     audit = document["precision_audit"]
-    assert audit["completed_count"] == 3
-    primary = audit["attempts"][0]["outputs"][0]
-    assert primary["reference"] == 0.5  # Reflection makes mean survival at the threshold exactly one half.
+    assert audit["completed_count"] == audit["attempted_count"] == 0
+    assert audit["state"] == "indeterminate"
+    assert "reflected reference audit withdrawn" in audit["attempts"][0]["reason"]
     aep = next(
         row for row in document["results"] if row["meaning"] == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
     )
-    assert aep["precision_state"] == "conditional_pass"
-    assert aep["value"] == primary["estimate"]
+    assert aep["precision_state"] == "indeterminate"
+    assert isclose(aep["value"], 0.5, abs_tol=0.2)
+
+    # Explicit migration, never an automatic downgrade of the requested audit.
+    settings["precision"] = {"mode": "not_assessed"}
+    ordinary, ordinary_settings = calculate_from_bytes(ams.read_bytes(), _encode(settings))
+    assert ordinary.precision_audit is None
+    assert ordinary_settings["precision_status"] == "not_assessed"
+    assert aep["value"] == next(
+        point.value
+        for point in ordinary.values
+        if point.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
+    )
 
 
 def test_estimated_scale_censored_reference_and_undefined_mean() -> None:

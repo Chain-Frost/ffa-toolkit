@@ -63,3 +63,20 @@ never merge validation archives or their workflows to production.
 After #128, withdraw the eight legacy `fixed_budget_reference/1` routes at the installed settings boundary. Retain ordinary `not_assessed` fits, existing `fixed_budget` diagnostics, all distribution/likelihood/estimand calculations, undefined upper-mean refusals, and the old reference components and independent tests in this increment. The old example becomes a refusal regression, not a usable settings template. Do not reinterpret a certificate request as an unassessed result. The original route-specific installed tests and receipts are preserved at the parent commit `0a4150f21dfae79f34d06e5b97f330c95f96ca65`.
 
 Next remove unreachable reference-specific orchestration, ledgers and directed Decimal modules once their actual remaining callers are identified; preserve independent mathematical checks and replace conventional numerical subproblems with maintained library calls. This boundary change is an intentional staged withdrawal, not a claim that arbitrary-precision code has already been removed from the package. No new deferrals.
+
+## Internal reference retirement (Assignment A)
+
+Retire the directed Decimal fixed/estimated-scale reference modules, inverse and
+moment enclosures, normalized-ratio enclosure and versioned reporting ledger.
+The existing conjugate known-scale exact-record fixed_budget diagnostics are
+retained without changing their calculations. The previously admitted reflection-only
+audit depended on the retired engine and is explicitly indeterminate, without
+audit attempts; genuine divergent upper means remain undefined. Choose
+`{"mode":"not_assessed"}` explicitly for ordinary nonconjugate fits. Historical
+settings, ledgers and reviewed source/evidence remain in Git; requests for
+fixed_budget_reference/1 still fail explicitly. No replacement certificate
+algorithm, dependency or new deferral. The independent conjugate and mixed-censor
+quadrature checks, reflection identity, and ordinary #13 comparators remain.
+The actual estimated-scale family kernel is separate production likelihood code
+and is not removed in this assignment. Coordinate the narrower reflection
+admission withdrawal and historical #111/#122 merge conflicts with #104.

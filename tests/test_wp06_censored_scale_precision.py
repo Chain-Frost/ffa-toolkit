@@ -19,8 +19,6 @@ from ffa_methods.contracts import (
 )
 from ffa_methods.importance_moment_domain import MomentState, assess_lognormal_moments
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
-from ffa_methods.importance_ratio_envelope import RatioEnvelopeError, normalized_log_ratio_bound
-from ffa_methods.importance_reflection_reference import reflected_discharge, reflected_discharge_bounds
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
@@ -300,7 +298,7 @@ def test_correlated_covariance_requires_matrix_not_marginal_dominance() -> None:
 
 
 @pytest.mark.parametrize("free", [False, True])
-def test_reflection_admits_only_independently_known_outputs(*, free: bool) -> None:
+def test_reflection_reference_audit_withdrawn_but_ordinary_identity_preserved(*, free: bool) -> None:
     model = _model(free=free)
     model = replace(
         model,
@@ -330,50 +328,22 @@ def test_reflection_admits_only_independently_known_outputs(*, free: bool) -> No
     audit = audit_lognormal_precision(
         model=model, proposal=proposal, provenance=_provenance(model), plan=plan, requests=requests
     )
-    assert audit.attempted_count == audit.completed_count == len(plan.seeds)
+    assert audit.attempted_count == audit.completed_count == 0
     assert audit.states == (
-        *((PrecisionState.CONDITIONAL_PASS,) * 5),
-        PrecisionState.INDETERMINATE,
+        *((PrecisionState.INDETERMINATE,) * 6),
         PrecisionState.UNDEFINED if free else PrecisionState.INDETERMINATE,
         PrecisionState.INDETERMINATE,
     )
-    for attempt in audit.attempts[1:]:
-        assert tuple(output.reference for output in attempt.outputs[:5]) == (0.0, 0.5, 2.0, 1.0, 0.0)
-        assert all(output.integration_interval is not None for output in attempt.outputs[:5])
-        inverse = attempt.outputs[-1]
-        assert inverse.reference == 1.0
-        assert len(inverse.scalar_checks) == 2
-        assert all(check.reference is None for check in inverse.scalar_checks)
-        assert inverse.reason == "independent inverse endpoint probability bounds unavailable"
+    assert audit.attempts[0].reason is not None
+    assert "reflected reference audit withdrawn" in audit.attempts[0].reason
 
-    rejected = audit_lognormal_precision(
-        model=model,
-        proposal=proposal,
-        provenance=_provenance(model),
-        plan=replace(plan, maximum_log_ratio=0.01),
-        requests=requests,
+    # The symmetry is still a defining-law check of ordinary sampling, not a
+    # deterministic certificate. Preserve the original mean and AEP tolerances.
+    run = independent_importance_sample(
+        proposal=proposal, target=model.target(), controls=plan.primary, provenance=_provenance(model)
     )
-    assert rejected.attempted_count == 0
-    assert rejected.attempts[0].reason == "normalized ratio envelope exceeds the explicit ceiling"
-
-
-@pytest.mark.parametrize(("free", "ideal_cap"), [(False, 6.67354), (True, 8.79755)])
-def test_outward_ratio_bound_and_exact_covariance_gate(*, free: bool, ideal_cap: float) -> None:
-    model = _model(free=free)
-    proposal = _proposal(model)
-    cap = normalized_log_ratio_bound(model, proposal)
-    # Independently computed box using the sharper Gaussian mass and density
-    # constants in the worked example. The implemented upper bound is looser.
-    assert ideal_cap < cap < 11.0
-    displaced = replace(proposal, means=(0.01, *proposal.means[1:]))
-    with pytest.raises(RatioEnvelopeError, match="strict Gaussian ratio"):
-        normalized_log_ratio_bound(model, displaced)
-    wider = replace(displaced, covariance=tuple(tuple(2 * v for v in row) for row in proposal.covariance))
-    assert normalized_log_ratio_bound(model, wider) > cap
-
-
-@pytest.mark.parametrize("reference", [1e-300, 1e300])
-def test_reflection_discharge_encloses_exact_identity_at_zero(reference: float) -> None:
-    assert reflected_discharge(reference, 0.0) == reference
-    lower, upper = reflected_discharge_bounds(reference, 0.0, 0.0)
-    assert lower < reference < upper
+    draws = run.particles.draws
+    weights = run.particles.weights
+    assert abs(fsum(w * draw[0] for w, draw in zip(weights, draws, strict=True))) < mean.absolute_tolerance
+    expected_aep = fsum(w * model.kernel(draw).sf(1.0) for w, draw in zip(weights, draws, strict=True))
+    assert abs(expected_aep - 0.5) < aep.absolute_tolerance
