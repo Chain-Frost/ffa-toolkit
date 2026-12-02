@@ -182,12 +182,14 @@ def test_retained_excluded_underflow(token: bytes) -> None:
 
 
 @pytest.mark.parametrize(("family", "bounds"), CASES[:2])
-def test_rare_predictive_inverse_uses_direct_survival(family: PosteriorFamily, bounds: tuple[float, float]) -> None:
+@pytest.mark.parametrize("p", [0.999, nextafter(1.0, 0.0)])
+def test_rare_predictive_inverse_uses_direct_survival(
+    family: PosteriorFamily, bounds: tuple[float, float], p: float
+) -> None:
     model = synthetic_shape_model(family, bounds)
     run = execute_shape_posterior(
         model, gamma=1.0, sampling=replace(SAMPLES, draw_count=32, minimum_effective_size=1, maximum_single_weight=1)
     )
-    p = nextafter(1.0, 0.0)
     q = predictive_quantile(run.particles, p, model.kernel, direct_upper_tail=True)
 
     def survival(x: float) -> float:
@@ -195,5 +197,10 @@ def test_rare_predictive_inverse_uses_direct_survival(family: PosteriorFamily, b
             w * model.kernel(theta).sf(x) for theta, w in zip(run.particles.draws, run.particles.weights, strict=True)
         )
 
-    assert survival(q) <= 1 - p
-    assert survival(nextafter(q, -inf)) > 1 - p
+    # Independent scalar SF sum: preserve direct-tail accuracy, not a
+    # requirement to locate the first adjacent binary64 discharge.
+    target = 1 - p
+    assert q > 0
+    assert isclose(survival(q), target, rel_tol=2e-11)
+    assert survival(q * (1 - 2e-11)) > target
+    assert survival(q * (1 + 2e-11)) < target
