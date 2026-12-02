@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  SOURCE_HEAD: 0696e67012eebf09a4008c938e235d2ae608f986
+  SOURCE_HEAD: 547b6bea3dd09925127872cb40309de3edea63f1
   PARENT_HEAD: 6742d28146607b31f2b33ff7f51726ee0446c713
   OMP_NUM_THREADS: "1"
   OPENBLAS_NUM_THREADS: "1"
@@ -60,6 +60,7 @@ jobs:
           import os
           from pathlib import Path
           import platform
+          import re
           import shutil
           import statistics
           import subprocess
@@ -121,6 +122,13 @@ jobs:
           settings = root / "settings.json"
           out = root / "report"
           order = list(refs)
+
+          def normalize_warning(warning):
+              match = re.fullmatch(r"(WP06 quantile F=[^:]+: weighted tail resolution ESS lower=)([^,]+), upper=([^;]+)(; these are not Monte Carlo standard errors\.)", warning)
+              if match is None:
+                  return warning
+              return {"prefix": match[1], "lower": float(match[2]), "upper": float(match[3]), "suffix": match[4]}
+
           for name, config in cases.items():
               settings.write_text(json.dumps(config, sort_keys=True), encoding="utf-8")
               reference = None
@@ -144,6 +152,7 @@ jobs:
                       assert (out / "source-ams.csv").read_bytes() == ams.read_bytes()
                       assert (out / "source-settings.json").read_bytes() == settings.read_bytes()
                       report = {key: document[key] for key in ("parameters", "results", "warnings", "settings", "provenance")}
+                      report["warnings"] = [normalize_warning(warning) for warning in report["warnings"]]
                       reports[label].append(report)
                       elapsed[label].append(duration)
                       print(json.dumps({"case": name, "label": label, "repeat": repeat, "wall_s": duration,

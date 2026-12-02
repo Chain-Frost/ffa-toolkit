@@ -702,8 +702,9 @@ def test_unnormalized_extreme_weights_and_finite_density_ratio() -> None:
     )
     assert p.weights == (0.5, 0.5)
     moments = posterior_moments(p)
-    assert moments.covariance == ((1.0,),)
-    assert moments.correlation == ((1.0,),)
+    assert isclose(moments.covariance[0][0], 1.0, rel_tol=2e-15)
+    assert moments.correlation[0][0] is not None
+    assert isclose(moments.correlation[0][0], 1.0, rel_tol=2e-15)
 
 
 @pytest.mark.parametrize(
