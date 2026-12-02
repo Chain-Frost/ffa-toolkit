@@ -9,8 +9,8 @@ from math import frexp, fsum, isclose, isfinite, ldexp, ulp
 from typing import TypeAlias
 
 import numpy as np
+import scipy
 from numpy.typing import NDArray
-from scipy import __version__ as SCIPY_VERSION
 from scipy.differentiate import hessian, jacobian
 from scipy.linalg import cho_solve, cholesky
 from scipy.optimize import minimize
@@ -82,7 +82,7 @@ class CurvatureProposalResult:
     termination: str = "local stationarity and positive resolved curvature"
     gamma: float = 1.0
     algorithm: str = PROPOSAL_ALGORITHM
-    scipy_version: str = SCIPY_VERSION
+    scipy_version: str = scipy.__version__
 
 
 def _norm(matrix: Matrix) -> float:
@@ -344,7 +344,7 @@ def _construct(target: ExplicitPosteriorTarget, start: Vector, controls: Curvatu
         coordinates=target.coordinates,
         means=point,
         covariance=_source_matrix(inverse, controls.scales, covariance=True),
-        source=f"WP06 {PROPOSAL_ALGORITHM}; SciPy {SCIPY_VERSION}; target={target.source}; {start=}; {controls!r}",
+        source=f"WP06 {PROPOSAL_ALGORITHM}; SciPy {scipy.__version__}; target={target.source}; {start=}; {controls!r}",
     )
     return CurvatureProposalResult(
         proposal=proposal,
