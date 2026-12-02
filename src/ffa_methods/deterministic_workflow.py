@@ -14,6 +14,8 @@ from math import exp, isfinite, sqrt
 from pathlib import Path
 from typing import Literal, cast
 
+import scipy
+
 from ffa_methods import __version__
 from ffa_methods.bayesian_workflow import BAYESIAN_SCHEMAS, calculate_bayesian
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
@@ -52,7 +54,7 @@ from ffa_methods.legacy.project import parse_ams_csv
 SETTINGS_SCHEMA = "ffa-gev-fixed-h/1"
 SELECTED_SCHEMA = "ffa-gev-selected-h/1"
 EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
-ALGORITHM_VERSION = "arr-wang-gev-fixed-h/1"
+ALGORITHM_VERSION = "arr-wang-gev-fixed-h/2"
 _FIELDS = frozenset(
     {
         "schema_version",
@@ -314,6 +316,9 @@ def _report_fixed_gev(
         "schema_version": SETTINGS_SCHEMA,
         "estimator": "gev_lh_fixed_h",
         "lh_shift": config.lh_shift,
+        "sample_lmoment_backend": "scipy.stats.lmoment" if config.lh_shift == 0 else "Wang 1997 shifted LH",
+        "shape_inversion_backend": "scipy.optimize.brentq",
+        "scipy_version": scipy.__version__,
         "year_definition": config.year_definition,
         "discharge_unit": config.discharge_unit,
         "source_classification": EXACT_ASSERTION,
@@ -387,6 +392,7 @@ def _calculate_selected_gev(
         schema_version=SELECTED_SCHEMA,
         estimator="gev_lh_selected_h",
         lh_shift=selected,
+        sample_lmoment_backend="H=0: scipy.stats.lmoment; H>0: Wang 1997 shifted LH",
         critical_z=critical_z,
         calibration_seed=str(seed),
         calibration_rng="NumPy PCG64 (base seed + H)",
@@ -397,7 +403,7 @@ def _calculate_selected_gev(
     selected_support = None if selected is None else support[selected]
     report = replace(
         report,
-        provenance=replace(report.provenance, method_version="wang-direct-lh-selected-h/1"),
+        provenance=replace(report.provenance, method_version="wang-direct-lh-selected-h/2"),
         parameters=() if selected is None else report.parameters,
         values=() if selected is None else report.values,
         diagnostics=tuple(diagnostics),
@@ -578,6 +584,8 @@ def _ordinary_report_settings(config: OrdinarySettings, moments: str) -> dict[st
         "schema_version": ORDINARY_SCHEMA,
         "estimator": config.estimator,
         "lh_shift": 0,
+        "sample_lmoment_backend": "scipy.stats.lmoment",
+        "scipy_version": scipy.__version__,
         "year_definition": config.year_definition,
         "discharge_unit": config.discharge_unit,
         "source_classification": EXACT_ASSERTION,
@@ -630,7 +638,7 @@ def _calculate_ordinary(
         provenance=RunProvenance(
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="l-moments",
-            method_version="arr-hosking-ordinary-lmoments/1",
+            method_version="arr-hosking-ordinary-lmoments/2",
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=sha256(raw_ams).hexdigest(),

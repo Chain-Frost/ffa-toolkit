@@ -1,5 +1,7 @@
 # WP06 — Censored and estimated-scale precision: mathematical eligibility
 
+**Historical precision specification — 2 December 2026:** The directed Decimal/reference certificate routes described below are withdrawn in the held #104 repair. Retain this document for source and scientific traceability, not current installed or internal admission. The conjugate known-scale exact-record `fixed_budget` diagnostic and ordinary mathematical calculations remain; see [library-first numerical strategy](work/library-first-numerics.md) and issue #5 for current policy. Genuine moment divergence and independent verification remain required.
+
 **Current status (29 November 2026):** #33/#34 and later #53/#55 integrations accepted bounded internal fixed/estimated-scale enclosures and transformed/centered-log-SD audits. General inverse endpoints and installed reference controls remain #5 work. Preserve each reference route's assumptions and limitations; earlier open-gate narrative is historical.
 
 Refs [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5), #3, #4, #6 and #7.

@@ -351,7 +351,7 @@ def deterministic_quantile_rows(
             settings.get("selection") != "lowest_passing_h"
             or type(shift) is not int
             or shift not in range(5)
-            or result.provenance.method_version != "wang-direct-lh-selected-h/1"
+            or result.provenance.method_version not in ("wang-direct-lh-selected-h/1", "wang-direct-lh-selected-h/2")
         ):
             msg = "selected-H frequency report requires a successfully selected candidate"
             raise ValueError(msg)

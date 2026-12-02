@@ -10,8 +10,8 @@ H performance is integrated. Active independent Phase 2 assignments I–P and de
 in the [dependency and acceptance register](agent-work-scopes.md) and live [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
 
 I/J may progress specified family and prior admissions independently; K stabilizes extended exposure,
-L agrees measured-frame rating/exposure pairing with K, M extends precision only for explicitly admitted
-models, N qualifies prospective operational reliability, O establishes genuine matched external evidence
+L agrees measured-frame rating/exposure pairing with K, M simplifies numerical implementation under the
+[library-first numerical policy](work/library-first-numerics.md) and verifies practical accuracy/runtime, N qualifies prospective operational reliability, O establishes genuine matched external evidence
 and independent references, and P installs the existing screening and analyst decision workflow.
 Coordinate shared edits through the register. Prefer grouped integration where overlap warrants;
 preserve source branches, review and validated tree identity. Use affected tests first, then the

@@ -12,7 +12,6 @@ import sys
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
-from decimal import Decimal
 from hashlib import sha256
 from io import StringIO
 from math import isfinite
@@ -35,7 +34,7 @@ from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
-from ffa_methods.importance_precision import Attempt, PrecisionPlan
+from ffa_methods.importance_precision import Attempt
 
 ReportScalar: TypeAlias = str | int | float | bool | None
 
@@ -430,40 +429,11 @@ def _fitted_support_text(support: GEVFittedSupport | None) -> list[str]:
     return lines
 
 
-def _precision_decimal(value: object) -> str:
-    """Preserve exact finite Decimal enclosure endpoints in the versioned ledger."""
-    if isinstance(value, Decimal) and value.is_finite():
-        return str(value)
-    msg = "precision ledger contains an unsupported or nonfinite value"
-    raise TypeError(msg)
-
-
-def _precision_attempt_record(attempt: Attempt, *, inverse: bool, period: bool) -> dict[str, object]:
+def _precision_attempt_record(attempt: Attempt) -> dict[str, object]:
     record = cast(dict[str, object], asdict(attempt))
+    # Keep the null legacy ledger field for the retained conjugate audit.
     for output in cast(tuple[dict[str, object], ...], record["outputs"]):
-        if not inverse:
-            del output["inverse_reference"]
-            del output["inverse_endpoint_checks"]
-        if not period:
-            del output["return_period_reference"]
-            del output["return_period_endpoint_checks"]
-    return record
-
-
-def _precision_plan_record(plan: PrecisionPlan, *, versioned: bool) -> dict[str, object]:
-    record = asdict(plan)
-    if not plan.fixed_scale_inverse:
-        del record["fixed_scale_inverse"]
-    if not plan.estimated_scale_predictive_inverse:
-        del record["estimated_scale_predictive_inverse"]
-    if not plan.estimated_scale_inverse:
-        del record["estimated_scale_inverse"]
-    if not plan.return_period_inverse:
-        del record["return_period_inverse"]
-    if not plan.fixed_scale_moments:
-        del record["fixed_scale_moments"]
-    if not versioned:
-        del record["estimated_scale_reference_controls"]
+        output["reference_interval"] = None
     return record
 
 
@@ -474,29 +444,30 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     if audit.provenance != result.provenance:
         msg = "precision audit provenance does not identify the analysis result"
         raise ValueError(msg)
-    versioned = (
-        audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
-    )
-    plan = _precision_plan_record(audit.plan, versioned=versioned)
     ledger: dict[str, object] = {
         "scope": "selected_output_fixed_budget_audit",
         "state_applies_to": "audit primary estimates, not the whole report",
         "state": audit.state.value,
         "states": [state.value for state in audit.states],
         "requests": [asdict(request) for request in audit.requests],
-        "plan": plan,
-        "admission": None if audit.admission is None else asdict(audit.admission),
+        "plan": {**asdict(audit.plan), "censored_reference_controls": None},
+        "admission": (
+            None
+            if audit.admission is None
+            else {
+                "mean": audit.admission.mean,
+                "variance": audit.admission.variance,
+                "log_flow_sd": audit.admission.log_flow_sd,
+                "log_reference": audit.admission.log_reference,
+                "log_ratio_bound": audit.admission.log_ratio_bound,
+            }
+        ),
         "proposal_coordinates": audit.proposal.coordinates,
         "proposal_means": audit.proposal.means,
         "proposal_covariance": audit.proposal.covariance,
         "reserved_evaluations": audit.reserved_evaluations,
         "critical_value": audit.critical_value,
-        "attempts": [
-            _precision_attempt_record(
-                attempt, inverse=audit.plan.inverse_enabled, period=audit.plan.return_period_inverse
-            )
-            for attempt in audit.attempts
-        ],
+        "attempts": [_precision_attempt_record(attempt) for attempt in audit.attempts],
         "replicate_spreads": audit.replicate_spreads,
         "attempted_count": audit.attempted_count,
         "completed_count": audit.completed_count,
@@ -504,73 +475,6 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "not_attempted_count": audit.not_attempted_count,
         "indeterminate_count": audit.indeterminate_count,
     }
-    if versioned:
-        fixed = audit.censored_reference
-        estimated = audit.estimated_scale_reference
-        ledger["reference_schema"] = (
-            "ffa-precision-reference/6"
-            if audit.plan.fixed_scale_moments
-            else "ffa-precision-reference/5"
-            if audit.plan.return_period_inverse
-            else "ffa-precision-reference/4"
-            if audit.plan.estimated_scale_inverse
-            else "ffa-precision-reference/3"
-            if audit.plan.estimated_scale_predictive_inverse
-            else "ffa-precision-reference/2"
-            if audit.plan.fixed_scale_inverse
-            else "ffa-precision-reference/1"
-        )
-        reservation = audit.inverse_reference_reservation
-        if reservation is not None:
-            ledger["inverse_reference_reservation"] = asdict(reservation)
-        ledger["parameter_mean_coordinate"] = audit.model.coordinates[0]
-        ledger["deterministic_reference"] = {
-            "route": (
-                "fixed_scale_censored_full"
-                if audit.plan.fixed_scale_moments
-                else (
-                    "estimated_scale_period_inverse"
-                    if audit.plan.estimated_scale_inverse
-                    else "fixed_scale_censored_period_inverse"
-                )
-                if audit.plan.return_period_inverse
-                else "estimated_scale_inverse"
-                if audit.plan.estimated_scale_inverse
-                else "estimated_scale_predictive_inverse"
-                if audit.plan.estimated_scale_predictive_inverse
-                else "estimated_scale"
-                if audit.plan.estimated_scale_reference_controls is not None
-                else "fixed_scale_censored_inverse"
-                if audit.plan.fixed_scale_inverse
-                else "fixed_scale_censored"
-            ),
-            "fixed_scale": None if fixed is None else asdict(fixed.reference),
-            "estimated_scale": None if estimated is None else asdict(estimated.reference),
-            "ratio_eligible": (
-                estimated.ratio_eligible
-                if estimated is not None
-                else fixed.reference.ratio_eligible
-                if fixed is not None
-                else None
-            ),
-            "log_ratio_upper": (
-                estimated.log_ratio_upper
-                if estimated is not None
-                else fixed.reference.log_ratio_upper
-                if fixed is not None
-                else None
-            ),
-            "ratio_reason": (
-                estimated.ratio_reason
-                if estimated is not None
-                else fixed.reference.ratio_reason
-                if fixed is not None
-                else None
-            ),
-        }
-        # Normalize the extended ledger, including all nested Decimal intervals,
-        # without any float conversion. Legacy audit objects retain their shape.
-        ledger = cast(dict[str, object], json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False)))
     return {"precision_audit": ledger}
 
 
@@ -611,7 +515,7 @@ def _parameter_precision_labels(result: AnalysisResult, parameters: list[dict[st
     audit = result.precision_audit
     for parameter in parameters:
         parameter["mean_precision_state"] = "not_assessed"
-    if audit is not None and (len(parameters) == 1 or audit.plan.estimated_scale_reference_controls is not None):
+    if audit is not None and len(parameters) == 1:
         for index, request in enumerate(audit.requests):
             if request.meaning == "parameter_mean":
                 for parameter in parameters:
