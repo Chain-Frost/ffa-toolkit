@@ -9,12 +9,18 @@ from math import frexp, fsum, isclose, isfinite, ldexp, ulp
 from typing import TypeAlias
 
 import numpy as np
+from numpy.typing import NDArray
+from scipy import __version__ as SCIPY_VERSION
+from scipy.differentiate import hessian, jacobian
 from scipy.linalg import cho_solve, cholesky
+from scipy.optimize import minimize
 
 from .importance_sampling import ExplicitNormalProposal, ExplicitPosteriorTarget, SamplingError
 
 Vector: TypeAlias = tuple[float, ...]
 Matrix: TypeAlias = tuple[Vector, ...]
+Array: TypeAlias = NDArray[np.float64]
+PROPOSAL_ALGORITHM = "scipy-bfgs-jacobian-hessian/1"
 
 
 class ProposalConstructionError(SamplingError):
@@ -23,7 +29,7 @@ class ProposalConstructionError(SamplingError):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CurvatureControls:
-    """Explicit local Newton and adaptive central-difference settings."""
+    """Explicit scaled SciPy local optimization and differentiation settings."""
 
     scales: Vector
     initial_step: float
@@ -45,7 +51,7 @@ class CurvatureControls:
             msg = "difference refinements must be an integer in [1, 8]"
             raise ProposalConstructionError(msg)
         if type(self.max_iterations) is not int or not 1 <= self.max_iterations <= 100:
-            msg = "Newton iterations must be an integer in [1, 100]"
+            msg = "Optimizer iterations must be an integer in [1, 100]"
             raise ProposalConstructionError(msg)
         if not (
             0 < self.gradient_tolerance <= 0.01
@@ -75,6 +81,8 @@ class CurvatureProposalResult:
     evaluations: int
     termination: str = "local stationarity and positive resolved curvature"
     gamma: float = 1.0
+    algorithm: str = PROPOSAL_ALGORITHM
+    scipy_version: str = SCIPY_VERSION
 
 
 def _norm(matrix: Matrix) -> float:
@@ -110,89 +118,116 @@ class _Objective:
         return value
 
 
-def _shift(point: Vector, scales: Vector, delta: Vector) -> Vector:
-    result = tuple(x + s * d for x, s, d in zip(point, scales, delta, strict=True))
-    for x, y, s, d in zip(point, result, scales, delta, strict=True):
-        if not isfinite(y) or (d != 0.0 and not isclose((y - x) / s, d, rel_tol=1e-6)):
+def _source_point(point: Vector, scales: Vector, delta: Vector, *, absolute_tolerance: float) -> Vector:
+    """Map a scaled displacement to source coordinates without changing the density."""
+    result = tuple(x + scale * d for x, scale, d in zip(point, scales, delta, strict=True))
+    for x, y, scale, d in zip(point, result, scales, delta, strict=True):
+        if not isfinite(y) or not isclose((y - x) / scale, d, rel_tol=1e-6, abs_tol=absolute_tolerance):
             msg = "coordinate perturbation is not representable at the requested resolution"
             raise ProposalConstructionError(msg)
     return result
 
 
-def _probe(
-    objective: _Objective, point: Vector, scales: Vector, step: float, i: int, j: int, sign_i: int, sign_j: int
-) -> float:
-    delta = tuple(step * ((sign_i if k == i else 0) + (sign_j if k == j else 0)) for k in range(len(point)))
-    return objective.evaluate(_shift(point, scales, delta))
+def _probe_objective(objective: _Objective, point: Vector, controls: CurvatureControls, delta: Array) -> Array:
+    """Adapt scalar posterior callbacks to SciPy's (coordinates, ...)-shaped probes."""
+    columns = delta.reshape(len(point), -1)
+    # Nested central probes can cancel to a tiny nonzero displacement. Permit
+    # rounding only far below the smallest requested stencil scale.
+    tolerance = 1e-6 * controls.initial_step / 2 ** (controls.max_refinements + 2)
+    values = np.fromiter(
+        (
+            objective.evaluate(
+                _source_point(point, controls.scales, tuple(float(v) for v in column), absolute_tolerance=tolerance)
+            )
+            for column in columns.T
+        ),
+        dtype=np.float64,
+        count=columns.shape[1],
+    )
+    return values.reshape(delta.shape[1:])
 
 
 @dataclass(frozen=True, slots=True)
-class _Stencil:
-    value: float
-    gradient: Vector
-    hessian: Matrix
-    spacing: float
+class _Gradient:
+    values: Vector
+    error: float
+    step: float
 
 
-def _stencil(objective: _Objective, point: Vector, scales: Vector, step: float) -> _Stencil:
+def _gradient(objective: _Objective, point: Vector, controls: CurvatureControls) -> _Gradient:
     objective.spacing = 0.0
-    centre = objective.evaluate(point)
-    n = len(point)
-    gradient: list[float] = []
-    hessian = [[0.0] * n for _ in point]
-    for i in range(n):
-        plus = _probe(objective, point, scales, step, i, i, 1, 0)
-        minus = _probe(objective, point, scales, step, i, i, -1, 0)
-        gradient.append(fsum((plus, -minus)) / (2 * step))
-        hessian[i][i] = fsum((plus, minus, -centre, -centre)) / step**2
-        for j in range(i):
-            pp = _probe(objective, point, scales, step, i, j, 1, 1)
-            pm = _probe(objective, point, scales, step, i, j, 1, -1)
-            mp = _probe(objective, point, scales, step, i, j, -1, 1)
-            mm = _probe(objective, point, scales, step, i, j, -1, -1)
-            hessian[i][j] = hessian[j][i] = fsum((pp, mm, -pm, -mp)) / (4 * step**2)
-    matrix = tuple(tuple(row) for row in hessian)
-    if not all(isfinite(v) for row in matrix for v in row) or not all(isfinite(v) for v in gradient):
-        msg = "nonfinite numerical derivatives"
+
+    def probes(delta: Array) -> Array:
+        return _probe_objective(objective, point, controls, delta)
+
+    result = jacobian(
+        probes,
+        np.zeros(len(point), dtype=np.float64),
+        order=4,
+        initial_step=controls.initial_step,
+        maxiter=controls.max_refinements + 1,
+        tolerances={"atol": controls.gradient_tolerance / 8, "rtol": 0.0},
+    )
+    gradient = np.asarray(result.df, dtype=np.float64)
+    error = np.asarray(result.error, dtype=np.float64)
+    if not np.all(result.success) or not np.isfinite(gradient).all() or not np.isfinite(error).all():
+        msg = "SciPy adaptive differences could not resolve the gradient"
         raise ProposalConstructionError(msg)
-    return _Stencil(centre, tuple(gradient), matrix, objective.spacing)
+    step = controls.initial_step / 2 ** (int(np.max(result.nit)) - 1)
+    indicator = float(np.max(error)) + 16 * objective.spacing / step
+    if indicator > controls.gradient_tolerance / 4:
+        msg = "SciPy adaptive differences could not resolve the gradient"
+        raise ProposalConstructionError(msg)
+    return _Gradient(tuple(float(v) for v in gradient), indicator, step)
 
 
 @dataclass(frozen=True, slots=True)
 class _Derivatives:
-    stencil: _Stencil
-    gradient_error: float
+    value: float
+    gradient: _Gradient
+    hessian: Matrix
     curvature_error: float
-    step: float
 
 
-def _adaptive(objective: _Objective, point: Vector, controls: CurvatureControls) -> _Derivatives:
-    step = controls.initial_step
-    coarse = _stencil(objective, point, controls.scales, step)
-    for _ in range(controls.max_refinements):
-        step *= 0.5
-        fine = _stencil(objective, point, controls.scales, step)
-        spacing = max(coarse.spacing, fine.spacing)
-        ge = _max_abs(tuple(a - b for a, b in zip(fine.gradient, coarse.gradient, strict=True)))
-        ge += 16 * spacing / step
-        he = _norm(
-            tuple(
-                tuple(a - b for a, b in zip(fine_row, coarse_row, strict=True))
-                for fine_row, coarse_row in zip(fine.hessian, coarse.hessian, strict=True)
-            )
-        )
-        he += len(point) * 32 * spacing / step**2
-        if (
-            fine.value == coarse.value
-            and ge <= controls.gradient_tolerance / 4
-            and he <= controls.curvature_tolerance * _norm(fine.hessian)
-            and isfinite(he)
-            and _norm(fine.hessian) > 0
-        ):
-            return _Derivatives(fine, ge, he, step)
-        coarse = fine
-    msg = "adaptive differences could not resolve gradient or curvature"
-    raise ProposalConstructionError(msg)
+def _derivatives(objective: _Objective, point: Vector, controls: CurvatureControls) -> _Derivatives:
+    value = objective.evaluate(point)
+    gradient = _gradient(objective, point, controls)
+    objective.spacing = 0.0
+    n = len(point)
+
+    def probes(delta: Array) -> Array:
+        return _probe_objective(objective, point, controls, delta)
+
+    # SciPy nests two Jacobians. Halving each initial step keeps the combined
+    # probe displacement within the user's requested initial scale.
+    step = controls.initial_step / 2
+    result = hessian(
+        probes,
+        np.zeros(n, dtype=np.float64),
+        order=4,
+        initial_step=step,
+        maxiter=controls.max_refinements + 1,
+        tolerances={"atol": controls.curvature_tolerance / (100 * n), "rtol": controls.curvature_tolerance / (4 * n)},
+    )
+    matrix = np.asarray(result.ddf, dtype=np.float64)
+    error = np.asarray(result.error, dtype=np.float64)
+    if not np.all(result.success) or not np.isfinite(matrix).all() or not np.isfinite(error).all():
+        msg = "SciPy adaptive differences could not resolve curvature"
+        raise ProposalConstructionError(msg)
+    symmetric = (matrix + matrix.T) / 2
+    # The Hessian result has no final-step field. Keep a resolution floor at
+    # its initial scale, plus asymmetry and SciPy's observed error estimate.
+    # These are practical indicators, not certified error bounds.
+    indicator = (
+        float(np.linalg.norm(error, ord=np.inf))
+        + float(np.linalg.norm(matrix - symmetric, ord=np.inf))
+        + 32 * n * objective.spacing / step**2
+    )
+    norm = float(np.linalg.norm(symmetric, ord=np.inf))
+    if not isfinite(indicator) or norm <= 0 or indicator > controls.curvature_tolerance * norm:
+        msg = "SciPy adaptive differences could not resolve curvature"
+        raise ProposalConstructionError(msg)
+    return _Derivatives(value, gradient, tuple(tuple(float(v) for v in row) for row in symmetric), indicator)
 
 
 def _inverse(matrix: Matrix) -> Matrix:
@@ -217,7 +252,7 @@ def _inverse(matrix: Matrix) -> Matrix:
 
 
 def _checked_inverse(derivatives: _Derivatives, controls: CurvatureControls) -> tuple[Matrix, float]:
-    hessian = derivatives.stencil.hessian
+    hessian = derivatives.hessian
     inverse = _inverse(hessian)
     inverse_norm = _norm(inverse)
     condition = _norm(hessian) * inverse_norm
@@ -237,38 +272,13 @@ def _checked_inverse(derivatives: _Derivatives, controls: CurvatureControls) -> 
     return inverse, condition
 
 
-def _direction(inverse: Matrix, gradient: Vector) -> Vector:
-    return tuple(-fsum(a * b for a, b in zip(row, gradient, strict=True)) for row in inverse)
-
-
-def _trial_point(point: Vector, controls: CurvatureControls, delta: Vector) -> tuple[Vector, Vector]:
-    candidate = tuple(x + s * d for x, s, d in zip(point, controls.scales, delta, strict=True))
-    actual = tuple((y - x) / s for x, y, s in zip(point, candidate, controls.scales, strict=True))
-    for y, achieved, requested in zip(candidate, actual, delta, strict=True):
-        if not isfinite(y) or not isclose(achieved, requested, rel_tol=1e-6, abs_tol=controls.mode_tolerance / 16):
-            msg = "Newton trial displacement is not representable at the requested resolution"
-            raise ProposalConstructionError(msg)
-    return candidate, actual
-
-
-def _next_point(
-    objective: _Objective, point: Vector, controls: CurvatureControls, derivatives: _Derivatives, direction: Vector
-) -> Vector:
-    slope = fsum(a * b for a, b in zip(derivatives.stencil.gradient, direction, strict=True))
-    if not isfinite(slope) or slope >= 0:
-        msg = "Newton direction is not a finite descent direction"
-        raise ProposalConstructionError(msg)
-    for attempt in range(24):
-        fraction = 0.5**attempt
-        candidate, actual = _trial_point(point, controls, tuple(fraction * v for v in direction))
-        actual_slope = fsum(a * b for a, b in zip(derivatives.stencil.gradient, actual, strict=True))
-        if not isfinite(actual_slope) or actual_slope >= 0:
-            continue
-        value = objective.evaluate(candidate)
-        if value < derivatives.stencil.value and value <= derivatives.stencil.value + 1e-4 * actual_slope:
-            return candidate
-    msg = "local Newton line search failed"
-    raise ProposalConstructionError(msg)
+def _stationary(derivatives: _Derivatives, inverse: Matrix, controls: CurvatureControls) -> bool:
+    gradient = derivatives.gradient
+    displacement = np.asarray(inverse, dtype=np.float64) @ np.asarray(gradient.values, dtype=np.float64)
+    return (
+        _max_abs(gradient.values) + gradient.error <= controls.gradient_tolerance
+        and float(np.max(np.abs(displacement))) + _norm(inverse) * gradient.error <= controls.mode_tolerance
+    )
 
 
 def _source_matrix(matrix: Matrix, scales: Vector, *, covariance: bool) -> Matrix:
@@ -288,39 +298,70 @@ def _source_matrix(matrix: Matrix, scales: Vector, *, covariance: bool) -> Matri
 
 def _construct(target: ExplicitPosteriorTarget, start: Vector, controls: CurvatureControls) -> CurvatureProposalResult:
     objective = _Objective(target)
+    derivatives = _derivatives(objective, start, controls)
+    inverse, condition = _checked_inverse(derivatives, controls)
     point = start
-    for iteration in range(controls.max_iterations + 1):
-        derivatives = _adaptive(objective, point, controls)
+    iterations = 0
+    if not _stationary(derivatives, inverse, controls):
+
+        def source_point(scaled: Array) -> Vector:
+            return _source_point(
+                start, controls.scales, tuple(float(v) for v in scaled), absolute_tolerance=controls.mode_tolerance / 16
+            )
+
+        def fun(scaled: Array) -> float:
+            return objective.evaluate(source_point(scaled))
+
+        def jac(scaled: Array) -> Array:
+            return np.asarray(_gradient(objective, source_point(scaled), controls).values, dtype=np.float64)
+
+        result = minimize(
+            fun,
+            np.zeros(len(start), dtype=np.float64),
+            method="BFGS",
+            jac=jac,
+            options={
+                "maxiter": controls.max_iterations,
+                "gtol": min(controls.gradient_tolerance, controls.mode_tolerance / _norm(inverse)) / 2,
+                "norm": np.inf,
+                "hess_inv0": np.asarray(inverse, dtype=np.float64),
+            },
+        )
+        iterations = int(result.nit)
+        if not result.success:
+            if iterations >= controls.max_iterations:
+                msg = "local SciPy optimizer iteration limit reached without admitted stationarity"
+            else:
+                msg = f"local SciPy optimizer failed: {result.message}"
+            raise ProposalConstructionError(msg)
+        point = source_point(np.asarray(result.x, dtype=np.float64))
+        # Recompute explicit curvature at the reported mode, never use the
+        # optimizer's quasi-Newton inverse approximation as the proposal.
+        derivatives = _derivatives(objective, point, controls)
         inverse, condition = _checked_inverse(derivatives, controls)
-        direction = _direction(inverse, derivatives.stencil.gradient)
-        if (
-            _max_abs(derivatives.stencil.gradient) + derivatives.gradient_error <= controls.gradient_tolerance
-            and _max_abs(direction) + _norm(inverse) * derivatives.gradient_error <= controls.mode_tolerance
-        ):
-            proposal = ExplicitNormalProposal(
-                coordinates=target.coordinates,
-                means=point,
-                covariance=_source_matrix(inverse, controls.scales, covariance=True),
-                source=f"WP06 local Newton/adaptive inverse Hessian; target={target.source}; {start=}; {controls!r}",
-            )
-            return CurvatureProposalResult(
-                proposal=proposal,
-                negative_log_hessian=_source_matrix(derivatives.stencil.hessian, controls.scales, covariance=False),
-                start=start,
-                controls=controls,
-                log_posterior=-derivatives.stencil.value,
-                scaled_gradient_norm=_max_abs(derivatives.stencil.gradient),
-                scaled_gradient_error=derivatives.gradient_error,
-                scaled_curvature_error=derivatives.curvature_error,
-                scaled_condition=condition,
-                scaled_step=derivatives.step,
-                iterations=iteration,
-                evaluations=objective.evaluations,
-            )
-        if iteration < controls.max_iterations:
-            point = _next_point(objective, point, controls, derivatives, direction)
-    msg = "local Newton iteration limit reached without admitted stationarity"
-    raise ProposalConstructionError(msg)
+    if not _stationary(derivatives, inverse, controls):
+        msg = "local SciPy optimizer did not attain admitted stationarity"
+        raise ProposalConstructionError(msg)
+    proposal = ExplicitNormalProposal(
+        coordinates=target.coordinates,
+        means=point,
+        covariance=_source_matrix(inverse, controls.scales, covariance=True),
+        source=f"WP06 {PROPOSAL_ALGORITHM}; SciPy {SCIPY_VERSION}; target={target.source}; {start=}; {controls!r}",
+    )
+    return CurvatureProposalResult(
+        proposal=proposal,
+        negative_log_hessian=_source_matrix(derivatives.hessian, controls.scales, covariance=False),
+        start=start,
+        controls=controls,
+        log_posterior=-derivatives.value,
+        scaled_gradient_norm=_max_abs(derivatives.gradient.values),
+        scaled_gradient_error=derivatives.gradient.error,
+        scaled_curvature_error=derivatives.curvature_error,
+        scaled_condition=condition,
+        scaled_step=derivatives.gradient.step,
+        iterations=iterations,
+        evaluations=objective.evaluations,
+    )
 
 
 def _validate_gamma(gamma: float) -> float:
@@ -376,7 +417,7 @@ def build_curvature_proposal(
 
     Omission of gamma retains the historical unscaled builder. The scale applies
     only to the admitted source-coordinate covariance, never to the target or
-    curvature used by Newton's method.
+    curvature used by the local optimizer.
     """
     gamma = _validate_gamma(gamma)
     coordinates = tuple(name for name, _ in starting_point)

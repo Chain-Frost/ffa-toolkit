@@ -36,7 +36,7 @@ All nested settings keys are explicit; no hidden defaults are selected.
   estimated, log of the SD of log-flow. No default prior or prior Jacobian
   outside these declared coordinates is inferred.
 - `proposal`: starting vector in prior coordinate order, gamma, scales and
-  explicit local Newton / central-difference controls. Gamma multiplies
+  explicit local SciPy BFGS / central-difference controls. Gamma multiplies
   proposal SD; covariance changes by gamma squared, target unchanged.
 - `sampling`: exact RNG identifier python_random_gauss, count, uint64 seed,
   minimum ESS and maximum single weight. Those gates are not output precision.
