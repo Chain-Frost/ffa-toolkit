@@ -127,3 +127,13 @@ seed-87 arithmetic yielded mean 0.1484420665, variance 0.1198205089,
 ESS 2267.78 and maximum weight 0.000602915. The production regression calls
 the real target and sampler with the same controls. The reference calculation
 alone does not establish production execution or native/precision acceptance.
+
+## Supplied Gaussian covariance numerical admission (issues #97 and #121)
+
+The source-coordinate joint Gaussian prior uses the shared scaled SciPy
+Cholesky/eigenvalue admission and triangular solve described in
+[importance-sampling-reference.md](methods/importance-sampling-reference.md#explicit-gaussian-covariance-admission).
+Covariance entries must be exactly symmetric; numerically ill-conditioned
+matrices are refused, not modified. Prior modes and source coordinate
+transformations, including log and logit Jacobians, are unchanged.
+The sampling-specific storage-resolution screen applies only to proposals.

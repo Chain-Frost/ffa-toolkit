@@ -205,3 +205,7 @@ No benchmark on the user's own workstation or native Flike equivalence is claime
 The benchmark candidate and the subsequent review-response test/documentation revision
 have the same production source. Legacy-only Decimal Normal score removal remains
 an integration dependency of Assignment A, not part of the ordinary kernel.
+
+## Held-stack integration
+
+Retire the transitional arbitrary-precision Normal score helper together with its withdrawn reference callers; retain the ordinary float64 kernels. The retained conjugate diagnostic now uses the same stable log-ratio and discharge scaling, while preserving its existing binary64 ledger field names and shared weighted-replay arithmetic. The independent adjacent-discharge analytic mean, variance and probability targets are unchanged; apply a relative 5e-15 comparison to the previously unreleased high-precision audit regression, not an exact-rounding requirement. The original source evidence is preserved in #111/#134. Retain all original mixed-scale inverse targets and condition the same SciPy Brent solver on a unit bracket for tightly concentrated positive flows, rather than allowing a relative physical-discharge tolerance to span the whole bracket. Combined Windows acceptance is required. No obsolete certificate routes or deleted certificate tests are restored.

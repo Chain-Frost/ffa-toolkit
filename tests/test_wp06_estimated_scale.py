@@ -324,8 +324,9 @@ def test_unresolved_interior_endpoint() -> None:
 
 def test_small_covariance_symmetry() -> None:
     model = _estimated(PosteriorFamily.GEV, 0.0)
-    with pytest.raises(PosteriorBindingError, match="symmetric"):
-        replace(model, prior=replace(model.prior, covariance=((1e-18, 1e-15), (0.0, 1e-18))))
+    # Invalid covariance must fail at prior construction, before model binding.
+    with pytest.raises(PriorEvidenceError, match="symmetric"):
+        replace(model.prior, covariance=((1e-18, 1e-15), (0.0, 1e-18)))
     valid = replace(model, prior=replace(model.prior, covariance=((1e-18, 1e-19), (1e-19, 1e-18))))
     assert valid.prior.logpdf(valid.prior.means) > 0
     with pytest.raises(PosteriorBindingError, match="finite"):
@@ -337,10 +338,12 @@ def test_exact_covariance_pivot_and_conditional_density() -> None:
     for d in (0.5, nextafter(0.5, 0.0)):
         with pytest.raises(PriorEvidenceError, match="positive definite"):
             replace(model.prior, covariance=((0.5, 0.5), (0.5, d)))
-    d = nextafter(0.5, inf)
+    with pytest.raises(PriorEvidenceError, match="well-conditioned"):
+        replace(model.prior, covariance=((0.5, 0.5), (0.5, nextafter(0.5, inf))))
+    d = 0.625
     prior = replace(model.prior, means=(0.0, 0.0), covariance=((0.5, 0.5), (0.5, d)))
-    # Exact inverse of [[a,b],[b,d]], with one observation off the y=x ridge.
-    u, v = Fraction(1.0), Fraction(1 + 2**-26)
+    # Exact inverse of an admitted covariance, with one observation off the y=x ridge.
+    u, v = Fraction(1.0), Fraction(1.25)
     det = (Fraction(d) - Fraction(0.5)) / 2
     quad = (Fraction(d) * u * u - u * v + v * v / 2) / det
     center = -log(2 * pi) - log(float(det)) / 2
