@@ -432,14 +432,32 @@ def test_lp3_large_shape_log_density_matches_independent_gamma_equation(
     assert math.isclose(model.logpdf(math.exp(z)), expected_logpdf, rel_tol=0.0, abs_tol=2e-9)
 
 
-def test_scalar_lognormal_repeated_evaluation_preserves_scipy_density_and_tails() -> None:
-    log_flow = LogCoordinates(0.3, -0.2, reference_discharge=2.5)
-    kernel = Lognormal(log_flow)
-    frozen = norm(loc=log_flow.mean, scale=math.exp(log_flow.log_sd))
-    for flow in (1e-200, 0.125, 1.0, 2.5, 17.0, 1e200):
-        y = math.log(flow) - math.log(log_flow.reference_discharge)
-        assert kernel.cdf(flow) == float(frozen.cdf(y))
-        assert kernel.sf(flow) == float(frozen.sf(y))
-        assert kernel.logcdf(flow) == float(frozen.logcdf(y))
-        assert kernel.logsf(flow) == float(frozen.logsf(y))
-        assert kernel.logpdf(flow) == float(frozen.logpdf(y)) - math.log(flow)
+def test_scalar_lognormal_repeated_evaluation_preserves_scipy_standard_normal_tails() -> None:
+    kernel = Lognormal(LogCoordinates(0.3, -0.2, reference_discharge=2.5))
+    standard = norm()
+    # Independent 440-digit ln(q/R), centering and exp(eta) before binary64 conversion.
+    inputs = (
+        (1e-200, "-0x1.19fb2de07a74bp+9"),
+        (0.125, "-0x1.01a06c7b572adp+2"),
+        (1.0, "-0x1.7c4f06e23968ap+0"),
+        (2.5, "-0x1.77370579d9bdcp-2"),
+        (17.0, "0x1.f993f25e353aep+0"),
+        (1e200, "0x1.187eded9983b5p+9"),
+    )
+    for flow, encoded in inputs:
+        z = float.fromhex(encoded)
+        # The independent coordinate has been rounded only once; an ordinary
+        # float64 log/center/divide chain need not reproduce its exact key.
+        # Retain the frozen targets and check repeatability separately.
+        expected = (
+            float(standard.cdf(z)),
+            float(standard.sf(z)),
+            float(standard.logcdf(z)),
+            float(standard.logsf(z)),
+            math.fsum((-0.5 * z * z, -0.5 * math.log(2 * math.pi), 0.2, -math.log(flow))),
+        )
+        operations = (kernel.cdf, kernel.sf, kernel.logcdf, kernel.logsf, kernel.logpdf)
+        observed = tuple(operation(flow) for operation in operations)
+        assert observed == tuple(operation(flow) for operation in operations)
+        for actual, target in zip(observed, expected, strict=True):
+            assert math.isclose(actual, target, rel_tol=2e-14)

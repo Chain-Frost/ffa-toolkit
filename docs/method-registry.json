@@ -90,7 +90,7 @@
         "Density Jacobian",
         "Legacy coordinate mapping"
       ],
-      "validation_status": "Independent mathematical tests and Python 3.14 CI evidence tracked in PR #15; no native Flike qualification",
+      "validation_status": "Independent mathematical tests from PR #15 and retained material lognormal coordinate, subnormal discharge, direct-tail, likelihood and adjacent-inverse evidence in issue #96. Library-first float64 simplification passed its Windows source gate; combined qualification and native Flike qualification remain open.",
       "evidence_gaps": [
         "Full FLIKE 5.0.306.0 parameter mapping and matched reference cases unavailable"
       ]
@@ -396,17 +396,11 @@
         "Independent posterior reference calculations",
         "Deterministic conjugate Normal weighted-coordinate moments and empirical interval refinement",
         "Independent correlated modal curvature, affine coordinate changes, rejection and actual builder-to-sampler weighted outputs",
+        "Library-first candidate scipy-bfgs-jacobian-hessian/1: independent mode and Hessian checks, explicit control and refusal preservation, paired installed Windows CPython 3.11 runtime and output comparisons; qualification pending",
         "Explicit gamma scaling: correlated covariance and Normal log-density identities, gamma=1 equivalence, representability and scaled builder-to-sampler posterior checks",
         "Exact CSV lognormal execution against analytic predictive probability; estimated-scale censored execution against independent quadrature, seeded replay, and independent censor, unit and prior checks",
         "Bounded known-scale exact-record precision audit against conjugate Normal reference outputs, centered residual MCSE, simultaneous inverse and transformed intervals, reproducibility and retained unsuccessful attempts",
-        "Censored and estimated-scale scalar regressions, strict Gaussian moment conditions, and bounded normalized-ratio admission for exactly reflected records with independently known scalar references",
-        "Two-dimensional estimated-scale normalizer and scalar reference enclosures, complete interval containment and explicit opt-in audit; certified Normal inversion and full coordinate-interval propagation for transformed quantiles and log10 design means",
-        "Opt-in fixed-scale classified censored lognormal predictive and posterior design median/equal-tail inverse precision: independent direct CDF/SF endpoint enclosures and Beta-law/mixture quadrature checks, full stochastic containment, strict orientation, simultaneous four-bound allocation, aggregate grid budgets, refusal and installed identity replay",
-        "Estimated-scale finite lower raw design means: certified nonpositive Normal score, whole tilted-Gaussian exponential product moments and omitted-tail enclosure, independent correlated prior quadrature and installed identity checks, fixed-budget refusal and preserved divergent upper means",
-        "Opt-in estimated-scale systematic lognormal predictive inverse: direct full Gaussian omitted-tail probability enclosure, independent prior-coordinate quadrature, strict whole-endpoint and simultaneous replicate containment, aggregate budget refusal and installed output identity",
-        "Estimated-scale posterior design inverse: certified two-coordinate log-space indicator enclosures and individual-draw resolution, direct survival, independent conditional Gaussian quadrature, complete strict endpoint containment, aggregate resource refusal and versioned installed identity",
-        "Fixed-scale censored and estimated-scale posterior return-period inverse limits: exact reciprocal Normal-score enclosure, direct T CDF/SF, independent Beta-law and conditional Gaussian quadrature, strict complete endpoint/replicate containment, aggregate budget refusal and years/discharge installed identities",
-        "Full fixed-scale censored scalar transforms: directed exponential and affine design moment references, centered location first/second moment SD transform, positive reciprocal expected AEP, independent analytic moments, fixed resource and complete replicate containment, installed same-primary log identity",
+        "Independent mixed-censor quadrature, strict Gaussian moment existence conditions, ordinary reflection and single-censor Beta-law output identities, explicit withdrawn-audit non-admission and genuine upper-mean divergence",
         "Fixed-scale/fixed-shape GEV and LP3 location-only binding with independent density/censor and posterior quadrature regression cases",
         "Fixed-shape GEV and LP3 estimated log-scale: joint supplied Gaussian, six independent 2D references for evidence, means, covariance and expected AEP, moving support, tied years and unit/reference transforms",
         "Bounded estimated-shape GEV and LP3 with correlated scaled-logit prior, physical density Jacobian, 36 independent 3D posterior comparisons, CLI and clean installed-wheel evidence",
@@ -414,7 +408,8 @@
       ],
       "evidence_gaps": [
         "Independent local curvature, explicit full covariance scaling, Normal importance draws, explicit lognormal binding and a bounded known-scale exact-record precision audit are composed in the installed issue #6 lognormal CLI workflow. Broader model/exposure precision admission and native comparison remain outstanding.",
-        "The internal API also supports explicitly configured fixed-scale censored parameter mean and expected CDF/direct AEP using complete deterministic enclosures. An additional route admits exactly reflected fixed- or estimated-scale lognormal records for independently known scalars. The opt-in internal estimated-scale route consumes complete deterministic mean-location and expected-probability enclosures, including reciprocal expected AEP. The same route supports two-coordinate expected-parameter quantiles and direct log10 design means with certified Normal inversion. The centered natural-log design-moment reference component encloses the joint first and second centered moments and derived log10 SD with full Gaussian omitted-tail bounds; focused endpoint and mathematical verification are recorded in work/wp06-estimated-scale-log-moments.md. The accepted opt-in runtime checks both centered natural-log moments on independent streams and propagates their complete simultaneous intervals to log10 SD; focused endpoint verification is recorded in work/wp06-estimated-scale-sd-audit.md. Integrated #55 received combined-tree review and Python 3.11/3.14 acceptance. Tighter bounds, wider model admission and adaptive stopping remain outstanding. The separate fixed_scale_censored_full candidate completes the explicitly admitted systematic known-scale censored scalar output set using directed location moment transforms and complete replicate containment (work/wp06-fixed-scale-moments.md), with ledger ffa-precision-reference/6. Other models require independent admission. Separate explicit fixed_scale_censored_period_inverse and estimated_scale_period_inverse candidates add posterior return-period limits at fixed discharge (work/wp06-return-period-inverse.md), exact reciprocal score, direct indicator enclosures and full four-bound gates; ledger ffa-precision-reference/5 distinguishes endpoint years from physical discharge. A separately reviewable estimated_scale_inverse candidate adds posterior design median/equal-tail precision using bounded log-space indicators, with full omitted-tail probability and four-bound checks (work/wp06-estimated-design-inverse.md); installed evidence uses ffa-precision-reference/4. The separate estimated_scale_predictive_inverse candidate uses existing normalized direct CDF/SF references at the primary endpoints and complete four-bound fixed-budget checks (work/wp06-estimated-predictive-inverse.md); installed evidence uses ffa-precision-reference/3, with no broader inverse or model admission by that narrower route. The separate finite lower raw design mean candidate admits only explicitly requested non-exceedance p<=0.5 in the existing estimated-scale systematic lognormal reference mode, using full tilted-Gaussian exponential moment/omitted-tail bounds (work/wp06-estimated-scale-lower-means.md). Upper raw means remain divergent and undefined; broader qualification remains pending. The installed fixed_budget_reference/1 candidate explicitly selects the accepted systematic lognormal reference routes and records full Decimal enclosures and fixed-budget attempts; installed qualification and wider exposure/family admissions remain separate. The separately reviewable opt-in fixed_scale_censored_inverse increment adds fixed-log-SD systematic censored predictive quantiles and posterior design medians/equal-tail limits only, with the full ordered probability enclosures and per-stream checks in ffa-precision-reference/2. The criteria and independent synthetic reference/width study are documented in wp06-output-precision.md. This is a candidate route pending combined-tree acceptance; wider-model inverses are not admitted; the original fixed_scale_censored_inverse route does not admit return-period inverses.",
+        "Library-first repair: fixed_budget_reference/1 and the internal directed reference engine are withdrawn. Legacy fixed_budget remains for the conjugate exact-record route; the reflected reference audit reports indeterminate without attempting audit streams. Ordinary fit/output semantics and analytic or independent quadrature checks remain. Use explicit not_assessed for ordinary censored/estimated-scale fits.",
+        "Historical deterministic certificate evidence, including original inputs, criteria, reference intervals and ledger schemas, remains in the source PRs and their Git history and docs/wp06-output-precision.md. Those routes are not current implementation or acceptance requirements. No deterministic certificate claim or native qualification follows.",
         "GEV and LP3 posterior bindings cover location-only and estimated-log-scale inference with explicitly fixed shape. See wp06-fixed-family-posterior.md and wp06-estimated-scale.md for evidence and remaining limitations. The installed bounded-shape workflow is documented in wp06-estimated-shape.md. Fixed-shape installed adapters use ffa-fixed-shape-bayesian/1; family-specific precision admission and further family/prior combinations remain pending.",
         "Actual native Flike optimizer/proposal, random controls, stopping and output interpolation are not established; external native qualification remains separate.",
         "ESS, approximate mean Monte Carlo standard error, and independent seeds do not by themselves validate extreme-tail flood estimates or native equivalence."
@@ -450,6 +445,7 @@
       "validation_required": [
         "Distinct nonlinear estimands",
         "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
+        "NumPy weighted population moments and direct F/AEP reductions, stable centered norms, empirical jump and endpoint semantics, and SciPy predictive inverse at practical discharge tolerance; independent accuracy checks and explicit unresolved-regime limits",
         "Natural-log parameter versus base-10 output-moment conventions",
         "Expected-probability/return-period correspondence",
         "Grid, interval level and bounds checked against each report",
@@ -461,7 +457,7 @@
       "qualification_status": "not_started",
       "evidence_gaps": [
         "Weighted estimands use an explicitly defined empirical interpolation; FLIKE reporting rules and the zero-threshold log10 calculation require native evidence.",
-        "Binary64 generalized inverse is independently tested; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified."
+        "Practical float64 generalized inverse and discrete steps require independent validation; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified."
       ]
     },
     {
@@ -487,8 +483,8 @@
       ],
       "documentation": "methods/l-moments.md",
       "validation_required": [
-        "Sample L-moments",
-        "Family-specific inversion and failure cases",
+        "Sample L-moments with SciPy centered/scaled raw L1-L4, independent order-statistic and scale-aware L-kurtosis checks",
+        "Family-specific inversion and failure cases; independent lmoments3 and defining-law SciPy quadrature comparisons (work/lmoment-library-assessment.md)",
         "Published and native legacy examples",
         "Bootstrap definitions and defaults where supported"
       ],
@@ -519,7 +515,7 @@
       ],
       "documentation": "methods/lh-moments-gev.md",
       "validation_required": [
-        "Full formula review",
+        "Full formula review; H=0 SciPy sample L-moments and SciPy brentq LH-skew inversion, unchanged H=1 to 4 Wang moment definitions",
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
         "Applicable uncertainty and failure behavior"
