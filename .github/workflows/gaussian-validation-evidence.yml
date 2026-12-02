@@ -1,0 +1,60 @@
+name: Gaussian repair focused evidence (not production)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [refactor/issue-97-121-scipy-gaussian]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 307b694817d7971c3b64730825c67d04e0f9c13d
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 0a4150f21dfae79f34d06e5b97f330c95f96ca65
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: candidate/pyproject.toml
+      - name: Record source and environment
+        run: |
+          git -C candidate rev-parse HEAD HEAD^{tree}
+          git -C baseline rev-parse HEAD HEAD^{tree}
+          python --version
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
+      - name: Install candidate development requirements
+        id: install
+        working-directory: candidate
+        run: python -m pip install -e ".[dev]"
+      - name: Lint
+        if: always() && steps.install.outcome == 'success'
+        working-directory: candidate
+        run: python -m ruff check .
+      - name: Format diff
+        if: always() && steps.install.outcome == 'success'
+        working-directory: candidate
+        run: python -m ruff format --diff .
+      - name: Strict typing
+        if: always() && steps.install.outcome == 'success'
+        working-directory: candidate
+        run: python -m pyright
+      - name: Focused Gaussian and model tests
+        if: always() && steps.install.outcome == 'success'
+        working-directory: candidate
+        run: python -m pytest tests/test_priors.py tests/test_issue121_prior_covariance.py tests/test_wp06_importance_sampling.py tests/test_wp06_importance_proposal.py tests/test_wp06_lognormal_posterior.py --durations=10
+      - name: Paired installed CLI evidence
+        if: always() && steps.install.outcome == 'success'
+        run: python harness/scripts/validation_gaussian_pair.py
