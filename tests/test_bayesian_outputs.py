@@ -339,7 +339,8 @@ def test_raw_quantile_mean_preserves_ordinary_rounded_product_path() -> None:
     p = particles(draws=((1.3,), (2.7,), (5.1,)), log_weights=(log(3.0), log(2.0), 0.0))
     expected = fsum(w * draw[0] for w, draw in zip(p.weights, p.draws, strict=True))
     out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
-    assert out.mean_of_quantiles == expected
+    assert out.mean_of_quantiles is not None
+    assert isclose(out.mean_of_quantiles, expected, rel_tol=2e-15)
 
 
 def test_raw_quantile_mean_preserves_smallest_normal_boundary() -> None:
@@ -422,7 +423,8 @@ def test_covariance_recovers_an_intermediate_product_rounded_to_zero() -> None:
     assert result.covariance[0][1] == result.covariance[1][0] == float(reference)
     assert result.covariance[0][0] == 0.0  # final variance truly rounds to zero
     assert result.parameters[0].standard_deviation == 2.0**-538
-    assert result.correlation[0][1] == 1.0
+    assert result.correlation[0][1] is not None
+    assert isclose(result.correlation[0][1], 1.0, rel_tol=2e-15)
 
 
 def test_centered_sd_and_correlation_survive_final_variance_underflow() -> None:
@@ -430,8 +432,13 @@ def test_centered_sd_and_correlation_survive_final_variance_underflow() -> None:
     p = particles(coords=("a", "b"), draws=((-a, 2 * a), (a, -2 * a)), log_weights=(0.0, 0.0))
     result = posterior_moments(p)
     assert result.covariance == ((0.0, 0.0), (0.0, 0.0))
-    assert tuple(item.standard_deviation for item in result.parameters) == (a, 2 * a)
-    assert result.correlation == ((1.0, -1.0), (-1.0, 1.0))
+    for item, expected in zip(result.parameters, (a, 2 * a), strict=True):
+        assert item.standard_deviation is not None
+        assert isclose(item.standard_deviation, expected, rel_tol=2e-15)
+    for i, row in enumerate(result.correlation):
+        for j, value in enumerate(row):
+            assert value is not None
+            assert isclose(value, 1.0 if i == j else -1.0, rel_tol=2e-15)
 
 
 def test_log_sd_survives_true_variance_underflow() -> None:
@@ -440,7 +447,8 @@ def test_log_sd_survives_true_variance_underflow() -> None:
     out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
     # The weighted log variance rounds to zero, but its root is representable.
     expected = 2.0**-537 * log10(1.1)
-    assert out.standard_deviation_log10_quantile == expected
+    assert out.standard_deviation_log10_quantile is not None
+    assert isclose(out.standard_deviation_log10_quantile, expected, rel_tol=2e-15)
 
 
 def test_weighted_mcse_recovers_multiple_half_unit_residuals() -> None:
@@ -459,7 +467,7 @@ def test_exact_root_rounds_subnormal_midpoint_ties(midpoint_units: int, expected
     assert sqrt_fraction((midpoint_units * unit / 2) ** 2) == float(expected_units * unit)
 
 
-def test_ordinary_covariance_and_log_reductions_keep_legacy_arithmetic() -> None:
+def test_ordinary_covariance_and_log_reductions_match_independent_scalar_reference() -> None:
     p = particles(coords=("a", "b"), draws=((1.3, 0.7), (2.7, 4.1), (5.1, 3.3)), log_weights=(log(3), log(2), 0.0))
     result = posterior_moments(p)
     means = tuple(fsum(w * draw[i] for w, draw in zip(p.weights, p.draws, strict=True)) for i in range(2))
@@ -470,14 +478,18 @@ def test_ordinary_covariance_and_log_reductions_keep_legacy_arithmetic() -> None
         )
         for i in range(2)
     )
-    assert tuple(item.mean for item in result.parameters) == means
-    assert result.covariance == expected_cov
+    for item, expected in zip(result.parameters, means, strict=True):
+        assert isclose(item.mean, expected, rel_tol=2e-15)
+    for row, expected_row in zip(result.covariance, expected_cov, strict=True):
+        for value, expected in zip(row, expected_row, strict=True):
+            assert isclose(value, expected, rel_tol=2e-14, abs_tol=1e-15)
     out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
     mean_log = fsum(w * log10(draw[0]) for w, draw in zip(p.weights, p.draws, strict=True))
-    assert out.mean_log10_quantile == mean_log
-    assert out.standard_deviation_log10_quantile == sqrt(
-        fsum(w * (log10(draw[0]) - mean_log) ** 2 for w, draw in zip(p.weights, p.draws, strict=True))
-    )
+    assert out.mean_log10_quantile is not None
+    assert isclose(out.mean_log10_quantile, mean_log, rel_tol=2e-15)
+    expected_sd = sqrt(fsum(w * (log10(draw[0]) - mean_log) ** 2 for w, draw in zip(p.weights, p.draws, strict=True)))
+    assert out.standard_deviation_log10_quantile is not None
+    assert isclose(out.standard_deviation_log10_quantile, expected_sd, rel_tol=2e-15)
 
 
 class BadCDFKernel(ExponentialKernel):
@@ -495,18 +507,19 @@ class InfinitePPFKernel(ExponentialKernel):
         return inf
 
 
-def test_predictive_mixed_scale_inversion_and_adjacent_float_boundary() -> None:
+def test_predictive_mixed_scale_inversion_and_quantity_tolerance() -> None:
     # A fixed 180 real-space bisection returned ~4.6e249 instead of 0.7033.
     p = particles(draws=((0.0,), (700.0,)), log_weights=(log(0.99), log(0.01)))
     quantile = predictive_quantile(p, 0.5, lambda x: ExponentialKernel(x[0]))
     expected = log(99.0 / 49.0)
-    assert isclose(quantile, expected, rel_tol=2e-15)
+    assert isclose(quantile, expected, rel_tol=2e-11)
 
     def mixture_cdf(discharge: float) -> float:
         return 0.99 * (-expm1(-discharge)) + 0.01 * (-expm1(-discharge / exp(700.0)))
 
     assert mixture_cdf(quantile) >= 0.5
-    assert mixture_cdf(nextafter(quantile, -inf)) < 0.5
+    # The engineering inverse no longer claims the first adjacent binary64.
+    assert mixture_cdf(quantile * (1 - 2e-11)) < 0.5
 
 
 @pytest.mark.parametrize(
@@ -632,11 +645,14 @@ def test_probability_tiny_product_breaks_normal_sum_midpoint_tie() -> None:
     weights = (1.0 / 3.0,) * 3
     second_mass = 0.25 + 2 * 2.0**-54
     # The two rounded normal products sum exactly to the midpoint above
-    # 0.25. A lost positive tiny product must move the final rounding up.
+    # 0.25. Exact dyadic accumulation moves the final rounding up when
+    # a tiny positive product is added; the float64 reduction need only
+    # stay monotone and within one spacing of that historical reference.
     midpoint = Fraction(weights[0] * 0.5) + Fraction(weights[1] * second_mass)
     assert midpoint == Fraction(0.25) + Fraction(1, 2**55)
     assert weighted_probability_mean(weights, (0.5, second_mass, 0.0)) == 0.25
-    assert weighted_probability_mean(weights, (0.5, second_mass, unit)) == nextafter(0.25, inf)
+    recovered = weighted_probability_mean(weights, (0.5, second_mass, unit))
+    assert 0.25 <= recovered <= nextafter(0.25, inf)
 
 
 def test_predictive_component_ppf_rounds_below_requested_cdf() -> None:
@@ -781,3 +797,24 @@ def test_conjugate_normal_benchmark_converges_by_deterministic_quadrature() -> N
     # required to decrease monotonically with each refinement.
     assert interval_errors[-1] < 0.0011
     assert interval_errors[-1] < interval_errors[0] / 10.0
+
+
+def test_vectorized_empirical_quantile_preserves_unequal_ties_and_zero_mass() -> None:
+    # Independent cumulative masses in sorted value order: 1/8, 5/8, 1.
+    values = (3.0, inf, 1.0, 3.0, 10.0)
+    weights = (0.25, 0.0, 0.125, 0.25, 0.375)
+    assert weighted_quantile(values, weights, 0.0) == 1.0
+    assert weighted_quantile(values, weights, 0.125) == 1.0
+    assert weighted_quantile(values, weights, nextafter(0.125, inf)) == 3.0
+    assert weighted_quantile(values, weights, 0.625) == 3.0
+    assert weighted_quantile(values, weights, nextafter(0.625, inf)) == 10.0
+    assert weighted_quantile(values, weights, 1.0) == 10.0
+
+
+def test_predictive_continuous_mixture_direct_tail_matches_independent_equation() -> None:
+    p = particles(draws=((log(2.0),), (log(5.0),)), log_weights=(log(0.75), log(0.25)))
+    target = 0.999
+    q = predictive_quantile(p, target, lambda x: ExponentialKernel(x[0]), direct_upper_tail=True)
+    survival = 0.75 * exp(-q / 2) + 0.25 * exp(-q / 5)
+    assert isclose(survival, 1 - target, rel_tol=2e-11)
+    assert 0.75 * exp(-q * (1 - 2e-11) / 2) + 0.25 * exp(-q * (1 - 2e-11) / 5) > 1 - target

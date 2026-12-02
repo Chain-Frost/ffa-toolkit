@@ -7,14 +7,20 @@ composition component, not a complete FLIKE-compatible fitting workflow.
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
-from math import exp, fsum, inf, isfinite, isqrt, ldexp, log, log10, sqrt
-from struct import pack, unpack
+from math import exp, fsum, inf, isfinite, isqrt, ldexp, log, nextafter
 from sys import float_info
 from typing import TypeAlias
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.linalg import norm
+from scipy.optimize import brentq
 
 from .contracts import DistributionKernel, ParameterSummary, RunProvenance
 
 KernelFactory: TypeAlias = Callable[[tuple[float, ...]], DistributionKernel]
+FloatArray: TypeAlias = NDArray[np.float64]
+FloatValues: TypeAlias = Sequence[float] | FloatArray
 
 
 def _density_log_ratio(log_likelihood: float, log_prior: float, log_proposal: float) -> float:
@@ -152,52 +158,83 @@ def _interval_mass(interval_mass: float) -> None:
 
 
 def weighted_quantile(values: Sequence[float], weights: Sequence[float], probability: float) -> float:
-    """Left-continuous inverse weighted ECDF; NOT YET verified as FLIKE's rule.
+    """Generalized inverse of the weighted empirical CDF, without interpolation."""
+    return _weighted_quantiles(values, weights, (probability,))[0]
 
-    Values may include +inf (an unbounded return period) but never NaN/-inf.
-    This step-function convention is explicit to avoid an arbitrary interpolation.
-    """
-    if not 0.0 <= probability <= 1.0 or not isfinite(probability):
-        msg = "weighted quantile probability must be within [0, 1]"
-        raise ValueError(msg)
-    if not values or len(values) != len(weights):
-        msg = "values and weights must be nonempty and equally sized"
-        raise ValueError(msg)
-    if any(x != x or x == -inf for x in values):
-        msg = "quantile values must not include NaN or negative infinity"
-        raise ValueError(msg)
-    if any(not isfinite(w) or w < 0 for w in weights):
-        msg = "weights must be finite and nonnegative"
-        raise ValueError(msg)
-    positive = sorted(
-        ((value, weight) for value, weight in zip(values, weights, strict=True) if weight > 0), key=lambda pair: pair[0]
-    )
-    if not positive:
-        msg = "positive finite total weight is required"
-        raise ValueError(msg)
-    if probability == 0:
-        return positive[0][0]
-    if probability == 1:
-        return positive[-1][0]
-    # Each binary64 weight is an integer multiple of the smallest common dyadic unit.
-    # Compare integer masses so that rounding at a CDF jump cannot select another discharge.
-    ratios = [weight.as_integer_ratio() for _, weight in positive]
-    denominator_bits = max(divisor.bit_length() for _, divisor in ratios)
-    masses = [numerator << (denominator_bits - divisor.bit_length()) for numerator, divisor in ratios]
+
+def _exact_mass_index(weights: FloatArray, probability: float) -> int:
+    """Resolve an ambiguous empirical step, where rounding could select another observation."""
+    ratios = [float(weight).as_integer_ratio() for weight in weights]
+    bits = max(divisor.bit_length() for _, divisor in ratios)
+    masses = [numerator << (bits - divisor.bit_length()) for numerator, divisor in ratios]
     p_num, p_den = probability.as_integer_ratio()
     target = (sum(masses) * p_num + p_den - 1) // p_den
     cumulative = 0
-    for (value, _), mass in zip(positive, masses, strict=True):
+    for i, mass in enumerate(masses):
         cumulative += mass
         if cumulative >= target:
-            return value
+            return i
     msg = "positive total empirical mass must reach the requested probability"
     raise AssertionError(msg)
 
 
-def sqrt_fraction(value: Fraction) -> float:
-    """Round the square root of a nonnegative exact rational directly to binary64.
+def _weighted_quantiles(
+    values: FloatValues, weights: FloatValues, probabilities: tuple[float, ...]
+) -> tuple[float, ...]:
+    if any(not isfinite(p) or not 0.0 <= p <= 1.0 for p in probabilities):
+        msg = "weighted quantile probability must be within [0, 1]"
+        raise ValueError(msg)
+    x = np.asarray(values, dtype=np.float64)
+    w = np.asarray(weights, dtype=np.float64)
+    if not x.size or x.ndim != 1 or x.shape != w.shape:
+        msg = "values and weights must be nonempty and equally sized"
+        raise ValueError(msg)
+    if np.any(np.isnan(x) | np.isneginf(x)):
+        msg = "quantile values must not include NaN or negative infinity"
+        raise ValueError(msg)
+    if np.any(~np.isfinite(w) | (w < 0)):
+        msg = "weights must be finite and nonnegative"
+        raise ValueError(msg)
+    positive = w > 0
+    if not np.any(positive):
+        msg = "positive finite total weight is required"
+        raise ValueError(msg)
+    x, w = x[positive], w[positive]
+    order = np.argsort(x, kind="stable")
+    x, w = x[order], w[order]
+    count = int(x.size)
+    equal = bool(np.all(w == w[0]))
+    # Scaling prevents overflow for unnormalized finite weights. Preserve the
+    # supplied weights for the rare ambiguous step comparison.
+    cumulative = np.cumsum(w / np.max(w))
+    total = float(cumulative[-1])
+    # Sequential nonnegative summation has an O(n*eps) relative error bound;
+    # leave margin for scaling and the target product. This is only a trigger
+    # for resolving a discrete choice, not an output precision certificate.
+    margin = 8 * float_info.epsilon * count * total
+    result: list[float] = []
+    for p in probabilities:
+        if p == 0:
+            index = 0
+        elif p == 1:
+            index = count - 1
+        elif equal:
+            numerator, denominator = p.as_integer_ratio()
+            index = (count * numerator + denominator - 1) // denominator - 1
+        else:
+            target = p * total
+            index = min(int(np.searchsorted(cumulative, target, side="left")), count - 1)
+            if abs(float(cumulative[index]) - target) <= margin or (
+                index > 0 and abs(float(cumulative[index - 1]) - target) <= margin
+            ):
+                index = _exact_mass_index(w, p)
+        result.append(float(x[index]))
+    return tuple(result)
 
+def sqrt_fraction(value: Fraction) -> float:
+    """Legacy sampler-only helper; remove with the sampler's exact MCSE path (#97/#121).
+
+    Round the square root of a nonnegative exact rational directly to binary64.
     Scale the root to its binary64 integer significand (or subnormal unit).
     Compare squared midpoint integers before the final ties-to-even rounding.
     This avoids rounding a tiny variance to zero before taking its root.
@@ -223,126 +260,57 @@ def sqrt_fraction(value: Fraction) -> float:
     return ldexp(float(root), shift)
 
 
-def _exact_centered_sum(
-    weights: Sequence[float],
-    left: Sequence[float],
-    right: Sequence[float],
-    left_mean: float,
-    right_mean: float,
-) -> Fraction:
-    a, b = Fraction(left_mean), Fraction(right_mean)
-    return sum(
-        (
-            Fraction(w) * (Fraction(x) - a) * (Fraction(y) - b)
-            for w, x, y in zip(weights, left, right, strict=True)
-            if w != 0
-        ),
-        Fraction(0),
-    )
-
-
-def _covariance_needs_exact(weights: tuple[float, ...], residuals: tuple[tuple[float, ...], ...]) -> bool:
-    # In this conservative exponent box every nonzero intermediate product
-    # is normal and finite: at most three factors, each at least 2**-300,
-    # with weights <= 1 and residuals at most 2**300. Zero is harmless.
-    if all(w == 0 or w >= 2.0**-300 for w in weights) and all(
-        value == 0 or 2.0**-300 <= abs(value) <= 2.0**300 for column in residuals for value in column
-    ):
-        return False
-    # Outside the fast box inspect the actual multiplication order. Do not
-    # run rational accumulation merely because a weight is very small.
-    for left in residuals:
-        for right in residuals:
-            for w, a, b in zip(weights, left, right, strict=True):
-                if not isfinite(a) or not isfinite(b):
-                    return True
-                if w == 0 or a == 0 or b == 0:
-                    continue
-                first = w * a
-                product = first * b
-                if abs(first) <= float_info.min or abs(product) <= float_info.min or not isfinite(product):
-                    return True
-    return False
-
-
-def _exact_parameter_moments(
-    weights: tuple[float, ...], columns: tuple[tuple[float, ...], ...], means: tuple[float, ...]
-) -> tuple[tuple[tuple[float, ...], ...], tuple[float, ...], tuple[tuple[float | None, ...], ...]]:
-    dim = len(means)
-    exact = tuple(
-        tuple(_exact_centered_sum(weights, columns[i], columns[j], means[i], means[j]) for j in range(dim))
-        for i in range(dim)
-    )
-    try:
-        covariance = tuple(tuple(float(value) for value in row) for row in exact)
-        deviations = tuple(sqrt_fraction(exact[i][i]) for i in range(dim))
-    except OverflowError as exc:
-        msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
-        raise ValueError(msg) from exc
-    correlations: list[tuple[float | None, ...]] = []
-    for i in range(dim):
-        row: list[float | None] = []
-        for j in range(dim):
-            if exact[i][i] == 0 or exact[j][j] == 0:
-                row.append(None)
-            else:
-                # Exact Cauchy-Schwarz ratio; do not divide rounded tiny SDs.
-                value = sqrt_fraction(exact[i][j] ** 2 / (exact[i][i] * exact[j][j]))
-                row.append(-value if exact[i][j] < 0 else value)
-        correlations.append(tuple(row))
-    return covariance, deviations, tuple(correlations)
-
-
 def _centered_parameter_moments(
-    weights: tuple[float, ...], columns: tuple[tuple[float, ...], ...], means: tuple[float, ...]
+    weights: FloatArray, draws: FloatArray, means: FloatArray
 ) -> tuple[tuple[tuple[float, ...], ...], tuple[float, ...], tuple[tuple[float | None, ...], ...]]:
-    residuals = tuple(tuple(x - mean for x in column) for column, mean in zip(columns, means, strict=True))
-    if _covariance_needs_exact(weights, residuals):
-        return _exact_parameter_moments(weights, columns, means)
-    try:
-        covariance = tuple(
-            tuple(fsum(w * a * b for w, a, b in zip(weights, left, right, strict=True)) for right in residuals)
-            for left in residuals
-        )
-    except OverflowError:
-        return _exact_parameter_moments(weights, columns, means)
+    """Population covariance as the Gram matrix of square-root weighted residuals."""
+    positive = weights > 0
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        centered = np.sqrt(weights[positive, None]) * (draws[positive] - means)
+        covariance = centered.T @ centered
+    if not np.all(np.isfinite(centered)) or not np.all(np.isfinite(covariance)):
+        msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
+        raise ValueError(msg)
+    # BLAS's scaled Euclidean norm avoids squaring tiny residuals first.
+    deviations = np.asarray([float(norm(column)) for column in centered.T], dtype=np.float64)
+    standardized = np.divide(centered, deviations, out=np.zeros_like(centered), where=deviations > 0)
+    correlation = np.clip(standardized.T @ standardized, -1.0, 1.0)
     dim = len(means)
-    deviations = tuple(sqrt(covariance[i][i]) for i in range(dim))
-    correlations = tuple(
+    return (
+        tuple(tuple(float(value) for value in row) for row in covariance),
+        tuple(float(value) for value in deviations),
         tuple(
-            max(-1.0, min(1.0, covariance[i][j] / (deviations[i] * deviations[j])))
-            if deviations[i] > 0 and deviations[j] > 0
-            else None
-            for j in range(dim)
-        )
-        for i in range(dim)
+            tuple(float(correlation[i, j]) if deviations[i] > 0 and deviations[j] > 0 else None for j in range(dim))
+            for i in range(dim)
+        ),
     )
-    return covariance, deviations, correlations
-
 
 def posterior_moments(particles: ImportanceParticles) -> PosteriorMoments:
     """Weighted covariance uses posterior-population (not unbiased sample) units."""
-    weights = particles.weights
-    dim = len(particles.coordinates)
-    columns = tuple(tuple(draw[i] for draw in particles.draws) for i in range(dim))
-    means = tuple(_weighted_expectation(weights, column) for column in columns)
-    covariance, deviations, correlations = _centered_parameter_moments(weights, columns, means)
-    if any(not isfinite(x) for x in (*means, *deviations, *(x for row in covariance for x in row))):
+    weights = np.asarray(particles.weights, dtype=np.float64)
+    draws = np.asarray(particles.draws, dtype=np.float64)
+    means = np.asarray([_weighted_expectation(weights, column) for column in draws.T], dtype=np.float64)
+    if not np.all(np.isfinite(means)):
         msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
         raise ValueError(msg)
-    ess = 1.0 / fsum(w * w for w in weights)
-    entropy = exp(-fsum(w * log(w) for w in weights if w > 0))
+    covariance, deviations, correlations = _centered_parameter_moments(weights, draws, means)
+    if not all(isfinite(value) for value in deviations):
+        msg = "posterior moments overflow; parameter scaling or proposal is inadequate"
+        raise ValueError(msg)
+    ess = 1.0 / float(np.dot(weights, weights))
+    positive = weights[weights > 0]
+    entropy = exp(-float(np.dot(positive, np.log(positive))))
     return PosteriorMoments(
         parameters=tuple(
-            ParameterSummary(name=name, coordinate=name, mean=mean, standard_deviation=std)
+            ParameterSummary(name=name, coordinate=name, mean=float(mean), standard_deviation=std)
             for name, mean, std in zip(particles.coordinates, means, deviations, strict=True)
         ),
         covariance=covariance,
         correlation=correlations,
         effective_sample_size=ess,
         effective_fraction=ess / len(weights),
-        largest_weight=max(weights),
-        zero_weight_count=sum(w == 0.0 for w in weights),
+        largest_weight=float(np.max(weights)),
+        zero_weight_count=int(np.count_nonzero(weights == 0.0)),
         entropy_effective_size=entropy,
     )
 
@@ -371,96 +339,86 @@ def tail_effective_sample_size(
     weights: Sequence[float], quantiles: Sequence[float], bound: float, *, upper: bool
 ) -> float:
     """Weight-only tail resolution diagnostic, not Monte Carlo standard error."""
-    if not weights or len(weights) != len(quantiles):
+    return _tail_effective_sample_size(
+        np.asarray(weights, dtype=np.float64), np.asarray(quantiles, dtype=np.float64), bound, upper=upper
+    )
+
+
+def _tail_effective_sample_size(weights: FloatArray, quantiles: FloatArray, bound: float, *, upper: bool) -> float:
+    if not weights.size or weights.ndim != 1 or weights.shape != quantiles.shape:
         msg = "tail weights and quantiles must be nonempty and equally sized"
         raise ValueError(msg)
-    if any(not isfinite(w) or w < 0 for w in weights):
+    if np.any(~np.isfinite(weights) | (weights < 0)):
         msg = "tail weights must be finite and nonnegative"
         raise ValueError(msg)
-    if bound != bound or bound == -inf or any(q != q or q == -inf for q in quantiles):
+    if bound != bound or bound == -inf or np.any(np.isnan(quantiles) | np.isneginf(quantiles)):
         msg = "tail quantiles and bound must not contain NaN or negative infinity"
         raise ValueError(msg)
-    tail_weights = tuple(
-        w for w, q in zip(weights, quantiles, strict=True) if (q >= bound if upper else q <= bound) and w > 0
-    )
-    if not tail_weights:
+    tail = weights[(quantiles >= bound if upper else quantiles <= bound) & (weights > 0)]
+    if not tail.size:
         return 0.0
-    scale = max(tail_weights)
-    relative = tuple(weight / scale for weight in tail_weights)
-    total = fsum(relative)
-    return total * total / fsum(weight * weight for weight in relative)
-
+    relative = tail / np.max(tail)
+    total = float(np.sum(relative))
+    return total * total / float(np.dot(relative, relative))
 
 def _kernels(particles: ImportanceParticles, factory: KernelFactory) -> tuple[DistributionKernel, ...]:
     """Do not omit failed posterior components or change distributions."""
     return tuple(factory(draw) for draw in particles.draws)
 
 
+def _component_probabilities(
+    discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool
+) -> FloatArray:
+    if survival:
+        return np.fromiter((kernel.sf(discharge) for kernel in kernels), dtype=np.float64, count=len(kernels))
+    return np.fromiter((kernel.cdf(discharge) for kernel in kernels), dtype=np.float64, count=len(kernels))
+
+
+def _valid_probabilities(values: FloatArray) -> bool:
+    return bool(np.all(np.isfinite(values) & (values >= 0) & (values <= 1)))
+
+
 def _mixture_probability(
-    discharge: float, kernels: Sequence[DistributionKernel], weights: Sequence[float], *, survival: bool
+    discharge: float, kernels: Sequence[DistributionKernel], weights: FloatArray, *, survival: bool
 ) -> float:
-    probabilities = tuple(kernel.sf(discharge) if survival else kernel.cdf(discharge) for kernel in kernels)
-    if any(not isfinite(p) or p < 0 or p > 1 for p in probabilities):
+    probabilities = _component_probabilities(discharge, kernels, survival=survival)
+    if not _valid_probabilities(probabilities):
         kind = "survival" if survival else "non-exceedance"
         msg = f"a posterior component returned an invalid {kind} probability"
         raise ValueError(msg)
     return weighted_probability_mean(weights, probabilities)
 
 
-_FLOAT_SIGN = 1 << 63
-_FLOAT_MASK = (1 << 64) - 1
-
-
-def _ordered_float_key(value: float) -> int:
-    """Monotonic binary64 integer key for finite values, including negatives."""
-    bits = int.from_bytes(pack(">d", value), "big")
-    return (~bits & _FLOAT_MASK) if bits & _FLOAT_SIGN else (bits | _FLOAT_SIGN)
-
-
-def _float_from_ordered_key(key: int) -> float:
-    """Inverse of the sortable binary64 representation."""
-    bits = (~key & _FLOAT_MASK) if key < _FLOAT_SIGN else (key & ~_FLOAT_SIGN)
-    return unpack(">d", bits.to_bytes(8, "big"))[0]
-
-
-def _predictive_bracket(
-    low: float,
-    high: float,
-    reached: Callable[[float], bool],
-) -> tuple[int, int]:
-    """Repair finite PPF rounding using exponentially widened binary64 keys.
-
-    A component PPF may round down: its CDF need not reach the exact target.
-    Widen until the *evaluated* CDF brackets the target without assuming a
-    vendor-specific interpolation tolerance or changing the mixture law.
-    """
-    low_key, high_key = _ordered_float_key(low), _ordered_float_key(high)
-    minimum = _ordered_float_key(-float_info.max)
-    maximum = _ordered_float_key(float_info.max)
-    stride = 1
-    while low_key > minimum and reached(_float_from_ordered_key(low_key)):
-        low_key = max(minimum, low_key - stride)
-        stride *= 2
-    if reached(_float_from_ordered_key(low_key)):
-        return low_key, low_key  # The lowest representable discharge already reaches F.
-    stride = 1
-    while high_key < maximum and not reached(_float_from_ordered_key(high_key)):
-        high_key = min(maximum, high_key + stride)
-        stride *= 2
-    if not reached(_float_from_ordered_key(high_key)):
-        msg = "posterior-predictive quantile cannot be represented by a finite discharge"
-        raise ValueError(msg)
-    return low_key, high_key
-
+def _widen_bracket(
+    bound: float, score: Callable[[float], float], *, upper: bool
+) -> tuple[float, float]:
+    """Correct component PPF roundoff with a bounded real-space expansion."""
+    direction = inf if upper else -inf
+    adjacent = nextafter(bound, direction)
+    if isfinite(adjacent):
+        value = score(adjacent)
+        if (value >= 0) == upper:
+            return adjacent, value
+    step = max(abs(bound) * 1e-12, float_info.min)
+    for _ in range(32):
+        candidate = bound + step if upper else bound - step
+        if not isfinite(candidate):
+            break
+        value = score(candidate)
+        if (value >= 0) == upper:
+            return candidate, value
+        step *= 2
+    msg = "posterior-predictive quantile cannot be bracketed at float64 resolution"
+    raise ValueError(msg)
 
 def predictive_quantile(
     particles: ImportanceParticles, non_exceedance: float, factory: KernelFactory, *, direct_upper_tail: bool = False
 ) -> float:
     """Generalized inverse of the posterior-predictive CDF, including atoms.
 
-    The per-component PPFs bracket the mixture quantile for 0<F<1 when
-    correctly implemented. The search locates the smallest representable
-    discharge meeting the CDF target, even across extreme mixed scales and jumps.
+    Component PPFs bracket the mixture inverse. The continuous root is
+    resolved to practical float64 discharge tolerance, with the upper crossing
+    retained for discontinuities rather than interpolating across their mass.
     """
     _level(non_exceedance)
     kernels = _kernels(particles, factory)
@@ -474,82 +432,113 @@ def predictive_quantile(
 def _invert_mixture(
     non_exceedance: float,
     kernels: Sequence[DistributionKernel],
-    weights: Sequence[float],
-    brackets: Sequence[float],
+    weights: FloatValues,
+    brackets: FloatValues,
     *,
     direct_upper_tail: bool,
 ) -> float:
-    """Invert with the same validated components and finite PPFs used by the requesting output."""
+    """Use Brent's solver on the monotone mixture tail and retain its reached side."""
     survival = direct_upper_tail and non_exceedance > 0.5
+    target = 1 - non_exceedance if survival else non_exceedance
+    w = np.asarray(weights, dtype=np.float64)
+    q = np.asarray(brackets, dtype=np.float64)
+    positive = w > 0
+    low, high = float(np.min(q[positive])), float(np.max(q[positive]))
+    left, right = -inf, inf
 
-    def reached(discharge: float) -> bool:
-        tail = _mixture_probability(discharge, kernels, weights, survival=survival)
-        return tail <= 1 - non_exceedance if survival else tail >= non_exceedance
-
-    low_key, high_key = _predictive_bracket(min(brackets), max(brackets), reached)
-    # Interior binary64 search takes at most 64 evaluations, regardless of
-    # component scale separation. The bracketing helper handles PPF roundoff.
-    while low_key + 1 < high_key:
-        mid_key = (low_key + high_key) // 2
-        mid = _float_from_ordered_key(mid_key)
-        if reached(mid):
-            high_key = mid_key
+    def score(discharge: float) -> float:
+        nonlocal left, right
+        tail = _mixture_probability(discharge, kernels, w, survival=survival)
+        residual = target - tail if survival else tail - target
+        if residual >= 0:
+            right = min(right, discharge)
         else:
-            low_key = mid_key
-    return _float_from_ordered_key(high_key)
+            left = max(left, discharge)
+        # A plateau exactly at the target is already reached. Do not let
+        # a root solver choose an arbitrary point within the plateau.
+        return residual if residual != 0 else float_info.min
+
+    low_score = score(low)
+    if low_score >= 0:
+        previous = nextafter(low, -inf)
+        if isfinite(previous) and score(previous) < 0:
+            return low
+        low, low_score = _widen_bracket(low, score, upper=False)
+    high_score = score(high)
+    if high_score < 0:
+        high, high_score = _widen_bracket(high, score, upper=True)
+    if low < 0 < high:
+        # Preserve the exact zero atom when it is the crossing.
+        if score(0.0) >= 0 and score(nextafter(0.0, -inf)) < 0:
+            return 0.0
+        low, high = max(low, left), min(high, right)
+    # A component quantile may be rounded by one float. For the ordinary
+    # continuous case this also avoids unnecessary root iterations.
+    if nextafter(high, -inf) <= low:
+        return right
+
+    # Positive brackets separated by many orders of magnitude are better
+    # conditioned in log-discharge. The transform does not change the law.
+    try:
+        if low > 0 and high / low > 1e8:
+            a, b = log(low), log(high)
+
+            def log_score(value: float) -> float:
+                if value == a:
+                    return low_score
+                if value == b:
+                    return high_score
+                return score(min(high, max(low, exp(value))))
+
+            brentq(log_score, a, b, xtol=1e-12, rtol=4 * float_info.epsilon, maxiter=128)
+        else:
+            brentq(score, low, high, xtol=float_info.min, rtol=1e-12, maxiter=128)
+    except RuntimeError as exc:
+        msg = "posterior-predictive quantile did not converge within the float64 solver budget"
+        raise ValueError(msg) from exc
+    if not isfinite(right):
+        msg = "posterior-predictive quantile is not finite"
+        raise ValueError(msg)
+    # Discrete jumps at component quantiles can be returned exactly, without
+    # a universal search of adjacent binary64 keys.
+    candidates = q[(q > left) & (q <= right) & positive]
+    if candidates.size:
+        candidate = float(np.min(candidates))
+        if score(candidate) >= 0:
+            return candidate
+    return right
+
+def _weighted_expectation(weights: FloatValues, values: FloatValues) -> float:
+    """Sum stored weights times values; never renormalize posterior weights."""
+    w = np.asarray(weights, dtype=np.float64)
+    x = np.asarray(values, dtype=np.float64)
+    if w.shape != x.shape:
+        msg = "weights and values must be equally sized"
+        raise ValueError(msg)
+    # A fixed binary power rescales uniformly tiny integrands without an
+    # arbitrary-precision product engine. Mixed extreme scales are subject
+    # to ordinary float64 resolution limits.
+    positive = w > 0
+    maximum = float(np.max(np.abs(x), where=positive, initial=0.0))
+    if 0 < maximum < 2.0**-512:
+        return ldexp(float(np.dot(w[positive], np.ldexp(x[positive], 512))), -512)
+    return float(np.dot(w, x))
 
 
-def _weighted_expectation(weights: Sequence[float], values: Sequence[float]) -> float:
-    """Retain the ordinary reduction, recovering rounded tiny products exactly."""
-    products = tuple(w * x for w, x in zip(weights, values, strict=True))
-    # A nonzero exact product may round to zero, a subnormal or the least
-    # normal. Summing the rounded products cannot recover the lost mass.
-    # Use the original finite binary64 inputs, not their rounded products.
-    if any(
-        abs(product) <= float_info.min and weight != 0 and value != 0
-        for product, weight, value in zip(products, weights, values, strict=True)
-    ):
-        exact = sum((Fraction(w) * Fraction(x) for w, x in zip(weights, values, strict=True)), Fraction(0))
-        return float(exact)
-    return fsum(products)
+def weighted_probability_mean(weights: FloatValues, probabilities: FloatValues) -> float:
+    """Nonnegative float64 reduction with a fixed scale to avoid early underflow."""
+    w = np.asarray(weights, dtype=np.float64)
+    p = np.asarray(probabilities, dtype=np.float64)
+    if w.shape != p.shape:
+        msg = "weights and probabilities must be equally sized"
+        raise ValueError(msg)
+    # The fixed scale is independent of the component probabilities, so a
+    # tiny contribution appearing cannot switch the entire reduction method.
+    return ldexp(float(np.sum(w * np.ldexp(p, 512))), -512)
 
 
-def weighted_probability_mean(weights: Sequence[float], probabilities: Sequence[float]) -> float:
-    """Reduce validated nonnegative stored probabilities without a nonmonotone mode switch.
-
-    Recover only tiny products exactly; retain each ordinarily rounded
-    normal product. Sum those dyadics exactly on the rare path, then round
-    once. Each transformed product is nondecreasing in its probability,
-    including at the threshold where its normal rounding resumes.
-    """
-    products = tuple(w * p for w, p in zip(weights, probabilities, strict=True))
-    if any(
-        product <= float_info.min and weight != 0 and probability != 0
-        for product, weight, probability in zip(products, weights, probabilities, strict=True)
-    ):
-        exact = sum(
-            (
-                Fraction(w) * Fraction(p) if product <= float_info.min else Fraction(product)
-                for product, w, p in zip(products, weights, probabilities, strict=True)
-            ),
-            Fraction(0),
-        )
-        return float(exact)
-    return fsum(products)
-
-
-def _log_standard_deviation(weights: tuple[float, ...], values: tuple[float, ...], mean: float) -> float:
-    # Retain the legacy square-first arithmetic on the ordinary route.
-    residuals = tuple(x - mean for x in values)
-    squares = tuple(x**2 for x in residuals)
-    products = tuple(w * square for w, square in zip(weights, squares, strict=True))
-    if any(
-        w != 0 and residual != 0 and (square <= float_info.min or product <= float_info.min)
-        for w, residual, square, product in zip(weights, residuals, squares, products, strict=True)
-    ):
-        return sqrt_fraction(_exact_centered_sum(weights, values, values, mean, mean))
-    return sqrt(fsum(products))
-
+def _log_standard_deviation(weights: FloatArray, values: FloatArray, mean: float) -> float:
+    return float(norm(np.sqrt(weights) * (values - mean)))
 
 def quantile_outputs(
     particles: ImportanceParticles,
@@ -564,10 +553,10 @@ def quantile_outputs(
     """Compute separate posterior quantile estimands and explicit log10 warnings."""
     _level(non_exceedance)
     _interval_mass(interval_mass)
-    weights = particles.weights
+    weights = np.asarray(particles.weights, dtype=np.float64)
     kernels = _kernels(particles, factory)
-    quantiles = tuple(k.ppf(non_exceedance) for k in kernels)
-    if any(not isfinite(q) for q in quantiles):
+    quantiles = np.fromiter((k.ppf(non_exceedance) for k in kernels), dtype=np.float64, count=len(kernels))
+    if not np.all(np.isfinite(quantiles)):
         msg = "a posterior component produced a non-finite quantile"
         raise ValueError(msg)
     means = tuple(p.mean for p in posterior_moments(particles).parameters)
@@ -576,20 +565,19 @@ def quantile_outputs(
         msg = "expected-parameter quantile is not finite"
         raise ValueError(msg)
     tail = (1.0 - interval_mass) / 2.0
-    lower_limit = weighted_quantile(quantiles, weights, tail)
-    upper_limit = weighted_quantile(quantiles, weights, 1.0 - tail)
-    nonpositive = fsum(w for w, q in zip(weights, quantiles, strict=True) if q <= 0)
+    lower_limit, median, upper_limit = _weighted_quantiles(quantiles, weights, (tail, 0.5, 1.0 - tail))
+    nonpositive = float(np.sum(weights[quantiles <= 0]))
     if nonpositive or log_undefined_reason:
         mean_log = sd_log = None
     else:
-        log_quantiles = tuple(log10(q) if w > 0 else 0.0 for w, q in zip(weights, quantiles, strict=True))
+        log_quantiles = np.log10(quantiles, out=np.zeros_like(quantiles), where=weights > 0)
         mean_log = _weighted_expectation(weights, log_quantiles)
         sd_log = _log_standard_deviation(weights, log_quantiles, mean_log)
     return QuantileOutputs(
         non_exceedance=non_exceedance,
         at_expected_parameters=at_expected,
         mean_of_quantiles=_weighted_expectation(weights, quantiles) if mean_undefined_reason is None else None,
-        median_of_quantiles=weighted_quantile(quantiles, weights, 0.5),
+        median_of_quantiles=median,
         predictive_quantile=_invert_mixture(
             non_exceedance, kernels, weights, quantiles, direct_upper_tail=direct_upper_tail
         ),
@@ -598,11 +586,16 @@ def quantile_outputs(
         standard_deviation_log10_quantile=sd_log,
         nonpositive_quantile_weight=nonpositive,
         interval_mass=interval_mass,
-        lower_limit_effective_size=tail_effective_sample_size(weights, quantiles, lower_limit, upper=False),
-        upper_limit_effective_size=tail_effective_sample_size(weights, quantiles, upper_limit, upper=True),
+        lower_limit_effective_size=_tail_effective_sample_size(weights, quantiles, lower_limit, upper=False),
+        upper_limit_effective_size=_tail_effective_sample_size(weights, quantiles, upper_limit, upper=True),
         mean_undefined_reason=mean_undefined_reason,
         log_undefined_reason=log_undefined_reason,
     )
+
+
+def _return_period_limits(periods: FloatArray, weights: FloatArray, tail: float) -> tuple[float, float]:
+    lower, upper = _weighted_quantiles(periods, weights, (tail, 1.0 - tail))
+    return lower, upper
 
 
 def probability_outputs(
@@ -614,24 +607,23 @@ def probability_outputs(
         raise ValueError(msg)
     _interval_mass(interval_mass)
     kernels = _kernels(particles, factory)
-    non_exceedances = tuple(kernel.cdf(discharge) for kernel in kernels)
-    survivals = tuple(kernel.sf(discharge) for kernel in kernels)
-    if any(not isfinite(p) or not 0.0 <= p <= 1.0 for p in (*non_exceedances, *survivals)):
+    weights = np.asarray(particles.weights, dtype=np.float64)
+    non_exceedances = _component_probabilities(discharge, kernels, survival=False)
+    survivals = _component_probabilities(discharge, kernels, survival=True)
+    if not _valid_probabilities(non_exceedances) or not _valid_probabilities(survivals):
         msg = "posterior component probability is outside [0, 1]"
         raise ValueError(msg)
-    expected_f = weighted_probability_mean(particles.weights, non_exceedances)
-    expected_aep = weighted_probability_mean(particles.weights, survivals)
-    periods = tuple(inf if p == 0 else 1.0 / p for p in survivals)
+    expected_f = weighted_probability_mean(weights, non_exceedances)
+    expected_aep = weighted_probability_mean(weights, survivals)
+    with np.errstate(divide="ignore", over="ignore"):
+        periods = np.reciprocal(survivals)
     tail = (1.0 - interval_mass) / 2.0
     return ProbabilityOutputs(
         discharge=discharge,
         expected_non_exceedance=expected_f,
         expected_aep=expected_aep,
         return_period=inf if expected_aep == 0 else 1.0 / expected_aep,
-        return_period_limits=(
-            weighted_quantile(periods, particles.weights, tail),
-            weighted_quantile(periods, particles.weights, 1.0 - tail),
-        ),
+        return_period_limits=_return_period_limits(periods, weights, tail),
         interval_mass=interval_mass,
-        zero_survival_weight=fsum(w for w, s in zip(particles.weights, survivals, strict=True) if s == 0),
+        zero_survival_weight=float(np.sum(weights[survivals == 0])),
     )
