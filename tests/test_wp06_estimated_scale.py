@@ -337,10 +337,12 @@ def test_exact_covariance_pivot_and_conditional_density() -> None:
     for d in (0.5, nextafter(0.5, 0.0)):
         with pytest.raises(PriorEvidenceError, match="positive definite"):
             replace(model.prior, covariance=((0.5, 0.5), (0.5, d)))
-    d = nextafter(0.5, inf)
+    with pytest.raises(PriorEvidenceError, match="well-conditioned"):
+        replace(model.prior, covariance=((0.5, 0.5), (0.5, nextafter(0.5, inf))))
+    d = 0.625
     prior = replace(model.prior, means=(0.0, 0.0), covariance=((0.5, 0.5), (0.5, d)))
-    # Exact inverse of [[a,b],[b,d]], with one observation off the y=x ridge.
-    u, v = Fraction(1.0), Fraction(1 + 2**-26)
+    # Exact inverse of an admitted covariance, with one observation off the y=x ridge.
+    u, v = Fraction(1.0), Fraction(1.25)
     det = (Fraction(d) - Fraction(0.5)) / 2
     quad = (Fraction(d) * u * u - u * v + v * v / 2) / det
     center = -log(2 * pi) - log(float(det)) / 2
