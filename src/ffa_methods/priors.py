@@ -7,12 +7,11 @@ known; those selections intentionally fail closed rather than inventing one.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from decimal import Context, Decimal, localcontext
 from enum import StrEnum
-from fractions import Fraction
-from math import fsum, isfinite, log, log1p, pi, sqrt
+from math import fsum, isfinite, log, log1p
 
 from ffa_methods.contracts import ParameterCoordinate
+from ffa_methods.gaussian_geometry import GaussianGeometry
 
 
 class PriorEvidenceError(ValueError):
@@ -50,8 +49,7 @@ class JointGaussianPrior:
     source: str
     mode: LegacyPriorMode
     site_in_regional_estimate: bool | None = None
-    _conditional_slope: Fraction | None = field(init=False, default=None, repr=False, compare=False)
-    _factor: tuple[tuple[float, ...], ...] = field(init=False, repr=False, compare=False)
+    _geometry: GaussianGeometry = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         """Enforce SPD covariance and provenance at construction, not in a solver."""
@@ -71,37 +69,22 @@ class JointGaussianPrior:
         if not all(isfinite(value) for value in self.means):
             msg = "prior means must be finite"
             raise PriorEvidenceError(msg)
-        factor = _cholesky(self.covariance)
-        object.__setattr__(self, "_factor", factor)
-        if n == 2 and self.covariance[1][0] != 0:
-            object.__setattr__(
-                self, "_conditional_slope", Fraction(self.covariance[1][0]) / Fraction(self.covariance[0][0])
-            )
+        try:
+            geometry = GaussianGeometry.from_covariance(self.covariance)
+        except ValueError as exc:
+            raise PriorEvidenceError(str(exc)) from exc
+        object.__setattr__(self, "_geometry", geometry)
 
     def logpdf(self, values: Sequence[float]) -> float:
         """Log density in *exactly* the source's vector order and coordinates."""
-        n = len(self.means)
-        if len(values) != n or not all(isfinite(value) for value in values):
+        if len(values) != len(self.means) or not all(isfinite(value) for value in values):
             msg = "prior input must be a finite vector of the declared dimension"
             raise PriorEvidenceError(msg)
-        factor = self._factor
-        residuals: list[float] = []
-        if self._conditional_slope is not None:
-            # A rounded regression coefficient or a rounded first residual can
-            # consume the conditional variation in an almost dependent pair.
-            first = Fraction(values[0]) - Fraction(self.means[0])
-            second = Fraction(values[1]) - Fraction(self.means[1]) - self._conditional_slope * first
-            try:
-                residuals.extend((float(first / Fraction(factor[0][0])), float(second / Fraction(factor[1][1]))))
-            except OverflowError:
-                # Its squared standardized residual is also outside binary64.
-                return -float("inf")
-        else:
-            for i in range(n):
-                solved = values[i] - self.means[i] - fsum(factor[i][j] * residuals[j] for j in range(i))
-                residuals.append(solved / factor[i][i])
-        quadratic = fsum(value * value for value in residuals)
-        return -0.5 * (n * log(2.0 * pi) + 2.0 * fsum(log(factor[i][i]) for i in range(n)) + quadratic)
+        result = self._geometry.logpdf(self.means, values)
+        if result != result:
+            msg = "prior log density is not numerically resolved"
+            raise PriorEvidenceError(msg)
+        return result
 
     def logpdf_in_evaluator_coordinates(
         self, values: Sequence[float], *, transformations: tuple[CoordinateTransform, ...]
@@ -140,48 +123,6 @@ class JointGaussianPrior:
                 msg = "unsupported prior coordinate transformation"
                 raise PriorEvidenceError(msg)
         return self.logpdf(source_values) + fsum(log_jacobians)
-
-
-def _bivariate_cholesky(matrix: tuple[tuple[float, ...], ...]) -> tuple[tuple[float, ...], ...]:
-    a, b, d = Fraction(matrix[0][0]), Fraction(matrix[1][0]), Fraction(matrix[1][1])
-    determinant = a * d - b * b
-    if a <= 0 or determinant <= 0:
-        msg = "covariance must be positive definite"
-        raise PriorEvidenceError(msg)
-    conditional_variance = determinant / a
-    # The variance can underflow binary64 even when its SD is representable.
-    with localcontext(Context(prec=80)):
-        sd = float((Decimal(conditional_variance.numerator) / Decimal(conditional_variance.denominator)).sqrt())
-    if not sd:
-        msg = "conditional prior standard deviation is not representable"
-        raise PriorEvidenceError(msg)
-    first_sd = sqrt(matrix[0][0])
-    return ((first_sd, 0.0), (matrix[1][0] / first_sd, sd))
-
-
-def _cholesky(matrix: tuple[tuple[float, ...], ...]) -> tuple[tuple[float, ...], ...]:
-    """Dependency-free Cholesky: retain *all* covariance off-diagonal entries."""
-    n = len(matrix)
-    if not n or any(len(row) != n or any(not isfinite(value) for value in row) for row in matrix):
-        msg = "covariance must be a finite square matrix"
-        raise PriorEvidenceError(msg)
-    if any(matrix[i][j] != matrix[j][i] for i in range(n) for j in range(i)):
-        msg = "covariance must be symmetric"
-        raise PriorEvidenceError(msg)
-    if n == 2 and matrix[1][0] != 0:
-        return _bivariate_cholesky(matrix)
-    rows: list[list[float]] = [[0.0] * n for _ in range(n)]
-    for i in range(n):
-        for j in range(i + 1):
-            remainder = matrix[i][j] - fsum(rows[i][k] * rows[j][k] for k in range(j))
-            if i == j:
-                if remainder <= 0:
-                    msg = "covariance must be positive definite"
-                    raise PriorEvidenceError(msg)
-                rows[i][j] = sqrt(remainder)
-            else:
-                rows[i][j] = remainder / rows[j][j]
-    return tuple(tuple(row) for row in rows)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

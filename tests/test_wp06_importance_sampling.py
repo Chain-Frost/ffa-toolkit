@@ -2,7 +2,6 @@
 
 import math
 from collections.abc import Callable
-from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from itertools import permutations
 from random import Random, getstate
@@ -25,7 +24,6 @@ from ffa_methods.importance_sampling import (
     ExplicitSamplingControls,
     IndependentSamplingResult,
     SamplingError,
-    _require_exact_covariance,  # pyright: ignore[reportPrivateUsage]  # test-only
     independent_importance_sample,
     standardized_independent_replication_difference,
 )
@@ -415,19 +413,16 @@ def test_proposal_rejects_asymmetric_stored_covariance_even_within_old_tolerance
         )
 
 
-def test_proposal_preserves_resolved_near_singular_pair() -> None:
-    # Exact Cholesky factors are 1, 1 and 2**-26; no cancellation in
-    # the density at the mean. This does not qualify arbitrary tail solves.
+def test_proposal_refuses_positive_but_ill_conditioned_pair() -> None:
     last = math.nextafter(1.0, math.inf)
     assert Fraction(last) - 1 == Fraction(1, 2**52)
-    proposal = ExplicitNormalProposal(
-        coordinates=("x", "y"),
-        means=(0.0, 0.0),
-        covariance=((1.0, 1.0), (1.0, last)),
-        source="synthetic: independently resolved positive conditional variance",
-    )
-    expected = -math.log(2.0 * math.pi) + 26 * math.log(2.0)
-    assert math.isclose(proposal.logpdf((0.0, 0.0)), expected, rel_tol=0.0, abs_tol=1e-14)
+    with pytest.raises(SamplingError, match="well-conditioned"):
+        ExplicitNormalProposal(
+            coordinates=("x", "y"),
+            means=(0.0, 0.0),
+            covariance=((1.0, 1.0), (1.0, last)),
+            source="synthetic: positive but numerically unsuitable covariance",
+        )
 
 
 def test_proposal_preserves_mixed_scale_diagonal_covariance() -> None:
@@ -455,7 +450,7 @@ def _determinant_by_permutation(matrix: tuple[tuple[float, ...], ...], size: int
     return total
 
 
-def test_exact_proposal_admission_matches_independent_principal_minors() -> None:
+def test_proposal_admission_matches_independent_principal_minors() -> None:
     rng = Random(97)  # noqa: S311 - deterministic synthetic matrix generation
     positive = 0
     for n in range(1, 6):
@@ -469,71 +464,81 @@ def test_exact_proposal_admission_matches_independent_principal_minors() -> None
                 rows = [[float(sum(a[i][k] * a[j][k] for k in range(n))) for j in range(n)] for i in range(n)]
             matrix = tuple(tuple(row) for row in rows)
             if all(_determinant_by_permutation(matrix, k) > 0 for k in range(1, n + 1)):
-                _require_exact_covariance(matrix)
+                ExplicitNormalProposal(
+                    coordinates=tuple(f"x{i}" for i in range(n)),
+                    means=(0.0,) * n,
+                    covariance=matrix,
+                    source="synthetic: independent principal-minor control",
+                )
                 positive += 1
             else:
                 with pytest.raises(SamplingError, match="positive definite"):
-                    _require_exact_covariance(matrix)
+                    ExplicitNormalProposal(
+                        coordinates=tuple(f"x{i}" for i in range(n)),
+                        means=(0.0,) * n,
+                        covariance=matrix,
+                        source="synthetic: independent principal-minor control",
+                    )
     assert positive == 409
 
 
 @pytest.mark.parametrize("dimension", range(2, 9))
-def test_near_singular_positive_proposal_matches_exact_conditional_density(dimension: int) -> None:
+def test_near_singular_positive_proposal_is_refused(dimension: int) -> None:
     last = math.nextafter(2.0, math.inf)
     rows = [[float(i == j) for j in range(dimension)] for i in range(dimension)]
     rows[0][0] = rows[0][1] = rows[1][0] = 2.0
     rows[1][1] = last
-    means = (0.25,) * dimension
-    covariance = tuple(tuple(row) for row in rows)
-    proposal = ExplicitNormalProposal(
-        coordinates=tuple(f"x{i}" for i in range(dimension)),
-        means=means,
-        covariance=covariance,
-        source="synthetic: resolved positive near-dependence",
-    )
-    x = (1.0, 1.0 + 2**-25, *((0.25,) * (dimension - 2)))
-    variance = Fraction(last) - 2
-    first = Fraction(x[0]) - Fraction(means[0])
-    second = Fraction(x[1]) - Fraction(means[1])
-    quadratic = first**2 / 2 + (second - first) ** 2 / variance
-    expected = -0.5 * dimension * math.log(2.0 * math.pi) - 0.5 * math.log(float(2 * variance))
-    expected -= float(quadratic / 2)
-    assert math.isclose(proposal.logpdf(x), expected, rel_tol=0.0, abs_tol=1e-13)
-
-
-def test_near_singular_proposal_draw_preserves_independent_normal_stream() -> None:
-    last = math.nextafter(2.0, math.inf)
-    means = (0.25, -0.5)
-    proposal = ExplicitNormalProposal(
-        coordinates=("x", "y"),
-        means=means,
-        covariance=((2.0, 2.0), (2.0, last)),
-        source="synthetic: exact conditional draws",
-    )
-    actual_rng = Random(97)  # noqa: S311 - reproducible numerical test
-    reference_rng = Random(97)  # noqa: S311 - same independent innovations
-    with localcontext(Context(prec=90)):
-        for _ in range(32):
-            first = Decimal(reference_rng.gauss(0.0, 1.0)) * Decimal(2).sqrt()
-            second = Decimal(reference_rng.gauss(0.0, 1.0)) * (Decimal(last) - 2).sqrt()
-            expected = (float(Decimal(means[0]) + first), float(Decimal(means[1]) + first + second))
-            actual = proposal.draw(actual_rng)
-            for value, reference in zip(actual, expected, strict=True):
-                assert math.isclose(value, reference, rel_tol=2e-15, abs_tol=2e-15)
-    assert actual_rng.getstate() == reference_rng.getstate()
-
-
-def test_near_singular_proposal_refuses_unresolved_conditional_coordinate() -> None:
-    with pytest.raises(SamplingError, match="conditional standard deviation"):
+    assert 2 * Fraction(last) - 4 > 0
+    with pytest.raises(SamplingError, match="well-conditioned"):
         ExplicitNormalProposal(
-            coordinates=("x", "y"),
-            means=(2.0**30, 2.0**30),
-            covariance=((2.0, 2.0), (2.0, math.nextafter(2.0, math.inf))),
-            source="synthetic: unresolved conditional coordinate variation",
+            coordinates=tuple(f"x{i}" for i in range(dimension)),
+            means=(0.25,) * dimension,
+            covariance=tuple(tuple(row) for row in rows),
+            source="synthetic: positive near-dependence outside numerical admission",
         )
 
 
-def test_well_conditioned_proposal_retains_legacy_seed_and_density() -> None:
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("dimension", range(2, 9))
+def test_proposal_refuses_u1_cross_coordinate_rounding(dimension: int, reverse: bool) -> None:
+    # U1: the first stored displacement vanishes despite its marginal SD
+    # exceeding one ULP. Reject the original matrix in either coordinate order.
+    rows = [[float(i == j) for j in range(dimension)] for i in range(dimension)]
+    rows[0][0] = rows[0][1] = rows[1][0] = 2.0
+    rows[1][1] = math.nextafter(2.0, math.inf)
+    means = (3 * 2.0**51, 0.0, *((0.0,) * (dimension - 2)))
+    order = (1, 0, *range(2, dimension)) if reverse else tuple(range(dimension))
+    with pytest.raises(SamplingError):
+        ExplicitNormalProposal(
+            coordinates=tuple(f"x{i}" for i in order),
+            means=tuple(means[i] for i in order),
+            covariance=tuple(tuple(rows[i][j] for j in order) for i in order),
+            source="synthetic: independent U1 counterexample",
+        )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_proposal_refuses_amplified_storage_spacing_even_if_marginally_resolved(reverse: bool) -> None:
+    # Correlation condition about 2e6 passes the condition screen. Spacing
+    # near 2**30 is small in marginal units but not in conditional units.
+    means = (2.0**30, 0.0)
+    with pytest.raises(SamplingError, match="resolution"):
+        ExplicitNormalProposal(
+            coordinates=("x", "y"),
+            means=means[::-1] if reverse else means,
+            covariance=((1.0, 0.999999), (0.999999, 1.0)),
+            source="synthetic: cross-coordinate storage error",
+        )
+
+
+def test_proposal_remote_tail_half_quadratic_remains_representable() -> None:
+    proposal = _proposal(mean=0.0, variance=1.0)
+    assert math.isclose(proposal.logpdf((2.0**512,)), -(2.0**1023), rel_tol=1e-14)
+    with pytest.raises(SamplingError, match="not finite"):
+        proposal.logpdf((2.0**513,))
+
+
+def test_well_conditioned_proposal_retains_rng_stream_and_density() -> None:
     proposal = ExplicitNormalProposal(
         coordinates=("x", "y"),
         means=(0.25, -0.5),
@@ -548,8 +553,46 @@ def test_well_conditioned_proposal_retains_legacy_seed_and_density() -> None:
         z0, z1 = reference_rng.gauss(0.0, 1.0), reference_rng.gauss(0.0, 1.0)
         expected = (0.25 + 2.0 * z0, -0.5 + math.fsum((0.75 * z0, sd * z1)))
         actual = proposal.draw(actual_rng)
-        assert actual == expected
+        assert all(math.isclose(a, b, rel_tol=2e-15, abs_tol=2e-15) for a, b in zip(actual, expected, strict=True))
         r0 = (actual[0] - 0.25) / 2.0
         r1 = (actual[1] + 0.5 - 0.75 * r0) / sd
-        assert proposal.logpdf(actual) == expected_normalizer - 0.5 * math.fsum((r0 * r0, r1 * r1))
+        assert math.isclose(
+            proposal.logpdf(actual), expected_normalizer - 0.5 * math.fsum((r0 * r0, r1 * r1)), abs_tol=1e-13
+        )
     assert actual_rng.getstate() == reference_rng.getstate()
+
+
+@pytest.mark.parametrize("dimension", range(1, 9))
+def test_dense_proposal_and_prior_match_independent_scipy_density(dimension: int) -> None:
+    # A full, moderate equicorrelated covariance has an analytic spectrum.
+    covariance = tuple(tuple(2.0 if i == j else 0.4 for j in range(dimension)) for i in range(dimension))
+    means = tuple(i / 4 for i in range(dimension))
+    coordinates = tuple(f"x{i}" for i in range(dimension))
+    proposal = ExplicitNormalProposal(
+        coordinates=coordinates, means=means, covariance=covariance, source="synthetic dense Gaussian"
+    )
+    prior = JointGaussianPrior(
+        coordinates=coordinates,
+        means=means,
+        covariance=covariance,
+        mode=LegacyPriorMode.SUPPLIED,
+        source="synthetic dense Gaussian",
+    )
+    rng = Random(97)  # noqa: S311 - reproducible test
+    replay = Random(97)  # noqa: S311 - reproducible test
+    for _ in range(16):
+        draw = proposal.draw(rng)
+        # Independent direct spectral density, not the production triangular solve.
+        residuals = tuple(value - mean for value, mean in zip(draw, means, strict=True))
+        eigenvalue = 1.6 + 0.4 * dimension
+        quadratic = math.fsum(value**2 for value in residuals) / 1.6
+        quadratic -= 0.4 * math.fsum(residuals) ** 2 / (1.6 * eigenvalue)
+        log_det = (dimension - 1) * math.log(1.6) + math.log(eigenvalue)
+        expected = -0.5 * (dimension * math.log(2.0 * math.pi) + log_det + quadratic)
+        library = float(multivariate_normal.logpdf(draw, mean=means, cov=covariance))
+        assert math.isclose(proposal.logpdf(draw), expected, rel_tol=0.0, abs_tol=1e-12)
+        assert math.isclose(prior.logpdf(draw), expected, rel_tol=0.0, abs_tol=1e-12)
+        assert math.isclose(library, expected, rel_tol=0.0, abs_tol=1e-12)
+        for _ in range(dimension):
+            replay.gauss(0.0, 1.0)
+    assert rng.getstate() == replay.getstate()

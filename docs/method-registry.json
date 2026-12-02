@@ -322,7 +322,7 @@
       "qualification_status": "not_started",
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
-        "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py",
+        "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py; shared float64 scaled SciPy covariance factorization with explicit symmetry and conditioning admission (#97/#121)",
         "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests"
       ],
       "integration_documentation": "wp05-integration.md",

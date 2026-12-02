@@ -312,60 +312,40 @@ separate external qualification. No native runs, new dependencies or
 third-party code/data are introduced. Sustainable Use License 1.0 is
 unchanged.
 
-## Explicit proposal covariance admission
+## Explicit Gaussian covariance admission
 
-A full-dimensional Gaussian requires an exactly symmetric positive-definite
-covariance in its stored binary64 coordinates. The explicit proposal constructor
-now certifies this before rounded Cholesky factorization: interpret the stored
-entries as exact dyadic rationals and perform exact Schur elimination (equivalent
-to LDL transpose). Each successive conditional variance must be strictly
-positive; this is Sylvester's criterion expressed as positive pivots. No
-regularization or implicit choice of one triangle of an asymmetric matrix is
-permitted. Additionally reject a conditional variance whose square root rounds
-to zero (at or below half the least positive binary64 subnormal, squared).
-The existing floating-factor, marginal coordinate resolution, normalization,
-draw and log-density checks remain. The exact check runs once per construction,
-not per importance draw.
+Supplied Gaussian priors and explicit Normal proposals share float64
+geometry in `gaussian_geometry.py`. The source covariance must be finite,
+square and exactly symmetric, with positive variances. Divide by marginal
+standard deviations to form a correlation matrix; use SciPy 1.16.x
+`scipy.linalg.eigvalsh` and `cholesky` (lower factor). Reject if the
+smallest correlation eigenvalue is not greater than 1e-8 times the largest.
+The 1e8 condition cap is consistent with the existing curvature control
+maximum and limits amplification of binary64 rounding; it is an admission
+policy, not an exact SPD certificate or universal log-density error bound.
+A rounded Cholesky alone cannot establish positive definiteness:
+#97 and #121 reproduce singular and indefinite matrices with a positive
+rounded pivot. Valid but materially ill-conditioned matrices are also refused.
 
-Issue #97 demonstrated that the matrix with rows (2,2) and (2,d) can have
-a positive rounded Cholesky remainder even when d=2 or its immediate
-binary64 predecessor. Its exact determinant is respectively zero or
--2**-51. Both are refused, including when embedded in larger matrices.
-Strict symmetry replaces the former relative symmetry check because the
-supplied covariance, not a silently selected triangle, defines the proposal.
-The legacy floating factor and seed schedule remain unchanged on the
-resolved ordinary route; a separately screened conditional route handles
-positive but cancellation-prone matrices. The curvature builder already
-constructs symmetric covariance and scales the two triangles identically.
-Explicit exposure/rating settings and the additional-family prior-as-proposal
-path all reach this constructor. The independent prior factorization and
-curvature-Hessian checks are separate contracts.
+Use the cached correlation factor for `solve_triangular` in standardized
+source coordinates and for transforming independent `random.Random.gauss`
+innovations. Include marginal-scale and correlation log determinants in
+the density. RNG call order and number are unchanged; floating-point draws
+and densities need not be bit-identical to the previous factorization.
+Prior transformations and Jacobians are unchanged. No jitter, covariance
+replacement or pseudoinverse.
 
-For exact covariance C = L D L^T, with unit-lower rational L and positive
-diagonal D, let T = L^-1. Check the legacy rounded factor B by forming
-W = T B exactly. Retain the legacy route only when the squared Frobenius
-norm of D^-1/2 (W W^T - D) D^-1/2 does not exceed 2^-80 and each squared
-marginal-scale perturbation amplification bound
-n sum_j (T_ij^2 C_jj) / D_ii does not exceed 2^24. Cauchy's inequality
-justifies the latter bound; the square-root amplification limit 2^12
-multiplied by binary64 epsilon 2^-52 gives 2^-40. These are conservative
-numerical routing screens, not universal forward-error, MCSE or tail
-criteria.
+For proposals, require the Euclidean norm of marginal-standardized
+coordinate spacings divided by the square root of the smallest correlation
+eigenvalue to be at most 1e-6. Check a neighborhood of eight marginal SDs
+around the mean and any actual draw outside it. This practical innovation
+resolution screen includes cross-coordinate amplification and refuses the
+whole run, not individual draws or resampling. Density-only priors do not
+need the sampling-specific spacing check. This is not a posterior uncertainty
+or Monte Carlo error bound. Numerically unsuitable matrices are refused,
+not rescued by arbitrary precision. Original #106/#124 investigations and
+adverse examples remain in merged history and work notes; #106 review U1
+shows why local conditional spacing checks alone are insufficient.
 
-If either screen fails, the conditional route uses exact rational L and
-D. Independently generated Normal innovations retain the same RNG call
-order; each rounded conditional SD is certified against the exact
-adjacent-float square-root midpoints, and its squared relative scale
-error must not exceed 2^-48. Evaluate L times the innovations and add
-the source means in rational arithmetic, rounding each output once.
-Refuse conditional SD at or below the spacing at the coordinate mean
-or marginal SD; retain earlier rounded-factor refusals rather than
-automatically enlarge admission. For the stored generated vector, solve
-L r = theta - mean exactly; the quadratic is sum_i r_i^2/D_ii.
-The normalizing log determinant uses the sum of Decimal logarithms of
-the exact positive pivots. Convert the quadratic only after dividing
-by two; retain explicit nonfinite refusal. No jitter or replacement
-covariance is introduced. This removes near-dependent conditional
-cancellation in the screened route, not a universal correct-rounding
-certificate for Gaussian sampling, all remote tails, or independent
-prior factorization. Assess those separately if applicable. See #97.
+See [SciPy linear algebra](https://docs.scipy.org/doc/scipy-1.16.0/reference/linalg.html)
+and focused #97/#121 defining-law and RNG tests. No native qualification.

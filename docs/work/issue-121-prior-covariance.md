@@ -117,3 +117,15 @@ separately from routine CI. Windows CPython 3.11 only; pinned static
 checks, targeted tests, build and installed wheel, current exact 27
 routine deferrals unchanged. No new exclusions; no testing, review,
 merge, publication or native acceptance asserted by this draft.
+
+## Superseding library-first disposition (Assignment B, 2 December 2026)
+
+The above records the historical candidate preserved by actual #106/#124
+merges into held #131, not the accepted production algorithm. The separate
+simplification child replaces the rational/Decimal routes with shared scaled
+SciPy Gaussian geometry. Exact determinant/defining-law references remain in
+tests, while valid but numerically ill-conditioned inputs are explicitly
+refused. The original U1 reproducer remains a refusal regression; the
+ordinary RNG stream is preserved, not historical bit-for-bit rounded draws.
+See the current [Gaussian admission contract](../methods/importance-sampling-reference.md#explicit-gaussian-covariance-admission).
+No scientific acceptance is claimed pending Windows validation and review.

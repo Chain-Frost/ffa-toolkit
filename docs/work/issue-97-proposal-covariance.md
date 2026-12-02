@@ -91,3 +91,15 @@ ordinary seeded identity. Full source, actual installed validation and
 independent review of this successor remain pending. Higher-dimensional
 prior factorization and broad density/tail certification remain separate
 assessment; no native claim.
+
+## Superseding library-first disposition (Assignment B, 2 December 2026)
+
+The above records the historical candidate preserved by actual #106/#124
+merges into held #131, not the accepted production algorithm. The separate
+simplification child replaces the rational/Decimal routes with shared scaled
+SciPy Gaussian geometry. Exact determinant/defining-law references remain in
+tests, while valid but numerically ill-conditioned inputs are explicitly
+refused. The original U1 reproducer remains a refusal regression; the
+ordinary RNG stream is preserved, not historical bit-for-bit rounded draws.
+See the current [Gaussian admission contract](../methods/importance-sampling-reference.md#explicit-gaussian-covariance-admission).
+No scientific acceptance is claimed pending Windows validation and review.
