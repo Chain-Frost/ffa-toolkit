@@ -914,6 +914,7 @@ def test_retained_audit_replays_all_continuous_primary_estimands() -> None:
         assert expected is not None
         assert _sample_output(model, p, request).estimate == expected
 
+
 @pytest.mark.parametrize(
     ("probability", "key"),
     [(0.25, "0x1.249ad2594c37cp+332"), (0.75, "0x1.249ad2594c37fp+332"), (0.9, "0x1.249ad2594d46ap+332")],
