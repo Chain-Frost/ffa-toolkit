@@ -1,5 +1,13 @@
 # Estimated-scale predictive inverse precision
 
+**Historical certificate investigation — superseded by #104 (2 December 2026).**
+The directed reference engine, its versioned settings and certificate ledgers are retired.
+The derivations, original acceptance criteria, sources and test receipts below are retained as
+scientific evidence, not current installed controls or outstanding certificate development.
+Ordinary calculations, genuine moment/support restrictions and independent mathematical
+verification remain required. See the [current library-first policy](library-first-numerics.md)
+and [delivery matrix](../initial-delivery-matrix.md).
+
 Refs #5. Separate candidate stacked on #69 at 9cff7a2. Preserve all
 previously accepted source heads. Native comparison is deferred separately
 under the owner decision in #1.

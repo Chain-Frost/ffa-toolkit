@@ -1,5 +1,13 @@
 # Opt-in centered log10 design SD precision audit
 
+**Historical certificate investigation — superseded by #104 (2 December 2026).**
+The directed reference engine, its versioned settings and certificate ledgers are retired.
+The derivations, original acceptance criteria, sources and test receipts below are retained as
+scientific evidence, not current installed controls or outstanding certificate development.
+Ordinary calculations, genuine moment/support restrictions and independent mathematical
+verification remain required. See the [current library-first policy](library-first-numerics.md)
+and [delivery matrix](../initial-delivery-matrix.md).
+
 **Acceptance update (29 November 2026):** #54 was accepted via [#55](https://github.com/Chain-Frost/ffa-toolkit/pull/55) at `b17c0ef1e17305e72c5b355fad7c1c4984ee8367` (bounded conditional centered log10 SD audit). Earlier candidate narrative and receipts remain historical evidence. Installed controls and broader inverse-output qualification remain #5 work.
 
 Refs #5. This candidate is stacked on #49's integrated reference
