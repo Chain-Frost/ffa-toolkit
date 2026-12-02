@@ -1,4 +1,4 @@
-"""Independent inverse references for the three frozen WP06 bounded-shape cases."""
+"""Bounded-shape posterior regression against frozen independent targets and live tail integrals."""
 
 import json
 import os
@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from itertools import combinations_with_replacement
 from math import erfc, exp, fsum, isfinite, log, pi, sqrt
 from pathlib import Path
+from time import perf_counter
 from typing import TypedDict, cast
 
 import numpy as np
@@ -413,13 +414,68 @@ def _stream(case: Case, seed: int, reference: Reference, metrics: dict[str, Metr
     return receipt
 
 
+class FrozenMetric(TypedDict):
+    reference: float
+    influence: float
+    probability: float | None
+
+
 class FrozenCase(TypedDict):
-    refined: dict[str, dict[str, float]]
+    case: str
+    normalizers: list[float]
+    tail_bounds_over_z_squared: list[float]
+    coarse: dict[str, FrozenMetric]
+    refined: dict[str, FrozenMetric]
 
 
 class FrozenReference(TypedDict):
     schema: str
+    reference_source_head: str
+    reference_source_tree: str
+    reference_run: int
+    reference_job: int
     cases: dict[str, FrozenCase]
+
+
+def _load_frozen_reference() -> FrozenReference:
+    frozen = cast(
+        FrozenReference, json.loads(Path(__file__).with_name("issue13_shape_reference_v1.json").read_text("utf-8"))
+    )
+    assert frozen["schema"] == "issue13-bounded-shape-reference/1"
+    assert set(frozen["cases"]) == {case.name for case in CASES}
+    return frozen
+
+
+def _frozen_metrics(case: Case, frozen: FrozenReference) -> dict[str, Metric]:
+    record = frozen["cases"][case.name]
+    assert record["case"] == case.name
+    metrics = {key: Metric(**value) for key, value in record["refined"].items()}
+    assert set(metrics) == set(record["coarse"])
+    for key, metric in metrics.items():
+        assert isfinite(metric.reference), key
+        assert isfinite(metric.influence), key
+        if key == "at_mean":
+            assert metric.influence == 0
+        else:
+            assert metric.influence > 0, key
+    return metrics
+
+
+def verify_frozen_references() -> None:
+    """Explicit reference-only requalification; never rewrite the frozen targets."""
+    frozen = _load_frozen_reference()
+    for case in CASES:
+        start = perf_counter()
+        _, metrics, receipt = reference_receipt(case)
+        expected = _frozen_metrics(case, frozen)
+        assert set(metrics) == set(expected)
+        for key, metric in metrics.items():
+            target = expected[key]
+            assert metric.probability == target.probability, key
+            assert abs(metric.reference - target.reference) <= 3e-7 * (1 + abs(metric.reference)), key
+            assert abs(metric.influence - target.influence) <= 0.01 * metric.influence, key
+        receipt["elapsed_s"] = perf_counter() - start
+        print("ISSUE13_SHAPE_REFERENCE_VERIFIED " + json.dumps(receipt, sort_keys=True, allow_nan=False))
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
@@ -439,21 +495,31 @@ def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str]) -
         "shape_bounds": case.bounds,
     }
     try:
-        ref, metrics, reference = reference_receipt(case)
-        receipt["reference"] = reference
-        frozen = cast(
-            FrozenReference, json.loads(Path(__file__).with_name("issue13_shape_reference_v1.json").read_text("utf-8"))
-        )
-        assert frozen["schema"] == "issue13-bounded-shape-reference/1"
-        # Frozen reference-only data were produced before actual sampling.
-        expected = frozen["cases"][case.name]["refined"]
-        assert set(metrics) == set(expected)
-        for key, metric in metrics.items():
-            assert abs(metric.reference - expected[key]["reference"]) <= 3e-7 * (1 + abs(metric.reference)), key
-            assert abs(metric.influence - expected[key]["influence"]) <= 0.01 * metric.influence, key
+        start = perf_counter()
+        frozen = _load_frozen_reference()
+        metrics = _frozen_metrics(case, frozen)
+        record = frozen["cases"][case.name]
+        receipt["reference_mode"] = "frozen_targets_live_probability"
+        receipt["reference_source_head"] = frozen["reference_source_head"]
+        receipt["reference_source_tree"] = frozen["reference_source_tree"]
+        receipt["reference_run"] = frozen["reference_run"]
+        receipt["reference_job"] = frozen["reference_job"]
+        receipt["reference"] = record
+
+        # Reuse the pre-sampling targets and coefficients. A single refined
+        # independent grid still evaluates population CDF/SF at the actual
+        # sampled design limits and predictive inverse in each stream.
+        ref = Reference(case, 56, 96, 16)
+        evidence = metrics["evidence"]
+        assert abs(ref.z - evidence.reference) <= 3e-7 * (1 + abs(evidence.reference))
+        assert abs(ref.z2 - ref.z**2 - evidence.influence) <= 0.01 * evidence.influence
+        receipt["live_reference"] = {"normalizer": ref.z, "tail_bound_over_z_squared": ref.tail}
+        receipt["reference_setup_seconds"] = perf_counter() - start
+        start = perf_counter()
         streams: list[dict[str, object]] = []
         receipt["streams"] = streams
         streams.extend(_stream(case, seed, ref, metrics) for seed in SEEDS)
+        receipt["sampling_and_comparison_seconds"] = perf_counter() - start
         assert all(s["status"] == "pass" for s in streams), streams
     except (ArithmeticError, AssertionError, ValueError) as exc:
         receipt["nonpass"] = repr(exc)
@@ -461,3 +527,7 @@ def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str]) -
     finally:
         with capsys.disabled():
             print("ISSUE13_SHAPE_RECEIPT " + json.dumps(receipt, sort_keys=True, allow_nan=False))
+
+
+if __name__ == "__main__":
+    verify_frozen_references()

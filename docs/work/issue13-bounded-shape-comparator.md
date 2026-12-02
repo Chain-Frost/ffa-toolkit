@@ -127,14 +127,52 @@ refinements, are retained in tests/issue13_shape_reference_v1.json
 (commit cf9e15b68323c9c82abec655219dc725a2f18c82). The reference-only
 step does not call the Toolkit sampler; the existing independent
 scalar comparison is a crosscheck, not a substitute for this new
-inverse computation. The actual sampled test independently recomputes
-the reference and checks the frozen receipt before sampling.
+inverse computation.
 
-Reproduce:
+## Routine regression versus reference requalification (2 December 2026)
+
+Full Windows run [46799819786](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46799819786)
+on the integrated library-first repair passed 1,364 tests with zero
+deselections. The positive/negative LP3 cases took 75.70/51.81 seconds
+and GEV 15.72 seconds. The repeated coarse/refined root integrations
+reconstructed independent answers already frozen and independently
+verified in the reference-only receipt above. This is test oracle
+generation, not installed engineering fit/report runtime.
+
+Retain all three cases, both seeds, 1,600 draws, ESS and support gates,
+moment-existence rules, all 58 scalar and inverse reference targets,
+influence coefficients and the original comparison formula. Routine
+tests load the immutable refined targets and coefficients from the
+existing JSON receipt. Construct one fresh independent refined grid
+per case, verify its evidence and evidence influence against the
+frozen targets, retain the original omitted-tail guard, and evaluate
+the population design CDF and predictive SF at each actual sampled
+inverse exactly as before. The original-coordinate WP06 scalar and
+density-integration tests remain unchanged. Do not substitute sample
+discharge differences for probability-space comparisons. No frozen
+reference values, scientific tolerances, production code, dependencies,
+test exclusions or CI workflows are changed.
+
+Run the ordinary regression:
 
 ```console
-python -m pytest -q tests/test_issue13_bounded_shape.py
+python -m pytest -q tests/test_issue13_bounded_shape.py --durations=3
 ```
 
-Retain all ISSUE13_SHAPE_RECEIPT records. Full combined-suite acceptance
-remains separate; validation-only branches must never be merged.
+Reconstruct and requalify the frozen independent references explicitly
+when the mathematical reference, case or relevant numerical library
+changes, or when investigating a discrepancy:
+
+```console
+python -m tests.test_issue13_bounded_shape
+```
+
+The reference-only command executes the original coarse/refined root
+integrations, original-coordinate crosscheck and frozen-value/variance
+checks, and prints `ISSUE13_SHAPE_REFERENCE_VERIFIED` receipts without
+writing the fixture or invoking production sampling. Routine
+`ISSUE13_SHAPE_RECEIPT` records identify the frozen reference source and
+live probability evaluations separately, including elapsed setup and
+sampling/comparison time. Do not claim a fresh reference reconstruction
+from a routine pass. The combined Windows quality check on the owning
+PR measures actual test durations; no separate validation PR is needed.
