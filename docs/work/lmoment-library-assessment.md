@@ -69,7 +69,7 @@ Existing FFA functions use these conventions:
 | MGB/low-flow | Hydrologic statistic and refit orchestration | Keep method-specific statistic, existing NumPy/SciPy p-values and acceptance |
 
 Existing independent population-grid and adversarial tests are in
-`tests/test_ordinary_lmoments.py`, `tests/test_gev_lh.py` (verify actual paths in tree)
+`tests/test_ordinary_lmoments.py`, `tests/test_gev_lh.py`
 and the WP04 evidence files. The LP3 and GP special boundary formulas solve real representability
 and support problems; do not change their acceptance just to match a candidate library.
 
