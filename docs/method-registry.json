@@ -695,7 +695,7 @@
         "ARR3",
         "CUNNANE1978"
       ],
-      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35 133.2.36, printed pp. 35 1336",
+      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36",
       "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal, fixed- and bounded-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
       "key_assumptions": [
         "Consecutive exact positive annual maxima or explicitly accounted single-threshold exposure; unmeasured years are not discharge markers",
