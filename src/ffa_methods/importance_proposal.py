@@ -246,9 +246,7 @@ def _inverse(matrix: Matrix) -> Matrix:
     if not np.isfinite(inverse).all():
         msg = "curvature solve is not representable"
         raise ProposalConstructionError(msg)
-    return tuple(
-        tuple(float(inverse[i, j]) / 2 + float(inverse[j, i]) / 2 for j in range(n)) for i in range(n)
-    )
+    return tuple(tuple(float(inverse[i, j]) / 2 + float(inverse[j, i]) / 2 for j in range(n)) for i in range(n))
 
 
 def _checked_inverse(derivatives: _Derivatives, controls: CurvatureControls) -> tuple[Matrix, float]:

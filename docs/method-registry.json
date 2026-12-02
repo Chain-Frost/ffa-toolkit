@@ -396,6 +396,7 @@
         "Independent posterior reference calculations",
         "Deterministic conjugate Normal weighted-coordinate moments and empirical interval refinement",
         "Independent correlated modal curvature, affine coordinate changes, rejection and actual builder-to-sampler weighted outputs",
+        "Library-first candidate scipy-bfgs-jacobian-hessian/1: independent mode and Hessian checks, explicit control and refusal preservation, paired installed Windows CPython 3.11 runtime and output comparisons; qualification pending",
         "Explicit gamma scaling: correlated covariance and Normal log-density identities, gamma=1 equivalence, representability and scaled builder-to-sampler posterior checks",
         "Exact CSV lognormal execution against analytic predictive probability; estimated-scale censored execution against independent quadrature, seeded replay, and independent censor, unit and prior checks",
         "Bounded known-scale exact-record precision audit against conjugate Normal reference outputs, centered residual MCSE, simultaneous inverse and transformed intervals, reproducibility and retained unsuccessful attempts",
