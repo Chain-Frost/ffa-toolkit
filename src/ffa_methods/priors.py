@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from decimal import Context, Decimal, localcontext
 from enum import StrEnum
 from fractions import Fraction
-from math import fsum, isclose, isfinite, log, log1p, pi, sqrt
+from math import fsum, isfinite, log, log1p, pi, sqrt
 
 from ffa_methods.contracts import ParameterCoordinate
 
@@ -165,7 +165,7 @@ def _cholesky(matrix: tuple[tuple[float, ...], ...]) -> tuple[tuple[float, ...],
     if not n or any(len(row) != n or any(not isfinite(value) for value in row) for row in matrix):
         msg = "covariance must be a finite square matrix"
         raise PriorEvidenceError(msg)
-    if any(not isclose(matrix[i][j], matrix[j][i], rel_tol=1e-12, abs_tol=1e-14) for i in range(n) for j in range(i)):
+    if any(matrix[i][j] != matrix[j][i] for i in range(n) for j in range(i)):
         msg = "covariance must be symmetric"
         raise PriorEvidenceError(msg)
     if n == 2 and matrix[1][0] != 0:
