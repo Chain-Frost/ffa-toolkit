@@ -1,72 +1,73 @@
-"""Scalar natural-log coordinates from the exact stored discharges and parameters."""
+"""Stable float64 natural-log coordinates for the continuous log-flow kernels."""
 
-from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal, localcontext
+import math
+import sys
+from decimal import Context, Decimal, localcontext
 from functools import lru_cache
-from math import inf
 
 from scipy.special import ndtri
 
-# Exact input conversion independent of the caller's FloatOperation trap.
-_from_float = Decimal.from_float
 
-_ZERO = Decimal(0)
-_ONE = Decimal(1)
-Bounds = tuple[Decimal, Decimal]
-
-
-@lru_cache(maxsize=3)
-def _contexts(digits: int) -> tuple[Context, Context, Context]:
-    return (
-        Context(prec=digits),
-        Context(prec=digits, rounding=ROUND_FLOOR),
-        Context(prec=digits, rounding=ROUND_CEILING),
-    )
-
-
-@lru_cache(maxsize=8192)
-def _log_bounds(value: float, digits: int) -> Bounds:
-    if value == 1:
-        return _ZERO, _ZERO
-    nearest, _, _ = _contexts(digits)
-    result = nearest.ln(_from_float(value))
-    return nearest.next_minus(result), nearest.next_plus(result)
-
-
-@lru_cache(maxsize=8192)
-def _scale_bounds(eta: float, digits: int) -> Bounds:
-    if eta == 0:
-        return _ONE, _ONE
-    nearest, _, _ = _contexts(digits)
-    result = nearest.exp(_from_float(eta))
-    return nearest.next_minus(result), nearest.next_plus(result)
-
-
-@lru_cache(maxsize=8192)
-def _ratio_bounds(flow: float, reference: float, digits: int) -> Bounds:
-    if flow == reference:
-        return _ZERO, _ZERO
-    _, down, up = _contexts(digits)
-    qlo, qhi = _log_bounds(flow, digits)
-    rlo, rhi = _log_bounds(reference, digits)
-    return down.subtract(qlo, rhi), up.subtract(qhi, rlo)
+def log_ratio(flow: float, reference: float) -> float:
+    """Compute ln(Q/R) without subtracting nearly equal logarithms."""
+    if flow == math.inf:
+        return math.inf
+    ratio = flow / reference
+    if 0.5 <= ratio <= 2.0:
+        # In this range subtraction of the positive stored floats is exact.
+        return math.log1p((flow - reference) / reference)
+    if sys.float_info.min <= ratio < math.inf:
+        return math.log(ratio)
+    # Avoid underflow/overflow of the ratio. Here the logarithms are far apart.
+    return math.log(flow) - math.log(reference)
 
 
 def centered_log_coordinate(flow: float, reference: float, mean: float = 0.0, eta: float = 0.0) -> float:
-    """Round (ln(Q/R) - mu)/exp(eta) once; scales include real subnormal exponentials."""
-    if flow == inf:
-        return inf
-    mu = _from_float(mean)
-    for digits in (48, 120, 800):
-        _, down, up = _contexts(digits)
-        low, high = _ratio_bounds(flow, reference, digits)
-        low, high = down.subtract(low, mu), up.subtract(high, mu)
-        slo, shi = _scale_bounds(eta, digits)
-        left = float(down.divide(low, slo if low < 0 else shi))
-        right = float(up.divide(high, shi if high < 0 else slo))
-        if left == right:
-            return left
-    msg = "lognormal coordinate rounding is unresolved"
-    raise ArithmeticError(msg)
+    """Standardize the log ratio, refusing unresolved central cancellation."""
+    if flow == math.inf:
+        return math.inf
+    scale = math.exp(eta)
+    if scale < sys.float_info.min:
+        msg = "lognormal standard deviation is below the normal float64 range"
+        raise ValueError(msg)
+    value = log_ratio(flow, reference)
+    residual = value - mean
+    # A rounded logarithm can erase the residual when its resolution is
+    # material relative to the SD. Do not pretend such central scores are known.
+    # The exact identity Q == R has no logarithm rounding uncertainty.
+    if flow != reference and abs(residual) <= 8 * scale and math.ulp(value) > 1e-6 * scale:
+        msg = "lognormal central coordinate is ill-conditioned at float64 precision"
+        raise ValueError(msg)
+    return residual / scale
+
+
+def scaled_discharge(reference: float, mean: float, *, eta: float = 0.0, score: float = 0.0) -> float:
+    """Evaluate R exp(mu + sigma*z) without premature exponential overflow/underflow."""
+    shift = math.exp(eta) * score if score else 0.0
+    exponent = mean + shift
+    if exponent > 1500:
+        return math.inf
+    if exponent < -1500:
+        return 0.0
+    if score and math.ulp(shift) > 1e-6:
+        msg = "lognormal inverse coordinate is ill-conditioned at float64 precision"
+        raise ValueError(msg)
+    if abs(exponent) <= 700:
+        return reference * math.exp(exponent)
+    # Split an extreme exponential into normal finite factors. The
+    # intermediate products move monotonically towards the final discharge.
+    factor = math.exp(exponent / 4)
+    return (((reference * factor) * factor) * factor) * factor
+
+
+# Transitional dependency of the held #111 opt-in reference engine ONLY.
+# The ordinary distribution kernels do not call this code. Assignment A
+# must delete this block when its importance_precision callers are retired.
+# Retain the historical implementation unchanged until then; do not silently
+# downgrade the old reference calculations to rounded scores.
+_from_float = Decimal.from_float
+_ZERO = Decimal(0)
+_ONE = Decimal(1)
 
 
 @lru_cache(maxsize=16)
@@ -120,28 +121,4 @@ def normal_score(probability: float) -> Decimal:
             if abs(step) <= abs(x).scaleb(-350):
                 return x.copy_negate() if probability < 0.5 else x
     msg = "lognormal inverse Normal score unresolved"
-    raise ArithmeticError(msg)
-
-
-def scaled_discharge(reference: float, mean: float, *, eta: float = 0.0, score: Decimal = _ZERO) -> float:
-    """Round R exp(mu + exp(eta)*score) in discharge units, including subnormals."""
-    if mean == score == 0:
-        return reference
-    r, mu = _from_float(reference), _from_float(mean)
-    for digits in (48, 120, 800):
-        nearest, down, up = _contexts(digits)
-        slo, shi = _scale_bounds(eta, digits) if score else (_ONE, _ONE)
-        low = down.fma(slo if score >= 0 else shi, score, mu)
-        high = up.fma(shi if score >= 0 else slo, score, mu)
-        # All finite positive binary64 R have |ln R| < 745. No Decimal exp
-        # of a possibly enormous affine term is needed outside this window.
-        if low > 1500:
-            return inf
-        if high < -1500:
-            return 0.0
-        left = float(down.multiply(r, nearest.next_minus(nearest.exp(max(low, Decimal(-1500))))))
-        right = float(up.multiply(r, nearest.next_plus(nearest.exp(min(high, Decimal(1500))))))
-        if left == right:
-            return left
-    msg = "lognormal discharge rounding is unresolved"
     raise ArithmeticError(msg)

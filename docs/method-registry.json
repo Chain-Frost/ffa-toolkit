@@ -90,7 +90,7 @@
         "Density Jacobian",
         "Legacy coordinate mapping"
       ],
-      "validation_status": "Independent mathematical tests from PR #15 and exact-input lognormal coordinate, subnormal, direct-tail, likelihood and adjacent-inverse regressions in issue #96. Native Flike qualification remains open.",
+      "validation_status": "Independent mathematical tests from PR #15 and retained material lognormal coordinate, subnormal discharge, direct-tail, likelihood and adjacent-inverse evidence in issue #96. Library-first float64 simplification candidate; ill-conditioned inputs refuse explicitly; Windows validation and native Flike qualification remain open.",
       "evidence_gaps": [
         "Full FLIKE 5.0.306.0 parameter mapping and matched reference cases unavailable"
       ]
@@ -695,7 +695,7 @@
         "ARR3",
         "CUNNANE1978"
       ],
-      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36",
+      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35 133.2.36, printed pp. 35 1336",
       "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal, fixed- and bounded-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
       "key_assumptions": [
         "Consecutive exact positive annual maxima or explicitly accounted single-threshold exposure; unmeasured years are not discharge markers",
