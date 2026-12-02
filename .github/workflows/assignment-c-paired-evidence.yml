@@ -1,21 +1,13 @@
-name: Assignment C paired Windows evidence (never merge)
-
+name: Assignment C original regression diagnostic (never merge)
 on:
   push:
     branches: [validation/issue-96-library-distributions]
-
 permissions:
   contents: read
-
 jobs:
-  paired:
+  original-regression-diagnostic:
     runs-on: windows-latest
-    timeout-minutes: 15
-    env:
-      OMP_NUM_THREADS: "1"
-      OPENBLAS_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "1"
-      PYTHONNOUSERSITE: "1"
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
         with:
@@ -24,11 +16,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - name: Build exact source wheels and compare installed workloads
-        run: python scripts/assignment_c_paired_evidence.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: assignment-c-paired-evidence
-          path: ${{ runner.temp }}/assignment-c-evidence/receipt.json
-          if-no-files-found: warn
+      - run: python -m pip install numpy==2.4.6 scipy==1.16.3 pytest==9.0.2
+      - name: Evaluate original exact assertions against unchanged candidate
+        env:
+          PYTHONPATH: src
+        run: python scripts/assignment_c_original_regressions.py
