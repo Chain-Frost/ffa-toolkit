@@ -180,5 +180,102 @@ It uses separate Windows CPython 3.11 environments for the Toolkit and external
 lmoments3 1.0.8 comparison, transfers only synthetic case/result JSON, checks independently
 integrated population moments with SciPy, and tries a simple centered/scaled SciPy
 H=0 estimator against the unmodified Toolkit regression tests. No GPL code, requirement
-or test dependency enters the public production repo. This evaluation is pending;
-no numerical adoption decision or qualification result is asserted yet.
+or test dependency enters the public production repo. The evaluation completed; the results and disposition follow.
+
+
+### Executed independent parameter-inversion assessment
+
+Private evidence run [46782197398](https://github.com/Chain-Frost/FFA-methods/actions/runs/46782197398),
+job 143122980822, Windows CPython 3.11.9, NumPy 2.4.6, SciPy 1.16.3 and
+external-only lmoments3 1.0.8. Tested exact public baseline
+`5e9d68523558871fc58b09b606bf9f7829dce849`. Both the independent fitting
+and defining-law quadrature steps completed successfully. The separate
+SciPy sample-moment replacement regression step failed three tests (see below);
+the overall workflow is therefore red, not a qualification pass.
+
+Thirty-three synthetic cases: deterministic midpoint population-quantile grids
+with n=30, 100, 1000; Gumbel, zero-location LN2, GEV shape ±0.2,
+Pearson III log-flow skew -1, 0.3, +1, and GP free/fixed location shape ±0.2.
+All 33 toolkit fits and independently computed comparison fits succeeded.
+For Gumbel/GEV/Pearson III/free-location GP, compare full lmoments3 fits
+from sample data. For LN2 and fixed-location GP, solve the defining population
+L-moment integral conditions using SciPy quad and root without calling the
+toolkit parameter formulas. For each case, independently integrate the
+population L-moments of both fitted distributions. Compare quantiles at
+F=0.5, 0.9, 0.99, 0.999, mapping LP3 back to discharge.
+
+| Estimator | Cases | Maximum relative quantile difference | Comparison |
+| --- | ---: | ---: | --- |
+| Gumbel | 3 | 7.16e-16 | lmoments3 |
+| LN2 (zero location) | 3 | 5.81e-10 | Independent SciPy integral/root |
+| GEV H=0 | 6 | 1.63e-7 | lmoments3 |
+| LP3 | 9 | 1.02e-5 | lmoments3 |
+| GP free location | 6 | 1.88e-15 | lmoments3 |
+| GP fixed location | 6 | 5.98e-14 | Independent SciPy integral/root |
+
+The largest relative discharge difference is about 0.00102% (LP3).
+Across all 33 cases the toolkit's independently integrated population moments
+matched the sample L-moments to a maximum absolute residual divided by
+max(1, abs(L1), abs(L2)) of 4.31e-12. The comparison library's Pearson III
+residual reached 1.22e-7 in the same normalization. This is consistent
+with the original StatLib PELPE3 documentation's rational approximation to
+shape (stated relative accuracy 3e-5) and the PELGEV rational approximation.
+The toolkit's exact L-moment equations solved with maintained SciPy special
+functions/root finding are independently supported for these cases. Do not
+replace them with an approximate fit just because it is from a different library.
+This is not a proof for every parameter range, nor native Flike qualification.
+The original Fortran source is permission-compatible in principle, but adding
+a compiled backend to replace already simple closed-form equations or a
+SciPy root solve has no demonstrated advantage. No new dependency recommended.
+
+### Executed SciPy sample-statistic replacement assessment
+
+Using the existing installed SciPy, the temporary H=0 candidate subtracts
+the sorted median observation, divides by maximum absolute centered
+deviation, invokes `scipy.stats.lmoment(..., standardize=False, sorted=True)`,
+rescales and adds the anchor back to L1. Constant records preserve exactly
+zero dispersion; invalid samples remain refused. H>0 code unchanged.
+Centering eliminates the demonstrated cancellation of the uncentered
+SciPy result on [1e12, 1e12+1, 1e12+2] (raw L2 about 0.666626 instead of
+2/3); the centered result gives L2=2/3 and L3=0. No new arithmetic algorithm.
+
+Measured warm L1–L4 sample-statistic timings (best of 3 x 100 calls,
+same hardware, excluding fit and reporting):
+
+| n | Existing (ms) | SciPy centered (ms) |
+| ---: | ---: | ---: |
+| 30 | 0.157 | 0.403 |
+| 100 | 0.527 | 0.413 |
+| 1000 | 5.785 | 0.484 |
+
+Existing ordinary/GEV/LH diagnostics regression selection on the temporary
+candidate: **194 passed, 3 failed in 11.24 s**. All three failures are
+`test_external_exact_rational_large_l_moments` on near-zero raw fourth
+L-moments. The frozen independent references remain unchanged.
+
+| n | L2 (approximately) | L4 absolute discrepancy | L-kurtosis discrepancy (approximately) |
+| ---: | ---: | ---: | ---: |
+| 1292 | 261085 | 1.70e-9 | 6.52e-15 |
+| 1293 | 261047 | 1.51e-9 | 5.77e-15 |
+| 1460 | 261223 | 4.01e-10 | 1.54e-15 |
+
+The existing raw-L4 gates require near-zero values to agree to absolute
+5.76e-12, 9.91e-13 and 3.66e-11, respectively, despite the much larger
+source scale. The corresponding observed L-kurtosis differences are
+all below the existing 1e-13 absolute ratio tolerance. First three
+moments passed their existing gates; L4 is a diagnostic rather than
+one of the three GEV fitted moment conditions. These data do not justify
+constructing a new numerical workaround for raw near-zero L4. Retain
+the exact references and require owner/reviewer agreement to a coherent,
+L2-scaled L4 criterion derived from the existing dimensionless L-kurtosis
+criterion before adopting the SciPy candidate. No test tolerance is changed
+or excluded in this assessment. No claim of a full passing source refactor
+or universal precision is made.
+
+**Recommendation:** use the existing SciPy sample L-moment API for H=0,
+subject to explicit disposition of these three legacy acceptance cases.
+Keep independently verified closed-form family mappings, use maintained
+SciPy special functions and solvers for the two nontrivial inversion
+problems (including replacing the remaining GEV bisection loop with
+brentq), and keep Wang's published H>0 definition. No GPL dependency,
+no Fortran packaging obligation, no replacement of L-moments by MLE.
