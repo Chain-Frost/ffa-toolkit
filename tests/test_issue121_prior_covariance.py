@@ -105,14 +105,12 @@ def test_no_approximate_covariance_symmetry(matrix: Matrix) -> None:
 
 
 @pytest.mark.parametrize("n", range(2, 9))
-def test_positive_nearly_dependent_covariance_density(n: int) -> None:
+def test_positive_nearly_dependent_covariance_is_refused(n: int) -> None:
     for i, j in ((0, n - 1), (n - 2, n - 1)):
         matrix = _embedded_pair(n, i, j, nextafter(2.0, inf))
         assert all(minor > 0 for minor in _leading_minors(_exact(matrix)))
-        prior = _prior(matrix)
-        for values in ((0.0,) * n, (1.0,) * n, tuple(1.0 if k == i else 0.0 for k in range(n))):
-            expected = _defining_logpdf(matrix, prior.means, values)
-            assert near(prior.logpdf(values), expected, abs_tol=2e-12, rel_tol=2e-14)
+        with pytest.raises(PriorEvidenceError, match="well-conditioned"):
+            _prior(matrix)
 
 
 @pytest.mark.parametrize(
@@ -177,7 +175,10 @@ def test_three_coordinate_prior_retains_source_jacobians() -> None:
 def test_density_only_prior_does_not_require_resolvable_sampling_innovations() -> None:
     # Independent U review of #106: a draw loses the first innovation on storage,
     # but the density at this stored vector still has a well-defined exact law.
-    matrix = _embedded_pair(2, 0, 1, nextafter(2.0, inf))
+    # A well-conditioned covariance with the same unresolved mean remains
+    # a valid density-only prior. The original ill-conditioned U1 pair
+    # is now covered by the separate condition-admission regression.
+    matrix = ((2.0, 0.5), (0.5, 2.0))
     means = (3 * 2.0**51, 0.0)
     values = (means[0], 0.3535534011299859)
     prior = _prior(matrix, means)
