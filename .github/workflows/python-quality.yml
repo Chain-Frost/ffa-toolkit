@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  SOURCE_HEAD: 1a17c63b1ae989b814f3db0232e7275b2338fa8f
+  SOURCE_HEAD: 28fe6f6087aa4079d1f420c20b1813817cd5d80e
   PARENT_HEAD: 6742d28146607b31f2b33ff7f51726ee0446c713
   OMP_NUM_THREADS: "1"
   OPENBLAS_NUM_THREADS: "1"
@@ -43,10 +43,10 @@ jobs:
       - name: Install pinned development requirements
         run: python -m pip install -e ".[dev]"
       - name: Ruff lint
-        run: python -m ruff check src/ffa_methods/bayesian_outputs.py src/ffa_methods/importance_precision.py tests/test_bayesian_outputs.py
+        run: python -m ruff check src/ffa_methods/bayesian_outputs.py src/ffa_methods/importance_precision.py src/ffa_methods/importance_sampling.py tests/test_bayesian_outputs.py
       - name: Ruff format
         if: ${{ !cancelled() }}
-        run: python -m ruff format --check src/ffa_methods/bayesian_outputs.py src/ffa_methods/importance_precision.py tests/test_bayesian_outputs.py
+        run: python -m ruff format --check src/ffa_methods/bayesian_outputs.py src/ffa_methods/importance_precision.py src/ffa_methods/importance_sampling.py tests/test_bayesian_outputs.py
       - name: Strict typing
         if: ${{ !cancelled() }}
         run: python -m pyright
@@ -111,98 +111,9 @@ jobs:
                           str(sources["candidate"] / "tests/test_wp08_bayesian_cli.py") + "::test_reflected_censor_precision_reaches_the_published_primary"],
                          cwd=root, env=envs["candidate"], check=False)
 
-          examples = sources["parent"] / "docs/examples"
-          fixed = json.loads((examples / "bayesian-fixed-settings.json").read_text(encoding="utf-8"))
-          estimated = json.loads((examples / "bayesian-estimated-settings.json").read_text(encoding="utf-8"))
-          fixed["precision"] = {"mode": "not_assessed"}
-          large = json.loads(json.dumps(fixed))
-          large["precision"] = {"mode": "not_assessed"}
-          large["sampling"]["draw_count"] = 20000
-          large["outputs"]["non_exceedance_probabilities"] = [0.1, 0.5, 0.9]
-          large["outputs"]["discharges"] = [2.0, 7.38905609893065, 20.0]
-          cases = {"fixed-1800": fixed, "estimated-4000": estimated, "fixed-20000": large}
-          ams = examples / "bayesian-fixed-ams.csv"
-          settings = root / "settings.json"
-          out = root / "report"
-          order = list(refs)
-
-          def normalize_warning(warning):
-              match = re.fullmatch(r"(WP06 quantile F=[^:]+: weighted tail resolution ESS lower=)([^,]+), upper=([^;]+)(; these are not Monte Carlo standard errors\.)", warning)
-              if match is None:
-                  return warning
-              return {"prefix": match[1], "lower": float(match[2]), "upper": float(match[3]), "suffix": match[4]}
-
-          for name, config in cases.items():
-              settings.write_text(json.dumps(config, sort_keys=True), encoding="utf-8")
-              reference = None
-              elapsed = {label: [] for label in refs}
-              reports = {label: [] for label in refs}
-              failures = []
-              for repeat in range(3):
-                  for label in order[repeat:] + order[:repeat]:
-                      if out.exists():
-                          shutil.rmtree(out)
-                      start = time.perf_counter()
-                      result = subprocess.run([sys.executable, "-m", "ffa_methods", "fit",
-                                               "--ams", str(ams), "--settings", str(settings),
-                                               "--output", str(out)],
-                                              cwd=root, env=envs[label], text=True, capture_output=True)
-                      duration = time.perf_counter() - start
-                      if result.returncode:
-                          print(result.stdout, result.stderr, flush=True)
-                          result.check_returncode()
-                      document = json.loads((out / "results.json").read_text(encoding="utf-8"))
-                      assert (out / "source-ams.csv").read_bytes() == ams.read_bytes()
-                      assert (out / "source-settings.json").read_bytes() == settings.read_bytes()
-                      report = {key: document[key] for key in ("parameters", "results", "warnings", "settings", "provenance")}
-                      report["warnings"] = [normalize_warning(warning) for warning in report["warnings"]]
-                      reports[label].append(report)
-                      elapsed[label].append(duration)
-                      print(json.dumps({"case": name, "label": label, "repeat": repeat, "wall_s": duration,
-                                        "report": report}, allow_nan=False), flush=True)
-              # Same source/settings/seed. Preserve structure and compare only
-              # the numerical fields, not old byte-identical arithmetic.
-              def compare(a, b, path="report"):
-                  if isinstance(a, dict) and isinstance(b, dict):
-                      assert a.keys() == b.keys(), path
-                      return [item for key in a for item in compare(a[key], b[key], path + "." + key)]
-                  if isinstance(a, list) and isinstance(b, list):
-                      assert len(a) == len(b), path
-                      return [item for i, (x, y) in enumerate(zip(a, b, strict=True))
-                              for item in compare(x, y, path + f"[{i}]")]
-                  if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
-                      delta = abs(a - b)
-                      relative = delta / max(abs(a), abs(b)) if a or b else 0.0
-                      if not math.isclose(a, b, rel_tol=2e-10, abs_tol=1e-14):
-                          failures.append((path, a, b, delta, relative))
-                      return [(path, delta, relative)]
-                  assert a == b, (path, a, b)
-                  return []
-              errors = []
-              for report in reports["candidate"]:
-                  errors.extend(compare(reports["parent"][0], report))
-              assert all(report == reports["parent"][0] for report in reports["parent"])
-              assert all(report == reports["candidate"][0] for report in reports["candidate"])
-              print(json.dumps({"case": name, "max_absolute_delta": max(row[1] for row in errors),
-                                "max_relative_delta": max(row[2] for row in errors),
-                                "worst_relative_fields": sorted(errors, key=lambda row: row[2])[-5:],
-                                "comparison_failures": failures}), flush=True)
-              assert not failures, failures
-              print(json.dumps({"case": name, "medians_s": {label: statistics.median(values)
-                                                           for label, values in elapsed.items()},
-                                "ranges_s": {label: [min(values), max(values)] for label, values in elapsed.items()}}),
-                    flush=True)
-
-          # Actual output stage separately from installed CLI fit/report.
-          for case, count in (("ln-fixed-zero", 1800), ("ln-estimated-zero", 4000), ("ln-fixed-zero", 20000)):
-              for label in refs:
-                  src = sources[label]
-                  env = dict(os.environ, PYTHONPATH=str(src / "src"), PYTHONNOUSERSITE="1")
-                  print(json.dumps({"output_stage_case": case, "draws": count, "label": label}), flush=True)
-                  subprocess.run([sys.executable, str(src / "scripts/benchmark_bayesian_outputs.py"),
-                                  "--repo", str(src), "--head", refs[label], "--case", case,
-                                  "--draws", str(count), "--stage", "quantile", "--repeats", "3"],
-                                 cwd=root, env=env, check=True)
+          # Full paired performance already recorded on the preceding ordinary
+          # source. This retry checks the log-only fallback and legacy MCSE
+          # removal without repeating the unchanged ordinary timing campaign.
           focused.check_returncode()
           '@ | Set-Content -Path "$env:RUNNER_TEMP/issue120-pair.py" -Encoding utf8
           python "$env:RUNNER_TEMP/issue120-pair.py"

@@ -715,19 +715,33 @@ def _sample_output(
     return _sample_quantile_output(model, particles, request)
 
 
+def _sample_log_quantiles(
+    model: ClassifiedLognormalPosterior, particles: ImportanceParticles, request: PrecisionRequest
+) -> tuple[float, ...]:
+    p = _level(request.non_exceedance)
+    if model.fixed_log_sd is None and p != 0.5:
+        msg = "scale-dependent logarithmic precision requires an independent reference"
+        raise PrecisionUnavailableError(msg)
+    quantiles = tuple(model.kernel(draw).ppf(p) for draw in particles.draws)
+    if all(isfinite(q) and q > 0 for q in quantiles):
+        # The installed report uses these same stored conditional discharges.
+        return tuple(float(value) for value in log10_quantiles(quantiles, particles.weights))
+    # A standalone log-only audit can remain well defined even when raw
+    # discharges are unrepresentable; retain its established affine integrand.
+    # No installed raw-discharge report or primary identity is claimed here.
+    offset = log(model.reference_discharge)
+    if model.fixed_log_sd is not None:
+        offset = fsum((offset, exp(model.fixed_log_sd) * _NORMAL.inv_cdf(p)))
+    return tuple(fsum((offset, draw[0])) / log(10) for draw in particles.draws)
+
+
 def _sample_quantile_output(
     model: ClassifiedLognormalPosterior, particles: ImportanceParticles, request: PrecisionRequest
 ) -> SampleOutput:
     if request.meaning == "parameter_mean":
         values = tuple(draw[0] for draw in particles.draws)
     elif request.meaning == _LOG:
-        if model.fixed_log_sd is None and request.non_exceedance != 0.5:
-            msg = "scale-dependent logarithmic precision requires an independent reference"
-            raise PrecisionUnavailableError(msg)
-        # Replay the actual reported integrand, not an independently rounded
-        # affine form. The analytic Normal reference remains independent.
-        quantiles = tuple(_positive(model.kernel(draw).ppf(_level(request.non_exceedance))) for draw in particles.draws)
-        values = tuple(float(value) for value in log10_quantiles(quantiles, particles.weights))
+        values = _sample_log_quantiles(model, particles, request)
     elif request.meaning == _AT_MEAN:
         values = tuple(draw[0] for draw in particles.draws)
         mean = _weighted_mean(particles, values)

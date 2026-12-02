@@ -42,7 +42,9 @@ Direct expected F and AEP use the component CDF and SF separately. The common we
 expectation uses a fixed binary scaling for integrands bounded in magnitude by one,
 reducing premature product underflow; general finite values use NumPy dot products.
 Retained fixed-budget audit replay uses the same weighted reduction and the same reported
-log10 integrands and centered SD; independent analytic references and refusal gates remain. These are ordinary float64 reductions, not exact-product or correctly
+log10 integrands and centered SD for representable discharge outputs; independent analytic
+references and refusal gates remain. A standalone log-only audit retains its affine log
+integrand when raw discharge is unrepresentable; that cannot certify an absent raw report. These are ordinary float64 reductions, not exact-product or correctly
 rounded reference calculations. A positive quantity below float64 resolution may still round
 to zero; cancellation and highly mixed extreme scales have no universal accuracy guarantee.
 An infinite reciprocal of a rounded zero AEP does not establish structural support zero.
@@ -61,8 +63,9 @@ The historical exact subnormal experiments and qualification are retained in
 [issue #120](https://github.com/Chain-Frost/ffa-toolkit/issues/120) and actual source PRs #122/#127.
 This simplification follows the library-first numerical policy in #5. Independent references,
 ordinary accepted tolerances, support, atom and moment-existence tests remain required.
-The remaining historical precision and sampler paths are separate A/B work; no new certificate
-or native reporting claim is made.
+The historical exact sampler MCSE fallback has been withdrawn; the existing scaled Euclidean
+norm and its meaningful small-scale diagnostic regression are retained. No new certificate or
+native reporting claim is made.
 
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 
