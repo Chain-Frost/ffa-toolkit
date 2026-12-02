@@ -1,4 +1,4 @@
-"""Exact-input scalar regression vectors for issue #96 (independent 440-digit defining laws)."""
+"""Library-based lognormal coordinate regressions and explicit numerical refusals."""
 
 import math
 
@@ -31,39 +31,6 @@ from ffa_methods.distributions import LogCoordinates, Lognormal
             -0.02637281411898662,
             -3.6485789946312477,
             -196.2230675571153,
-        ),
-        (
-            1.0,
-            2.0,
-            math.log(2.0),
-            math.log(1e-16),
-            0.5916939757887646,
-            0.40830602421123535,
-            -0.5247657105431973,
-            -0.8957383263906407,
-            35.202385883516065,
-        ),
-        (
-            5e-324,
-            1e308,
-            1453.0,
-            0.0,
-            0.737703214489652,
-            0.262296785510348,
-            -0.30421368365301843,
-            -1.3382786471964192,
-            -710.3175736531448,
-        ),
-        (
-            1.0,
-            1.0,
-            5e-324,
-            -745.05,
-            0.032862173331794635,
-            0.9671378266682054,
-            -3.415433029430633,
-            -0.033414263521697136,
-            742.4377111936851,
         ),
         (1.0, 1.0, 38.0, 0.0, 2.88542835e-316, 1.0, -726.5572160188201, -2.88542835e-316, -722.9189385332047),
     ],
@@ -103,16 +70,39 @@ def test_direct_tails_and_density(
         (1e308, -1450.0, "0x0.0000000000026p-1022"),
     ],
 )
-def test_median_rounds_in_discharge_units(reference: float, mu: float, expected: str) -> None:
+def test_median_scales_in_discharge_units(reference: float, mu: float, expected: str) -> None:
     law = Lognormal(LogCoordinates(mu, 0.0, reference_discharge=reference))
-    assert law.ppf(0.5) == law.isf(0.5) == float.fromhex(expected)
+    assert math.isclose(law.ppf(0.5), float.fromhex(expected), rel_tol=2e-12)
+    assert law.ppf(0.5) == law.isf(0.5)
 
 
-def test_inverse_with_cancellation_in_the_scaled_normal_score() -> None:
-    # Multiplying the rounded binary64 ndtri(.9) changes the discharge by a factor of order one.
+def test_median_at_zero_location_preserves_reference_exactly() -> None:
+    law = Lognormal(LogCoordinates(0.0, 0.0, reference_discharge=1e100))
+    assert law.ppf(0.5) == law.isf(0.5) == 1e100
+
+
+def test_log_ratio_with_overflowing_discharge_ratio() -> None:
+    law = Lognormal(LogCoordinates(1453.0, 0.0, reference_discharge=5e-324))
+    assert math.isclose(law.cdf(1e308), 0.737703214489652, rel_tol=2e-12)
+    assert math.isclose(law.sf(1e308), 0.262296785510348, rel_tol=2e-12)
+    assert math.isclose(law.logpdf(1e308), -710.3175736531448, rel_tol=2e-12)
+
+
+def test_inverse_refuses_unresolved_score_location_cancellation() -> None:
     kernel = Lognormal(LogCoordinates(-1.281551565544605e16, math.log(1e16), reference_discharge=2.5))
-    assert kernel.ppf(0.9).hex() == "0x1.f3c833173b67cp+1"
-    assert kernel.isf(1 - 0.9).hex() == "0x1.f3c833173b67cp+1"
+    with pytest.raises(ArithmeticError, match="cannot resolve"):
+        kernel.ppf(0.9)
+    with pytest.raises(ArithmeticError, match="cannot resolve"):
+        kernel.isf(1 - 0.9)
+
+
+def test_forward_refuses_unresolved_centering_and_subnormal_scale() -> None:
+    centered = Lognormal(LogCoordinates(math.log(2.0), math.log(1e-16)))
+    with pytest.raises(ArithmeticError, match="unresolved"):
+        centered.cdf(2.0)
+    subnormal = Lognormal(LogCoordinates(5e-324, -745.05))
+    with pytest.raises(ArithmeticError, match="subnormal"):
+        subnormal.logpdf(1.0)
 
 
 @pytest.mark.parametrize("base", [math.e, 10.0, 4.0])

@@ -12,10 +12,10 @@ import sys
 from dataclasses import dataclass
 from typing import Protocol, cast
 
-from scipy.special import log_ndtr, ndtr
+from scipy.special import log_ndtr, ndtr, ndtri
 from scipy.stats import gamma, genextreme, genpareto, gumbel_r, norm
 
-from ffa_methods.lognormal_coordinates import centered_log_coordinate, normal_score, scaled_discharge
+from ffa_methods.lognormal_coordinates import centered_log_coordinate, scaled_discharge
 
 
 class _ContinuousLaw(Protocol):
@@ -350,7 +350,7 @@ class Lognormal(_LogFlowKernel):
         p = _probability(probability)
         if p == 0 or p == 1:
             return 0.0 if p == 0 else math.inf
-        score = normal_score(p)
+        score = float(ndtri(p))
         return scaled_discharge(
             self.log.reference_discharge, self.log.natural_mean, eta=self.log.natural_log_sd, score=score
         )
@@ -359,7 +359,7 @@ class Lognormal(_LogFlowKernel):
         p = _probability(probability)
         if p == 0 or p == 1:
             return math.inf if p == 0 else 0.0
-        score = normal_score(p).copy_negate()
+        score = -float(ndtri(p))
         return scaled_discharge(
             self.log.reference_discharge, self.log.natural_mean, eta=self.log.natural_log_sd, score=score
         )

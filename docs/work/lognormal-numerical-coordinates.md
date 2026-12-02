@@ -143,3 +143,17 @@ original immutable coordinates when the reference is unchanged. Changed-referenc
 validation and existing parameter and precision contracts are unchanged. Regression cases
 cover exact identity at natural, base-10 and base-4 coordinates and rejection of invalid
 references. See the [independent review receipt](https://github.com/Chain-Frost/ffa-toolkit/pull/111#issuecomment-7309897790).
+
+## Library-first production disposition
+
+The historical calculations above document the original #111 implementation and independent
+reproductions. Under the owner policy in #5, replace the arbitrary-precision ordinary coordinate
+and inverse paths with the existing stable log-ratio helper, binary64 arithmetic and SciPy Normal
+scores. Keep the close-discharge and unchanged-reference regressions. Refuse unresolved centered
+or inverse contributions and subnormal scales rather than promise all binary64 inputs. Use
+practical relative accuracy on wide-range transforms and a well-conditioned independent
+mixed-scale predictive case, not a universal exact adjacent-binary64 inverse requirement.
+Original exact test vectors remain in the preserved #111 history. Pre-existing independent
+posterior tests and their criteria are unchanged. Legacy internal audit-only high-precision
+functions remain pending the separate reference-engine retirement; no expanded certificate or
+new qualification claim. Windows 3.11 validation remains required.

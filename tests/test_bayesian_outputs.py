@@ -4,6 +4,7 @@ from math import exp, expm1, inf, isclose, log, log1p, log10, nextafter, pi, sqr
 from statistics import NormalDist
 
 import pytest
+from scipy.optimize import brentq
 
 from ffa_methods.bayesian_outputs import (
     ImportanceParticles,
@@ -470,18 +471,23 @@ def test_conjugate_normal_benchmark_converges_by_deterministic_quadrature() -> N
     assert interval_errors[-1] < interval_errors[0] / 10.0
 
 
-@pytest.mark.parametrize(
-    ("probability", "key"),
-    [(0.25, "0x1.249ad2594c37cp+332"), (0.75, "0x1.249ad2594c37fp+332"), (0.9, "0x1.249ad2594d46ap+332")],
-)
-def test_lognormal_mixed_scales_locate_independent_adjacent_boundary(probability: float, key: str) -> None:
-    def kernel(draw: tuple[float, ...]) -> DistributionKernel:
-        return _as_shared_kernel(Lognormal(LogCoordinates(0.0, draw[0], reference_discharge=1e100)))
+@pytest.mark.parametrize("probability", [0.25, 0.75, 0.9])
+def test_lognormal_mixed_scales_match_independent_predictive_quantile(probability: float) -> None:
+    reference = 100.0
+    scales = (0.2, 0.8)
 
-    p = particles(draws=((log(1e-16),), (log(1e-12),)), log_weights=(0.0, 0.0))
-    # Traverse successive binary64 flows using two independently evaluated 120-digit erfc tails.
+    def kernel(draw: tuple[float, ...]) -> DistributionKernel:
+        return _as_shared_kernel(Lognormal(LogCoordinates(0.0, draw[0], reference_discharge=reference)))
+
+    normal = NormalDist()
+
+    def residual(log_flow: float) -> float:
+        return 0.5 * sum(normal.cdf(log_flow / scale) for scale in scales) - probability
+
+    target = reference * exp(brentq(residual, -10.0, 10.0))
+    p = particles(draws=tuple((log(scale),) for scale in scales), log_weights=(0.0, 0.0))
     for survival in (False, True):
-        assert predictive_quantile(p, probability, kernel, direct_upper_tail=survival) == float.fromhex(key)
+        assert isclose(predictive_quantile(p, probability, kernel, direct_upper_tail=survival), target, rel_tol=2e-12)
     invalid = particles(draws=((0.0,), (-800.0,)), log_weights=(0.0, -inf))
     with pytest.raises(ValueError, match="scale"):
         predictive_quantile(invalid, probability, kernel)
