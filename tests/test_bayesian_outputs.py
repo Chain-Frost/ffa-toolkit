@@ -387,16 +387,14 @@ def test_direct_probability_allows_true_final_underflow_and_support_zero() -> No
     assert support.return_period_limits == (inf, inf)
 
 
-def test_precision_retains_existing_refusal_and_refuses_replay_mismatch() -> None:
+def test_precision_retains_existing_lost_positive_product_refusal() -> None:
     unit = nextafter(0.0, 1.0)
     p = particles(draws=((0.0,), (0.0,)), log_weights=(0.0, 0.0))
     with pytest.raises(PrecisionUnavailableError, match="weighted integrand underflow"):
         _weighted_mean(p, (unit, unit))
-    # Neither product is zero, but each rounds from 1.5 to 2 minimum units.
-    with pytest.raises(PrecisionUnavailableError, match="weighted expectation replay differs"):
-        _weighted_mean(p, (3 * unit, 3 * unit))
-    # An accurately resolved stored-input expectation is not newly refused.
-    assert _weighted_mean(p, (2 * unit, 2 * unit)) == 2 * unit
+    # The retired exact-product guard is not an ordinary audit requirement.
+    values = (1e-160, 3e-160)
+    assert isclose(_weighted_mean(p, values), 2e-160, rel_tol=2e-15)
 
 
 def test_weighted_source_mean_recovers_signed_tiny_products() -> None:
