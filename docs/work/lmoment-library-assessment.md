@@ -279,3 +279,25 @@ SciPy special functions and solvers for the two nontrivial inversion
 problems (including replacing the remaining GEV bisection loop with
 brentq), and keep Wang's published H>0 definition. No GPL dependency,
 no Fortran packaging obligation, no replacement of L-moments by MLE.
+
+
+### Owner-authorized disposition and implementation
+
+The owner authorized proceeding with the scale-aware tolerance and library-first
+replacement on 2 December 2026. The three exact rational reference records,
+their hashes, target L1–L4 and L-skew/L-kurtosis values are unchanged. Only the
+raw fourth-moment test changes its absolute tolerance floor to
+`L2_reference * 1e-13`, derived from the unchanged dimensionless
+L-kurtosis tolerance. The existing relative raw-L4 term (1e-12) is retained.
+L1–L3 and both ratio assertions are unchanged. This is not a general
+loosening of estimator acceptance or an excuse to discard independent evidence.
+
+The production H=0 path delegates to the tested SciPy centered/scaled statistic;
+H>0 keeps the published shifted LH calculation. The GEV shape bracket and
+residual check remain unchanged, but SciPy brentq replaces 80 hand-written
+bisections (xtol=1e-14, rtol=1e-14, maxiter=80). The source/CLI estimator
+definitions, parameter signs, bootstrap controls and schemas do not change.
+Record updated method provenance /2 and the actual SciPy version.
+Add a large-offset independent three-point regression to protect the
+demonstrated ordinary centering requirement. Final exact-head validation
+pending; do not claim acceptance from the earlier temporary candidate.
