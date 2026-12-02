@@ -1,0 +1,33 @@
+name: Assignment E focused Windows validation (non-production)
+on:
+  push:
+    branches: ["validation/issue-5-assignment-e"]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Development environment
+        run: python -m pip install -e ".[dev]"
+      - name: Focused optimizer lint and format
+        continue-on-error: true
+        run: |
+          python -m ruff check src/ffa_methods/importance_proposal.py tests/test_wp06_importance_proposal.py
+          python -m ruff format --check src/ffa_methods/importance_proposal.py tests/test_wp06_importance_proposal.py
+      - name: Strict Pyright
+        continue-on-error: true
+        run: python -m pyright
+      - name: Independent optimizer and ordinary L-moment regressions
+        continue-on-error: true
+        run: python -m pytest tests/test_wp06_importance_proposal.py tests/test_ordinary_lmoments.py -q
+      - name: Paired installed calculations and isolated lmo evaluation
+        run: python reference/assignment-e-validation.py
