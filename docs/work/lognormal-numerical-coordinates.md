@@ -1,5 +1,10 @@
 # Scalar lognormal numerical coordinates
 
+**Historical numerical investigation.** The directed enclosures and extreme-range controls below
+describe earlier implementations; the #104 library-first repair supersedes their general use.
+Preserve original reproductions, sources and practical accuracy regressions. See the
+[current numerical policy](library-first-numerics.md) and #96 for accepted disposition.
+
 Assignment Q reproduced [#96](https://github.com/Chain-Frost/ffa-toolkit/issues/96) on
 `163ca0604cb1473a5cda13c41b93cb4e52712ab4`. Final paired Ubuntu 3.11.15 wheels use
 `c06a30f4b6f2d221df5be0e757faa880ff13328b` after [#103](https://github.com/Chain-Frost/ffa-toolkit/pull/103)

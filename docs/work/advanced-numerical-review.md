@@ -1,5 +1,11 @@
 # Numerical correctness and scaling after the Bayesian optimisation
 
+**Historical assessment of the pre-#104 implementation.** The findings and measurements below are
+retained evidence. The accepted library-first repair supersedes the proposed bespoke certificate,
+exact-weight and adjacent-float search work; do not treat its proposed optimisations as current
+requirements. Retain demonstrated material defects, independent regressions and their separate
+acceptance decisions. See [current numerical policy](library-first-numerics.md) and #104.
+
 Assignment P, 1 December 2026. Base `163ca0604cb1473a5cda13c41b93cb4e52712ab4`,
 tree `8e959fed77ad67ea5905cf8e5b2de7f6ac169759`. The completed #81 receipt remains
 the comparison for the earlier implementation. Measurements below use the merged implementation
