@@ -64,14 +64,17 @@ def test_direct_tails_and_density(
         (law.logcdf(flow), logcdf),
         (law.logsf(flow), logsf),
     ):
-        # Retain the independent targets, not a universal correct-rounding promise.
-        # The overflowing Q/R fixture uses the far-range logarithm fallback.
         if reference == 5e-324:
-            assert math.isclose(actual, target, rel_tol=2e-12)
+            # This ratio overflows by hundreds of orders of magnitude. The
+            # separate logarithms have spacings of order 1e-13; their rounding
+            # propagates through the centered score. This is a practical
+            # absolute-error check for this extreme-range fallback only.
+            assert math.isclose(actual, target, rel_tol=0.0, abs_tol=4e-13)
         else:
+            # Original independent material-defect tolerances, unchanged.
             spacings = 1 if abs(target) < 1e-307 else 8
             assert abs(actual - target) <= spacings * math.ulp(target)
-    assert math.isclose(law.logpdf(flow), logpdf, rel_tol=2e-14)
+    assert abs(law.logpdf(flow) - logpdf) <= 2 * math.ulp(logpdf)
 
 
 @pytest.mark.parametrize(
@@ -90,9 +93,12 @@ def test_median_scales_in_discharge_units(reference: float, mu: float, expected:
     target = float.fromhex(expected)
     assert law.ppf(0.5) == law.isf(0.5)
     if mu == 0 or target < 1e-307:
+        # Preserve the material reference-identity and subnormal regressions.
         assert law.ppf(0.5) == target
     else:
-        assert math.isclose(law.ppf(0.5), target, rel_tol=2e-13)
+        # Extreme exponential scaling uses four finite products; permit their
+        # ordinary rounding, not a relative tolerance hundreds of ULPs wide.
+        assert abs(law.ppf(0.5) - target) <= 4 * math.ulp(target)
 
 
 def test_ill_conditioned_inverse_is_refused() -> None:

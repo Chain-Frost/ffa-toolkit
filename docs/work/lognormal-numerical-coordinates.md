@@ -143,3 +143,65 @@ original immutable coordinates when the reference is unchanged. Changed-referenc
 validation and existing parameter and precision contracts are unchanged. Regression cases
 cover exact identity at natural, base-10 and base-4 coordinates and rejection of invalid
 references. See the [independent review receipt](https://github.com/Chain-Frost/ffa-toolkit/pull/111#issuecomment-7309897790).
+
+## Library-first disposition (Assignment C, #134)
+
+The owner direction in [#104](https://github.com/Chain-Frost/ffa-toolkit/pull/104) and
+[Assignment C](https://github.com/Chain-Frost/ffa-toolkit/issues/96#issuecomment-7330363373)
+supersedes the historic universal exact-rounding objective above. This section records the
+deliberate change to the unreleased #111 candidate; the original independent values, inputs,
+derivations and earlier acceptance record remain immutable in the parent history.
+Do not weaken the accepted main mathematical criteria, including any LP3 tolerance.
+No new statistical method or replacement arbitrary-precision algorithm is introduced.
+
+[Windows diagnostic 46781603160](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46781603160)
+evaluated the original frozen references against the unchanged #134 source
+`42171dc8f31b1ecf37117f32a5459b0c2c651baa`, Python 3.11.9 / SciPy 1.16.3.
+Both adjacent-reference regressions meet the original eight-spacing tail and two-spacing
+density requirements; the subnormal probability case is exact. Restore the original
+two-spacing density assertion for all four admitted direct-tail vectors. For the
+unrealistic ratio of 1e308 to 5e-324, separate logarithms are necessary to avoid ratio
+overflow. Their magnitude is around 700, with binary64 spacing about 1.14e-13. The
+observed maximum absolute probability difference is 4.7e-14, maximum absolute log-tail
+difference 1.80e-13, density difference one spacing. Only that extreme ratio case uses
+a practical 4e-13 absolute tail/log-tail tolerance rather than the historic eight-spacing
+requirement. No ordinary tail tolerance is relaxed. The three pathological inputs (central
+cancellation at log(2), subnormal SD, huge scaled inverse score) refuse rather than
+silently return a wrong law value; their independent answers remain in the tests/history.
+
+All six original medians are preserved: five are bit-identical and the remaining
+R=1e300, mu=-1000 value differs by one spacing. Retain exact reference identity and
+subnormal discharge assertions; for finite normal discharge evaluated using extreme
+exponential scaling, allow four spacings for the four-product rounding chain.
+The independent ordinary repeated-evaluation targets are retained; the largest observed
+relative error is below 1e-14 (49 spacings for the small tail at flow 0.125).
+Compare to the frozen Normal targets at 2e-14 relative error, and require exact repeated
+evaluation within the same runtime. This is not a new model accuracy tolerance or a
+correct-rounding guarantee. Reintroducing an arbitrary-precision engine to force
+bit identity is explicitly outside Assignment C.
+
+[Routine Windows validation 46779254735](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46779254735)
+passed 1,350 tests (27 existing #116 deferrals), lint, formatting, strict typing, build,
+distribution and clean installed smoke. [Paired installed run 46780443610](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46780443610)
+used exact #111 base `6f5fd65966c74d6c5459832ebe66643d0af8282b` and #134 source
+`42171dc8f31b1ecf37117f32a5459b0c2c651baa`, NumPy 2.4.6, SciPy 1.16.3 and
+Windows Python 3.11.9, single numerical thread. It passed all 18 fit pairs
+(three alternating pairs for each ordinary case, one pair for each adverse case).
+All output metadata, source/settings bytes and within-arm repeatability matched.
+Maximum ordinary absolute difference divided by max(1, abs(base)) was 5.48e-11.
+Expected AEP at the adjacent discharges remained 0.20747158040546004 and
+0.1317634270847462, and the subnormal expected-parameter median remained 5e-324.
+
+| Case | Draws | Median #111 seconds | Median #134 seconds |
+| --- | ---: | ---: | ---: |
+| Fixed LN (including existing audit) | 1800 | 2.146 | 1.523 |
+| Estimated LN | 4000 | 6.677 | 2.571 |
+| Censored LN | 4000 | 3.144 | 1.650 |
+| Negative-skew LP3 | 256 | 3.106 | 3.200 |
+| Positive-skew LP3 | 256 | 5.481 | 5.539 |
+
+[Complete comparison receipt](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46780443610/artifacts/15557510965).
+No benchmark on the user's own workstation or native Flike equivalence is claimed.
+The benchmark candidate and the subsequent review-response test/documentation revision
+have the same production source. Legacy-only Decimal Normal score removal remains
+an integration dependency of Assignment A, not part of the ordinary kernel.
