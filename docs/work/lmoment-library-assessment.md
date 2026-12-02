@@ -299,5 +299,60 @@ bisections (xtol=1e-14, rtol=1e-14, maxiter=80). The source/CLI estimator
 definitions, parameter signs, bootstrap controls and schemas do not change.
 Record updated method provenance /2 and the actual SciPy version.
 Add a large-offset independent three-point regression to protect the
-demonstrated ordinary centering requirement. Final exact-head validation
-pending; do not claim acceptance from the earlier temporary candidate.
+demonstrated ordinary centering requirement. Final exact-head validation completed as recorded below; the earlier temporary
+candidate remains historical evidence.
+
+
+### Final Windows 3.11 validation and installed performance
+
+[Private evidence run 46784148133](https://github.com/Chain-Frost/FFA-methods/actions/runs/46784148133),
+job 143129654539, exact public source `512e1dd3b98fdcf5be8cf15e03b4ef6d74c714a2`,
+tree `e1f97e94e4a82d896f7b7b2eb356a767d97c52ef`. Baseline is held #104
+`783dbffc0b9b1f9ad0ab30480a662977b606b763` after certificate retirement.
+Evidence branch commit `0f0fe991dba644bbdbc13fded72faf02c3ba0181`.
+Windows 10.0.26100, AMD64 Family 25 Model 1 Stepping 1, two logical CPUs,
+CPython 3.11.9, NumPy 2.4.6, SciPy 1.16.3.
+Repository Ruff lint, format, and strict Pyright passed (0 errors, warnings or
+informations). All 278 focused ordinary, GEV/LH, support, selected-H, bootstrap,
+operational reference and installed-adapter regression tests passed in 20.54 s.
+The first candidate's run 46783734973 had 277 passes and one selected-H
+frequency report refusal caused by the hardcoded /1 method-version gate.
+The corrected report admission explicitly allows /1 and /2, retaining the
+successful-selection and all other output checks. No tests were skipped or
+excluded in the focused selection.
+
+Rerun of all 33 independent family cases against isolated lmoments3 1.0.8
+or SciPy defining-law numerical inversion succeeded. Maximum normalized
+defining-law residual 4.32e-12 and maximum relative design-quantile difference
+1.02e-5 (LP3), consistent with the prior assessment. No parameter formulas
+were substituted or copied from GPL code.
+
+Paired installed CLI benchmark: separate wheels built from the exact baseline
+and candidate, separate clean Windows environments with identical dependency
+versions; three runs per case per version, alternating order. Identical synthetic
+100-observation input and explicit settings bytes (hashes retained in log).
+Time includes CLI startup, fitting, output evaluation and reporting; excludes
+wheel build, environment setup and installation. All 24 executions succeeded.
+
+| Workload | Before (s) | After (s) | Max relative numeric result difference |
+| --- | ---: | ---: | ---: |
+| GEV H=0 point fit | 0.9433 | 0.9510 | 6.73e-16 |
+| GEV H=2 point fit | 0.9492 | 0.9253 | 3.10e-15 |
+| LP3 point fit | 0.9522 | 0.9544 | 8.80e-16 |
+| GEV H=0, 1000-replication bootstrap | 1.9648 | 1.6381 | 1.55e-15 |
+
+Each bootstrap version had 1000 successful refits, zero failures. Point-fit
+wall times are essentially unchanged (startup dominates); the measured
+bootstrap median elapsed time is 16.6% lower. The maximum relative difference
+over the 23 paired numerical report rows is 3.10e-15. Row meanings, input
+probabilities and units agree. The expected method-version/backend metadata
+change is present. These measured differences are empirical, not guarantees
+of correct rounding. No native Flike equivalence or complete integrated
+qualification is asserted.
+
+**Disposition:** accept the independently verified SciPy H=0 sample statistic
+and GEV Brent root solver for review in the held stack; H>0 definitions remain
+unchanged. Do not add lmo, lmoments3, Fortran or R as a production dependency.
+No new exclusions or workflow changes in production. Routine CI and independent
+code review of the current PR head, coordinator integration into held #104,
+and applicable integrated acceptance remain separate.
