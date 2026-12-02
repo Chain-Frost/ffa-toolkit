@@ -51,8 +51,8 @@ def _defining_logpdf(matrix: Matrix, means: tuple[float, ...], values: tuple[flo
     residual = tuple(Fraction(value) - Fraction(mean) for value, mean in zip(values, means, strict=True))
     # det([C r; r^T 0]) = -det(C) * r^T C^-1 r, independently of any factor.
     augmented = (
-        *(row + (value,) for row, value in zip(exact, residual, strict=True)),
-        residual + (Fraction(0),),
+        *((*row, value) for row, value in zip(exact, residual, strict=True)),
+        (*residual, Fraction(0)),
     )
     quadratic = -_determinant(augmented) / determinant
     with localcontext(Context(prec=100)):

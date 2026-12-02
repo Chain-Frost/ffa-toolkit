@@ -565,9 +565,7 @@ def test_well_conditioned_proposal_retains_rng_stream_and_density() -> None:
 @pytest.mark.parametrize("dimension", range(1, 9))
 def test_dense_proposal_and_prior_match_independent_scipy_density(dimension: int) -> None:
     # A full, moderate equicorrelated covariance has an analytic spectrum.
-    covariance = tuple(
-        tuple(2.0 if i == j else 0.4 for j in range(dimension)) for i in range(dimension)
-    )
+    covariance = tuple(tuple(2.0 if i == j else 0.4 for j in range(dimension)) for i in range(dimension))
     means = tuple(i / 4 for i in range(dimension))
     coordinates = tuple(f"x{i}" for i in range(dimension))
     proposal = ExplicitNormalProposal(
