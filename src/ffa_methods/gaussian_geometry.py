@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from math import fsum, hypot, inf, isfinite, log, pi, sqrt, ulp
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -56,7 +57,7 @@ class GaussianGeometry:
             if not (isfinite(minimum) and isfinite(maximum) and minimum > _MIN_EIGENVALUE_RATIO * maximum):
                 msg = "covariance must be positive definite and numerically well-conditioned in correlation coordinates"
                 raise ValueError(msg)
-            lower = cholesky(correlation, lower=True, check_finite=False)
+            lower = cast(NDArray[np.float64], cholesky(correlation, lower=True, check_finite=False))
         except np.linalg.LinAlgError as exc:
             msg = "covariance must be positive definite with a resolved Cholesky factor"
             raise ValueError(msg) from exc
@@ -108,4 +109,6 @@ class GaussianGeometry:
         if len(normals) == 1:
             return (means[0] + self.deviations[0] * normals[0],)
         correlated = self.lower @ np.asarray(normals, dtype=np.float64)
-        return tuple(mean + sd * float(value) for mean, sd, value in zip(means, self.deviations, correlated, strict=True))
+        return tuple(
+            mean + sd * float(value) for mean, sd, value in zip(means, self.deviations, correlated, strict=True)
+        )
