@@ -810,8 +810,8 @@ def test_predictive_continuous_mixture_direct_tail_matches_independent_equation(
     assert 0.75 * exp(-q * (1 - 2e-11) / 2) + 0.25 * exp(-q * (1 - 2e-11) / 5) > 1 - target
 
 
-@pytest.mark.parametrize("level", (0.5, 0.75))
-@pytest.mark.parametrize("direct_upper_tail", (False, True))
+@pytest.mark.parametrize("level", [0.5, 0.75])
+@pytest.mark.parametrize("direct_upper_tail", [False, True])
 def test_predictive_near_zero_continuous_quantile_brackets_rounding_plateau(
     level: float, direct_upper_tail: bool
 ) -> None:

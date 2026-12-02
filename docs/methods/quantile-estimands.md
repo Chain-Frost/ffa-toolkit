@@ -42,7 +42,9 @@ Direct expected F and AEP use the component CDF and SF separately. The common we
 expectation uses a fixed binary scaling for integrands bounded in magnitude by one,
 reducing premature product underflow; general finite values use NumPy dot products.
 Retained fixed-budget audit replay uses the same weighted reduction and the same reported
-log10 integrands and centered SD; independent analytic references and refusal gates remain. These are ordinary float64 reductions, not exact-product or correctly
+log10 integrands and centered SD for representable discharge outputs; independent analytic
+references and refusal gates remain. A standalone log-only audit retains its affine log
+integrand when raw discharge is unrepresentable; that cannot certify an absent raw report. These are ordinary float64 reductions, not exact-product or correctly
 rounded reference calculations. A positive quantity below float64 resolution may still round
 to zero; cancellation and highly mixed extreme scales have no universal accuracy guarantee.
 An infinite reciprocal of a rounded zero AEP does not establish structural support zero.
