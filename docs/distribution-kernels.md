@@ -21,25 +21,27 @@ and support arithmetic. [ARR Book 3](references.md)
 
 ### Lognormal scalar coordinates
 
-For positive Q and R, the standardized value is `(ln(Q/R) − mu) / exp(eta)` in natural-log
-coordinates. Subtracting rounded binary64 logs can erase an entire standardized unit when Q is
-adjacent to R. The kernel encloses both logarithms and the scale of the exact stored inputs using
-neighbours of correctly rounded Decimal transforms. Directed subtraction, centering and division
-carry the sign of the numerator through the enclosure. The two bounds must round to the same
-binary64 value. It tries 48, 120 and 800 digits and reports unresolved rounding if needed. Equality
-of Q and R gives a zero log-ratio exactly. CDF and SF evaluate opposite signed Normal arguments
-directly. The small subnormal probability tail uses its log probability before exponentiation.
-Exact positive observations retain the discharge-density Jacobian `−ln(Q)`.
+Use binary64 arithmetic and SciPy's standard Normal functions. The standardized coordinate
+is `(ln(Q/R) − mu) / exp(eta)`. Reuse the existing stable log-ratio helper: near unity use
+`log1p` of the relative difference; otherwise use the positive ratio or the existing exponent
+decomposition when division overflows. Apply the sign last. This avoids the demonstrated loss
+of adjacent discharge differences. An unchanged reference is an exact no-op. Direct CDF/SF
+and log tails retain SciPy evaluations and the existing probability underflow fallback.
+Retain the density Jacobian `−ln(Q)`.
 
-A conditional inverse scales in physical units as `R exp(mu + exp(eta) z)`. Multiplication precedes
-discharge rounding, including at the zero/subnormal boundary. A nonmedian Normal score uses the
-supplied tail probability directly. Newton refinement with the integrated Gaussian power series
-limits amplification of score error before cancellation of location and scale. The median uses
-zero exactly. The finite-score transform carries a directed enclosure for the supplied refined
-score; its numerical verification is separate from the forward-coordinate rounding certificate.
-The predictive mixture continues to locate the first binary64 discharge satisfying its evaluated
-tail predicate. Algorithm derivation, reproduction and limitations appear in the
-[scalar correction record](https://github.com/Chain-Frost/ffa-toolkit/issues/96).
+Conditional inverses use `ndtri` on the supplied probability, negating its score for survival
+inversion, and the ordinary exponential transform in discharge units. Preserve the exact
+median at zero location. Refuse subnormal scales and centered coordinates whose standard
+deviation cannot resolve one stored log-ratio spacing at cancellation. Opposing inverse
+location/scale contributions with a spacing of a full log-discharge unit, or a nonfinite
+scale-score product, are also refused. These are numerical admission checks, not guarantees
+of correctly rounded arithmetic or universal error bounds. The shared predictive inverse,
+statistical model and probability conventions remain unchanged.
+
+The historical independent high-precision investigation in [#96](https://github.com/Chain-Frost/ffa-toolkit/issues/96)
+remains evidence. Ordinary outputs do not require arbitrary-precision transforms or exact
+last-bit agreement on pathological floating-point inputs. Legacy internal audit-only reference
+arithmetic is temporarily retained for existing callers pending separate retirement.
 The lognormal definition follows [NIST](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3669.htm).
 
 ## Coordinates, support and sign conventions

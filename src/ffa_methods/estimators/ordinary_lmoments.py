@@ -9,7 +9,7 @@ Flike defaults, supported estimator combinations or a POT workflow.
 from collections.abc import Iterable
 from dataclasses import dataclass
 from fractions import Fraction
-from math import comb, e, exp, frexp, fsum, isfinite, lgamma, log, log1p, pi, sqrt
+from math import comb, e, exp, fsum, isfinite, lgamma, log, pi, sqrt
 from typing import Generic, Literal, TypeAlias, TypeVar
 
 from scipy.optimize import brentq
@@ -17,7 +17,7 @@ from scipy.special import betainc, erfinv
 
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, LogCoordinates, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import sample_lh_moments
-from ffa_methods.lognormal_coordinates import centered_log_coordinate
+from ffa_methods.lognormal_coordinates import centered_log_coordinate, stable_log_ratio
 
 _EULER_GAMMA = 0.5772156649015329
 _MIN_GAMMA_SHAPE = 0.01
@@ -166,31 +166,6 @@ def _pearson_shape_from_lskew(tau3: float) -> float:
         msg = "LP3 L-skew inversion did not attain a representable residual"
         raise ValueError(msg)
     return shape
-
-
-def stable_log_ratio(numerator: float, denominator: float) -> float:
-    """Return ln(numerator/denominator) without cancellation or lost symmetry.
-
-    Both operands must be finite and positive. For the larger/smaller
-    quotient use log1p of its *positive difference* near unity, ordinary
-    log for normal ratios, and frexp exponent decomposition if division
-    overflows. Apply the sign last, so a reciprocal pair is antisymmetric.
-    """
-    if numerator == denominator:
-        return 0.0
-    upper, lower = (numerator, denominator) if numerator > denominator else (denominator, numerator)
-    difference = upper - lower
-    if difference <= lower:
-        magnitude = log1p(difference / lower)
-    else:
-        quotient = upper / lower
-        if isfinite(quotient):
-            magnitude = log(quotient)
-        else:
-            upper_mantissa, upper_exponent = frexp(upper)
-            lower_mantissa, lower_exponent = frexp(lower)
-            magnitude = (upper_exponent - lower_exponent) * log(2.0) + log(upper_mantissa / lower_mantissa)
-    return magnitude if numerator > denominator else -magnitude
 
 
 def _exact_log_mirror_symmetry(values: list[float]) -> bool:

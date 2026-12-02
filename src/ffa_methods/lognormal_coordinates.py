@@ -1,72 +1,87 @@
-"""Scalar natural-log coordinates from the exact stored discharges and parameters."""
+"""Stable binary64 lognormal transforms and temporary legacy audit reference helpers."""
 
-from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal, localcontext
+from decimal import Context, Decimal, localcontext
 from functools import lru_cache
-from math import inf
+from math import exp, frexp, inf, isfinite, log, log1p, ulp
+from sys import float_info
 
 from scipy.special import ndtri
 
-# Exact input conversion independent of the caller's FloatOperation trap.
-_from_float = Decimal.from_float
 
-_ZERO = Decimal(0)
-_ONE = Decimal(1)
-Bounds = tuple[Decimal, Decimal]
+def stable_log_ratio(numerator: float, denominator: float) -> float:
+    """Return ln(numerator/denominator) without cancellation or lost symmetry.
 
-
-@lru_cache(maxsize=3)
-def _contexts(digits: int) -> tuple[Context, Context, Context]:
-    return (
-        Context(prec=digits),
-        Context(prec=digits, rounding=ROUND_FLOOR),
-        Context(prec=digits, rounding=ROUND_CEILING),
-    )
-
-
-@lru_cache(maxsize=8192)
-def _log_bounds(value: float, digits: int) -> Bounds:
-    if value == 1:
-        return _ZERO, _ZERO
-    nearest, _, _ = _contexts(digits)
-    result = nearest.ln(_from_float(value))
-    return nearest.next_minus(result), nearest.next_plus(result)
-
-
-@lru_cache(maxsize=8192)
-def _scale_bounds(eta: float, digits: int) -> Bounds:
-    if eta == 0:
-        return _ONE, _ONE
-    nearest, _, _ = _contexts(digits)
-    result = nearest.exp(_from_float(eta))
-    return nearest.next_minus(result), nearest.next_plus(result)
+    Both operands must be finite and positive. For the larger/smaller
+    quotient use log1p of its *positive difference* near unity, ordinary
+    log for normal ratios, and frexp exponent decomposition if division
+    overflows. Apply the sign last, so a reciprocal pair is antisymmetric.
+    """
+    if numerator == denominator:
+        return 0.0
+    upper, lower = (numerator, denominator) if numerator > denominator else (denominator, numerator)
+    difference = upper - lower
+    if difference <= lower:
+        magnitude = log1p(difference / lower)
+    else:
+        quotient = upper / lower
+        if isfinite(quotient):
+            magnitude = log(quotient)
+        else:
+            upper_mantissa, upper_exponent = frexp(upper)
+            lower_mantissa, lower_exponent = frexp(lower)
+            magnitude = (upper_exponent - lower_exponent) * log(2.0) + log(upper_mantissa / lower_mantissa)
+    return magnitude if numerator > denominator else -magnitude
 
 
-@lru_cache(maxsize=8192)
-def _ratio_bounds(flow: float, reference: float, digits: int) -> Bounds:
-    if flow == reference:
-        return _ZERO, _ZERO
-    _, down, up = _contexts(digits)
-    qlo, qhi = _log_bounds(flow, digits)
-    rlo, rhi = _log_bounds(reference, digits)
-    return down.subtract(qlo, rhi), up.subtract(qhi, rlo)
+def _normal_sd(eta: float) -> float:
+    """Reject scales that cannot retain ordinary relative precision."""
+    sd = exp(eta)
+    if sd < float_info.min:
+        msg = "lognormal scale is subnormal or unrepresentable"
+        raise ArithmeticError(msg)
+    return sd
 
 
 def centered_log_coordinate(flow: float, reference: float, mean: float = 0.0, eta: float = 0.0) -> float:
-    """Round (ln(Q/R) - mu)/exp(eta) once; scales include real subnormal exponentials."""
+    """Standardize in binary64, avoiding subtraction of near-identical discharge logs."""
     if flow == inf:
         return inf
-    mu = _from_float(mean)
-    for digits in (48, 120, 800):
-        _, down, up = _contexts(digits)
-        low, high = _ratio_bounds(flow, reference, digits)
-        low, high = down.subtract(low, mu), up.subtract(high, mu)
-        slo, shi = _scale_bounds(eta, digits)
-        left = float(down.divide(low, slo if low < 0 else shi))
-        right = float(up.divide(high, shi if high < 0 else slo))
-        if left == right:
-            return left
-    msg = "lognormal coordinate rounding is unresolved"
-    raise ArithmeticError(msg)
+    sd = _normal_sd(eta)
+    ratio = stable_log_ratio(flow, reference)
+    residual = ratio - mean
+    if flow != reference and sd <= ulp(ratio) and abs(residual) <= ulp(ratio):
+        msg = "lognormal scale is unresolved at the centered log-coordinate precision"
+        raise ArithmeticError(msg)
+    return residual / sd
+
+
+def scaled_discharge(reference: float, mean: float, *, eta: float = 0.0, score: float = 0.0) -> float:
+    """Use the ordinary exponential transform, scaling in discharge units where possible."""
+    shift = _normal_sd(eta) * score
+    if mean == shift == 0.0:
+        return reference
+    if not isfinite(shift) or ((mean < 0 < shift or shift < 0 < mean) and max(ulp(mean), ulp(shift)) >= 1.0):
+        msg = "lognormal inverse score and location cannot resolve a log-discharge unit"
+        raise ArithmeticError(msg)
+    ratio = mean + shift
+    try:
+        factor = exp(ratio)
+    except OverflowError:
+        factor = inf
+    if float_info.min <= factor < inf:
+        return reference * factor
+    # Avoid intermediate exp underflow/overflow when the final discharge is representable.
+    try:
+        return exp(log(reference) + ratio)
+    except OverflowError:
+        return inf
+
+
+# Historical reference-only arithmetic remains here until the separate audit retirement.
+# Ordinary distribution kernels do not use this code.
+_from_float = Decimal.from_float
+_ZERO = Decimal(0)
+_ONE = Decimal(1)
 
 
 @lru_cache(maxsize=16)
@@ -86,7 +101,7 @@ def _normal_constant(digits: int) -> Decimal:
 
 @lru_cache(maxsize=256)
 def normal_score(probability: float) -> Decimal:
-    """Refine the binary64 Normal score before the scale can amplify its rounding.
+    """Legacy internal audit only: refine the Normal score for old reference calculations.
 
     Integrate exp(-t^2/2) by its entire power series on [0, |z|]. The working
     precision provides extra digits for terms as large as exp(z^2/2) and
@@ -120,28 +135,4 @@ def normal_score(probability: float) -> Decimal:
             if abs(step) <= abs(x).scaleb(-350):
                 return x.copy_negate() if probability < 0.5 else x
     msg = "lognormal inverse Normal score unresolved"
-    raise ArithmeticError(msg)
-
-
-def scaled_discharge(reference: float, mean: float, *, eta: float = 0.0, score: Decimal = _ZERO) -> float:
-    """Round R exp(mu + exp(eta)*score) in discharge units, including subnormals."""
-    if mean == score == 0:
-        return reference
-    r, mu = _from_float(reference), _from_float(mean)
-    for digits in (48, 120, 800):
-        nearest, down, up = _contexts(digits)
-        slo, shi = _scale_bounds(eta, digits) if score else (_ONE, _ONE)
-        low = down.fma(slo if score >= 0 else shi, score, mu)
-        high = up.fma(shi if score >= 0 else slo, score, mu)
-        # All finite positive binary64 R have |ln R| < 745. No Decimal exp
-        # of a possibly enormous affine term is needed outside this window.
-        if low > 1500:
-            return inf
-        if high < -1500:
-            return 0.0
-        left = float(down.multiply(r, nearest.next_minus(nearest.exp(max(low, Decimal(-1500))))))
-        right = float(up.multiply(r, nearest.next_plus(nearest.exp(min(high, Decimal(1500))))))
-        if left == right:
-            return left
-    msg = "lognormal discharge rounding is unresolved"
     raise ArithmeticError(msg)

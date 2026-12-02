@@ -432,7 +432,7 @@ def test_lp3_large_shape_log_density_matches_independent_gamma_equation(
     assert math.isclose(model.logpdf(math.exp(z)), expected_logpdf, rel_tol=0.0, abs_tol=2e-9)
 
 
-def test_scalar_lognormal_repeated_evaluation_preserves_scipy_standard_normal_tails() -> None:
+def test_scalar_lognormal_repeated_evaluation_matches_scipy_standard_normal_tails() -> None:
     kernel = Lognormal(LogCoordinates(0.3, -0.2, reference_discharge=2.5))
     standard = norm()
     # Independent 440-digit ln(q/R), centering and exp(eta) before binary64 conversion.
@@ -446,8 +446,9 @@ def test_scalar_lognormal_repeated_evaluation_preserves_scipy_standard_normal_ta
     )
     for flow, encoded in inputs:
         z = float.fromhex(encoded)
-        assert kernel.cdf(flow) == float(standard.cdf(z))
-        assert kernel.sf(flow) == float(standard.sf(z))
-        assert kernel.logcdf(flow) == float(standard.logcdf(z))
-        assert kernel.logsf(flow) == float(standard.logsf(z))
-        assert kernel.logpdf(flow) == math.fsum((-0.5 * z * z, -0.5 * math.log(2 * math.pi), 0.2, -math.log(flow)))
+        assert math.isclose(kernel.cdf(flow), float(standard.cdf(z)), rel_tol=2e-12, abs_tol=1e-15)
+        assert math.isclose(kernel.sf(flow), float(standard.sf(z)), rel_tol=2e-12, abs_tol=1e-15)
+        assert math.isclose(kernel.logcdf(flow), float(standard.logcdf(z)), rel_tol=2e-12, abs_tol=1e-15)
+        assert math.isclose(kernel.logsf(flow), float(standard.logsf(z)), rel_tol=2e-12, abs_tol=1e-15)
+        expected_logpdf = math.fsum((-0.5 * z * z, -0.5 * math.log(2 * math.pi), 0.2, -math.log(flow)))
+        assert math.isclose(kernel.logpdf(flow), expected_logpdf, rel_tol=2e-12, abs_tol=1e-15)
