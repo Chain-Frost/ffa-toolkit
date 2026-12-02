@@ -8,13 +8,12 @@ not choose a mode, Hessian, prior, vendor setting or proposal default.
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from fractions import Fraction
 from math import fsum, hypot, isfinite, log, pi, sqrt, ulp
 from random import Random
-from sys import float_info, version
+from sys import version
 from typing import ClassVar, Protocol, TypeAlias
 
-from .bayesian_outputs import ImportanceParticles, PosteriorMoments, require_weight_adequacy, sqrt_fraction
+from .bayesian_outputs import ImportanceParticles, PosteriorMoments, require_weight_adequacy
 from .contracts import EvidenceStatus, RunProvenance
 
 LogDensity: TypeAlias = Callable[[tuple[float, ...]], float]
@@ -231,30 +230,6 @@ class IndependentSamplingResult:
     algorithm: str = "independent multivariate-normal self-normalized importance sampling"
 
 
-def _weighted_mean_mcse(weights: tuple[float, ...], values: tuple[float, ...], mean: float) -> float:
-    residuals = tuple(value - mean for value in values)
-    products = tuple(weight * residual for weight, residual in zip(weights, residuals, strict=True))
-    if any(
-        not isfinite(residual) or (weight != 0 and residual != 0 and abs(product) <= float_info.min)
-        for weight, residual, product in zip(weights, residuals, products, strict=True)
-    ):
-        center = Fraction(mean)
-        exact = sum(
-            (
-                (Fraction(weight) * (Fraction(value) - center)) ** 2
-                for weight, value in zip(weights, values, strict=True)
-                if weight != 0
-            ),
-            Fraction(0),
-        )
-        try:
-            return sqrt_fraction(exact)
-        except OverflowError as exc:
-            msg = "approximate posterior-mean Monte Carlo error is not representable"
-            raise SamplingError(msg) from exc
-    return _scaled_euclidean_norm(products)
-
-
 def independent_importance_sample(
     *,
     proposal: IndependentProposal,
@@ -318,7 +293,9 @@ def independent_importance_sample(
         msg = "independent importance run fails weight adequacy or representability"
         raise SamplingError(msg) from exc
     mcse = tuple(
-        _weighted_mean_mcse(particles.weights, tuple(draw[i] for draw in particles.draws), moment.mean)
+        _scaled_euclidean_norm(
+            weight * (draw[i] - moment.mean) for weight, draw in zip(particles.weights, particles.draws, strict=True)
+        )
         for i, moment in enumerate(moments.parameters)
     )
     if any(not isfinite(value) for value in mcse):

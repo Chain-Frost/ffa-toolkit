@@ -23,52 +23,49 @@ Moments of `log10(q_p)` are **not** the natural-log LP3 parameter coordinates. A
 
 ## Required inputs, status and diagnostics
 
-The empirical posterior quantile selects the first ordered value whose cumulative weight reaches
-the requested fraction of the total. The comparison uses the exact binary64 inputs expressed in a
-common power-of-two unit. At probabilities zero and one, the result is the extreme value with
-positive mass. This rule also applies to an infinite return period and to draws tied at the same value.
-The predictive quantile uses the separate mixture inverse described above.
+The empirical posterior quantile selects the first ordered value whose cumulative positive
+weight reaches the requested fraction of the total. NumPy sorts the values and accumulates the
+weights once for the requested levels. If the cumulative comparison is close enough to a step
+that floating-point rounding could select a different observation, the comparison is resolved
+using the original binary64 masses. At probabilities zero and one, the extreme value with
+positive mass is selected; ties and infinite return periods retain their meaning. This is the
+same empirical generalized inverse, not interpolated quantiles or an asserted native rule.
 
-For an admitted finite posterior raw-quantile mean, sum the supplied normalized
-binary64 weights times their stored component quantiles; do not renormalize the
-weights during output reduction. A nonzero exact product may round to zero or
-lose subnormal bits before a floating sum. Issue #120 retains the ordinary
-rounded-product `fsum` route when no nonzero product rounds at or below the
-smallest normal binary64 value. Otherwise the raw-mean calculation sums the
-original dyadic products exactly and rounds the complete sum once to binary64.
-This recovers representable means such as two equal weights on two least
-positive subnormal quantiles, while allowing a genuinely unrepresentable
-half-minimum mean to round to zero. It does not establish population-moment
-existence, alter the omission of undefined means, or certify ordinary
-cancellation errors. The same whole-dot recovery applies to parameter and
-log-quantile means. For nonnegative probabilities, instead recover only the
-at-risk tiny products exactly, retain the ordinary rounded normal products,
-sum these dyadics and round once. This prevents an unrelated change to normal
-products when a tiny probability appears or vanishes, which can otherwise
-reverse a monotone evaluated CDF or survival at an atom. Population covariance retains the
-rounded reported center and legacy multiplication order on its ordinary path;
-when intermediate products are tiny or nonfinite, its fallback sums exact
-stored-input centered products. On that fallback SD and correlation are
-rounded independently from the exact variance and covariance: a variance
-may genuinely round to zero while its SD remains representable. The log10 SD
-uses its legacy square-first order except where tiny products require exact
-centered recovery. The sampler's approximate mean MCSE similarly recovers
-the norm of exact tiny centered contributions without changing its meaning.
-These are finite-sample arithmetic corrections, not evidence of posterior
-moment existence or integration precision. Direct reciprocal overflow retains
-the existing nonfinite return-period representation; it is not evidence of
-structural infinity. Predictive inversion uses the same weighted probability
-reduction as direct expected F/AEP. The tiny-product fallback recovers the
-rounded evaluated mixture tail before applying the existing comparison with
-the binary64 target, not an exact rational inequality against the target.
-The direct-upper-tail selection and empirical cumulative-mass rule are
-unchanged. Component CDF/SF rounding is not corrected by this reduction.
-Precision audits retain their existing refusal gates and additionally refuse
-a nonzero tiny-product reduction if its legacy estimate differs from either
-applicable recovered shared expectation (whole-dot or probability-specific);
-this does not admit any new precision route.
-Broader affected-route qualification remains under #120.
-No native reporting rule is inferred.
+Posterior raw-quantile, source-parameter and log10 means are NumPy weighted reductions of the
+supplied normalized weights, without a second normalization. Population covariance is the Gram
+matrix of the square-root weighted centered draw matrix, not an unbiased sample estimate.
+SciPy's Euclidean norm evaluates the centered SD without squaring tiny residuals first;
+correlation uses normalized centered columns and is undefined for zero SD. Zero-weight draws
+are excluded from covariance. Raw and log-quantile moment-existence decisions are unchanged.
+
+Direct expected F and AEP use the component CDF and SF separately. The common weighted
+expectation uses a fixed binary scaling for integrands bounded in magnitude by one,
+reducing premature product underflow; general finite values use NumPy dot products.
+Retained fixed-budget audit replay uses the same weighted reduction and the same reported
+log10 integrands and centered SD for representable discharge outputs; independent analytic
+references and refusal gates remain. A standalone log-only audit retains its affine log
+integrand when raw discharge is unrepresentable; that cannot certify an absent raw report. These are ordinary float64 reductions, not exact-product or correctly
+rounded reference calculations. A positive quantity below float64 resolution may still round
+to zero; cancellation and highly mixed extreme scales have no universal accuracy guarantee.
+An infinite reciprocal of a rounded zero AEP does not establish structural support zero.
+
+The predictive inverse uses SciPy's Brent root solver on the selected mixture tail. Component
+quantiles provide the bracket, with bounded widening for PPF roundoff, including an absolute
+step floor of 1e-12 discharge units to escape near-zero rounding plateaus. The reached side is
+retained at jumps and plateaus, including the zero atom; widely separated positive brackets are
+solved in log-discharge. The engineering tolerance is relative discharge resolution (1e-12
+in ordinary discharge space; 1e-12 absolute in log-discharge with the library relative floor),
+not a guarantee of the first adjacent binary64. Unresolved finite brackets or failed solver
+convergence are explicit errors. Direct expected probabilities and the predictive predicate use
+the same reduction; failed components are not dropped.
+
+The historical exact subnormal experiments and qualification are retained in
+[issue #120](https://github.com/Chain-Frost/ffa-toolkit/issues/120) and actual source PRs #122/#127.
+This simplification follows the library-first numerical policy in #5. Independent references,
+ordinary accepted tolerances, support, atom and moment-existence tests remain required.
+The historical exact sampler MCSE fallback has been withdrawn; the existing scaled Euclidean
+norm and its meaningful small-scale diagnostic regression are retained. No new certificate or
+native reporting claim is made.
 
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 
