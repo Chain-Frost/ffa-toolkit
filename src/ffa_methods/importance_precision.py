@@ -656,9 +656,7 @@ def _sd_check(
     return AuditDecision(checks, accepted, interval)
 
 
-def _transform_interval(
-    request: PrecisionRequest, interval: Bounds, admission: NormalAdmission
-) -> Bounds:
+def _transform_interval(request: PrecisionRequest, interval: Bounds, admission: NormalAdmission) -> Bounds:
     if request.meaning == _PERIOD:
         if interval.lower <= 0:
             msg = "expected-AEP interval is not strictly positive"
