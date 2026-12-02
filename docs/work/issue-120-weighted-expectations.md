@@ -228,3 +228,13 @@ controls. The precision replay guard continues to refuse every previously
 refused case and also refuses disagreement with this probability-specific
 reduction for integrands in [0,1]. No new precision admission or change to
 structural-zero, signed expectation, empirical inverse or covariance rules.
+
+## Library-first supersession (#137)
+
+The exact-product recovery, rational covariance, rational square-root helper and ordered-float
+predictive search described above are retained as historical investigation, not the active output
+algorithm. See [quantile estimands](../methods/quantile-estimands.md) for the current NumPy/SciPy
+implementation and practical accuracy limits. The sampler has returned to its pre-#120 scaled
+Euclidean norm, with the existing small-scale MCSE regression. Exact least-subnormal rounding
+is not a production acceptance target. The original #122/#127 evidence remains in their source
+history and the validation-only records.

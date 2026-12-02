@@ -1,5 +1,9 @@
 # WP06 — Output-specific importance-sampling precision (proposed contract)
 
+**Historical precision specification — 2 December 2026:** The directed Decimal/reference certificate routes described below are withdrawn in the held #104 repair. Retain this document for source and scientific traceability, not current installed or internal admission. The conjugate known-scale exact-record `fixed_budget` diagnostic and ordinary mathematical calculations remain; see [library-first numerical strategy](work/library-first-numerics.md) and issue #5 for current policy. Genuine moment divergence and independent verification remain required.
+
+**Owner direction, 2 December 2026:** The [library-first numerical policy](work/library-first-numerics.md) supersedes expansion of this proposed fixed-budget certification contract. Retain earlier bounded opt-in lognormal audit semantics until explicitly replaced; this historical specification is not a requirement to implement certificates for every model or to repeat multiple audit streams for ordinary fits. Practical diagnostics, independent verification, correct estimands and engineering runtime govern remaining #5 work.
+
 **Current status (29 November 2026):** #53 accepted bounded internal estimated-scale scalar/transformed audits; #55 accepted centered log10 SD audit. The grouped candidate includes #59/#65/#68/#69 opt-in installed controls, bounded fixed-scale inverses, partition reuse and finite lower raw means. Combined-tree qualification is pending; #5 remains open for broader output/model admission. Earlier candidate descriptions below are historical development records; no general or adaptive precision acceptance.
 
 **Mathematical contract with a bounded fixed-scale implementation; broader model admission and integration remain pending.**

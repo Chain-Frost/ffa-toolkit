@@ -319,30 +319,18 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
 
 
 def _check_precision_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """The former reference-mode example is a withdrawal/refusal fixture, not a supported fit."""
     ams = output / "bayesian-precision-ams.csv"
     settings = output / "bayesian-precision-settings.json"
     destination = output / "bayesian-precision-report"
-    _invoke(
+    result = _invoke(
         [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)],
         cwd=output,
         env=env,
-        expected_code=0,
+        expected_code=2,
     )
-    doc = json.loads((destination / "results.json").read_text(encoding="utf-8"))
-    audit = doc["precision_audit"]
-    reference = audit["deterministic_reference"]["estimated_scale"]
-    if (
-        audit["reference_schema"] != "ffa-precision-reference/1"
-        or not audit["deterministic_reference"]["ratio_eligible"]
-        or audit["completed_count"] != 3
-        or [attempt["seed"] for attempt in audit["attempts"]] != [51, 52, 53]
-        or not float(reference["normalizer"]["lower"]) <= 0.5 <= float(reference["normalizer"]["upper"])
-        or audit["states"][-1] != "undefined"
-        or any(point["meaning"] == "posterior_mean_quantile" for point in doc["results"])
-        or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
-        or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
-    ):
-        msg = "installed deterministic precision controls lost reference identity or complete audit schedule"
+    if destination.exists() or "fixed_budget_reference/1 precision mode has been withdrawn" not in result.stderr:
+        msg = "withdrawn precision settings must fail explicitly without publishing a report"
         raise RuntimeError(msg)
 
 

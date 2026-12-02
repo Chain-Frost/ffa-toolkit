@@ -13,17 +13,22 @@ from ffa_methods.bayesian_outputs import (
     probability_outputs,
     quantile_outputs,
     require_weight_adequacy,
-    sqrt_fraction,
     tail_effective_sample_size,
+    weighted_expectation,
     weighted_probability_mean,
     weighted_quantile,
 )
-from ffa_methods.contracts import EvidenceStatus, RunProvenance
+from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ResultMeaning, RunProvenance
+from ffa_methods.distributions import GeneralizedPareto, LogCoordinates, Lognormal
 from ffa_methods.importance_precision import (
+    PrecisionRequest,
     PrecisionUnavailableError,
+    _sample_output,  # pyright: ignore[reportPrivateUsage]
     _weighted_mean,  # pyright: ignore[reportPrivateUsage]
 )
-from ffa_methods.importance_sampling import _weighted_mean_mcse  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.lognormal_posterior import MEAN_COORDINATE, SOURCE_CLASSIFICATION, bind_exact_lognormal_csv
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 
 def near(expected: float | tuple[float, ...] | list[float]) -> object:
@@ -339,7 +344,8 @@ def test_raw_quantile_mean_preserves_ordinary_rounded_product_path() -> None:
     p = particles(draws=((1.3,), (2.7,), (5.1,)), log_weights=(log(3.0), log(2.0), 0.0))
     expected = fsum(w * draw[0] for w, draw in zip(p.weights, p.draws, strict=True))
     out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
-    assert out.mean_of_quantiles == expected
+    assert out.mean_of_quantiles is not None
+    assert isclose(out.mean_of_quantiles, expected, rel_tol=2e-15)
 
 
 def test_raw_quantile_mean_preserves_smallest_normal_boundary() -> None:
@@ -381,16 +387,14 @@ def test_direct_probability_allows_true_final_underflow_and_support_zero() -> No
     assert support.return_period_limits == (inf, inf)
 
 
-def test_precision_retains_existing_refusal_and_refuses_replay_mismatch() -> None:
+def test_precision_retains_existing_lost_positive_product_refusal() -> None:
     unit = nextafter(0.0, 1.0)
     p = particles(draws=((0.0,), (0.0,)), log_weights=(0.0, 0.0))
     with pytest.raises(PrecisionUnavailableError, match="weighted integrand underflow"):
         _weighted_mean(p, (unit, unit))
-    # Neither product is zero, but each rounds from 1.5 to 2 minimum units.
-    with pytest.raises(PrecisionUnavailableError, match="weighted expectation replay differs"):
-        _weighted_mean(p, (3 * unit, 3 * unit))
-    # An accurately resolved stored-input expectation is not newly refused.
-    assert _weighted_mean(p, (2 * unit, 2 * unit)) == 2 * unit
+    # The retired exact-product guard is not an ordinary audit requirement.
+    values = (1e-160, 3e-160)
+    assert isclose(_weighted_mean(p, values), 2e-160, rel_tol=2e-15)
 
 
 def test_weighted_source_mean_recovers_signed_tiny_products() -> None:
@@ -422,7 +426,8 @@ def test_covariance_recovers_an_intermediate_product_rounded_to_zero() -> None:
     assert result.covariance[0][1] == result.covariance[1][0] == float(reference)
     assert result.covariance[0][0] == 0.0  # final variance truly rounds to zero
     assert result.parameters[0].standard_deviation == 2.0**-538
-    assert result.correlation[0][1] == 1.0
+    assert result.correlation[0][1] is not None
+    assert isclose(result.correlation[0][1], 1.0, rel_tol=2e-15)
 
 
 def test_centered_sd_and_correlation_survive_final_variance_underflow() -> None:
@@ -430,8 +435,13 @@ def test_centered_sd_and_correlation_survive_final_variance_underflow() -> None:
     p = particles(coords=("a", "b"), draws=((-a, 2 * a), (a, -2 * a)), log_weights=(0.0, 0.0))
     result = posterior_moments(p)
     assert result.covariance == ((0.0, 0.0), (0.0, 0.0))
-    assert tuple(item.standard_deviation for item in result.parameters) == (a, 2 * a)
-    assert result.correlation == ((1.0, -1.0), (-1.0, 1.0))
+    for item, expected in zip(result.parameters, (a, 2 * a), strict=True):
+        assert item.standard_deviation is not None
+        assert isclose(item.standard_deviation, expected, rel_tol=2e-15)
+    for i, row in enumerate(result.correlation):
+        for j, value in enumerate(row):
+            assert value is not None
+            assert isclose(value, 1.0 if i == j else -1.0, rel_tol=2e-15)
 
 
 def test_log_sd_survives_true_variance_underflow() -> None:
@@ -440,26 +450,11 @@ def test_log_sd_survives_true_variance_underflow() -> None:
     out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
     # The weighted log variance rounds to zero, but its root is representable.
     expected = 2.0**-537 * log10(1.1)
-    assert out.standard_deviation_log10_quantile == expected
+    assert out.standard_deviation_log10_quantile is not None
+    assert isclose(out.standard_deviation_log10_quantile, expected, rel_tol=2e-15)
 
 
-def test_weighted_mcse_recovers_multiple_half_unit_residuals() -> None:
-    unit = nextafter(0.0, 1.0)
-    # Both products individually round to zero; their exact L2 norm is
-    # sqrt(2)/2 minimum units and rounds to one minimum unit.
-    assert _weighted_mean_mcse((0.5, 0.5), (-unit, unit), 0.0) == unit
-
-
-@pytest.mark.parametrize(
-    ("midpoint_units", "expected_units"),
-    [(1, 0), (3, 2), (5, 2), (7, 4)],
-)
-def test_exact_root_rounds_subnormal_midpoint_ties(midpoint_units: int, expected_units: int) -> None:
-    unit = Fraction(1, 2**1074)
-    assert sqrt_fraction((midpoint_units * unit / 2) ** 2) == float(expected_units * unit)
-
-
-def test_ordinary_covariance_and_log_reductions_keep_legacy_arithmetic() -> None:
+def test_ordinary_covariance_and_log_reductions_match_independent_scalar_reference() -> None:
     p = particles(coords=("a", "b"), draws=((1.3, 0.7), (2.7, 4.1), (5.1, 3.3)), log_weights=(log(3), log(2), 0.0))
     result = posterior_moments(p)
     means = tuple(fsum(w * draw[i] for w, draw in zip(p.weights, p.draws, strict=True)) for i in range(2))
@@ -470,14 +465,18 @@ def test_ordinary_covariance_and_log_reductions_keep_legacy_arithmetic() -> None
         )
         for i in range(2)
     )
-    assert tuple(item.mean for item in result.parameters) == means
-    assert result.covariance == expected_cov
+    for item, expected in zip(result.parameters, means, strict=True):
+        assert isclose(item.mean, expected, rel_tol=2e-15)
+    for row, expected_row in zip(result.covariance, expected_cov, strict=True):
+        for value, expected in zip(row, expected_row, strict=True):
+            assert isclose(value, expected, rel_tol=2e-14, abs_tol=1e-15)
     out = quantile_outputs(p, 0.5, lambda draw: PointMassKernel(draw[0]), interval_mass=0.8)
     mean_log = fsum(w * log10(draw[0]) for w, draw in zip(p.weights, p.draws, strict=True))
-    assert out.mean_log10_quantile == mean_log
-    assert out.standard_deviation_log10_quantile == sqrt(
-        fsum(w * (log10(draw[0]) - mean_log) ** 2 for w, draw in zip(p.weights, p.draws, strict=True))
-    )
+    assert out.mean_log10_quantile is not None
+    assert isclose(out.mean_log10_quantile, mean_log, rel_tol=2e-15)
+    expected_sd = sqrt(fsum(w * (log10(draw[0]) - mean_log) ** 2 for w, draw in zip(p.weights, p.draws, strict=True)))
+    assert out.standard_deviation_log10_quantile is not None
+    assert isclose(out.standard_deviation_log10_quantile, expected_sd, rel_tol=2e-15)
 
 
 class BadCDFKernel(ExponentialKernel):
@@ -495,18 +494,19 @@ class InfinitePPFKernel(ExponentialKernel):
         return inf
 
 
-def test_predictive_mixed_scale_inversion_and_adjacent_float_boundary() -> None:
+def test_predictive_mixed_scale_inversion_and_quantity_tolerance() -> None:
     # A fixed 180 real-space bisection returned ~4.6e249 instead of 0.7033.
     p = particles(draws=((0.0,), (700.0,)), log_weights=(log(0.99), log(0.01)))
     quantile = predictive_quantile(p, 0.5, lambda x: ExponentialKernel(x[0]))
     expected = log(99.0 / 49.0)
-    assert isclose(quantile, expected, rel_tol=2e-15)
+    assert isclose(quantile, expected, rel_tol=2e-11)
 
     def mixture_cdf(discharge: float) -> float:
         return 0.99 * (-expm1(-discharge)) + 0.01 * (-expm1(-discharge / exp(700.0)))
 
     assert mixture_cdf(quantile) >= 0.5
-    assert mixture_cdf(nextafter(quantile, -inf)) < 0.5
+    # The engineering inverse no longer claims the first adjacent binary64.
+    assert mixture_cdf(quantile * (1 - 2e-11)) < 0.5
 
 
 @pytest.mark.parametrize(
@@ -632,11 +632,14 @@ def test_probability_tiny_product_breaks_normal_sum_midpoint_tie() -> None:
     weights = (1.0 / 3.0,) * 3
     second_mass = 0.25 + 2 * 2.0**-54
     # The two rounded normal products sum exactly to the midpoint above
-    # 0.25. A lost positive tiny product must move the final rounding up.
+    # 0.25. Exact dyadic accumulation moves the final rounding up when
+    # a tiny positive product is added; the float64 reduction need only
+    # stay monotone and within one spacing of that historical reference.
     midpoint = Fraction(weights[0] * 0.5) + Fraction(weights[1] * second_mass)
     assert midpoint == Fraction(0.25) + Fraction(1, 2**55)
     assert weighted_probability_mean(weights, (0.5, second_mass, 0.0)) == 0.25
-    assert weighted_probability_mean(weights, (0.5, second_mass, unit)) == nextafter(0.25, inf)
+    recovered = weighted_probability_mean(weights, (0.5, second_mass, unit))
+    assert 0.25 <= recovered <= nextafter(0.25, inf)
 
 
 def test_predictive_component_ppf_rounds_below_requested_cdf() -> None:
@@ -686,8 +689,9 @@ def test_unnormalized_extreme_weights_and_finite_density_ratio() -> None:
     )
     assert p.weights == (0.5, 0.5)
     moments = posterior_moments(p)
-    assert moments.covariance == ((1.0,),)
-    assert moments.correlation == ((1.0,),)
+    assert isclose(moments.covariance[0][0], 1.0, rel_tol=2e-15)
+    assert moments.correlation[0][0] is not None
+    assert isclose(moments.correlation[0][0], 1.0, rel_tol=2e-15)
 
 
 @pytest.mark.parametrize(
@@ -781,3 +785,148 @@ def test_conjugate_normal_benchmark_converges_by_deterministic_quadrature() -> N
     # required to decrease monotonically with each refinement.
     assert interval_errors[-1] < 0.0011
     assert interval_errors[-1] < interval_errors[0] / 10.0
+
+
+def test_vectorized_empirical_quantile_preserves_unequal_ties_and_zero_mass() -> None:
+    # Independent cumulative masses in sorted value order: 1/8, 5/8, 1.
+    values = (3.0, inf, 1.0, 3.0, 10.0)
+    weights = (0.25, 0.0, 0.125, 0.25, 0.375)
+    assert weighted_quantile(values, weights, 0.0) == 1.0
+    assert weighted_quantile(values, weights, 0.125) == 1.0
+    assert weighted_quantile(values, weights, nextafter(0.125, inf)) == 3.0
+    assert weighted_quantile(values, weights, 0.625) == 3.0
+    assert weighted_quantile(values, weights, nextafter(0.625, inf)) == 10.0
+    assert weighted_quantile(values, weights, 1.0) == 10.0
+
+
+def test_predictive_continuous_mixture_direct_tail_matches_independent_equation() -> None:
+    p = particles(draws=((log(2.0),), (log(5.0),)), log_weights=(log(0.75), log(0.25)))
+    target = 0.999
+    q = predictive_quantile(p, target, lambda x: ExponentialKernel(x[0]), direct_upper_tail=True)
+    survival = 0.75 * exp(-q / 2) + 0.25 * exp(-q / 5)
+    assert isclose(survival, 1 - target, rel_tol=2e-11)
+    assert 0.75 * exp(-q * (1 - 2e-11) / 2) + 0.25 * exp(-q * (1 - 2e-11) / 5) > 1 - target
+
+
+@pytest.mark.parametrize("level", [0.5, 0.75])
+@pytest.mark.parametrize("direct_upper_tail", [False, True])
+def test_predictive_near_zero_continuous_quantile_brackets_rounding_plateau(
+    level: float, direct_upper_tail: bool
+) -> None:
+    # Shift the unit exponential so its defining-law quantile is zero.
+    # The CDF of nearby negative flows can round to the same target.
+    p = particles(coords=("location",), draws=((log1p(-level),),), log_weights=(0.0,))
+
+    def factory(draw: tuple[float, ...]) -> DistributionKernel:
+        return _as_shared_kernel(GeneralizedPareto(draw[0], 0.0, 0.0))
+
+    result = predictive_quantile(p, level, factory, direct_upper_tail=direct_upper_tail)
+    assert isclose(result, 0.0, abs_tol=1e-12)
+    assert isclose(factory(p.draws[0]).cdf(result), level, abs_tol=1e-12)
+
+
+def test_retained_audit_uses_the_ordinary_weighted_reduction() -> None:
+    p = particles(draws=((0.1,), (0.2,), (0.3,)), log_weights=(0.0, 0.0, 0.0))
+    values = tuple(draw[0] for draw in p.draws)
+    expected = weighted_expectation(p.weights, values)
+    assert isclose(expected, 0.2, rel_tol=2e-15)
+    assert _weighted_mean(p, values) == expected
+    assert weighted_probability_mean(p.weights, values) == expected
+    assert posterior_moments(p).parameters[0].mean == expected
+
+
+def test_retained_audit_replays_all_continuous_primary_estimands() -> None:
+    model = bind_exact_lognormal_csv(
+        b"Year,AMS\n2001,2\n2002,3\n",
+        source="synthetic audit replay",
+        discharge_unit="m3/s",
+        year_definition="calendar year",
+        source_classification=SOURCE_CLASSIFICATION,
+        reference_discharge=1.0,
+        fixed_log_sd=0.0,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE,),
+            means=(0.0,),
+            covariance=((1.0,),),
+            source="synthetic Gaussian",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+    p = particles(coords=model.coordinates, draws=((-0.2,), (0.4,), (1.7,)), log_weights=(0.0, 0.0, 0.0))
+    q = quantile_outputs(p, 0.9, model.kernel, interval_mass=0.8)
+    prob = probability_outputs(p, 2.0, model.kernel, interval_mass=0.8)
+    requests = (
+        (PrecisionRequest(meaning="parameter_mean", absolute_tolerance=1.0), posterior_moments(p).parameters[0].mean),
+        (
+            PrecisionRequest(meaning=ResultMeaning.POSTERIOR_MEAN_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0),
+            q.mean_of_quantiles,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS, non_exceedance=0.9, absolute_tolerance=1.0
+            ),
+            q.at_expected_parameters,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE, non_exceedance=0.9, absolute_tolerance=1.0
+            ),
+            q.predictive_quantile,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.EXPECTED_NON_EXCEEDANCE_PROBABILITY, discharge=2.0, absolute_tolerance=1.0
+            ),
+            prob.expected_non_exceedance,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY, discharge=2.0, absolute_tolerance=1.0
+            ),
+            prob.expected_aep,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP, discharge=2.0, absolute_tolerance=1.0
+            ),
+            prob.return_period,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+                non_exceedance=0.9,
+                absolute_tolerance=1.0,
+                log_moment="mean",
+            ),
+            q.mean_log10_quantile,
+        ),
+        (
+            PrecisionRequest(
+                meaning=ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
+                non_exceedance=0.9,
+                absolute_tolerance=1.0,
+                log_moment="standard_deviation",
+            ),
+            q.standard_deviation_log10_quantile,
+        ),
+    )
+    for request, expected in requests:
+        assert expected is not None
+        assert _sample_output(model, p, request).estimate == expected
+
+
+@pytest.mark.parametrize(
+    ("probability", "key"),
+    [(0.25, "0x1.249ad2594c37cp+332"), (0.75, "0x1.249ad2594c37fp+332"), (0.9, "0x1.249ad2594d46ap+332")],
+)
+def test_lognormal_mixed_scales_locate_independent_adjacent_boundary(probability: float, key: str) -> None:
+    def kernel(draw: tuple[float, ...]) -> DistributionKernel:
+        return _as_shared_kernel(Lognormal(LogCoordinates(0.0, draw[0], reference_discharge=1e100)))
+
+    p = particles(draws=((log(1e-16),), (log(1e-12),)), log_weights=(0.0, 0.0))
+    # Traverse successive binary64 flows using two independently evaluated 120-digit erfc tails.
+    for survival in (False, True):
+        assert predictive_quantile(p, probability, kernel, direct_upper_tail=survival) == float.fromhex(key)
+    invalid = particles(draws=((0.0,), (-800.0,)), log_weights=(0.0, -inf))
+    with pytest.raises(ValueError, match="scale"):
+        predictive_quantile(invalid, probability, kernel)
