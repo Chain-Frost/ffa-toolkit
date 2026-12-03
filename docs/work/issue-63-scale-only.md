@@ -90,3 +90,33 @@ nonpositive variance, inadmissible GEV shape and legacy schema substitution
 are explicitly refused. The owner policy of 3 December 2026 permits any
 supported CPython 3.11 qualification environment; the required combined hosted
 gate remains Windows.
+
+### Supplemental development verification (3 December 2026)
+
+The owner authorized available-runtime development checks; FFA3-A owns
+formal CPython 3.11 acceptance. See the regional work record for source
+reconstruction and probe limits. Local Linux CPython 3.13.5, NumPy 2.3.5,
+SciPy 1.17.0 and pytest 9.0.2 executed 39 isolated component tests (22 prior
+checks in 0.88 s; 17 kernel/likelihood/reference checks in 1.68 s). These
+are not pinned-environment or full repository tests. The recovered
+estimated_scale_kernel.py, distributions.py, likelihood.py, priors.py
+and their numerical dependencies matched the exact Git blob hashes of
+proposals 83128bf0 and 4e1e009d. The error class was recovered verbatim;
+the complete binding and sampler were not imported in this probe.
+
+Used the eight retained cases with production EstimatedScaleKernel,
+PreparedLikelihood and the named univariate JointGaussianPrior. A 128-node
+Gauss-Legendre quadrature on eta in [-1.44,1.44] (nine prior SDs either side
+of zero), normalized weights and predictive mixture CDF root solving
+reproduced every frozen reference. Maximum absolute differences in eta
+mean, expected AEP and predictive F=.9 discharge were 8.33e-17, 3.34e-16 and
+2.39e-10 m3/s respectively (only the last quantity is a discharge). The four
+support checks and four mixed-record ledger/unit-invariance checks passed,
+including ties, missing/excluded records and exact-only data Jacobians.
+Both one-coordinate Gaussian laws and nonpositive variance refusals passed.
+No original test tolerance, reference, fit settings or sampler changed.
+
+Full binding, production sampler, source/settings snapshots, advisory
+checks, static tools, installed fit/report and formal 3.11 acceptance
+remain with the composed tree. These component timings are not installed
+fit/report timings.
