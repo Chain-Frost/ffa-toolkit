@@ -12,6 +12,7 @@ import pytest
 from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
@@ -22,6 +23,7 @@ from ffa_methods.lognormal_posterior import (
 )
 from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
 from ffa_methods.regional_prior import DISJOINT_GAUGES_POLICY, REGIONAL_LOGNORMAL_SCHEMA, RegionalPriorEvidence
+from ffa_methods.reporting import report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 COORDINATES = (MEAN_COORDINATE, LOG_SD_COORDINATE)
@@ -117,7 +119,9 @@ def test_unit_and_reference_invariance_of_bound_joint_model() -> None:
     assert isclose(second.kernel(translated).ppf(0.9), 1000 * first.kernel(values).ppf(0.9), rel_tol=2e-14, abs_tol=0.0)
 
 
-def test_regional_cli_actual_posterior_and_source_custody(tmp_path: Path) -> None:
+def test_regional_cli_actual_posterior_and_source_custody(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     raw, settings = _raw()
     result, report = calculate_from_bytes(raw, settings)
     assert result.provenance.input_sha256 == sha256(raw).hexdigest()
@@ -143,11 +147,32 @@ def test_regional_cli_actual_posterior_and_source_custody(tmp_path: Path) -> Non
     assert report["precision_status"] == "not_assessed"
     ams, config, output = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "report"
     ams.write_bytes(raw)
-    config.write_bytes(settings)
+    # Reuse the existing second execution to prove the advisory does not alter the fit.
+    overridden = json.dumps({**_settings(settings), "low_discharge_warning_threshold": 2.0}).encode()
+    config.write_bytes(overridden)
     assert main(["fit", "--ams", str(ams), "--settings", str(config), "--output", str(output)]) == 0
     assert (output / "source-ams.csv").read_bytes() == raw
-    assert (output / "source-settings.json").read_bytes() == settings
-    assert (output / "results.json").is_file()
+    assert (output / "source-settings.json").read_bytes() == overridden
+    published = cast(dict[str, object], json.loads((output / "results.json").read_bytes()))
+    baseline = report_document(result, settings=report)
+    for key in ("parameters", "results", "diagnostics"):
+        assert published[key] == baseline[key]
+    provenance = cast(dict[str, object], published["provenance"])
+    assert provenance["settings_sha256"] == sha256(overridden).hexdigest()
+    published_settings = cast(dict[str, object], published["settings"])
+    assert published_settings["regional_prior_source"] == report["regional_prior_source"]
+    assert published_settings["prior_covariance"] == report["prior_covariance"]
+    assert published_settings["prior_means"] == report["prior_means"]
+    assert published_settings["low_discharge_warning_threshold"] == 2.0
+    assert published_settings["low_discharge_warning_threshold_source"] == "explicit"
+    warnings = [w for w in cast(list[str], published["warnings"]) if w.startswith(WARNING_PREFIX)]
+    observed = [w for w in warnings if "exact annual observations" in w]
+    assert len(observed) == 1
+    assert "2 exact annual observations" in observed[0]
+    assert "year 2000, year 2001." in observed[0]
+    assert "year 2002" not in observed[0] and "year 2003" not in observed[0]
+    stderr = capsys.readouterr().err
+    assert all(w in stderr for w in warnings)
     assert (output / "results.csv").is_file()
     assert (output / "report.txt").is_file()
 

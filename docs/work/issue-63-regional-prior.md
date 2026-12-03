@@ -170,7 +170,12 @@ prepared likelihood. The original source law, example bytes, four independent
 reference quantities and tolerances are unchanged. Additional checks exercise
 nearby large references, a singular covariance and mismatch of the effective
 prior with the declared evidence. The shared workflow, source/report custody,
-package and installed smoke composition and Windows CPython 3.11 validation
+package and installed smoke composition and CPython 3.11 validation
 remain to be completed on the coordinated PR tree. The historical independent
 scientific review and completed hosted gate are retained; the historical full
 Windows installed smoke was stopped, not passed.
+The existing paired source/CLI test also verifies the explicit low-discharge
+advisory override, exact numerical-report identity and exclusion of censor
+bounds from measured-year warnings, without increasing the number of fits.
+The owner policy of 3 December 2026 permits any supported CPython 3.11
+qualification environment; the required combined hosted gate remains Windows.
