@@ -205,11 +205,15 @@ def _require_frequency_files(plotted: Path) -> None:
             raise RuntimeError(msg)
 
 
-def _check_frequency_files(plotted: Path, plain: Path) -> None:
-    """Check the installed plot and identity of existing numerical files."""
+def _check_frequency_files(plotted: Path, plain: Path, *, source: Path, settings: Path) -> None:
+    """Check numerical report identity and the plotted snapshots against their inputs."""
     _require_frequency_files(plotted)
-    for name in ("results.json", "results.csv", "report.txt", "source-ams.csv", "source-settings.json"):
+    for name in ("results.json", "results.csv", "report.txt"):
         if (plotted / name).read_bytes() != (plain / name).read_bytes():
+            msg = f"frequency report changed {name}"
+            raise RuntimeError(msg)
+    for name, original in (("source-ams.csv", source), ("source-settings.json", settings)):
+        if (plotted / name).read_bytes() != original.read_bytes():
             msg = f"frequency report changed {name}"
             raise RuntimeError(msg)
 
@@ -364,7 +368,12 @@ def _check_classified_plot_request(
         expected_code=0 if kind == "fixed" else 2,
     )
     if kind == "fixed":
-        _check_frequency_files(plotted, destination)
+        _check_frequency_files(
+            plotted,
+            destination,
+            source=output / "bayesian-fixed-ams.csv",
+            settings=output / "bayesian-fixed-settings.json",
+        )
     elif plotted.exists():
         msg = "censored Bayesian frequency request created an unsupported report bundle"
         raise RuntimeError(msg)
@@ -762,7 +771,12 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _invoke(fit_args, cwd=output, env=env, expected_code=2)
         plotted = output / "fixed-gev-frequency-report"
         _invoke([*fit_args[:-1], str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
-        _check_frequency_files(plotted, destination)
+        _check_frequency_files(
+            plotted,
+            destination,
+            source=output / "fixed-gev-ams.csv",
+            settings=output / "fixed-gev-settings.json",
+        )
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
