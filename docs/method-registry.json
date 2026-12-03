@@ -564,7 +564,8 @@
         "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",
         "Stacked installed candidate: ffa-shared-rating-lognormal-bayesian/1 with byte-pinned annual CSV, explicit joint scenario settings, true-discharge output and not_assessed precision",
         "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only",
-        "Issue #10 estimated-log-SD candidate: full joint Gaussian prior/proposal, exact and mixed-censor posterior references, true-flow report with divergent upper raw mean omitted"
+        "Issue #10 estimated-log-SD candidate: full joint Gaussian prior/proposal, exact and mixed-censor posterior references, true-flow report with divergent upper raw mean omitted",
+        "Issue #10 internal fixed-scale combined exposure candidate: explicit measured-frame threshold, complete group/historical identities assigned to one epoch, whole-scenario count law and independent mixed reference"
       ],
       "evidence_gaps": [
         "Actual legacy error law, epoch controls, covariance and default behaviour not established",
