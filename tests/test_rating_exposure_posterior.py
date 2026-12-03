@@ -140,6 +140,15 @@ def test_combined_counts_and_known_year_density_are_conditional_on_whole_scenari
     converted = _model(scale=1000.0)
     assert near(converted.log_likelihood((mean,)), model.log_likelihood((mean,)) - 2 * log(1000), abs_tol=1e-12)
     assert near(converted.kernel((mean,)).isf(0.01), 1000 * model.kernel((mean,)).isf(0.01), rel_tol=1e-13)
+    # A new reference shifts the mean, but does not rescale measured thresholds.
+    shift = log(10.0)
+    exposure = model.exposure_model
+    prior = replace(exposure.prior, means=(exposure.prior.means[0] - shift,))
+    reanchored = replace(model, exposure_model=replace(exposure, reference_discharge=10.0, prior=prior))
+    shifted = (mean - shift,)
+    assert near(reanchored.log_likelihood(shifted), model.log_likelihood((mean,)), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.target().log_prior(shifted), model.target().log_prior((mean,)), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.kernel(shifted).isf(0.01), model.kernel((mean,)).isf(0.01), rel_tol=1e-13, abs_tol=0.0)
 
 
 def test_actual_combined_posterior_and_normalizer() -> None:
