@@ -59,3 +59,10 @@ Ruff C901; no pytest ran):
 The three new regressions retain these independently supplied
 witnesses. Separate float-coordinate and support methods resolve
 the reported complexity warning without disabling lint.
+
+Windows 10 CPython 3.11.16 reproduced the existing GP subnormal CDF
+failure on both the baseline and the first A1 head. For the smallest
+positive binary64 value, this runtime returned zero from
+`exp(log(p))`. The CDF now evaluates `-expm1(logsf(q))` directly,
+preserving the representable result and the existing endpoint decisions.
+The original subnormal regression and its expectations are unchanged.

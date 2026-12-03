@@ -192,7 +192,9 @@ class FixedLocationGPKernel:
         return probability
 
     def cdf(self, discharge: float) -> float:
-        return self._probability(self.logcdf(discharge))
+        survival = self.logsf(discharge)
+        # Keep representable subnormal CDFs on runtimes where exp(log(p)) underflows.
+        return 0.0 if survival == 0.0 else -expm1(survival)
 
     def sf(self, discharge: float) -> float:
         return self._probability(self.logsf(discharge))
