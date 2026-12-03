@@ -305,8 +305,8 @@ See the GEV method page and the separate bootstrap evidence for the numerical ba
 
 ARR Book 3 section 2.6.2 directs the analyst to Stedinger, Vogel and Foufoula-Georgiou (1993).
 We inspected section 18.6.3, equations 18.6.11 and 18.6.12, and cross-checked the construction in USGS Bulletin 17C,
-Appendix 5. The two Hirsch (1987) articles were accessible at abstract level. This specification uses the
-full handbook equations. [Author-hosted chapter](https://sites.tufts.edu/richardvogel/files/2019/04/frequencyAnalysis.pdf)
+Appendix 5. Hirsch and Stedinger (1987), Appendix C, gives the generalisation to several
+thresholds described below. [Author-hosted chapter](https://sites.tufts.edu/richardvogel/files/2019/04/frequencyAnalysis.pdf)
 and [USGS Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf).
 
 For one known threshold, let `n` count all disjoint years under observation, including historical years
@@ -347,3 +347,80 @@ positions CSV retains source ID, stratum rank, original decimal discharge and nu
 of the plotting AEP. Numerical posterior rows are unchanged by plotting. Likelihood cases outside
 the admitted single-threshold rule may be run without a plot. Native qualification and
 output-specific precision remain separate.
+
+
+### Estimated log-SD for the existing historical plot
+
+Assignment K adds an explicit two-coordinate supplied Gaussian model to the same
+classified exposure settings, by setting fixed_log_sd to null and providing the
+ordered joint prior/proposal. Replay the existing source with
+`classified-exposure-estimated-settings.json`. The empirical positions and
+source snapshots are independent of the fitted scale. The upper raw posterior
+mean quantile is divergent at F > 0.5 and is not drawn. The other calculated
+curves and pointwise intervals retain their actual numerical row identities.
+See [the model and independent reference](../work/installed-classified-exposure.md).
+
+### Historical surveillance at several thresholds
+
+The optional `historical_multiple_thresholds` plot accepts disjoint historical periods with
+complete surveillance, a measured year and discharge for every historical exceedance, and
+explicitly listed, fully gauged exact systematic years. Name every historical period and
+counted historical group exactly once in `monitored_period_ids` and every gauged year in
+`gauged_years`. The floor for each historical year comes from its original period or group.
+A counted group can contribute years when every member was at or below its threshold.
+The plot reads the same classified records as the numerical likelihood.
+
+Read thresholds from highest to lowest. At threshold T, include gauged years and historical
+years whose declared threshold is at or below T. Remove only the **eligible** years whose
+peaks exceeded the preceding threshold. Among the D remaining years, k measured peaks
+occupy the new band. If p is the preceding cumulative AEP, this band receives probability
+mass (1-p)k/D. Add that mass to p for the next threshold. Within each band, put descending
+rank i at p plus the band mass times (i-0.4)/(k+0.2). Gauged peaks below all thresholds
+share the final remaining mass by the same ranking rule. An empty band with D positive
+adds zero mass. D=0 leaves the conditional fraction undefined and the plot is refused.
+Equality at any threshold is refused. Equal magnitudes within a band use ascending year
+for presentation. Unknown-year measurements, unmeasured exceedances and general annual
+censoring have no admitted rank under this route.
+
+The HTML shows the eligible years, higher floods removed, conditional denominator,
+new exceedance years and exact threshold AEP. The CSV retains original source IDs,
+decimal discharges, band boundaries and exact fractions. Empirical positions serve
+as graphical comparisons. The statistical fit uses the source likelihood.
+
+| Threshold | Eligible years | Higher floods among them | D | k | Threshold AEP |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 20 | 10 | None | 10 | 3 | 3/10 |
+| 10 | 6 | 25 and 22 | 4 | 2 | 13/20 |
+
+In the packaged example the 30-unit flood occurred during surveillance at 20 and its
+year is outside the second risk set. The descending peaks 30, 25, 22, 15, 12 and 5
+have AEPs 9/160, 3/20, 39/160, 87/220, 61/110 and 33/40. Four historical
+non-exceedances contribute exposure without a marker. Run the example from the
+installed resources with the following command.
+
+```console
+ffa fit --ams classified-multiple-thresholds.json --settings classified-multiple-thresholds-settings.json --output threshold-report --frequency-report
+```
+
+Both original USGS PDFs were inspected. Bulletin 17C Appendix 5, pp. 75–76,
+equations 5–2 through 5–5 gives the recursion and defines the restriction on the
+denominator. It lists Cunnane's 0.40 alongside its default Weibull choice of 0.
+USGS SIR 2017–5038, Appendix 2, p. 68, figure 2–1, equations 2.1.2–2.1.5,
+gives the same construction. The toolkit retains its existing Cunnane convention.
+[Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf#page=91),
+[USGS SIR 2017–5038](https://pubs.usgs.gov/sir/2017/5038/sir20175038.pdf#page=80).
+
+Hirsch and Stedinger (1987), Appendix C, pp. 725–726, number thresholds from low to high
+and evaluate their exceedance probabilities from high to low. On p. 726 the conditional
+fraction is `A_j/(A_j+B_j)`. In this example, `A_j` counts measured peaks in the band and
+`B_j` counts years known to be at or below its lower threshold. At 20 these counts are
+(3, 7). At 10 the counts are (2, 2). The measured 5.00 and the historical non-exceedance in
+1996 make up the two lower observations. The three non-exceedances recorded only against
+20 supply no classification at 10. The paper represents fully gauged positive flows by a
+zero observation threshold; the bottom band has counts (1, 0).
+
+The final plotting formula on p. 726 starts at the non-exceedance probability of the lower
+threshold and advances with **ascending** rank in the band. Taking its complement and
+reversing the rank gives the **descending AEP** used here, including all six exact fractions
+above. The paper writes its bands with an inclusive lower boundary. The toolkit continues
+to refuse measured peaks equal to a threshold. [Hirsch and Stedinger (1987), Appendix C](https://doi.org/10.1029/WR023i004p00715).

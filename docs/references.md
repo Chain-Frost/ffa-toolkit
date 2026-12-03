@@ -74,6 +74,12 @@ Wang, Q.J. (1998). *Approximate goodness-of-fit tests of fitted generalized extr
 
 **Role:** statistical assessment used for a GEV LH procedure. The publisher abstract and ARR treatment were inspected. Review the full formulation and match the legacy optimized-H selection, applicable uncertainty and failure behavior under WP04 before qualification.
 
+### HIRSCHSTEDINGER1987
+
+Hirsch, R.M. and Stedinger, J.R. (1987). *Plotting positions for historical floods and their precision*.
+Water Resources Research, 23(4), 715–727. Appendix C, pp. 725–726, gives the threshold recursion
+and the plotting coordinate within each band. [DOI 10.1029/WR023i004p00715](https://doi.org/10.1029/WR023i004p00715).
+
 ### COHN2013
 
 Cohn, T.A., England, J.F., Berenbrock, C.E., Mason, R.R., Stedinger, J.R. and Lamontagne, J.R. (2013). *A generalized Grubbs-Beck test statistic for detecting multiple potentially influential low outliers in flood series*. Water Resources Research, 49(8), 5047â€“5058. [DOI 10.1002/wrcr.20392](https://doi.org/10.1002/wrcr.20392).

@@ -25,7 +25,7 @@ engineering case; cite the reproducer, upstream limitation, practical impact, al
 Do not build a new multiprecision/interval engine or require certification of every output.
 
 Ordinary fits and reports should run in seconds; demanding analyses should take minutes at most.
-Measure actual installed Windows CPython 3.11 CLI workloads on identified hardware with fixed
+Measure actual installed CPython 3.11 CLI workloads on the same identified hardware and OS with fixed
 source/settings/draw count, warm/cold distinction where useful, repeated paired runs and output
 comparison. Include all requested outputs and reporting; distinguish installation, qualification
 and test overhead from engineering calculation time. Record known native timings only for matched

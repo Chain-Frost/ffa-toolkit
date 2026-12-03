@@ -8,7 +8,9 @@ and acceptance requirements.
 
 ## Measured basis
 
-Accepted main `42a2959e18f7581f7f251ad140ee94f32c011844` includes the Windows CPython 3.11-only policy #113.
+Historical main `42a2959e18f7581f7f251ad140ee94f32c011844` included the Windows CPython 3.11-only policy #113.
+The owner superseded the OS restriction on 3 December 2026: use CPython 3.11 on any supported OS.
+The existing required hosted Windows runner, routine budget and scientific scope are unchanged.
 The [completed Windows 3.11 PR check 46625539616](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46625539616),
 job 142566163953, took about 23m22s overall: 1,347 tests in 1,106.64s, installed-wheel smoke 215.02s,
 and the remaining setup/static/build/distribution/cleanup overhead. This is actual elapsed time,
