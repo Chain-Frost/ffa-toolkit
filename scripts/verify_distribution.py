@@ -75,6 +75,14 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/work/issue-63-scale-only.md", "ffa_methods/resources/work/issue-63-scale-only.md"),
     ("docs/examples/classified-exposure.json", "ffa_methods/resources/examples/classified-exposure.json"),
     (
+        "docs/examples/classified-exposure-shared-rating.json",
+        "ffa_methods/resources/examples/classified-exposure-shared-rating.json",
+    ),
+    (
+        "docs/examples/classified-exposure-shared-rating-settings.json",
+        "ffa_methods/resources/examples/classified-exposure-shared-rating-settings.json",
+    ),
+    (
         "docs/examples/classified-exposure-settings.json",
         "ffa_methods/resources/examples/classified-exposure-settings.json",
     ),

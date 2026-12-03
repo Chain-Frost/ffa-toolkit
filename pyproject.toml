@@ -102,6 +102,8 @@ packages = ["src/ffa_methods"]
 
 "docs/examples/classified-exposure.json" = "ffa_methods/resources/examples/classified-exposure.json"
 "docs/examples/classified-exposure-settings.json" = "ffa_methods/resources/examples/classified-exposure-settings.json"
+"docs/examples/classified-exposure-shared-rating.json" = "ffa_methods/resources/examples/classified-exposure-shared-rating.json"
+"docs/examples/classified-exposure-shared-rating-settings.json" = "ffa_methods/resources/examples/classified-exposure-shared-rating-settings.json"
 "docs/examples/classified-exposure-estimated-settings.json" = "ffa_methods/resources/examples/classified-exposure-estimated-settings.json"
 "docs/examples/classified-multiple-thresholds.json" = "ffa_methods/resources/examples/classified-multiple-thresholds.json"
 "docs/examples/classified-multiple-thresholds-settings.json" = "ffa_methods/resources/examples/classified-multiple-thresholds-settings.json"
@@ -153,6 +155,8 @@ include = [
     "/docs/work/issue-63-scale-only.md",
     "/docs/examples/classified-exposure.json",
     "/docs/examples/classified-exposure-settings.json",
+    "/docs/examples/classified-exposure-shared-rating.json",
+    "/docs/examples/classified-exposure-shared-rating-settings.json",
     "/docs/examples/classified-exposure-estimated-settings.json",
     "/docs/examples/classified-multiple-thresholds.json",
     "/docs/examples/classified-multiple-thresholds-settings.json",
