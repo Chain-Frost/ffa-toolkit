@@ -38,6 +38,7 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
     DETERMINISTIC_SCHEMAS,
+    EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
@@ -800,7 +801,7 @@ def _write_source_inputs(
     ):
         msg = "source snapshot bytes do not match analysis provenance"
         raise ValueError(msg)
-    filename = "source-exposure.json" if schema == EXPOSURE_SETTINGS_SCHEMA else "source-ams.csv"
+    filename = "source-exposure.json" if schema in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_RATING_SCHEMA) else "source-ams.csv"
     (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
 
@@ -855,6 +856,9 @@ def write_report_bundle(
     document = report_document(result, settings=settings)
     files = _render_report_document(result, document)
     if frequency_report:
+        if settings.get("schema_version") == EXPOSURE_RATING_SCHEMA:
+            msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
+            raise ValueError(msg)
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
