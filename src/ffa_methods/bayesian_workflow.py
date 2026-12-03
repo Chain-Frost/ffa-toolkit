@@ -9,7 +9,7 @@ from math import isfinite
 from re import fullmatch
 from typing import cast
 
-from ffa_methods import __version__
+from ffa_methods import __version__, report_schema
 from ffa_methods.additional_posterior import (
     GP_COORDINATES,
     GUMBEL_COORDINATES,
@@ -83,12 +83,12 @@ from ffa_methods.report_schema import (
     SHAPE_SCHEMA,
     SHARED_RATING_SCHEMA,
 )
-from ffa_methods.report_schema import BAYESIAN_SCHEMAS as BAYESIAN_SCHEMAS
 from ffa_methods.report_schema import compact_json as _json
 from ffa_methods.report_schema import settings_text as _text
 from ffa_methods.shape_posterior import BoundedShapePrior, ClassifiedShapePosterior, execute_shape_posterior
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
+BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
 WITHDRAWN_REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
 _FIELDS = frozenset(

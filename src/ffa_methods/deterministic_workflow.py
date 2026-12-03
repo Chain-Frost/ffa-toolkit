@@ -50,8 +50,8 @@ from ffa_methods.estimators.parametric_bootstrap import (
 from ffa_methods.gev_support import GEVFittedSupport, GEVSupportObservation, diagnose_gev_support
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
-from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA
 from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
+from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA
 from ffa_methods.report_schema import settings_text as _source_text
 
 EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
