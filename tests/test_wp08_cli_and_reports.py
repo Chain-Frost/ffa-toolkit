@@ -227,6 +227,40 @@ def test_frequency_bundle_reuses_canonical_report_rows(tmp_path: Path, monkeypat
         assert (destination / filename).read_bytes() == content.encode("utf-8")
 
 
+@pytest.mark.parametrize(
+    ("schema", "structured", "serialized"),
+    [
+        (
+            "ffa-gev-fixed-h/1",
+            {"non_exceedance_probabilities": (0.5, 0.9)},
+            {"non_exceedance_probabilities": "0.5,0.9"},
+        ),
+        (
+            "ffa-lognormal-bayesian/1",
+            {"outputs": {"non_exceedance_probabilities": (0.9,), "discharges": (2.0,), "interval_mass": 0.8}},
+            {"non_exceedance_probabilities": "[0.9]", "discharges": "[2.0]", "interval_mass": 0.8},
+        ),
+        (
+            "ffa-classified-exposure-lognormal/1",
+            {"outputs": {"non_exceedance_probabilities": (0.9,), "discharges": (2.0,), "interval_mass": 0.8}},
+            {"non_exceedance_probabilities": "[0.9]", "discharges": "[2.0]", "interval_mass": 0.8},
+        ),
+        (
+            "ffa-bounded-shape-bayesian/1",
+            {"outputs": {"non_exceedance_probabilities": [0.9], "discharges": [2], "interval_mass": 0.8}},
+            {"outputs": '{"discharges":[2],"interval_mass":0.8,"non_exceedance_probabilities":[0.9]}'},
+        ),
+    ],
+)
+def test_structured_output_settings_keep_legacy_serialization(
+    schema: str, structured: dict[str, object], serialized: dict[str, object]
+) -> None:
+    result = sample_result()
+    assert render_report_files(result, settings={"schema_version": schema, **structured}) == render_report_files(
+        result, settings={"schema_version": schema, **serialized}
+    )
+
+
 def test_unqualified_warning_when_replay_details_are_absent() -> None:
     base = sample_result()
     provenance = replace(base.provenance, input_sha256=None, settings_sha256=None)

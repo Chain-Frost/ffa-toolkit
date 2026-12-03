@@ -15,10 +15,10 @@ from ffa_methods.legacy.models import ExposureKind as PlotExposureKind
 from ffa_methods.legacy.models import ExposurePeriod, Observation
 from ffa_methods.legacy.models import ObservationKind as PlotObservationKind
 from ffa_methods.likelihood import HistoricalPeriod, exposure_intervals
+from ffa_methods.report_schema import EXPOSURE_SETTINGS_SCHEMA as EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.threshold_positions import ThresholdPosition, single_threshold_positions
 
 EXPOSURE_SOURCE_SCHEMA = "ffa-classified-exposure/1"
-EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
 EXPOSURE_SOURCE_FORMAT = "classified_exposure_json"
 EXPOSURE_ESTIMATOR = "classified_exposure_lognormal_bayesian"
 
