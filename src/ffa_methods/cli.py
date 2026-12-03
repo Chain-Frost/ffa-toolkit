@@ -12,6 +12,7 @@ from ffa_methods.bayesian_workflow import (
     BAYESIAN_SCHEMAS,
     FIXED_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
+    SCALE_ONLY_SCHEMA,
     SHAPE_SCHEMA,
     SHARED_RATING_SCHEMA,
 )
@@ -32,7 +33,7 @@ def make_parser() -> argparse.ArgumentParser:
         epilog=(
             "Explicit settings for complete positive annual maxima support fixed-H GEV and ordinary L-moment fits, "
             "selected-H GEV and parametric bootstrap. Explicit lognormal and fixed- or bounded-shape GEV/LP3 "
-            "Bayesian fits are available. "
+            "Bayesian fits are available, including fixed-location/fixed-shape GEV/LP3 scale-only fits. "
             "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits and explicit fixed-log-SD "
             "classified historical/grouped exposure are also supported. "
             "Explicit disjoint regional Gaussian priors are supported for estimated-scale lognormal fits."
@@ -148,6 +149,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         BAYESIAN_SCHEMA: "lognormal Bayesian",
         SHAPE_SCHEMA: "bounded-shape Bayesian",
         FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
+        SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
         EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
         SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",

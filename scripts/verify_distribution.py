@@ -70,6 +70,9 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
         "docs/examples/bayesian-fixed-shape-lp3-estimated.json",
         "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-estimated.json",
     ),
+    ("docs/examples/bayesian-scale-only-gev.json", "ffa_methods/resources/examples/bayesian-scale-only-gev.json"),
+    ("docs/examples/bayesian-scale-only-lp3.json", "ffa_methods/resources/examples/bayesian-scale-only-lp3.json"),
+    ("docs/work/issue-63-scale-only.md", "ffa_methods/resources/work/issue-63-scale-only.md"),
     ("docs/examples/classified-exposure.json", "ffa_methods/resources/examples/classified-exposure.json"),
     (
         "docs/examples/classified-exposure-settings.json",

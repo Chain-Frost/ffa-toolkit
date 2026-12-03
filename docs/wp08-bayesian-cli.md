@@ -330,3 +330,7 @@ source-coordinate covariance. See [the regional contract](work/issue-63-regional
 for the source/settings identity, reference translation, example, numerical criteria
 and refusal domain. Other family/exposure/rating combinations, overlapping regional
 information, numerical precision audits and plots are not admitted by this increment.
+
+## Fixed-location and fixed-shape, estimated scale (candidate)
+
+The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only candidate](work/issue-63-scale-only.md). This does not qualify regional priors, output-specific precision or frequency plots.

@@ -510,6 +510,52 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
                 raise RuntimeError(msg)
 
 
+def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Check both installed scale-only examples against the retained independent references."""
+    ams = output / "bayesian-fixed-shape-ams.csv"
+    cases = (
+        ("gev", -0.07289117345123168, 0.2564915610616419, 4.706103517538547, 0.25),
+        ("lp3", -0.07668118704733129, 0.3556770120802124, 11.500040208924501, 0.65),
+    )
+    for family, mean_eta, reference, predictive, tolerance in cases:
+        settings = output / f"bayesian-scale-only-{family}.json"
+        target = output / f"scale-only-{family}"
+        args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(target)]
+        _invoke(args, cwd=output, env=env, expected_code=0)
+        doc = json.loads((target / "results.json").read_bytes())
+        config = json.loads(settings.read_bytes())
+        aep = next(p for p in doc["results"] if p["meaning"] == "expected_annual_exceedance_probability")
+        quantile = next(
+            p
+            for p in doc["results"]
+            if p["meaning"] == "posterior_predictive_quantile" and p["input_non_exceedance_probability"] == 0.9
+        )
+        means = [
+            p["input_non_exceedance_probability"] for p in doc["results"] if p["meaning"] == "posterior_mean_quantile"
+        ]
+        coordinate = "gev.log_scale" if family == "gev" else "lp3.loge_sd_loge_flow"
+        if (
+            doc["method_qualification"] != "not_established_by_formatter"
+            or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or (target / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+            or doc["settings"]["schema_version"] != config["schema_version"]
+            or doc["settings"]["fixed_log_scale"] is not None
+            or doc["settings"]["fixed_location"] != config["fixed_location"]
+            or doc["settings"]["fixed_shape"] != config["fixed_shape"]
+            or len(doc["parameters"]) != 1
+            or doc["parameters"][0]["coordinate"] != coordinate
+            or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+            or not isclose(doc["parameters"][0]["mean"], mean_eta, abs_tol=0.025, rel_tol=0)
+            or not isclose(aep["value"], reference, abs_tol=0.012, rel_tol=0)
+            or not isclose(quantile["value"], predictive, abs_tol=tolerance, rel_tol=0)
+            or means != ([0.2, 0.9] if family == "gev" else [0.2])
+        ):
+            msg = "installed scale-only posterior reference or source identity differs"
+            raise RuntimeError(msg)
+
+
 def _check_numerical_failure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """The adverse GEV evaluation must report the application error, not a raw SciPy warning."""
     config = json.loads((output / "bayesian-fixed-shape-gev-estimated.json").read_bytes())
@@ -985,6 +1031,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
              "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
              "bayesian-fixed-shape-lp3-estimated.json",
+             "bayesian-scale-only-gev.json", "bayesian-scale-only-lp3.json",
              "classified-exposure.json", "classified-exposure-settings.json",
              "classified-exposure-estimated-settings.json",
              "classified-multiple-thresholds.json", "classified-multiple-thresholds-settings.json",
@@ -1039,6 +1086,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
+        _check_scale_only_installed(console, output, env)
         _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
         _check_multiple_thresholds_installed(console, output, env)
