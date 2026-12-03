@@ -15,6 +15,7 @@ from ffa_methods.bayesian_workflow import (
     SHARED_RATING_SCHEMA,
 )
 from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
+from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, references
 from ffa_methods.reporting import validate_output_path, write_report_bundle
@@ -62,7 +63,13 @@ def make_parser() -> argparse.ArgumentParser:
         description="Requires explicit JSON settings and admitted annual observations; see ffa explain quantile-estimands.",
     )
     fit_parser.add_argument("--ams", required=True, type=Path, metavar="ANNUAL_OBSERVATIONS_SOURCE")
-    fit_parser.add_argument("--settings", required=True, type=Path, metavar="SETTINGS_JSON")
+    fit_parser.add_argument(
+        "--settings",
+        required=True,
+        type=Path,
+        metavar="SETTINGS_JSON",
+        help="Explicit fit settings; optional low_discharge_warning_threshold in declared units (default 0.001 m3/s).",
+    )
     fit_parser.add_argument("--output", required=True, type=Path, metavar="NEW_REPORT_DIRECTORY")
     fit_parser.add_argument(
         "--frequency-report", action="store_true", help="Add static frequency SVG, coordinate CSV and HTML report"
@@ -118,6 +125,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         except OSError as exc:
             print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
             return 1
+        for warning in result.warnings:
+            if warning.startswith(WARNING_PREFIX):
+                print(f"ffa: {warning}", file=sys.stderr)
         if settings.get("bootstrap_status") == "refused":
             print(
                 f"ffa: {settings['bootstrap_refusal_detail']}. Point fit and attempt ledger: {paths[0].parent}",

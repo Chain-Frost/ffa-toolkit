@@ -164,10 +164,11 @@ def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) 
     )
     for name, estimator, extra in cases:
         settings_path = output / f"{name}-settings.json"
-        settings_bytes = json.dumps({**config, "estimator": estimator, **extra}).encode("utf-8")
+        advisory = {"low_discharge_warning_threshold": 10.0} if name == "gumbel" else {}
+        settings_bytes = json.dumps({**config, "estimator": estimator, **extra, **advisory}).encode("utf-8")
         settings_path.write_bytes(settings_bytes)
         plotted = output / f"{name}-frequency-report"
-        _invoke(
+        completed = _invoke(
             [
                 str(console),
                 "fit",
@@ -186,6 +187,16 @@ def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) 
         expected, quantiles = _ordinary_reference(estimator, extra, probabilities)
         _check_ordinary_result(plotted, settings_bytes, ams_bytes, expected, quantiles, probabilities)
         _require_frequency_files(plotted)
+        if name == "gumbel":
+            doc = json.loads((plotted / "results.json").read_text(encoding="utf-8"))
+            warnings = [warning for warning in doc["warnings"] if warning.startswith("Low-discharge advisory:")]
+            if (
+                len(warnings) != 2
+                or completed.stderr.count("Low-discharge advisory:") != 2
+                or doc["settings"]["low_discharge_warning_threshold"] != 10.0
+            ):
+                msg = "installed low-discharge advisories missing from console or report"
+                raise RuntimeError(msg)
 
 
 def _require_frequency_files(plotted: Path) -> None:

@@ -241,6 +241,7 @@ def test_moving_endpoint_and_ties(family: PosteriorFamily, shape: float) -> None
     assert model.log_likelihood((mu, 2.0)) > -inf
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")
 def test_estimated_parameter_failures() -> None:
     model = _estimated(PosteriorFamily.GEV, 0.0)
     for coords in ((GEV_LOG_SCALE, GEV_LOCATION), (GEV_LOCATION, "gev.scale")):
@@ -253,7 +254,7 @@ def test_estimated_parameter_failures() -> None:
             model.kernel(values)
     with pytest.raises(ValueError, match="scale"):
         model.kernel((0.0, 1000.0))
-    with pytest.raises(PosteriorBindingError, match="interior"):
+    with pytest.raises(PosteriorBindingError, match="interior GEV log density"):
         model.log_likelihood((1000.0, 0.0))
 
 
