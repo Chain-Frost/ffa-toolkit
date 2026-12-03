@@ -1,5 +1,11 @@
 # Numerical correctness and scaling after the Bayesian optimisation
 
+**Historical assessment of the pre-#104 implementation.** The findings and measurements below are
+retained evidence. The accepted library-first repair supersedes the proposed bespoke certificate,
+exact-weight and adjacent-float search work; do not treat its proposed optimisations as current
+requirements. Retain demonstrated material defects, independent regressions and their separate
+acceptance decisions. See [current numerical policy](library-first-numerics.md) and #104.
+
 Assignment P, 1 December 2026. Base `163ca0604cb1473a5cda13c41b93cb4e52712ab4`,
 tree `8e959fed77ad67ea5905cf8e5b2de7f6ac169759`. The completed #81 receipt remains
 the comparison for the earlier implementation. Measurements below use the merged implementation
@@ -144,7 +150,8 @@ The measured 100,000-particle case fits in a single process.
 
 ## Directed references and regression cost
 
-Use the bundled `bayesian-precision` data and settings, primary/audit schedule 40/40/40 and
+The historical experiment used the now-withdrawn [data and settings](../../tests/fixtures/withdrawn-reference/README.md),
+primary/audit schedule 40/40/40 and
 original six requested precision quantities. For a scaling experiment only, vary dyadic level
 L from 1 to 3, extent 6, maximum cells (12 × 2^L)², maximum terms 40000 × 4^max(0,L−2).
 These resource ceilings fund different predeclared grids. Every scientific tolerance, error

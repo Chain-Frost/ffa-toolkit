@@ -11,10 +11,11 @@ from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
+WITHDRAWN_REFERENCE = Path(__file__).resolve().parent / "fixtures/withdrawn-reference"
 
 
 def _settings() -> dict[str, object]:
-    return cast(dict[str, object], json.loads((EXAMPLES / "bayesian-precision-settings.json").read_bytes()))
+    return cast(dict[str, object], json.loads((WITHDRAWN_REFERENCE / "bayesian-precision-settings.json").read_bytes()))
 
 
 def test_withdrawn_reference_mode_rejected_for_fixed_scale() -> None:
@@ -33,9 +34,9 @@ def test_withdrawn_reference_cli_does_not_publish(tmp_path: Path, capsys: pytest
             [
                 "fit",
                 "--ams",
-                str(EXAMPLES / "bayesian-precision-ams.csv"),
+                str(WITHDRAWN_REFERENCE / "bayesian-precision-ams.csv"),
                 "--settings",
-                str(EXAMPLES / "bayesian-precision-settings.json"),
+                str(WITHDRAWN_REFERENCE / "bayesian-precision-settings.json"),
                 "--output",
                 str(output),
             ]
@@ -49,7 +50,7 @@ def test_explicit_unassessed_mode_preserves_ordinary_censored_fit() -> None:
     config = _settings()
     config["precision"] = {"mode": "not_assessed"}
     result, settings = calculate_from_bytes(
-        (EXAMPLES / "bayesian-precision-ams.csv").read_bytes(), json.dumps(config).encode()
+        (WITHDRAWN_REFERENCE / "bayesian-precision-ams.csv").read_bytes(), json.dumps(config).encode()
     )
     assert result.precision_audit is None
     assert settings["precision_status"] == "not_assessed"

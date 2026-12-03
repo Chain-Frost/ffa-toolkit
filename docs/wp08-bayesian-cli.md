@@ -1,8 +1,11 @@
 # Explicit lognormal Bayesian file-to-report workflow
 
-**Library-first repair (2 December 2026, held #104):** `fixed_budget_reference/1` and its eight routes are withdrawn from the CLI. The ordinary fits remain supported; `fixed_budget` retains the known-scale exact-record conjugate audit only. The formerly admitted reflected-record audit is now explicitly indeterminate with no audit streams attempted. Use explicit `not_assessed` for ordinary censored or estimated-scale fits. No fit or estimand is changed. Historical route descriptions and the former precision example below are retained for traceability only; do not run them as current settings. Choose an explicit supported mode; no silent migration or certificate claim. See [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5).
+**Library-first repair (2 December 2026, merged [#104](https://github.com/Chain-Frost/ffa-toolkit/pull/104)):** `fixed_budget_reference/1` and its eight routes are withdrawn from the CLI. The ordinary fits remain supported; `fixed_budget` retains the known-scale exact-record conjugate audit only. The formerly admitted reflected-record audit is now explicitly indeterminate with no audit streams attempted. Use explicit `not_assessed` for ordinary censored or estimated-scale fits. No fit or estimand is changed. Historical route descriptions and the former precision example below are retained for traceability only; do not run them as current settings. Choose an explicit supported mode; no silent migration or certificate claim. See [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5).
 
-**Current acceptance (29 November 2026):** #6 is closed for the bounded installed explicit lognormal workflow. #48/#52 added admitted bounded-shape and additional-family workflows; #51 completed their exact-record reports. #53/#55 accepted internal precision routes, not installed controls. The 30 November grouped candidate adds bounded installed fixed-shape, historical/grouped and shared-rating paths (#57, #56/#64, #58/#67) and opt-in precision controls/inverses/finite lower means (#59/#65/#68/#69). Their standalone receipts are recorded in the source PRs; combined-tree qualification is pending. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
+The bounded #6 workflow is installed; the [supported-calculation matrix](initial-delivery-matrix.md)
+records additional family/exposure/rating admissions and remaining work. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1)
+for accepted heads and actual qualification receipts. The earlier #53/#55 and #59/#65/#68/#69
+certificate contributions remain historical evidence, not current controls.
 
 Tracking: [#6](https://github.com/Chain-Frost/ffa-toolkit/issues/6).
 This implementation composes the existing WP06 target, curvature proposal,
@@ -120,22 +123,29 @@ the versioned deterministic-reference mode.
 
 ## Example and acceptance
 
-The **historical, now refused** [precision settings](examples/bayesian-precision-settings.json)
-and [single left-censored annual maximum](examples/bayesian-precision-ams.csv)
+The **historical, now refused** [precision settings](../tests/fixtures/withdrawn-reference/bayesian-precision-settings.json)
+and [single left-censored annual maximum](../tests/fixtures/withdrawn-reference/bayesian-precision-ams.csv)
 use narrow independent Gaussian priors, a deliberately broad local proposal
 and 40 draws per stream, with synthetic criteria only. The reference flow
 is 2 m3/s. Conditional integration over eta gives the normalizer 1/2,
 location mean -0.0007803205570087061 and expected AEP at the threshold
 0.49968702530850073. See the independently derived
 [centered SD regression](work/wp06-estimated-scale-sd-audit.md).
-These settings now fail explicitly; the example is retained as a regression fixture.
-For an ordinary fit, explicitly replace the entire precision object with `{"mode":"not_assessed"}`. The undefined upper design mean
-is retained as an explicit refusal, never a finite result.
-The synthetic configuration is included in wheel/sdist and exercised by
-the clean installed-wheel smoke.
+These settings fail explicitly and the original bytes are retained only in the repository's
+[withdrawn-reference fixtures](../tests/fixtures/withdrawn-reference/README.md), excluded from
+both wheel and sdist. The source test and installed-wheel smoke use the fixture to verify refusal
+without publishing a report. For an ordinary estimated-scale censored fit use the existing
+supported example, with its original sampling budget:
 
-The four files under [examples](examples/) are generated mathematical data,
-also included in wheel and sdist. Run both command examples from
+```console
+ffa fit --ams docs/examples/bayesian-censored-ams.csv --settings docs/examples/bayesian-censored-settings.json --output censored-bayes
+```
+
+Its precision mode is explicitly `not_assessed`; genuine undefined upper design means remain
+undefined, never finite replacements.
+
+The supported fixed-scale and estimated-scale examples under [examples](examples/) use generated
+mathematical data included in wheel and sdist. Run the command examples from
 [quantile estimands](methods/quantile-estimands.md). Endpoint
 tests cover the above independent references, source hashes and exact bytes,
 distinct estimands, reproducibility, undefined mean omission, invalid
@@ -143,7 +153,7 @@ settings and input, fixed-budget acceptance and existing output rejection.
 See [PR #37](https://github.com/Chain-Frost/ffa-toolkit/pull/37) for exact-head
 acceptance evidence.
 
-## Historical integration coordination
+## Historical integration coordination (not current instructions)
 
 Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32/#34/#35 update the registry, #35 updates the calculation matrix, and #36 updates the CLI, formatter, packaging, installed smoke and guidance. Reconcile these shared files against the actual latest main before validation. Preserve #36's deterministic-only plot admission, the Bayesian output-specific audit and both sets of example resources and tests. No existing branch or main has been overwritten.
 
@@ -156,6 +166,7 @@ The same installed route additionally accepts [Gumbel and fixed-location/fixed-s
 ## Historical reference-certificate routes (withdrawn from CLI)
 
 The following describes the old settings and ledgers for historical interpretation only.
+None of these routes is selectable or a required implementation increment.
 
 Select `fixed_scale_censored_inverse` instead of `fixed_scale_censored`
 in the `fixed_budget_reference/1` precision reference_controls object.

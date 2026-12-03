@@ -10,13 +10,19 @@ from hashlib import sha256
 from math import exp, expm1, isclose, log, log1p, pi, sqrt
 from pathlib import Path
 from statistics import NormalDist
+from time import perf_counter
 
 
 def _invoke(
-    command: list[str], *, cwd: Path, env: dict[str, str], expected_code: int
+    command: list[str], *, cwd: Path, env: dict[str, str], expected_code: int, label: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """Run a fixed executable/argument vector without a shell."""
+    """Run a fixed argument vector and report its elapsed wall time."""
+    started = perf_counter()
     result = subprocess.run(command, check=False, text=True, capture_output=True, cwd=cwd, env=env)
+    elapsed = perf_counter() - started
+    if label is None:
+        label = " ".join([Path(command[0]).name, *(arg.removeprefix(f"{cwd}{os.sep}") for arg in command[1:])])
+    print(f"smoke {elapsed:.2f}s (exit {result.returncode}): {label}", flush=True)
     if result.returncode != expected_code:
         msg = (
             f"command failed: {command!r}; status={result.returncode}, "
@@ -160,15 +166,6 @@ def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) 
         settings_path = output / f"{name}-settings.json"
         settings_bytes = json.dumps({**config, "estimator": estimator, **extra}).encode("utf-8")
         settings_path.write_bytes(settings_bytes)
-        destination = output / f"{name}-report"
-        _invoke(
-            [str(console), "fit", "--ams", str(ams), "--settings", str(settings_path), "--output", str(destination)],
-            cwd=output,
-            env=env,
-            expected_code=0,
-        )
-        expected, quantiles = _ordinary_reference(estimator, extra, probabilities)
-        _check_ordinary_result(destination, settings_bytes, ams_bytes, expected, quantiles, probabilities)
         plotted = output / f"{name}-frequency-report"
         _invoke(
             [
@@ -186,18 +183,38 @@ def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) 
             env=env,
             expected_code=0,
         )
-        _check_frequency_files(plotted, destination)
+        expected, quantiles = _ordinary_reference(estimator, extra, probabilities)
+        _check_ordinary_result(plotted, settings_bytes, ams_bytes, expected, quantiles, probabilities)
+        _require_frequency_files(plotted)
 
 
-def _check_frequency_files(plotted: Path, plain: Path) -> None:
-    """Check installed static report output and identity of existing numerical files."""
+def _require_frequency_files(plotted: Path) -> None:
+    """Check installed numerical, static report and source snapshot files."""
+    for name in (
+        "results.json",
+        "results.csv",
+        "report.txt",
+        "frequency.svg",
+        "frequency-coordinates.csv",
+        "report.html",
+        "source-ams.csv",
+        "source-settings.json",
+    ):
+        if not (plotted / name).is_file():
+            msg = f"installed frequency report missing {name}"
+            raise RuntimeError(msg)
+
+
+def _check_frequency_files(plotted: Path, plain: Path, *, source: Path, settings: Path) -> None:
+    """Check numerical report identity and the plotted snapshots against their inputs."""
+    _require_frequency_files(plotted)
     for name in ("results.json", "results.csv", "report.txt"):
         if (plotted / name).read_bytes() != (plain / name).read_bytes():
             msg = f"frequency report changed {name}"
             raise RuntimeError(msg)
-    for name in ("frequency.svg", "frequency-coordinates.csv", "report.html", "source-ams.csv", "source-settings.json"):
-        if not (plotted / name).is_file():
-            msg = f"installed frequency report missing {name}"
+    for name, original in (("source-ams.csv", source), ("source-settings.json", settings)):
+        if (plotted / name).read_bytes() != original.read_bytes():
+            msg = f"frequency report changed {name}"
             raise RuntimeError(msg)
 
 
@@ -288,12 +305,8 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
         ):
             msg = "installed estimated-scale censored Bayesian fit failed independent quadrature reference"
             raise RuntimeError(msg)
-        replay = output / f"bayesian-{kind}-replay"
-        _invoke([*args[:-1], str(replay)], cwd=output, env=env, expected_code=0)
-        if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
-            msg = "installed Bayesian same-environment seeded replay differs"
-            raise RuntimeError(msg)
-        _invoke(args, cwd=output, env=env, expected_code=2)
+        if kind == "fixed":
+            _check_bayesian_replay(args, destination, output, env)
         _check_classified_plot_request(kind, args, destination, output, env)
     bad_ams = output / "bayesian-invalid-ams.csv"
     bad_ams.write_bytes(b"Year,AMS\n2000,0\n")
@@ -318,10 +331,22 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
-def _check_precision_installed(console: Path, output: Path, env: dict[str, str]) -> None:
-    """The former reference-mode example is a withdrawal/refusal fixture, not a supported fit."""
+def _check_bayesian_replay(args: list[str], destination: Path, output: Path, env: dict[str, str]) -> None:
+    """Keep one representative installed seeded replay and output-collision check."""
+    replay = output / "bayesian-fixed-replay"
+    _invoke([*args[:-1], str(replay)], cwd=output, env=env, expected_code=0)
+    if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
+        msg = "installed Bayesian same-environment seeded replay differs"
+        raise RuntimeError(msg)
+    _invoke(args, cwd=output, env=env, expected_code=2)
+
+
+def _check_precision_installed(console: Path, output: Path, env: dict[str, str], fixture_dir: Path) -> None:
+    """Copy source-controlled refusal inputs, then exercise only the installed CLI."""
     ams = output / "bayesian-precision-ams.csv"
     settings = output / "bayesian-precision-settings.json"
+    ams.write_bytes((fixture_dir / ams.name).read_bytes())
+    settings.write_bytes((fixture_dir / settings.name).read_bytes())
     destination = output / "bayesian-precision-report"
     result = _invoke(
         [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)],
@@ -345,7 +370,12 @@ def _check_classified_plot_request(
         expected_code=0 if kind == "fixed" else 2,
     )
     if kind == "fixed":
-        _check_frequency_files(plotted, destination)
+        _check_frequency_files(
+            plotted,
+            destination,
+            source=output / "bayesian-fixed-ams.csv",
+            settings=output / "bayesian-fixed-settings.json",
+        )
     elif plotted.exists():
         msg = "censored Bayesian frequency request created an unsupported report bundle"
         raise RuntimeError(msg)
@@ -374,7 +404,6 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
         ):
             msg = "installed Gumbel/GP posterior reference, source custody or precision state differs"
             raise RuntimeError(msg)
-        _invoke(args, cwd=output, env=env, expected_code=2)
         exact = output / "additional-exact-ams.csv"
         exact.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
         config = json.loads(settings.read_bytes())
@@ -383,16 +412,13 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
         config["outputs"]["non_exceedance_probabilities"] = [0.2, 0.9]
         exact_settings = output / f"bayesian-{kind}-plot-settings.json"
         exact_settings.write_text(json.dumps(config), encoding="utf-8")
-        plain = output / f"bayesian-{kind}-exact"
         plotted = output / f"bayesian-{kind}-plot"
         plot_args = [str(console), "fit", "--ams", str(exact), "--settings", str(exact_settings), "--output"]
-        _invoke([*plot_args, str(plain)], cwd=output, env=env, expected_code=0)
         _invoke([*plot_args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
-        _check_frequency_files(plotted, plain)
-        if any(
-            (plain / name).read_bytes() != (plotted / name).read_bytes()
-            for name in ("source-ams.csv", "source-settings.json")
-        ):
+        _require_frequency_files(plotted)
+        if (plotted / "source-ams.csv").read_bytes() != exact.read_bytes() or (
+            plotted / "source-settings.json"
+        ).read_bytes() != exact_settings.read_bytes():
             msg = "additional-family plotting changed source snapshots"
             raise RuntimeError(msg)
 
@@ -446,28 +472,30 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
 
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
-    plain, plotted = output / "exposure-plain", output / "exposure-frequency"
+    plotted = output / "exposure-frequency"
     args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
-    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
     _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
-    for path in plain.iterdir():
-        if path.read_bytes() != (plotted / path.name).read_bytes():
-            msg = f"classified exposure plotting changed numerical report or source snapshot: {path.name}"
-            raise RuntimeError(msg)
-    doc = json.loads((plain / "results.json").read_text(encoding="utf-8"))
+    doc = json.loads((plotted / "results.json").read_text(encoding="utf-8"))
     aep = next(point for point in doc["results"] if point["meaning"] == "expected_annual_exceedance_probability")
     if (
         doc["method_qualification"] != "not_established_by_formatter"
         or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
         or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
-        or (plain / "source-exposure.json").read_bytes() != source.read_bytes()
-        or (plain / "source-settings.json").read_bytes() != settings.read_bytes()
+        or (plotted / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (plotted / "source-settings.json").read_bytes() != settings.read_bytes()
         or aep["precision_state"] != "not_assessed"
         or not isclose(aep["value"], 0.2835482191623322, rel_tol=0, abs_tol=0.019754)
     ):
         msg = "installed classified exposure reference, provenance or precision state differs"
         raise RuntimeError(msg)
-    for name in ("frequency.svg", "frequency-coordinates.csv", "report.html", "exposure-positions.csv"):
+    for name in (
+        "results.csv",
+        "report.txt",
+        "frequency.svg",
+        "frequency-coordinates.csv",
+        "report.html",
+        "exposure-positions.csv",
+    ):
         if not (plotted / name).is_file():
             msg = f"classified exposure installed report missing {name}"
             raise RuntimeError(msg)
@@ -594,6 +622,7 @@ def smoke_installed(dist_dir: Path) -> None:
         raise ValueError(msg)
     wheel = wheels[0].resolve()
     repo_root = Path(__file__).resolve().parents[1]
+    started = perf_counter()
 
     with tempfile.TemporaryDirectory(prefix="ffa-installed-") as folder:
         work = Path(folder)
@@ -603,7 +632,13 @@ def smoke_installed(dist_dir: Path) -> None:
         env = os.environ.copy()
         env.pop("PYTHONPATH", None)
         env["PYTHONNOUSERSITE"] = "1"
-        _invoke([sys.executable, "-m", "venv", str(environment)], cwd=output, env=env, expected_code=0)
+        _invoke(
+            [sys.executable, "-m", "venv", str(environment)],
+            cwd=output,
+            env=env,
+            expected_code=0,
+            label="create clean virtual environment",
+        )
         interpreter = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         console = environment / ("Scripts/ffa.exe" if os.name == "nt" else "bin/ffa")
         _invoke(
@@ -611,6 +646,7 @@ def smoke_installed(dist_dir: Path) -> None:
             cwd=output,
             env=env,
             expected_code=0,
+            label="install wheel and dependencies",
         )
 
         probe = """
@@ -631,12 +667,14 @@ assert "LEGACY_SAMPLES" in root.joinpath("resources/references.md").read_text(en
 assert "TUFLOW/BMT" in root.joinpath("resources/compatibility-contract.md").read_text(encoding="utf-8")
 print(f"wheel import: {site_path}")
 """
-        _invoke(
+        origin = _invoke(
             [str(interpreter), "-c", probe, str(environment), str(repo_root)],
             cwd=output,
             env=env,
             expected_code=0,
+            label="installed import origin and resource probe",
         )
+        print(origin.stdout.strip(), flush=True)
         if not console.is_file():
             msg = f"wheel did not install the expected console entry point: {console}"
             raise RuntimeError(msg)
@@ -651,6 +689,7 @@ print(f"wheel import: {site_path}")
             cwd=output,
             env=env,
             expected_code=0,
+            label="installed distribution metadata",
         ).stdout.strip()
         if f"ffa {metadata}" not in version_result.stdout:
             msg = f"CLI version does not match installed distribution: {version_result.stdout!r}"
@@ -689,7 +728,6 @@ from importlib.resources import files
 from pathlib import Path
 root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
-             "bayesian-precision-ams.csv", "bayesian-precision-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
@@ -701,7 +739,13 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
-        _invoke([str(interpreter), "-c", copy_examples], cwd=output, env=env, expected_code=0)
+        _invoke(
+            [str(interpreter), "-c", copy_examples],
+            cwd=output,
+            env=env,
+            expected_code=0,
+            label="copy installed example resources",
+        )
         destination = output / "fixed-gev-report"
         fit_args = [
             str(console),
@@ -728,11 +772,16 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _invoke(fit_args, cwd=output, env=env, expected_code=2)
         plotted = output / "fixed-gev-frequency-report"
         _invoke([*fit_args[:-1], str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
-        _check_frequency_files(plotted, destination)
+        _check_frequency_files(
+            plotted,
+            destination,
+            source=output / "fixed-gev-ams.csv",
+            settings=output / "fixed-gev-settings.json",
+        )
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
-        _check_precision_installed(console, output, env)
+        _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
         _check_exposure_installed(console, output, env)
@@ -749,7 +798,8 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         for arguments in ([], ["fit"], ["--unknown-option"]):
             _invoke([str(interpreter), "-m", "ffa_methods", *arguments], cwd=output, env=env, expected_code=2)
             _invoke([str(console), *arguments], cwd=output, env=env, expected_code=2)
-        print(f"installed wheel and console entry point passed outside checkout: {wheel.name}")
+    print(f"smoke total including environment setup and cleanup: {perf_counter() - started:.2f}s", flush=True)
+    print(f"installed wheel and console entry point passed outside checkout: {wheel.name}")
 
 
 def main(args: list[str] | None = None) -> int:

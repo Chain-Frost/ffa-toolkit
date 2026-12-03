@@ -1,5 +1,11 @@
 # WP06 — GP moving-endpoint tail accuracy (Refs #98, #5, #62)
 
+**Historical endpoint correction record.** Keep the demonstrated endpoint/tail defect and
+independent reference evidence. The earlier Decimal/rational implementation details below are
+not a requirement to extend bespoke precision machinery after #104; see the
+[current numerical policy](library-first-numerics.md) and #98 for the accepted correction and
+material accuracy requirements. GP certificate routes are separately withdrawn.
+
 ## Scope and numerical defect
 
 Main `163ca0604cb1473a5cda13c41b93cb4e52712ab4`. The current fixed-location
