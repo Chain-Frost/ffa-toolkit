@@ -43,9 +43,7 @@ def _check_pixel_coordinates(rows: list[dict[str, str]], svg: str) -> None:
         assert f'cx="{row["svg_x"]}" cy="{row["svg_y"]}"' in svg
 
 
-def _check_model_rows(
-    model: list[dict[str, str]], canonical: list[dict[str, object]], svg: str, kind: str
-) -> None:
+def _check_model_rows(model: list[dict[str, str]], canonical: list[dict[str, object]], svg: str, kind: str) -> None:
     meanings = {meaning.value for meaning in (*BAYESIAN_SERIES, POSTERIOR_LIMIT)}
     expected_indices = [i for i, row in enumerate(canonical, start=1) if row["meaning"] in meanings]
     assert sorted(int(row["result_row"]) for row in model) == expected_indices
@@ -125,7 +123,7 @@ def _check_regional_custody(doc: dict[str, object], settings: Path, ams: Path, h
     assert "Regional prior training-gauge disjointness and provenance are caller assertions" in html
 
 
-@pytest.fixture(params=["regional", "gev", "lp3"])
+@pytest.fixture(scope="module", params=["regional", "gev", "lp3"])
 def case(request: pytest.FixtureRequest) -> tuple[str, AnalysisResult, dict[str, object]]:
     kind = cast(str, request.param)
     ams, settings = _example(kind)
@@ -218,6 +216,20 @@ def test_issue63_refused_classified_plot_is_not_published(tmp_path: Path, kind: 
     assert not list(tmp_path.glob(".refused-*"))
 
 
+def test_scale_only_plot_refuses_missing_year(tmp_path: Path) -> None:
+    source, settings = _example("gev")
+    ams = tmp_path / "gap.csv"
+    ams.write_bytes(source.read_bytes().replace(b"2002,", b"2003,"))
+    plain, refused = tmp_path / "plain", tmp_path / "refused"
+    args = ["fit", "--ams", str(ams), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    with pytest.raises(SystemExit) as exc:
+        main([*args, str(refused), "--frequency-report"])
+    assert exc.value.code == 2
+    assert not refused.exists()
+    assert not list(tmp_path.glob(".refused-*"))
+
+
 def test_scale_only_plot_retains_signed_quantiles(tmp_path: Path) -> None:
     ams, example = _example("gev")
     config = cast(dict[str, object], json.loads(example.read_bytes()))
@@ -225,7 +237,8 @@ def test_scale_only_plot_retains_signed_quantiles(tmp_path: Path) -> None:
     settings = tmp_path / "settings.json"
     settings.write_text(json.dumps(config), encoding="utf-8")
     plotted = tmp_path / "signed"
-    assert main(["fit", "--ams", str(ams), "--settings", str(settings), "--output", str(plotted), "--frequency-report"]) == 0
+    args = ["fit", "--ams", str(ams), "--settings", str(settings), "--output", str(plotted)]
+    assert main([*args, "--frequency-report"]) == 0
     svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
     with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))

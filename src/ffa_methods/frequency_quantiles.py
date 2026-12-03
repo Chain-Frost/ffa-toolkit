@@ -208,6 +208,7 @@ def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, 
         if (
             settings.get("prior_mode") != "regional"
             or "regional_prior_source" not in settings
+            or result.provenance.input_sha256 is None
             or settings.get("source_sha256") != result.provenance.input_sha256
             or "fixed_log_sd" not in settings
             or settings["fixed_log_sd"] is not None

@@ -293,6 +293,39 @@ def _check_regional_installed(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_issue63_plot_content(plotted: Path, *, label: str, divergent: bool) -> None:
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    doc = json.loads((plotted / "results.json").read_bytes())
+    if (
+        label not in svg
+        or svg.strip() not in html
+        or "All plotted numerical precision states are unassessed" not in svg
+        or svg.count('data-interval="posterior_quantile"') != 2
+        or ("Undefined posterior means are omitted" in svg) != divergent
+    ):
+        msg = "installed Issue 63 plot labels or posterior limits differ"
+        raise RuntimeError(msg)
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != (14 if divergent else 15):
+        msg = "installed Issue 63 plot row count differs"
+        raise RuntimeError(msg)
+    for row in rows[3:]:
+        point = doc["results"][int(row["result_row"]) - 1]
+        if (
+            row["meaning"] != point["meaning"]
+            or float(row["discharge"]) != point["value"]
+            or float(row["F"]) != point["input_non_exceedance_probability"]
+            or float(row["AEP"]) != point["input_annual_exceedance_probability"]
+            or row["precision_state"] != point["precision_state"]
+            or f'data-result-row="{row["result_row"]}"' not in svg
+        ):
+            msg = "installed Issue 63 plotted quantile differs from its numerical row"
+            raise RuntimeError(msg)
+    print(f"smoke verified {plotted.name}: {len(rows)} coordinates, 2 posterior intervals, {label}", flush=True)
+
+
 def _check_regional_plot_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Exercise the separate exact regional example, retaining prior and source custody."""
     ams = output / "bayesian-regional-exact-ams.csv"
@@ -302,6 +335,7 @@ def _check_regional_plot_installed(console: Path, output: Path, env: dict[str, s
     _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
     _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
     _check_frequency_files(plotted, plain, source=ams, settings=settings)
+    _check_issue63_plot_content(plotted, label="supplied regional prior, estimated log SD", divergent=True)
 
 
 def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -568,6 +602,12 @@ def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]
         plotted = output / f"scale-only-{family}-plot"
         _invoke([*args[:-1], str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
         _check_frequency_files(plotted, target, source=ams, settings=settings)
+        label = (
+            "fixed location=3.0, fixed EVT xi=-0.2, estimated log-scale"
+            if family == "gev"
+            else "fixed log-flow mean=0.5, fixed log-flow skew=1.0, estimated log-scale"
+        )
+        _check_issue63_plot_content(plotted, label=label, divergent=family == "lp3")
 
 
 def _check_numerical_failure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
