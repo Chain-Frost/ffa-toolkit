@@ -158,3 +158,24 @@ native Flike. The installed exact-only smoke uses the outward-rounded
 six-SE AEP tolerance 0.014411. Actual source/installed qualification
 must be recorded from the candidate CI; the independently executed
 oracle does not establish production execution.
+
+## FFA3-F rebind staging
+
+The current main reference is `1d09ee1c74463064c0333fd5f21ebaa5035ee290`, including #104, #147 and #151.
+The free-location kernel now uses the accepted fixed GP standardized interface
+and retains the original log-location and log-scale for the exceptional lower
+support, negative-shape endpoint, and subnormal paths. Ordinary coordinates
+use float64 with a practical cancellation screen; no universal error bound is
+claimed. The fixed GP implementation is unchanged from the current main
+reference. The additional-family binding uses the current prepared likelihood
+interface. Original independent targets, draw counts and acceptance tolerances
+are unchanged; the comparator checks seed 87 in routine mode and both 51/87 in
+full qualification. New tests cover original-coordinate tails and subnormal
+and overflow decisions.
+
+This is a core-only staging commit on the existing PR branch, not a synchronized
+or qualified candidate. FFA3-A owns reconciliation of the old shared
+workflow/report/registry/package/smoke changes and the current main base.
+Windows CPython 3.11 checks, full applicable comparators, installed outputs,
+runtime measurements and independent exact-head review remain pending. Do not
+run historical platform CI or interpret the old science receipt as new acceptance.

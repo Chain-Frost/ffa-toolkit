@@ -19,7 +19,6 @@ from ffa_methods.importance_sampling import (
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.likelihood import log_likelihood
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.shape_posterior import (
@@ -99,7 +98,7 @@ class ClassifiedAdditionalPosterior(ClassifiedFamilySource):
         return FixedLocationGPKernel(GeneralizedPareto(self.fixed_location, values[0], self.fixed_shape))
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return log_likelihood(self.kernel(values), self.series).log_value
+        return self.prepared_likelihood.log_value(self.kernel(values))
 
     def target(self) -> ExplicitPosteriorTarget:
         return ExplicitPosteriorTarget(
