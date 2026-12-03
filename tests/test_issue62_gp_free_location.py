@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 from hashlib import sha256
 from itertools import pairwise
-from math import exp, expm1, fsum, inf, isclose, log, log1p, nextafter, pi, sqrt
+from math import exp, expm1, fsum, inf, isclose, log, log1p, nextafter, pi, sqrt, ulp
 from pathlib import Path
 from typing import cast
 
@@ -20,6 +20,7 @@ from ffa_methods.additional_posterior import (
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.frequency_reporting import render_frequency_files
@@ -270,6 +271,7 @@ def test_free_location_exact_report_and_classified_plot_refusal() -> None:
     root = Path(__file__).resolve().parents[1] / "docs" / "examples"
     settings = json.loads((root / "bayesian-gp-free-location-settings.json").read_text(encoding="utf-8"))
     settings["sampling"].update(draw_count=96, minimum_effective_size=2, maximum_single_weight=0.7)
+    settings["low_discharge_warning_threshold"] = 3.3
     exact = (root / "bayesian-fixed-shape-ams.csv").read_bytes()
     classified = (root / "bayesian-additional-ams.csv").read_bytes()
     for data, source_format in ((exact, "year_ams_csv"), (classified, "classified_systematic_csv")):
@@ -279,6 +281,12 @@ def test_free_location_exact_report_and_classified_plot_refusal() -> None:
         assert result.provenance.input_sha256 == sha256(data).hexdigest()
         assert result.provenance.settings_sha256 == sha256(encoded).hexdigest()
         assert result.provenance.method_version == "gp-positive-free-location-fixed-shape-posterior/1"
+        assert meta["low_discharge_warning_threshold"] == 3.3
+        assert meta["low_discharge_warning_threshold_source"] == "explicit"
+        warnings = [warning for warning in result.warnings if "exact annual observations below" in warning]
+        assert len(warnings) == 1
+        assert "2 exact annual observations below 3.3" in warnings[0]
+        assert "year 2000, year 2001." in warnings[0]
         report = report_document(result, settings=meta)
         rows = cast(list[dict[str, object]], report["results"])
         assert all(row["precision_state"] == "not_assessed" for row in rows)
@@ -311,13 +319,16 @@ def test_free_location_original_endpoint_coordinates() -> None:
 
     # exp(log(2)) rounds to 2. The original coordinate lies below 2,
     # so this is an interior point, not exact lower-endpoint equality.
-    lam = log(2.0)
+    lam = float.fromhex("0x1.62e42fefa39efp-1")
     lower = FreeLocationGPKernel(lam, 0.0, 0.0)
     with localcontext() as context:
         context.prec = 180
         delta = Decimal(2) - Decimal(lam).exp()
     assert lower.logsf(2.0) == -float(delta)
     assert lower.logpdf(nextafter(2.0, 0.0)) == -inf
+    exterior = FreeLocationGPKernel(nextafter(lam, inf), 0.0, 0.0)
+    assert exterior.logpdf(2.0) == -inf
+    assert exterior.sf(2.0) == 1.0
 
 
 def test_free_location_overflow_and_subnormal_coordinates() -> None:
@@ -331,3 +342,44 @@ def test_free_location_overflow_and_subnormal_coordinates() -> None:
         z = (Decimal(flow) - 1) / Decimal(700).exp()
     assert kernel.logsf(flow) == -float(z)
     assert kernel.cdf(flow) == float(z) > 0
+
+
+def test_free_location_endpoint_prepared_censor_likelihood() -> None:
+    lam = log(1.25)
+    eta = float.fromhex("0x1.d5240f0e0e078p-1")
+    xi = -0.2
+    upper = float.fromhex("0x1.b7fffffffffc0p+3")
+    lower = upper - 32 * ulp(upper)
+    exposure = ExposureKind.SYSTEMATIC
+    exact = AnnualObservation(year=2000, kind=ObservationKind.EXACT, exposure=exposure, value=upper)
+    annual = (
+        exact,
+        replace(exact, year=2001),
+        AnnualObservation(year=2002, kind=ObservationKind.LEFT_CENSORED, exposure=exposure, upper_bound=upper),
+        AnnualObservation(year=2003, kind=ObservationKind.RIGHT_CENSORED, exposure=exposure, lower_bound=lower),
+        AnnualObservation(
+            year=2004,
+            kind=ObservationKind.INTERVAL_CENSORED,
+            exposure=exposure,
+            lower_bound=lower,
+            upper_bound=upper,
+        ),
+    )
+    model = _free_model(xi)
+    model = replace(model, series=replace(model.series, annual=annual))
+    theta = (lam, eta)
+    with localcontext() as context:
+        context.prec = 180
+        m, scale, shape = Decimal(lam).exp(), Decimal(eta).exp(), Decimal(xi)
+        hi = -(1 + shape * (Decimal(upper) - m) / scale).ln() / shape
+        lo = -(1 + shape * (Decimal(lower) - m) / scale).ln() / shape
+        density = (1 + shape) * hi - Decimal(eta)
+        reference = (density, density, (1 - hi.exp()).ln(), lo, (lo.exp() - hi.exp()).ln())
+        total = float(sum(reference))
+    ledger = model.prepared_likelihood.evaluate(model.kernel(theta))
+    for term, expected in zip(ledger.terms, reference, strict=True):
+        assert isclose(term.log_value, float(expected), rel_tol=2e-13, abs_tol=0.0)
+    assert isclose(ledger.log_value, total, rel_tol=0, abs_tol=4e-13)
+    assert isclose(model.log_likelihood(theta), total, rel_tol=0, abs_tol=4e-13)
+    outside = replace(model, series=replace(model.series, annual=(replace(exact, value=14.0), *annual[1:])))
+    assert outside.log_likelihood(theta) == -inf

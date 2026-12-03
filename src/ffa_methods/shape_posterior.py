@@ -73,12 +73,8 @@ class BoundedShapePrior:
     _row_scales: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if self.coordinates not in (
-            GEV_LATENT,
-            LP3_LATENT,
-            GP_FIXED_LOCATION_LATENT,
-            GP_FREE_LOCATION_LATENT,
-        ) or not self.source.strip():
+        families = (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT, GP_FREE_LOCATION_LATENT)
+        if self.coordinates not in families or not self.source.strip():
             msg = "supply the ordered latent family coordinates and prior source"
             raise PosteriorBindingError(msg)
         dimension = len(self.coordinates)

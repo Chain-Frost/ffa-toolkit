@@ -222,6 +222,13 @@ Windows CPython 3.11 checks, full applicable comparators, installed outputs,
 runtime measurements and independent exact-head review remain pending. Do not
 run historical platform CI or interpret the old science receipt as new acceptance.
 
+The focused endpoint ledger uses a tied exact pair and left-, right- and
+interval-censored observations near the moving upper endpoint, with an
+independent defining-law reference evaluated from the stored source
+coordinates. The installed source-level report test also checks the explicit
+#151 advisory on the two retained tied observations for both input formats.
+These checks are added but not yet executed.
+
 ### Internal bounded-shape rebind
 
 The child retains its original separate GP model laws and reference integrals.
