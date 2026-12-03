@@ -29,6 +29,7 @@ from ffa_methods.contracts import (
     RunDiagnostic,
     RunProvenance,
 )
+from ffa_methods.discharge_advisory import apply_discharge_advisories, pop_warning_threshold
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh
 from ffa_methods.estimators.gev_lh_calibration import evaluate_candidate_h
@@ -136,8 +137,10 @@ def _settings_object(data: bytes) -> dict[str, object]:
 
 
 def load_fixed_gev_settings(data: bytes) -> FixedGEVSettings:
-    """Read JSON without accepting unknown switches, aliases or vendor defaults."""
-    return _fixed_gev_settings(_settings_object(data))
+    """Read mathematical settings, validating the optional report-only advisory threshold."""
+    values = _settings_object(data)
+    pop_warning_threshold(values)
+    return _fixed_gev_settings(values)
 
 
 def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
@@ -187,11 +190,6 @@ def _positive_exact_ams_records(data: bytes) -> tuple[GEVSupportObservation, ...
     return tuple(values)
 
 
-def _positive_exact_ams(data: bytes) -> tuple[float, ...]:
-    """Reuse the source-preserving admission boundary for ordinary-family values."""
-    return tuple(record.discharge for record in _positive_exact_ams_records(data))
-
-
 def _fit_diagnostics(fit: GEVLHFit, n: int, unit: str) -> tuple[RunDiagnostic, ...]:
     """Report actual fixed-H fit diagnostics; fourth ratio is NOT standardized z."""
     points = [RunDiagnostic(name="exact_annual_maxima_count", value=float(n), unit="count")]
@@ -231,12 +229,20 @@ def calculate_fixed_gev_from_files(ams_path: Path, settings_path: Path) -> tuple
     raw_ams = ams_path.read_bytes()
     raw_settings = settings_path.read_bytes()
     values = _settings_object(raw_settings)
+    warning_threshold = pop_warning_threshold(values)
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
-    return _calculate_fixed_gev(raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap)
+    return _calculate_fixed_gev(
+        raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap, warning_threshold=warning_threshold
+    )
 
 
 def _calculate_fixed_gev(
-    raw_ams: bytes, raw_settings: bytes, config: FixedGEVSettings, bootstrap: BootstrapSettings | None = None
+    raw_ams: bytes,
+    raw_settings: bytes,
+    config: FixedGEVSettings,
+    bootstrap: BootstrapSettings | None = None,
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     records = _positive_exact_ams_records(raw_ams)
     values = tuple(record.discharge for record in records)
@@ -252,7 +258,9 @@ def _calculate_fixed_gev(
             fitted.quantile,
             lambda record: fit_gev_lh(record, shift=config.lh_shift).quantile,
         )
-    return report, settings
+    return apply_discharge_advisories(
+        report, settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
+    )
 
 
 def _report_fixed_gev(
@@ -321,7 +329,12 @@ def _report_fixed_gev(
 
 
 def _calculate_selected_gev(
-    raw_ams: bytes, raw_settings: bytes, settings: dict[str, object], bootstrap: BootstrapSettings | None
+    raw_ams: bytes,
+    raw_settings: bytes,
+    settings: dict[str, object],
+    bootstrap: BootstrapSettings | None,
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     if (
         frozenset(settings) != (_FIELDS - {"lh_shift"}) | {"critical_z", "calibration_seed"}
@@ -436,7 +449,9 @@ def _calculate_selected_gev(
             report = _with_bootstrap(
                 report, report_settings, bootstrap, config.probabilities, len(records), candidate_fit.quantile, refit
             )
-    return report, report_settings
+    return apply_discharge_advisories(
+        report, report_settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
+    )
 
 
 _ORDINARY_FIELDS = _FIELDS - {"lh_shift"}
@@ -597,9 +612,15 @@ def _ordinary_report_settings(config: OrdinarySettings, moments: str) -> dict[st
 
 
 def _calculate_ordinary(
-    raw_ams: bytes, raw_settings: bytes, config: OrdinarySettings, bootstrap: BootstrapSettings | None = None
+    raw_ams: bytes,
+    raw_settings: bytes,
+    config: OrdinarySettings,
+    bootstrap: BootstrapSettings | None = None,
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
-    values = _positive_exact_ams(raw_ams)
+    records = _positive_exact_ams_records(raw_ams)
+    values = tuple(record.discharge for record in records)
     fit = _ordinary_fit(values, config)
     points = tuple(
         ResultPoint(
@@ -651,7 +672,9 @@ def _calculate_ordinary(
             fit.quantile,
             lambda record: _ordinary_fit(record, config).quantile,
         )
-    return result, settings
+    return apply_discharge_advisories(
+        result, settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
+    )
 
 
 def _bootstrap_settings(raw: object) -> BootstrapSettings:
@@ -747,11 +770,16 @@ def _with_bootstrap(
 def calculate_from_bytes(raw_ams: bytes, raw_settings: bytes) -> tuple[AnalysisResult, dict[str, object]]:
     """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
     values = _settings_object(raw_settings)
+    warning_threshold = pop_warning_threshold(values)
     if values.get("schema_version") in BAYESIAN_SCHEMAS:
-        return calculate_bayesian(raw_ams, raw_settings, values)
+        return calculate_bayesian(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
     if values.get("schema_version") == ORDINARY_SCHEMA:
-        return _calculate_ordinary(raw_ams, raw_settings, _ordinary_settings(values), bootstrap)
+        return _calculate_ordinary(
+            raw_ams, raw_settings, _ordinary_settings(values), bootstrap, warning_threshold=warning_threshold
+        )
     if values.get("schema_version") == SELECTED_SCHEMA:
-        return _calculate_selected_gev(raw_ams, raw_settings, values, bootstrap)
-    return _calculate_fixed_gev(raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap)
+        return _calculate_selected_gev(raw_ams, raw_settings, values, bootstrap, warning_threshold=warning_threshold)
+    return _calculate_fixed_gev(
+        raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap, warning_threshold=warning_threshold
+    )

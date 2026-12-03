@@ -5,6 +5,8 @@ from fractions import Fraction
 from math import exp, inf, isfinite, isnan, log, ulp
 from sys import float_info
 
+import numpy as np
+
 from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII
 from ffa_methods.lognormal_coordinates import log_ratio
 from ffa_methods.lognormal_posterior import PosteriorBindingError
@@ -144,7 +146,18 @@ class EstimatedScaleKernel:
         if not isfinite(z):
             return -inf
         jacobian = -log(discharge) if self._reference is not None else 0.0
-        return self._log_result(float(self._law.logpdf(z)) - self._eta + jacobian)
+        if isinstance(self.raw, GEV):
+            # SciPy's GEV log density can overflow in an intermediate exp
+            # for an extreme interior score. Check the final log result;
+            # do not turn an unresolved likelihood into exterior zero mass.
+            with np.errstate(over="ignore"):
+                value = float(self._law.logpdf(z))
+            if not isfinite(value):
+                msg = "unresolved interior GEV log density: nonfinite result; review location, scale and shape"
+                raise PosteriorBindingError(msg)
+        else:
+            value = float(self._law.logpdf(z))
+        return self._log_result(value - self._eta + jacobian)
 
     def logcdf(self, discharge: float) -> float:
         z = self._standardized(discharge)

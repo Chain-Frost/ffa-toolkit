@@ -164,10 +164,11 @@ def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) 
     )
     for name, estimator, extra in cases:
         settings_path = output / f"{name}-settings.json"
-        settings_bytes = json.dumps({**config, "estimator": estimator, **extra}).encode("utf-8")
+        advisory = {"low_discharge_warning_threshold": 10.0} if name == "gumbel" else {}
+        settings_bytes = json.dumps({**config, "estimator": estimator, **extra, **advisory}).encode("utf-8")
         settings_path.write_bytes(settings_bytes)
         plotted = output / f"{name}-frequency-report"
-        _invoke(
+        completed = _invoke(
             [
                 str(console),
                 "fit",
@@ -186,6 +187,16 @@ def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) 
         expected, quantiles = _ordinary_reference(estimator, extra, probabilities)
         _check_ordinary_result(plotted, settings_bytes, ams_bytes, expected, quantiles, probabilities)
         _require_frequency_files(plotted)
+        if name == "gumbel":
+            doc = json.loads((plotted / "results.json").read_text(encoding="utf-8"))
+            warnings = [warning for warning in doc["warnings"] if warning.startswith("Low-discharge advisory:")]
+            if (
+                len(warnings) != 2
+                or completed.stderr.count("Low-discharge advisory:") != 2
+                or doc["settings"]["low_discharge_warning_threshold"] != 10.0
+            ):
+                msg = "installed low-discharge advisories missing from console or report"
+                raise RuntimeError(msg)
 
 
 def _require_frequency_files(plotted: Path) -> None:
@@ -468,6 +479,38 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
             ):
                 msg = "installed fixed-shape plot row differs from the numerical report"
                 raise RuntimeError(msg)
+
+
+def _check_numerical_failure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """The adverse GEV evaluation must report the application error, not a raw SciPy warning."""
+    config = json.loads((output / "bayesian-fixed-shape-gev-estimated.json").read_bytes())
+    config["fixed_shape"] = 0.0
+    config["proposal"]["start"] = [1000.0, 0.0]
+    settings = output / "adverse-gev-settings.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    destination = output / "adverse-gev-refused"
+    completed = _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(output / "bayesian-fixed-shape-ams.csv"),
+            "--settings",
+            str(settings),
+            "--output",
+            str(destination),
+        ],
+        cwd=output,
+        env=env,
+        expected_code=2,
+    )
+    if (
+        destination.exists()
+        or "unresolved interior GEV log density" not in completed.stderr
+        or "RuntimeWarning" in completed.stderr
+    ):
+        msg = f"installed GEV numerical refusal was not a clean diagnostic: {completed.stderr}"
+        raise RuntimeError(msg)
 
 
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -784,6 +827,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
+        _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_selected_h_installed(

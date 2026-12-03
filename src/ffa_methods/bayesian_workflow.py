@@ -35,6 +35,7 @@ from ffa_methods.contracts import (
     RunDiagnostic,
     RunProvenance,
 )
+from ffa_methods.discharge_advisory import apply_discharge_advisories, exact_annual_discharges
 from ffa_methods.exposure_inputs import (
     EXPOSURE_ESTIMATOR,
     EXPOSURE_SETTINGS_SCHEMA,
@@ -493,24 +494,32 @@ def _replay_settings(particles: ImportanceParticles, *, source_file: str = "sour
 
 
 def calculate_bayesian(
-    raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
+    raw_ams: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
     if values.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
-        return _calculate_exposure(raw_ams, raw_settings, values)
+        return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == SHARED_RATING_SCHEMA:
-        return _calculate_shared_rating(raw_ams, raw_settings, values)
+        return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == SHAPE_SCHEMA:
-        return _calculate_shape(raw_ams, raw_settings, values)
+        return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == ADDITIONAL_SCHEMA:
-        return _calculate_additional(raw_ams, raw_settings, values)
+        return _calculate_additional(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == FIXED_SHAPE_SCHEMA:
-        return _calculate_fixed_shape(raw_ams, raw_settings, values)
-    return _calculate_lognormal(raw_ams, raw_settings, values)
+        return _calculate_fixed_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
+    return _calculate_lognormal(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
 
 
 def _calculate_lognormal(
-    raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
+    raw_ams: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     v = _object(values, _FIELDS, name="Bayesian settings")
     if v["schema_version"] != BAYESIAN_SCHEMA or v["estimator"] != "lognormal_bayesian":
@@ -644,7 +653,12 @@ def _calculate_lognormal(
     if audit is not None and audit_settings is not None:
         settings["precision_scheduled_draws_including_report"] = audit.plan.total_draws + sampling.draw_count
         settings["precision_report_scalar_reservation"] = audit_settings.report_scalar_reservation
-    return result, settings
+    return apply_discharge_advisories(
+        result,
+        settings,
+        exact_annual_discharges(model.series.annual),
+        threshold=warning_threshold,
+    )
 
 
 def _shape_prior(raw: object) -> BoundedShapePrior:
@@ -700,7 +714,11 @@ def _shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
 
 
 def _calculate_shape(
-    data: bytes, raw_settings: bytes, values: dict[str, object]
+    data: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     v = _object(values, _FIELDS - {"fixed_log_sd"}, name="bounded shape settings")
     model = _shape_model(data, v)
@@ -776,7 +794,12 @@ def _calculate_shape(
         "precision_status": "not_assessed",
         **_replay_settings(run.particles),
     }
-    return replace(result, diagnostics=diag), settings
+    return apply_discharge_advisories(
+        replace(result, diagnostics=diag),
+        settings,
+        exact_annual_discharges(model.series.annual),
+        threshold=warning_threshold,
+    )
 
 
 def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditionalPosterior:
@@ -842,7 +865,11 @@ def _additional_probabilities(
 
 
 def _calculate_additional(
-    data: bytes, raw_settings: bytes, values: dict[str, object]
+    data: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_location", "fixed_shape"}
     v = _object(values, fields, name="Gumbel/GP Bayesian settings")
@@ -910,7 +937,12 @@ def _calculate_additional(
         "precision_status": "not_assessed",
         **_replay_settings(run.particles),
     }
-    return replace(result, diagnostics=diag), settings
+    return apply_discharge_advisories(
+        replace(result, diagnostics=diag),
+        settings,
+        exact_annual_discharges(model.series.annual),
+        threshold=warning_threshold,
+    )
 
 
 def _fixed_shape_model(
@@ -971,7 +1003,11 @@ def _fixed_shape_model(
 
 
 def _calculate_fixed_shape(
-    data: bytes, raw_settings: bytes, values: dict[str, object]
+    data: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_log_scale", "fixed_shape"}
     v = _object(values, fields, name="fixed-shape Bayesian settings")
@@ -1079,7 +1115,12 @@ def _calculate_fixed_shape(
         "precision_status": "not_assessed",
         **_replay_settings(run.particles),
     }
-    return replace(result, diagnostics=diagnostics), settings
+    return apply_discharge_advisories(
+        replace(result, diagnostics=diagnostics),
+        settings,
+        exact_annual_discharges(model.series.annual),
+        threshold=warning_threshold,
+    )
 
 
 def _exposure_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
@@ -1100,7 +1141,11 @@ def _exposure_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNor
 
 
 def _calculate_exposure(
-    raw_source: bytes, raw_settings: bytes, values: dict[str, object]
+    raw_source: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     v = _object(
         values,
@@ -1204,12 +1249,11 @@ def _calculate_exposure(
         "precision_status": "not_assessed",
         **_replay_settings(run.particles, source_file="source-exposure.json"),
     }
-    return (
-        replace(
-            result,
-            diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count),
-        ),
+    return apply_discharge_advisories(
+        replace(result, diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count)),
         settings,
+        exact_annual_discharges(row.annual() for row in source.observations),
+        threshold=warning_threshold,
     )
 
 
@@ -1283,7 +1327,11 @@ def _rating_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNorma
 
 
 def _calculate_shared_rating(
-    data: bytes, raw_settings: bytes, values: dict[str, object]
+    data: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     v = _object(values, _FIELDS | {"source_sha256", "rating"}, name="shared rating Bayesian settings")
     model = _rating_model(data, v)
@@ -1348,4 +1396,9 @@ def _calculate_shared_rating(
         "precision_status": "not_assessed",
         **_replay_settings(run.particles),
     }
-    return replace(result, diagnostics=diagnostics), settings
+    return apply_discharge_advisories(
+        replace(result, diagnostics=diagnostics),
+        settings,
+        exact_annual_discharges(annual.series.annual),
+        threshold=warning_threshold,
+    )

@@ -1,3 +1,37 @@
+## Practical low-discharge advisories (issue #150)
+
+All installed `ffa fit` settings schemas accept the optional numeric key
+`low_discharge_warning_threshold`, in the declared discharge units.
+The default physical threshold is **0.001 m3/s (1 L/s)**. Recognized
+units are m3/s (including m³/s and m^3/s), cumec(s), L/s, ft3/s
+(including ft³/s and ft^3/s), cfs, and ML/d or ML/day. Unrecognized
+units are not assumed to be SI; supply a positive finite threshold
+explicitly in the declared unit to enable the advisory.
+
+After a fit, one advisory summarizes positive exact observed peaks
+below the threshold (including known historical peaks where admitted),
+and another summarizes positive calculated discharge result rows below
+it. Each gives a count, minimum and affected years or result-row
+identities (first eight, with remaining count). Values equal to the
+threshold do not trigger it. The warnings appear on standard error and
+in the analysis report; the effective threshold and its origin are
+recorded in report settings. The original settings bytes and hashes
+remain the source of replay.
+
+This is a practical measurement-resolution review flag, not a gauge
+accuracy certificate, statistical PILF screen, exclusion, adopted
+censor threshold or new zero-flow model. Observations, censor
+classifications, likelihood, fitted parameters and result values are
+not changed. Censor bounds/counts, missing and excluded records,
+probabilities, log-flow moments and internal Monte Carlo particles
+are not treated as small observed or calculated discharges.
+Existing zero/negative-flow admission and warning rules remain in force.
+
+An unresolved interior numerical likelihood still fails explicitly.
+The checked GEV log-density operation handles SciPy intermediate
+exponential overflow locally and validates the final log result.
+No general warning suppression or arbitrary-precision recovery is used.
+
 # Explicit lognormal Bayesian file-to-report workflow
 
 **Library-first repair (2 December 2026, merged [#104](https://github.com/Chain-Frost/ffa-toolkit/pull/104)):** `fixed_budget_reference/1` and its eight routes are withdrawn from the CLI. The ordinary fits remain supported; `fixed_budget` retains the known-scale exact-record conjugate audit only. The formerly admitted reflected-record audit is now explicitly indeterminate with no audit streams attempted. Use explicit `not_assessed` for ordinary censored or estimated-scale fits. No fit or estimand is changed. Historical route descriptions and the former precision example below are retained for traceability only; do not run them as current settings. Choose an explicit supported mode; no silent migration or certificate claim. See [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5).

@@ -22,6 +22,7 @@ from typing import TypeAlias, cast
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
+    MODELLED_DISCHARGE_MEANINGS,
     AnalysisResult,
     ParameterSummary,
     ProbabilityKind,
@@ -45,18 +46,6 @@ ReportScalar: TypeAlias = str | int | float | bool | None
 
 SCHEMA_VERSION = "ffa-analysis-report/1"
 OUTPUT_FILENAMES = ("results.json", "results.csv", "report.txt")
-
-MODELLED_DISCHARGE_MEANINGS: frozenset[ResultMeaning] = frozenset(
-    {
-        ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS,
-        ResultMeaning.DETERMINISTIC_FITTED_QUANTILE,
-        ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT,
-        ResultMeaning.POSTERIOR_MEAN_QUANTILE,
-        ResultMeaning.POSTERIOR_MEDIAN_QUANTILE,
-        ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE,
-        ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
-    }
-)
 
 RESULT_MEANINGS: dict[ResultMeaning, str] = {
     ResultMeaning.DETERMINISTIC_FITTED_QUANTILE: ("Quantile of the reported GEV L/LH point estimate."),

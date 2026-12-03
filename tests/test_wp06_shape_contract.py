@@ -122,6 +122,7 @@ def test_installed_shape_report_contract(family: PosteriorFamily) -> None:
     raw = (root / "bayesian-shape-ams.csv").read_bytes()
     settings["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
     settings["outputs"]["non_exceedance_probabilities"] = [0.99]
+    settings["low_discharge_warning_threshold"] = 3.0
     if family == PosteriorFamily.GEV:
         settings.update(estimator="gev_bayesian", reference_discharge=None)
         settings["prior"].update(means=[3, 0, 0], coordinates=list(GEV_LATENT), shape_bounds=[-0.35, 0.35])
@@ -130,6 +131,11 @@ def test_installed_shape_report_contract(family: PosteriorFamily) -> None:
     doc = report_document(result, settings=meta)
     assert result.provenance.settings_sha256 == sha256(encoded).hexdigest()
     assert result.provenance.input_sha256 == sha256(raw).hexdigest()
+    assert meta["low_discharge_warning_threshold"] == 3.0
+    observed = [warning for warning in result.warnings if "exact annual observations below" in warning]
+    assert len(observed) == 1
+    assert "2 exact annual observations below 3" in observed[0]
+    assert "year 2000, year 2006." in observed[0]
     rows = cast(list[dict[str, object]], doc["results"])
     assert all(row["precision_state"] == "not_assessed" for row in rows)
     meanings = {row["meaning"] for row in rows}

@@ -208,7 +208,7 @@ def independent_importance_sample(
             log_likelihood = target.log_likelihood(theta)
             log_prior = target.log_prior(theta)
         except (ArithmeticError, ValueError, OverflowError) as exc:
-            msg = f"importance draw {index} density evaluation failed"
+            msg = f"importance draw {index} density evaluation failed: {exc}"
             raise SamplingError(msg) from exc
         if any(v != v or v == float("inf") for v in (log_likelihood, log_prior)):
             msg = f"importance draw {index} has invalid target log density"
