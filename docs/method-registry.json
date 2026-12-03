@@ -406,7 +406,8 @@
         "Fixed-shape GEV and LP3 estimated log-scale: joint supplied Gaussian, six independent 2D references for evidence, means, covariance and expected AEP, moving support, tied years and unit/reference transforms",
         "Bounded estimated-shape GEV and LP3 with correlated scaled-logit prior, physical density Jacobian, 36 independent 3D posterior comparisons, CLI and clean installed-wheel evidence",
         "Gumbel and fixed-location/fixed-shape GP annual-maximum posterior bindings, explicit schema, direct one- and two-dimensional quadrature reference tests and installed-wheel example checks",
-        "Candidate positive free-location/fixed-shape GP annual maxima (PR #92, Refs #62): supplied joint Gaussian in log-location/log-scale, original-coordinate moving-support treatment, independent two-dimensional posterior and inverse references, installed estimator and exact-only report example. Historical scientific-law/reference acceptance and CI retained; current-kernel Windows qualification pending (work/issue-62-gp-free-parameters.md)"
+        "Candidate positive free-location/fixed-shape GP annual maxima (PR #92, Refs #62): supplied joint Gaussian in log-location/log-scale, original-coordinate moving-support treatment, independent two-dimensional posterior and inverse references, installed estimator and exact-only report example. Historical scientific-law/reference acceptance and CI retained; current-kernel Windows qualification pending (work/issue-62-gp-free-parameters.md)",
+        "Separate internal GP annual-maxima candidates (PR #102, Refs #62): fixed location with estimated log-scale and bounded physical EVT shape, and jointly estimated positive location, scale and bounded physical shape. Supplied full-rank correlated logit-Normal prior, transformed density/Jacobian, predictive moment classification and independent scalar and inverse-output references. Historical scientific-law/reference acceptance and CI retained; current-kernel Windows qualification pending. No installed estimated-shape CLI/report or output-specific precision admission (work/issue-62-gp-free-parameters.md)"
       ],
       "evidence_gaps": [
         "Independent local curvature, explicit full covariance scaling, Normal importance draws, explicit lognormal binding and a bounded known-scale exact-record precision audit are composed in the installed issue #6 lognormal CLI workflow. Practical output-specific accuracy, remaining model/exposure bindings and native comparison remain separate outstanding work.",
@@ -460,7 +461,8 @@
       "qualification_status": "not_started",
       "evidence_gaps": [
         "Weighted estimands use an explicitly defined empirical interpolation; FLIKE reporting rules and the zero-threshold log10 calculation require native evidence.",
-        "Practical float64 generalized inverse and discrete steps require independent validation; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified."
+        "Practical float64 generalized inverse and discrete steps require independent validation; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified.",
+        "GP candidates (Refs #62): #92 uses exponentiated posterior log-location/log-scale means for plug-in quantiles and exact-only plots; #102 retains physical-shape posterior means and separate internal fixed/joint bounded models. Current-kernel Windows acceptance and native qualification remain separate; estimated-shape GP CLI/report and quantity-specific precision are not admitted."
       ]
     },
     {
