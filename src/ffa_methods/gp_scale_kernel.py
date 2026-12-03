@@ -240,7 +240,11 @@ class FreeLocationGPKernel(FixedLocationGPKernel):
     @cached_property
     def _location_bounds(self) -> Bounds:
         bounds = _transform_bounds(self._log_location, logarithm=False)
-        low, high = map(float, bounds)
+        try:
+            low, high = map(float, bounds)
+        except OverflowError as exc:
+            msg = "GP location transform is numerically unresolved"
+            raise PosteriorBindingError(msg) from exc
         if low != high or not isfinite(low) or low < float_info.min:
             msg = "GP location transform is numerically unresolved"
             raise PosteriorBindingError(msg)
