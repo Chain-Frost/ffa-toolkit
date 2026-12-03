@@ -405,10 +405,9 @@ def _check_additional_installed(console: Path, output: Path, env: dict[str, str]
         plot_args = [str(console), "fit", "--ams", str(exact), "--settings", str(exact_settings), "--output"]
         _invoke([*plot_args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
         _require_frequency_files(plotted)
-        if (
-            (plotted / "source-ams.csv").read_bytes() != exact.read_bytes()
-            or (plotted / "source-settings.json").read_bytes() != exact_settings.read_bytes()
-        ):
+        if (plotted / "source-ams.csv").read_bytes() != exact.read_bytes() or (
+            plotted / "source-settings.json"
+        ).read_bytes() != exact_settings.read_bytes():
             msg = "additional-family plotting changed source snapshots"
             raise RuntimeError(msg)
 
