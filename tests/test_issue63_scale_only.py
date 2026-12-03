@@ -11,6 +11,7 @@ import pytest
 from ffa_methods.bayesian_workflow import _fixed_shape_model  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.family_posterior import ClassifiedFixedLocationPosterior
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 
@@ -48,6 +49,7 @@ def test_scale_only_posterior(
     config["fixed_shape"] = shape
     if mixed:
         config["source_format"] = "classified_systematic_csv"
+        config["low_discharge_warning_threshold"] = 4.0
     data = MIXED if mixed else EXACT
     settings = json.dumps(config).encode()
     result, report = calculate_from_bytes(data, settings)
@@ -69,6 +71,17 @@ def test_scale_only_posterior(
     assert isclose(quantile.value, predictive, abs_tol=0.25 if family == "gev" else 0.65, rel_tol=0)
     assert result.undefined_quantile_means_at == ((0.9,) if family == "lp3" else ())
     assert result.precision_audit is None
+    observed = [w for w in result.warnings if w.startswith(WARNING_PREFIX) and "exact annual observations" in w]
+    if mixed:
+        assert report["low_discharge_warning_threshold"] == 4.0
+        assert report["low_discharge_warning_threshold_source"] == "explicit"
+        assert len(observed) == 1
+        assert "3 exact annual observations" in observed[0]
+        assert "year 2000, year 2001, year 2002." in observed[0]
+    else:
+        assert report["low_discharge_warning_threshold"] == 0.001
+        assert report["low_discharge_warning_threshold_source"] == "default_0.001_m3_s"
+        assert not observed
 
 
 @pytest.mark.parametrize(
@@ -132,11 +145,29 @@ def test_scale_only_density_reference_and_units(family: str) -> None:
         ({"fixed_location": None}, "finite number"),
         ({"fixed_log_scale": 0}, "requires estimated log-scale"),
         ({"reference_discharge": 1}, "no log reference"),
+        ({"fixed_shape": -1.0}, "EVT xi > -1"),
+        ({"schema_version": "ffa-fixed-shape-bayesian/1"}, "keys must match"),
         ({"precision": {"mode": "audit"}}, "not_assessed"),
     ],
 )
 def test_scale_only_settings_refuse(changes: dict[str, object], match: str) -> None:
     config = _config("gev")
     config.update(changes)
+    with pytest.raises(ValueError, match=match):
+        calculate_from_bytes(EXACT, json.dumps(config).encode())
+
+
+@pytest.mark.parametrize(
+    ("prior_changes", "match"),
+    [
+        ({"coordinates": ["gev.location"]}, "exact ordered free gev coordinates"),
+        ({"covariance": [[0.0]]}, "positive definite"),
+        ({"covariance": [[-0.1]]}, "positive definite"),
+    ],
+)
+def test_scale_only_prior_refuses_wrong_coordinate_or_covariance(prior_changes: dict[str, object], match: str) -> None:
+    config = _config("gev")
+    prior = cast(dict[str, object], config["prior"])
+    prior.update(prior_changes)
     with pytest.raises(ValueError, match=match):
         calculate_from_bytes(EXACT, json.dumps(config).encode())

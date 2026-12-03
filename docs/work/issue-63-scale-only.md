@@ -78,7 +78,15 @@ kernel and shared Gaussian geometry. The eight frozen reference cases,
 example bytes and predeclared numerical tolerances are unchanged. Additional
 cheap support checks cover both signs of GEV shape and LP3 skew, structural
 exterior zero density, the one-coordinate contract and divergent-moment
-classification. Shared workflow/report/packaging and Windows CPython 3.11
+classification. Shared workflow/report/packaging and CPython 3.11
 qualification remain to be completed on the coordinated tree. The historical
 scientific acceptance remains bounded; the full historical Windows smoke
 was stopped, not passed. No native equivalence or new family admission.
+The existing eight regression fits now additionally exercise the default
+physical advisory threshold on exact records and an explicit override on mixed
+records, counting only the three measured exact years. Their independent
+numerical targets and tolerances are unchanged. Wrong prior coordinates,
+nonpositive variance, inadmissible GEV shape and legacy schema substitution
+are explicitly refused. The owner policy of 3 December 2026 permits any
+supported CPython 3.11 qualification environment; the required combined hosted
+gate remains Windows.
