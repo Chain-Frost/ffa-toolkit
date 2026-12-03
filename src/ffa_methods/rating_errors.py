@@ -10,7 +10,13 @@ from itertools import pairwise
 from math import exp, fsum, isclose, isfinite, log
 
 from ffa_methods.contracts import DistributionKernel, ObservationSeries
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, exposure_intervals, log_likelihood
+from ffa_methods.likelihood import (
+    HistoricalPeriod,
+    LikelihoodEvidenceError,
+    PreparedLikelihood,
+    exposure_intervals,
+    prepare_likelihood,
+)
 
 
 class RatingEvidenceError(ValueError):
@@ -149,22 +155,41 @@ def validate_shared_rating_evidence(
     return identifiers
 
 
-def _scenario_log_component(
-    kernel: DistributionKernel,
-    epochs: tuple[RatingEpoch, ...],
-    identifiers: tuple[str, ...],
-    scenario: JointRatingScenario,
-) -> float:
-    offsets = _scenario_offsets(identifiers, scenario)
-    conditional_log = fsum(
-        log_likelihood(
-            LogMultiplicativeKernel(kernel, offsets[epoch.identifier]),
-            epoch.series,
-            historical_periods=epoch.historical_periods,
-        ).log_value
-        for epoch in epochs
+@dataclass(frozen=True, slots=True)
+class PreparedSharedRatingLikelihood:
+    """Prepared disjoint epoch terms and complete weighted scenario vectors."""
+
+    _epochs: tuple[PreparedLikelihood, ...]
+    _scenarios: tuple[tuple[float, tuple[float, ...]], ...]
+
+    def log_value(self, kernel: DistributionKernel) -> float:
+        components = tuple(
+            log_weight
+            + fsum(
+                epoch.log_value(LogMultiplicativeKernel(kernel, offset))
+                for epoch, offset in zip(self._epochs, offsets, strict=True)
+            )
+            for log_weight, offsets in self._scenarios
+        )
+        largest = max(components)
+        if largest == float("-inf"):
+            return largest
+        return largest + log(fsum(exp(value - largest) for value in components))
+
+
+def prepare_shared_rating_likelihood(
+    epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]
+) -> PreparedSharedRatingLikelihood:
+    """Validate the fixed evidence and prepare its terms once, before parameter draws."""
+    identifiers = validate_shared_rating_evidence(epochs, scenarios)
+    prepared_epochs = tuple(
+        prepare_likelihood(epoch.series, historical_periods=epoch.historical_periods) for epoch in epochs
     )
-    return log(scenario.weight) + conditional_log
+    prepared_scenarios: list[tuple[float, tuple[float, ...]]] = []
+    for scenario in scenarios:
+        offsets = _scenario_offsets(identifiers, scenario)
+        prepared_scenarios.append((log(scenario.weight), tuple(offsets[identifier] for identifier in identifiers)))
+    return PreparedSharedRatingLikelihood(prepared_epochs, tuple(prepared_scenarios))
 
 
 def marginal_shared_rating_log_likelihood(
@@ -173,13 +198,4 @@ def marginal_shared_rating_log_likelihood(
     scenarios: tuple[JointRatingScenario, ...],
 ) -> float:
     """Integrate joint shared errors, without inventing a legacy rating-error law."""
-    if not epochs or not scenarios:
-        msg = "rating integration requires epochs and explicit joint scenarios"
-        raise RatingEvidenceError(msg)
-    identifiers = _validate_epoch_exposure(epochs)
-    _validate_scenario_weights(scenarios)
-    components = tuple(_scenario_log_component(kernel, epochs, identifiers, scenario) for scenario in scenarios)
-    largest = max(components)
-    if largest == float("-inf"):
-        return largest
-    return largest + log(fsum(exp(value - largest) for value in components))
+    return prepare_shared_rating_likelihood(epochs, scenarios).log_value(kernel)

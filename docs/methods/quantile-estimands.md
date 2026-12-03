@@ -23,6 +23,54 @@ Moments of `log10(q_p)` are **not** the natural-log LP3 parameter coordinates. A
 
 ## Required inputs, status and diagnostics
 
+The empirical posterior quantile selects the first ordered value whose cumulative positive
+weight reaches the requested fraction of the total. NumPy sorts the values and accumulates the
+weights once for the requested levels. If the cumulative comparison is close enough to a step
+that floating-point rounding could select a different observation, the comparison is resolved
+using the original binary64 masses. At probabilities zero and one, the extreme value with
+positive mass is selected; ties and infinite return periods retain their meaning. This is the
+same empirical generalized inverse, not interpolated quantiles or an asserted native rule.
+
+Posterior raw-quantile, source-parameter and log10 means are NumPy weighted reductions of the
+supplied normalized weights, without a second normalization. Population covariance is the Gram
+matrix of the square-root weighted centered draw matrix, not an unbiased sample estimate.
+SciPy's Euclidean norm evaluates the centered SD without squaring tiny residuals first;
+correlation uses normalized centered columns and is undefined for zero SD. Zero-weight draws
+are excluded from covariance. Raw and log-quantile moment-existence decisions are unchanged.
+
+Direct expected F and AEP use the component CDF and SF separately. The common weighted
+expectation uses a fixed binary scaling for integrands bounded in magnitude by one,
+reducing premature product underflow; general finite values use NumPy dot products.
+Retained fixed-budget audit replay uses the same weighted reduction and the same reported
+log10 integrands and centered SD for representable discharge outputs; independent analytic
+references and refusal gates remain. A standalone log-only audit retains its affine log
+integrand when raw discharge is unrepresentable; that cannot certify an absent raw report. These are ordinary float64 reductions, not exact-product or correctly
+rounded reference calculations. A positive quantity below float64 resolution may still round
+to zero; cancellation and highly mixed extreme scales have no universal accuracy guarantee.
+An infinite reciprocal of a rounded zero AEP does not establish structural support zero.
+
+The predictive inverse uses SciPy's Brent root solver on the selected mixture tail. Component
+quantiles provide the bracket, with bounded widening for PPF roundoff, including an absolute
+step floor of 1e-12 discharge units to escape near-zero rounding plateaus. The reached side is
+retained at jumps and plateaus, including the zero atom; widely separated positive brackets are
+solved in log-discharge. The engineering tolerance is relative discharge resolution (1e-12
+in ordinary discharge space; 1e-12 absolute in log-discharge with the library relative floor),
+not a guarantee of the first adjacent binary64. Tight positive brackets are normalized to a unit
+interval before the same Brent solve. The bounded-shape GEV and LP3 direct-SF regressions now
+check independently summed survival accuracy and crossing on both sides at 2e-11 relative
+resolution, including 0.1% AEP and the original nextafter(1, 0) non-exceedance case. Unresolved
+finite brackets or failed solver
+convergence are explicit errors. Direct expected probabilities and the predictive predicate use
+the same reduction; failed components are not dropped.
+
+The historical exact subnormal experiments and qualification are retained in
+[issue #120](https://github.com/Chain-Frost/ffa-toolkit/issues/120) and actual source PRs #122/#127.
+This simplification follows the library-first numerical policy in #5. Independent references,
+ordinary accepted tolerances, support, atom and moment-existence tests remain required.
+The historical exact sampler MCSE fallback has been withdrawn; the existing scaled Euclidean
+norm and its meaningful small-scale diagnostic regression are retained. No new certificate or
+native reporting claim is made.
+
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 
 The current CLI cannot fit source files; formatter output is always explicitly **not legacy-qualified** even when supplied provenance calls a case “qualified”. The RMC ModeCurve comparison-side interpretation does not establish historical Flike target estimands. Historical/censored plots require actual exposure and ARR §2.6.2, not re-ranking only uncensored years.

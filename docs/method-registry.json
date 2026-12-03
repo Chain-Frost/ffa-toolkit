@@ -23,7 +23,7 @@
   "reference_register": "references.md",
   "implementation_status": "not_implemented",
   "qualification_status": "not_started",
-  "status_applies_to": "Global not_implemented denotes the incomplete full programme, not absence of calculation. The CLI supports explicit-settings fixed-H GEV and ordinary L-moment fitting; explicit lognormal Bayesian orchestration is the bounded issue #6 implementation under review. Per-method entries distinguish implemented kernels, estimators, likelihood/prior/rating/low-flow/sampling components and reporting from outstanding workflows. No method is native-qualified.",
+  "status_applies_to": "Global not_implemented denotes the incomplete full programme, not absence of calculation. The CLI supports the bounded installed workflows in initial-delivery-matrix.md, including deterministic L/LH-moment fits, selected-H/bootstrap and explicit-prior Bayesian family, classified-exposure and shared-rating fits. Per-method status distinguishes implemented independent mathematics and reporting from remaining workflows and native qualification. Live integration and acceptance are tracked in issue #1. No method is native-qualified.",
   "progress_tracker": "https://github.com/Chain-Frost/ffa-toolkit/issues",
   "work_package_issues": {},
   "schema_change_notes": [
@@ -90,7 +90,7 @@
         "Density Jacobian",
         "Legacy coordinate mapping"
       ],
-      "validation_status": "Independent mathematical tests and Python 3.14 CI evidence tracked in PR #15; no native Flike qualification",
+      "validation_status": "Independent mathematical tests from PR #15 and retained material lognormal coordinate, subnormal discharge, direct-tail, likelihood and adjacent-inverse evidence in issue #96. Library-first float64 simplification accepted in #104; native Flike qualification remains open.",
       "evidence_gaps": [
         "Full FLIKE 5.0.306.0 parameter mapping and matched reference cases unavailable"
       ]
@@ -269,7 +269,9 @@
         "Partial internal mathematical implementation in src/ffa_methods/likelihood.py; synthetic and pinned Normal interval tests in tests/test_likelihood.py",
         "Exact/censored rows, specified count-only historical groups with multiplicity and year-labelled measured exceedances; exposure-overlap checks",
         "Numerical interval fallback requires demonstrated convergence; not evidence of Flike 5.0.306.0 target semantics",
-        "Explicit typed disjoint systematic, counted and historical fixed-log-SD lognormal binding (#56: Ubuntu 3.11 quality and code review passed; separate bounded scientific disposition and focused Windows 3.14 checks clear). Candidate installed byte-pinned source/settings, decimal/member identity and independent ten-year reference in work/installed-classified-exposure.md; combined-tree qualification pending."
+        "Explicit typed disjoint systematic, counted and historical fixed-log-SD lognormal binding (#56 bounded independent science and historical Ubuntu 3.11/Windows 3.14 receipts; #64 installed source and settings evidence; bounded integration through #70). See work/installed-classified-exposure.md for exact membership, custody and independent ten-year reference.",
+        "FFA2-B (#147): classify and prepare fixed evidence, counts and constants once at binding; reuse the same terms for scalar evaluation and explicit reporting ledger. Isolated Windows comparisons on 1,408 workload/vector combinations and ten term-ledger cases showed zero difference; 176 paired/repeated installed fits had identical report bytes. Bounded-shape hookup in #148; see work/issue5-prepared-likelihood.md and the combined acceptance record in issue #1. Rating marginalization and interval quadrature are unchanged by this cleanup.",
+        "Assignment K / #89 adds estimated log-SD with an explicit correlated Gaussian prior/proposal, independently checked two-dimensional mixed-exposure normalizer/moments, and preserved prepared likelihood. Original implementation and sources qualified; current combined-tree acceptance pending."
       ],
       "evidence_gaps": [
         "No verified file3.10 classification, actual target censor/threshold rule or matched native Flike likelihood run",
@@ -322,8 +324,9 @@
       "qualification_status": "not_started",
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
-        "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py",
-        "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests"
+        "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py; shared float64 scaled SciPy covariance factorization with explicit symmetry and conditioning admission (#97/#121)",
+        "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests",
+        "Issue #63 candidate ffa-regional-lognormal-bayesian/1: caller-supplied disjoint training-gauge bivariate Gaussian prior, explicit source identity, reference translation, original/effective custody and independent posterior references (work/issue-63-regional-prior.md); integrated qualification pending."
       ],
       "integration_documentation": "wp05-integration.md",
       "integration_scope": "independent_synthetic_mathematics_only",
@@ -396,29 +399,25 @@
         "Independent posterior reference calculations",
         "Deterministic conjugate Normal weighted-coordinate moments and empirical interval refinement",
         "Independent correlated modal curvature, affine coordinate changes, rejection and actual builder-to-sampler weighted outputs",
+        "Library-first scipy-bfgs-jacobian-hessian/1: independent mode and Hessian checks, explicit controls and refusals, paired installed Windows CPython 3.11 runtime and output comparisons; accepted in #104",
         "Explicit gamma scaling: correlated covariance and Normal log-density identities, gamma=1 equivalence, representability and scaled builder-to-sampler posterior checks",
         "Exact CSV lognormal execution against analytic predictive probability; estimated-scale censored execution against independent quadrature, seeded replay, and independent censor, unit and prior checks",
         "Bounded known-scale exact-record precision audit against conjugate Normal reference outputs, centered residual MCSE, simultaneous inverse and transformed intervals, reproducibility and retained unsuccessful attempts",
-        "Censored and estimated-scale scalar regressions, strict Gaussian moment conditions, and bounded normalized-ratio admission for exactly reflected records with independently known scalar references",
-        "Two-dimensional estimated-scale normalizer and scalar reference enclosures, complete interval containment and explicit opt-in audit; certified Normal inversion and full coordinate-interval propagation for transformed quantiles and log10 design means",
-        "Opt-in fixed-scale classified censored lognormal predictive and posterior design median/equal-tail inverse precision: independent direct CDF/SF endpoint enclosures and Beta-law/mixture quadrature checks, full stochastic containment, strict orientation, simultaneous four-bound allocation, aggregate grid budgets, refusal and installed identity replay",
-        "Estimated-scale finite lower raw design means: certified nonpositive Normal score, whole tilted-Gaussian exponential product moments and omitted-tail enclosure, independent correlated prior quadrature and installed identity checks, fixed-budget refusal and preserved divergent upper means",
-        "Opt-in estimated-scale systematic lognormal predictive inverse: direct full Gaussian omitted-tail probability enclosure, independent prior-coordinate quadrature, strict whole-endpoint and simultaneous replicate containment, aggregate budget refusal and installed output identity",
-        "Estimated-scale posterior design inverse: certified two-coordinate log-space indicator enclosures and individual-draw resolution, direct survival, independent conditional Gaussian quadrature, complete strict endpoint containment, aggregate resource refusal and versioned installed identity",
-        "Fixed-scale censored and estimated-scale posterior return-period inverse limits: exact reciprocal Normal-score enclosure, direct T CDF/SF, independent Beta-law and conditional Gaussian quadrature, strict complete endpoint/replicate containment, aggregate budget refusal and years/discharge installed identities",
-        "Full fixed-scale censored scalar transforms: directed exponential and affine design moment references, centered location first/second moment SD transform, positive reciprocal expected AEP, independent analytic moments, fixed resource and complete replicate containment, installed same-primary log identity",
+        "Independent mixed-censor quadrature, strict Gaussian moment existence conditions, ordinary reflection and single-censor Beta-law output identities, explicit withdrawn-audit non-admission and genuine upper-mean divergence",
         "Fixed-scale/fixed-shape GEV and LP3 location-only binding with independent density/censor and posterior quadrature regression cases",
         "Fixed-shape GEV and LP3 estimated log-scale: joint supplied Gaussian, six independent 2D references for evidence, means, covariance and expected AEP, moving support, tied years and unit/reference transforms",
-        "Candidate fixed-location/fixed-shape GEV and LP3 scale-only supplied Gaussian posterior, eight independent quadrature regression references and packaged examples (work/issue-63-scale-only.md); acceptance pending",
+        "Issue #63 candidate fixed-location/fixed-shape GEV and LP3 scale-only supplied Gaussian, eight independent quadrature references, named log-scale and packaged examples (work/issue-63-scale-only.md); integrated qualification pending.",
         "Bounded estimated-shape GEV and LP3 with correlated scaled-logit prior, physical density Jacobian, 36 independent 3D posterior comparisons, CLI and clean installed-wheel evidence",
         "Gumbel and fixed-location/fixed-shape GP annual-maximum posterior bindings, explicit schema, direct one- and two-dimensional quadrature reference tests and installed-wheel example checks"
       ],
       "evidence_gaps": [
-        "Independent local curvature, explicit full covariance scaling, Normal importance draws, explicit lognormal binding and a bounded known-scale exact-record precision audit are composed in the installed issue #6 lognormal CLI workflow. Broader model/exposure precision admission and native comparison remain outstanding.",
-        "The internal API also supports explicitly configured fixed-scale censored parameter mean and expected CDF/direct AEP using complete deterministic enclosures. An additional route admits exactly reflected fixed- or estimated-scale lognormal records for independently known scalars. The opt-in internal estimated-scale route consumes complete deterministic mean-location and expected-probability enclosures, including reciprocal expected AEP. The same route supports two-coordinate expected-parameter quantiles and direct log10 design means with certified Normal inversion. The centered natural-log design-moment reference component encloses the joint first and second centered moments and derived log10 SD with full Gaussian omitted-tail bounds; focused endpoint and mathematical verification are recorded in work/wp06-estimated-scale-log-moments.md. The accepted opt-in runtime checks both centered natural-log moments on independent streams and propagates their complete simultaneous intervals to log10 SD; focused endpoint verification is recorded in work/wp06-estimated-scale-sd-audit.md. Integrated #55 received combined-tree review and Python 3.11/3.14 acceptance. Tighter bounds, wider model admission and adaptive stopping remain outstanding. The separate fixed_scale_censored_full candidate completes the explicitly admitted systematic known-scale censored scalar output set using directed location moment transforms and complete replicate containment (work/wp06-fixed-scale-moments.md), with ledger ffa-precision-reference/6. Other models require independent admission. Separate explicit fixed_scale_censored_period_inverse and estimated_scale_period_inverse candidates add posterior return-period limits at fixed discharge (work/wp06-return-period-inverse.md), exact reciprocal score, direct indicator enclosures and full four-bound gates; ledger ffa-precision-reference/5 distinguishes endpoint years from physical discharge. A separately reviewable estimated_scale_inverse candidate adds posterior design median/equal-tail precision using bounded log-space indicators, with full omitted-tail probability and four-bound checks (work/wp06-estimated-design-inverse.md); installed evidence uses ffa-precision-reference/4. The separate estimated_scale_predictive_inverse candidate uses existing normalized direct CDF/SF references at the primary endpoints and complete four-bound fixed-budget checks (work/wp06-estimated-predictive-inverse.md); installed evidence uses ffa-precision-reference/3, with no broader inverse or model admission by that narrower route. The separate finite lower raw design mean candidate admits only explicitly requested non-exceedance p<=0.5 in the existing estimated-scale systematic lognormal reference mode, using full tilted-Gaussian exponential moment/omitted-tail bounds (work/wp06-estimated-scale-lower-means.md). Upper raw means remain divergent and undefined; broader qualification remains pending. The installed fixed_budget_reference/1 candidate explicitly selects the accepted systematic lognormal reference routes and records full Decimal enclosures and fixed-budget attempts; installed qualification and wider exposure/family admissions remain separate. The separately reviewable opt-in fixed_scale_censored_inverse increment adds fixed-log-SD systematic censored predictive quantiles and posterior design medians/equal-tail limits only, with the full ordered probability enclosures and per-stream checks in ffa-precision-reference/2. The criteria and independent synthetic reference/width study are documented in wp06-output-precision.md. This is a candidate route pending combined-tree acceptance; wider-model inverses are not admitted; the original fixed_scale_censored_inverse route does not admit return-period inverses.",
-        "GEV and LP3 posterior bindings cover location-only and estimated-log-scale inference with explicitly fixed shape. See wp06-fixed-family-posterior.md and wp06-estimated-scale.md for evidence and remaining limitations. The installed bounded-shape workflow is documented in wp06-estimated-shape.md. Fixed-shape installed adapters use ffa-fixed-shape-bayesian/1; family-specific precision admission and further family/prior combinations remain pending.",
+        "Independent local curvature, explicit full covariance scaling, Normal importance draws, explicit lognormal binding and a bounded known-scale exact-record precision audit are composed in the installed issue #6 lognormal CLI workflow. Practical output-specific accuracy, remaining model/exposure bindings and native comparison remain separate outstanding work.",
+        "Library-first repair: fixed_budget_reference/1 and the internal directed reference engine are withdrawn. Legacy fixed_budget remains for the conjugate exact-record route; the reflected reference audit reports indeterminate without attempting audit streams. Ordinary fit/output semantics and analytic or independent quadrature checks remain. Use explicit not_assessed for ordinary censored/estimated-scale fits.",
+        "Historical deterministic certificate evidence, including original inputs, criteria, reference intervals and ledger schemas, remains in the source PRs and their Git history and docs/wp06-output-precision.md. Those routes are not current implementation or acceptance requirements. No deterministic certificate claim or native qualification follows.",
+        "GEV and LP3 posterior bindings cover location-only and estimated-log-scale inference with explicitly fixed shape. See wp06-fixed-family-posterior.md and wp06-estimated-scale.md for evidence and remaining limitations. The installed bounded-shape workflow is documented in wp06-estimated-shape.md. Fixed-shape installed adapters use ffa-fixed-shape-bayesian/1; ordinary precision diagnostics and further family/prior combinations remain subject to their specified admission.",
         "Actual native Flike optimizer/proposal, random controls, stopping and output interpolation are not established; external native qualification remains separate.",
-        "ESS, approximate mean Monte Carlo standard error, and independent seeds do not by themselves validate extreme-tail flood estimates or native equivalence."
+        "ESS, approximate mean Monte Carlo standard error, and independent seeds do not by themselves validate extreme-tail flood estimates or native equivalence.",
+        "FFA2-A/B: ordinary float64 family coordinates and scaled correlated bounded-logit prior geometry with explicit ill-conditioning refusals, preserved moving-support/tail regressions and prepared likelihood reuse; no estimator, proposal law or output-estimand substitution. Scoped Windows combined numerical acceptance includes 28 case-seed streams and matched installed performance. See work/ffa2-a-family-coordinates.md, work/ffa2-a-bounded-shape-prior.md and work/issue5-prepared-likelihood.md; integrated acceptance tracked in issue #1."
       ],
       "scope": "mvp",
       "implementation_status": "partially_implemented",
@@ -450,7 +449,8 @@
       "documentation": "methods/quantile-estimands.md",
       "validation_required": [
         "Distinct nonlinear estimands",
-        "Weighted quantities and interval construction",
+        "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
+        "NumPy weighted population moments and direct F/AEP reductions, stable centered norms, empirical jump and endpoint semantics, and SciPy predictive inverse at practical discharge tolerance; independent accuracy checks and explicit unresolved-regime limits",
         "Natural-log parameter versus base-10 output-moment conventions",
         "Expected-probability/return-period correspondence",
         "Grid, interval level and bounds checked against each report",
@@ -462,7 +462,7 @@
       "qualification_status": "not_started",
       "evidence_gaps": [
         "Weighted estimands use an explicitly defined empirical interpolation; FLIKE reporting rules and the zero-threshold log10 calculation require native evidence.",
-        "Binary64 generalized inverse is independently tested; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified."
+        "Practical float64 generalized inverse and discrete steps require independent validation; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified."
       ]
     },
     {
@@ -488,8 +488,8 @@
       ],
       "documentation": "methods/l-moments.md",
       "validation_required": [
-        "Sample L-moments",
-        "Family-specific inversion and failure cases",
+        "Sample L-moments with SciPy centered/scaled raw L1-L4, independent order-statistic and scale-aware L-kurtosis checks",
+        "Family-specific inversion and failure cases; independent lmoments3 and defining-law SciPy quadrature comparisons (work/lmoment-library-assessment.md)",
         "Published and native legacy examples",
         "Bootstrap definitions and defaults where supported"
       ],
@@ -520,7 +520,7 @@
       ],
       "documentation": "methods/lh-moments-gev.md",
       "validation_required": [
-        "Full formula review",
+        "Full formula review; H=0 SciPy sample L-moments and SciPy brentq LH-skew inversion, unchanged H=1 to 4 Wang moment definitions",
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
         "Applicable uncertainty and failure behavior"
@@ -565,7 +565,9 @@
         "Partial joint shared log-discharge-error scenario integration in src/ffa_methods/rating_errors.py, tested in tests/test_rating_errors.py",
         "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",
         "Stacked installed candidate: ffa-shared-rating-lognormal-bayesian/1 with byte-pinned annual CSV, explicit joint scenario settings, true-discharge output and not_assessed precision",
-        "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only"
+        "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only",
+        "Issue #10 estimated-log-SD candidate: full joint Gaussian prior/proposal, exact and mixed-censor posterior references, true-flow report with divergent upper raw mean omitted",
+        "Issue #10 internal fixed-scale combined exposure candidate: explicit measured-frame threshold, complete group/historical identities assigned to one epoch, whole-scenario count law and independent mixed reference"
       ],
       "evidence_gaps": [
         "Actual legacy error law, epoch controls, covariance and default behaviour not established",
@@ -610,10 +612,11 @@
       "evidence_gaps": [
         "No complete controlled MGB configuration/output fixture is yet admitted",
         "External USGS MGBT 1.0.7 comparison components now include source-identified W(r) statistics, deterministic conditional rank p-value quadrature, verified source sweep decisions, source-preserving annual audit and a separately approved ARR-style exclusion/count proposal. The comparator is mathematical evidence only; see docs/wp07-conditional-mgbt-spec.md, src/ffa_methods/mgbt_pvalues.py and tests/test_wp07_mgbt_pvalues.py.",
+        "Explicit systematic advisory screening and separate approved paired-censor source preparation are introduced in #84; the existing fixed-log-SD classified exposure fit consumes the byte-pinned derivative. See docs/work/installed-low-flow.md and the historical bounded scientific acceptance on #94; current combined acceptance remains pending. The physical low-discharge advisory is a separate fit-time warning, not a selection rule or adopted censor limit.",
         "Actual Flike 5.0.306.0 MGBT variant, p-value integration/defaults, controlled classifications, source flags, threshold rounding, censor likelihood and corresponding outputs remain unqualified."
       ],
       "scope": "mvp",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial",
       "qualification_status": "not_started"
     },
     {
@@ -684,7 +687,7 @@
     },
     {
       "method_id": "frequency-plots",
-      "title": "Exact systematic and classified single-threshold annual maxima frequency plots",
+      "title": "Exact systematic and classified threshold annual maxima frequency plots",
       "kind": "output_documentation",
       "scope": "mvp",
       "implementation_status": "partial_independent_exact_systematic_cli",
@@ -694,12 +697,14 @@
       ],
       "source_keys": [
         "ARR3",
-        "CUNNANE1978"
+        "CUNNANE1978",
+        "HIRSCHSTEDINGER1987",
+        "BULLETIN17C"
       ],
-      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36",
+      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36. Historical thresholds use Hirsch and Stedinger Appendix C, pp. 725–726, and Bulletin 17C Appendix 5, equations 5-2 to 5-5.",
       "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal, fixed- and bounded-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
       "key_assumptions": [
-        "Consecutive exact positive annual maxima or explicitly accounted single-threshold exposure; unmeasured years are not discharge markers",
+        "Consecutive exact positive annual maxima or explicitly accounted single-threshold or complete multiple-threshold historical exposure; unmeasured years are not discharge markers",
         "Descending ranks, Cunnane AEP; ascending year breaks ties as an explicit presentation rule",
         "Log AEP axis, linear signed discharge; distinguish pointwise posterior quantile limits from successful-refit-conditional bootstrap sampling intervals and numerical error; preserve precision states; no engineering adoption claim"
       ],
@@ -708,8 +713,10 @@
         "Independent rank and plot-coordinate checks",
         "Identical quantile values and source hashes across the numerical and plotted runs, including three probabilities spanning the estimated-scale mean divergence",
         "Reject unresolved exposure and unsupported estimands",
-        "Single-threshold historical positions verified independently on declared period, observation and group contracts; candidate installed report preserves decimal source IDs and exact AEP fractions; combined-tree acceptance pending",
-        "Installed offline report and guidance checks"
+        "Single-threshold historical positions verified independently on declared period, observation and group contracts; installed report preserves decimal source IDs and exact AEP fractions (bounded integration through #70)",
+        "Installed offline report and guidance checks",
+        "FFA2-E (#146) canonical report rows and shared output request/assembly: paired Windows installed comparisons across seven admitted cases reproduced all 57 emitted files byte for byte, including source snapshots and graphics. See work/issue7-structured-report-flow.md; preserve integrated installed checks.",
+        "Historical multiple-threshold #89 candidate: Bulletin 17C Appendix 5 equations 5-2 to 5-5 and Hirsch and Stedinger Appendix C; eligible year membership, within-risk-set subtraction and six exact stratum coordinates independently verified on the original source; combined acceptance pending."
       ]
     },
     {

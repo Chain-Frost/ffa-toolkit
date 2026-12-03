@@ -96,7 +96,7 @@ def test_shared_rating_cli_replay_and_plot_refusal(tmp_path: Path) -> None:
     ("key", "value", "message"),
     [
         ("source_sha256", "0" * 64, "source SHA-256"),
-        ("fixed_log_sd", None, "fixed log-flow SD"),
+        ("fixed_log_sd", None, "exact ordered free lognormal coordinates"),
         ("precision", {"mode": "fixed_budget"}, "precision must be not_assessed"),
         ("source_format", "historical_exposure_json", "unsupported Bayesian source format"),
     ],
@@ -141,4 +141,57 @@ def test_rating_source_byte_change_refuses_cli_without_output(tmp_path: Path) ->
     with pytest.raises(SystemExit) as exc:
         main(["fit", "--ams", str(ams), "--settings", str(config), "--output", str(output)])
     assert exc.value.code == 2
+    assert not output.exists()
+
+
+def test_estimated_scale_rating_true_flow_report() -> None:
+    raw, config = _example()
+    values = _settings(config)
+    values["fixed_log_sd"] = None
+    for key in ("prior", "proposal"):
+        density = cast(dict[str, object], values[key])
+        density["coordinates"] = ["lognormal.mean_loge_flow", "lognormal.loge_sd_loge_flow"]
+        density["means"] = [0.1, log(0.6)]
+        density["covariance"] = [[0.64, 0.04], [0.04, 0.1225]]
+    sampling = cast(dict[str, object], values["sampling"])
+    sampling["maximum_single_weight"] = 0.004
+    settings = _encode(values)
+    result, report_settings = calculate_from_bytes(raw, settings)
+    points = {point.meaning: point.value for point in result.values}
+    assert len(result.parameters) == 2
+    assert abs(result.parameters[0].mean - 0.14076754259213914) <= 6 * sqrt(0.10536886046384272 / 4000)
+    assert abs(result.parameters[1].mean + 0.6347486447335592) <= 6 * sqrt(0.2741856402285541 / 4000)
+    assert ResultMeaning.POSTERIOR_MEAN_QUANTILE not in points
+    assert 2.471304938019021 <= points[ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE] <= 2.7600209866982035
+    log_moments = {
+        point.log10_moment_kind: point.value
+        for point in result.values
+        if point.meaning == ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT
+    }
+    assert abs(log_moments["mean"] - 0.3713396625712507) <= 6 * sqrt(0.04779651413451532 / 4000)
+    assert abs(log_moments["standard_deviation"] - 0.18189177950712973) <= 6 * sqrt(0.017286190164711467 / 4000)
+    aep = points[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY]
+    assert abs(aep - 0.1808009809220438) <= 6 * sqrt(0.038332535661485506 / 4000)
+    assert any("upper design-flood mean diverges" in warning for warning in result.warnings)
+    assert report_settings["prediction_quantity"] == "true_discharge"
+    assert report_settings["fixed_log_sd"] is None
+    assert result.provenance.input_sha256 == sha256(raw).hexdigest()
+    assert result.provenance.settings_sha256 == sha256(settings).hexdigest()
+    assert result.precision_audit is None
+    assert sum(d.name.startswith("approximate_parameter_mean_mcse_") for d in result.diagnostics) == 2
+
+
+def test_unresolved_rating_transform_refuses_cli_without_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raw, config = _example()
+    values = _settings(config)
+    values["fixed_log_sd"] = log(1e-16)
+    ams, settings, output = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "report"
+    ams.write_bytes(raw)
+    settings.write_bytes(_encode(values))
+    with pytest.raises(SystemExit) as exc:
+        main(["fit", "--ams", str(ams), "--settings", str(settings), "--output", str(output)])
+    assert exc.value.code == 2
+    assert "rating transformation is unresolved" in capsys.readouterr().err
     assert not output.exists()
