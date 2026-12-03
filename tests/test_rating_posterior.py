@@ -314,6 +314,17 @@ def test_estimated_scale_joint_conditional_and_unit_limits(mixed: bool) -> None:
     expected_log = model.log_likelihood(theta) - (1 if mixed else 3) * log(1000)
     assert near(converted.log_likelihood(theta), expected_log, abs_tol=1e-12, rel_tol=0.0)
     assert near(converted.kernel(theta).isf(0.01), 1000 * model.kernel(theta).isf(0.01), rel_tol=1e-13)
+    # Changing the reference, not the physical unit, shifts only the log mean.
+    # Translate the supplied prior consistently; measured density and true-flow
+    # output must remain invariant with no additional parameter Jacobian.
+    shift = log(10.0)
+    annual = model.annual_model
+    prior = replace(annual.prior, means=(annual.prior.means[0] - shift, annual.prior.means[1]))
+    reanchored = replace(model, annual_model=replace(annual, reference_discharge=10.0, prior=prior))
+    shifted = (theta[0] - shift, theta[1])
+    assert near(reanchored.log_likelihood(shifted), model.log_likelihood(theta), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.target().log_prior(shifted), model.target().log_prior(theta), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.kernel(shifted).isf(0.01), model.kernel(theta).isf(0.01), rel_tol=1e-13, abs_tol=0.0)
 
 
 @pytest.mark.parametrize("mixed", [False, True])
