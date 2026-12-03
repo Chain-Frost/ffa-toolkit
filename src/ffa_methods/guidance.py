@@ -12,7 +12,6 @@ from typing import cast
 
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 
-
 # Explicitly distributed synthetic inputs and analyst-input templates.
 _EXAMPLE_NAMES = (
     "bayesian-additional-ams.csv",
