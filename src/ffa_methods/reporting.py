@@ -801,7 +801,9 @@ def _write_source_inputs(
     ):
         msg = "source snapshot bytes do not match analysis provenance"
         raise ValueError(msg)
-    filename = "source-exposure.json" if schema in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_RATING_SCHEMA) else "source-ams.csv"
+    filename = (
+        "source-exposure.json" if schema in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_RATING_SCHEMA) else "source-ams.csv"
+    )
     (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
 
