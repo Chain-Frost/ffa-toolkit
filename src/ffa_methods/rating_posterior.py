@@ -21,9 +21,9 @@ from ffa_methods.importance_sampling import (
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior, PosteriorBindingError
 from ffa_methods.rating_errors import (
     JointRatingScenario,
+    PreparedSharedRatingLikelihood,
     RatingEpoch,
-    marginal_shared_rating_log_likelihood,
-    validate_shared_rating_evidence,
+    prepare_shared_rating_likelihood,
 )
 
 MEASUREMENT_LAW = "shared-log-multiplicative-epoch/1"
@@ -70,7 +70,7 @@ class SharedRatingLognormalPosterior:
     scenario_sha256: str
     scenario_ids: tuple[str, ...]
     scenarios: tuple[JointRatingScenario, ...]
-    _epochs: tuple[RatingEpoch, ...] = field(init=False, repr=False)
+    _prepared_likelihood: PreparedSharedRatingLikelihood = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.measurement_law != MEASUREMENT_LAW:
@@ -86,11 +86,11 @@ class SharedRatingLognormalPosterior:
             msg = "joint scenarios require source, SHA-256 and unique explicit scenario identities"
             raise PosteriorBindingError(msg)
         epochs = self._partition()
-        validate_shared_rating_evidence(epochs, self.scenarios)
+        prepared = prepare_shared_rating_likelihood(epochs, self.scenarios)
         _validate_transforms(epochs, self.scenarios)
         if self.annual_model.fixed_log_sd is not None:
             _validate_offset_resolution(self.annual_model.fixed_log_sd, self.scenarios)
-        object.__setattr__(self, "_epochs", epochs)
+        object.__setattr__(self, "_prepared_likelihood", prepared)
 
     def _partition(self) -> tuple[RatingEpoch, ...]:
         series = self.annual_model.series
@@ -130,7 +130,7 @@ class SharedRatingLognormalPosterior:
         kernel = self.kernel(values)
         if self.annual_model.fixed_log_sd is None:
             _validate_offset_resolution(values[1], self.scenarios)
-        return marginal_shared_rating_log_likelihood(kernel, self._epochs, self.scenarios)
+        return self._prepared_likelihood.log_value(kernel)
 
     def target(self) -> ExplicitPosteriorTarget:
         return ExplicitPosteriorTarget(

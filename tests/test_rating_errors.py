@@ -1,16 +1,18 @@
 """Shared latent error tests: integrate *jointly*, with density Jacobian."""
 
-from math import exp, log
+from math import exp, fsum, log
 
 import pytest
 
 from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
+from ffa_methods.likelihood import log_likelihood
 from ffa_methods.rating_errors import (
     JointRatingScenario,
     LogMultiplicativeKernel,
     RatingEpoch,
     RatingEvidenceError,
     marginal_shared_rating_log_likelihood,
+    prepare_shared_rating_likelihood,
 )
 from tests.analytic_kernels import ExponentialKernel
 from tests.numeric_assertions import near
@@ -101,3 +103,29 @@ def test_rating_epochs_reject_mixed_discharge_units_before_joint_integration() -
     )
     with pytest.raises(RatingEvidenceError, match="single recorded discharge unit"):
         marginal_shared_rating_log_likelihood(ExponentialKernel(), (first, different_unit), (scenario,))
+
+
+def test_prepared_joint_rating_retains_epoch_ledger_sum() -> None:
+    epochs = (epoch("A", (2000, 2001), 2.0), epoch("B", (2002,), 3.0))
+    scenarios = (
+        JointRatingScenario(weight=0.35, log_error_by_epoch=(("B", 0.1), ("A", -0.35))),
+        JointRatingScenario(weight=0.65, log_error_by_epoch=(("A", 0.45), ("B", -0.3))),
+    )
+    kernel = ExponentialKernel()
+    prepared = prepare_shared_rating_likelihood(epochs, scenarios)
+    components: list[float] = []
+    for scenario in scenarios:
+        offsets = dict(scenario.log_error_by_epoch)
+        conditional = fsum(
+            log_likelihood(
+                LogMultiplicativeKernel(kernel, offsets[item.identifier]),
+                item.series,
+                historical_periods=item.historical_periods,
+            ).log_value
+            for item in epochs
+        )
+        components.append(log(scenario.weight) + conditional)
+    largest = max(components)
+    expected = largest + log(fsum(exp(value - largest) for value in components))
+    assert prepared.log_value(kernel) == expected
+    assert marginal_shared_rating_log_likelihood(kernel, epochs, scenarios) == expected

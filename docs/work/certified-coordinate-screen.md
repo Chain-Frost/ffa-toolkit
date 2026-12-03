@@ -1,5 +1,10 @@
 # Certified LP3 coordinate precision screening (Refs #81)
 
+**Historical optimisation evidence (pre-#104).** These receipts describe the former certified
+coordinate machinery, not a mandate for directed Decimal arithmetic in current fits. Review
+material supported-case accuracy under the [library-first numerical policy](library-first-numerics.md)
+and the owning issue #5; preserve the measured evidence and actual mathematical conventions.
+
 ## Why more than binary64?
 
 The original estimated-scale kernels use adjacent 80-digit Decimal
