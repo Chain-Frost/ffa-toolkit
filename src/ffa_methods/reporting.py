@@ -20,7 +20,6 @@ from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISLNK
 from typing import TypeAlias, cast
 
 from ffa_methods import __version__
-from ffa_methods.bayesian_workflow import BAYESIAN_SCHEMAS
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     AnalysisResult,
@@ -30,11 +29,17 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
-from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
+from ffa_methods.report_schema import (
+    BAYESIAN_SCHEMA,
+    BAYESIAN_SCHEMAS,
+    DETERMINISTIC_SCHEMAS,
+    EXPOSURE_SETTINGS_SCHEMA,
+    compact_json,
+)
 
 ReportScalar: TypeAlias = str | int | float | bool | None
 
@@ -312,10 +317,38 @@ def _point(point: ResultPoint, *, method_id: str) -> dict[str, object]:
     return record
 
 
+def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
+    """Encode only the known structured output settings in their existing report formats."""
+    values = dict(settings)
+    schema = values.get("schema_version")
+    outputs = values.get("outputs")
+    if schema in BAYESIAN_SCHEMAS and isinstance(outputs, dict):
+        config = cast(dict[str, object], outputs)
+        if set(config) != {"non_exceedance_probabilities", "discharges", "interval_mass"}:
+            msg = "structured Bayesian outputs must contain exactly the recorded output fields"
+            raise ValueError(msg)
+        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA):
+            if config.keys() & values.keys():
+                msg = "structured Bayesian outputs conflict with flat report settings"
+                raise ValueError(msg)
+            del values["outputs"]
+            values.update(
+                interval_mass=config["interval_mass"],
+                non_exceedance_probabilities=compact_json(config["non_exceedance_probabilities"]),
+                discharges=compact_json(config["discharges"]),
+            )
+        else:
+            values["outputs"] = compact_json(config)
+    probabilities = values.get("non_exceedance_probabilities")
+    if schema in DETERMINISTIC_SCHEMAS and isinstance(probabilities, tuple):
+        values["non_exceedance_probabilities"] = ",".join(str(p) for p in cast(tuple[float, ...], probabilities))
+    return values
+
+
 def _report_settings(settings: Mapping[str, object]) -> dict[str, ReportScalar]:
     """Check and order explicit run settings without inventing target defaults."""
     settings_data: dict[str, ReportScalar] = {}
-    for key, value in sorted(settings.items()):
+    for key, value in sorted(_serialized_settings(settings).items()):
         _text(key, label="setting name")
         if not (value is None or isinstance(value, str | int | float | bool)):
             msg = f"setting {key!r} is not a JSON scalar"
@@ -670,7 +703,11 @@ def _result_text_lines(points: list[dict[str, object]]) -> list[str]:
 
 def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object]) -> dict[str, str]:
     """Return a deterministic JSON, tabular CSV and text presentation of identical values."""
-    doc = report_document(result, settings=settings)
+    return _render_report_document(result, report_document(result, settings=settings))
+
+
+def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> dict[str, str]:
+    settings = cast(dict[str, ReportScalar], doc["settings"])
     typed_points = cast(list[dict[str, object]], doc["results"])
     keys: tuple[str, ...] = (
         "meaning",
@@ -734,7 +771,7 @@ def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object
         "",
         "RUN SETTINGS",
     ]
-    for key, value in cast(dict[str, ReportScalar], doc["settings"]).items():
+    for key, value in settings.items():
         lines.append(f"  {key}: {value!r}")
     lines.extend(("", "PARAMETERS (reported source coordinates)"))
     params = cast(list[dict[str, object]], doc["parameters"])
@@ -825,14 +862,14 @@ def write_report_bundle(
     A new directory is required. Files are staged beside the final destination, then
     the directory is renamed so consumers do not observe partially generated files.
     """
-    files = render_report_files(result, settings=settings)
+    document = report_document(result, settings=settings)
+    files = _render_report_document(result, document)
     if frequency_report:
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.
-        document = cast(dict[str, object], json.loads(files["results.json"]))
         numerical_rows = cast(list[dict[str, object]], document["results"])
         files.update(
             render_frequency_files(
