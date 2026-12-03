@@ -23,7 +23,7 @@ and both remaining counts. These counts must exhaust that membership; unmeasured
 remain exchangeable and are never assigned to particular years. No period can overlap another
 period or a separately listed annual row. Unlisted years are not inferred.
 
-The optional explicit plotting object declares monitored kind, common positive threshold, exact
+The single-threshold form of the optional plotting object declares monitored kind, common positive threshold, exact
 monitored and gauged year memberships. Set it to null if no supported plot is requested.
 It must describe the entire admitted source: fully gauged additional years have exact positive
 measurements; monitored years have measured exceedances and fully accounted below-threshold
@@ -31,12 +31,17 @@ observations/groups. Group and historical thresholds must equal the declared dec
 unmeasured exceedance counts, multiple thresholds, gaps, omitted rows, right/interval ranks and
 retained censored values outside the accepted plotting contract do not acquire positions.
 This uses #46's existing Stedinger et al. (1993) single-threshold implementation; the
-likelihood may admit cases for which that plotting law is not available.
+likelihood may admit cases for which that plotting law is not available. The alternative
+`historical_multiple_thresholds` declaration names existing historical IDs and gauged years.
+The [multiple-threshold example and risk-set equations](../methods/frequency-plots.md#historical-surveillance-at-several-thresholds)
+describe its narrower measurement and completeness requirements.
 
-The settings supply fixed **log SD** (natural logarithm of the SD of ln(Q/reference)), explicit
-positive reference discharge, supplied Gaussian prior and an explicit Gaussian proposal in
-`lognormal.mean_loge_flow`, plus sampler RNG, seed, draw and weight controls and requested
-outputs. Precision must be null (not assessed); no rating/estimated-scale/further-family switches.
+The accepted fixed-scale settings supply fixed **log SD** (natural logarithm of the SD of
+ln(Q/reference)), explicit positive reference discharge, supplied Gaussian prior and an
+explicit Gaussian proposal in `lognormal.mean_loge_flow`, plus sampler RNG, seed, draw and
+weight controls and requested outputs. The estimated-scale candidate below extends the same
+schema with an explicit null fixed_log_sd and two-coordinate prior/proposal. Precision must
+be null (not assessed); no rating or further-family switches.
 The posterior uses the existing likelihood, sampler and output bridge without inventing defaults.
 
 ## Synthetic reference and replay
@@ -56,8 +61,9 @@ The installed candidate command is:
 ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
 ```
 
-Broader posterior families, estimated scale, rating integration, precision admission and native
-interpretation remain separate work. No publication or native qualification is implied.
+Broader posterior families, estimated-scale candidate qualification, rating integration,
+precision admission and native interpretation remain separate work. No publication or native
+qualification is implied.
 
 The normalized report records the declared and informative year counts and the original source IDs
 of every likelihood term. The ledger is evaluated at the posterior mean log-location, not an
@@ -66,4 +72,153 @@ byte-identical `source-exposure.json` snapshot. The settings bytes are independe
 retained in `source-settings.json`. The plots add `exposure-positions.csv`, containing exact-rational
 AEP and decimal discharge with source ID and stratum rank, plus the ordinary SVG, coordinate CSV
 and HTML. Both numeric and graphical reports retain distinct output estimands and unassessed
-numerical precision. Qualification of the changed combined tree and independent review remain pending.
+numerical precision. The fixed-scale contribution was integrated through #70; qualification of the new
+estimated-scale candidate and independent review remain pending.
+
+
+## Estimated log-SD continuation (Assignment K; Refs #9/#7)
+
+The same source schema, source bytes, source identity and settings version apply.
+An explicitly null `fixed_log_sd` selects two free coordinates, in the exact order
+`lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow`. Supply both means and the
+full positive-definite covariance for the prior and independent proposal. No coordinate
+Jacobian is added to the prior, which is already a density in (mu, eta), where
+eta = ln(sigma). In discharge space the exact annual density retains 1/Q.
+The likelihood, multiplicities and classification remain unchanged. Precision remains
+null; no rating, regional-prior provenance, zero-threshold or unknown-year admission.
+
+The fixed-scale method identity and scalar ledger coordinate are unchanged. The
+estimated method identity is `explicit-classified-exposure-estimated-scale-lognormal-posterior/1`.
+The joint ledger is evaluated at the two posterior coordinate means (not the mean
+likelihood or the mean log likelihood); its ordered coordinate names and estimated
+covariance are recorded. Original decimal source tokens and period membership
+remain in the byte-pinned source snapshot. The single-threshold positions do not
+depend on the fitted scale; unsupported plots still fail closed.
+
+### Posterior support and moments
+
+For finite positive source discharges/bounds and finite exposure, write
+Y = ln(Q/reference), with Normal(mu, exp(eta)) law. The joint supplied prior is a
+proper nondegenerate Gaussian in (mu, eta); its proposal is independently specified.
+The likelihood is positive on finite real coordinates in exact arithmetic. Every
+probability factor is at most one; each exact density is bounded by
+exp(-eta)/(Q sqrt(2 pi)). Multiplicities are finite constants. With r exact
+measurements the resulting bound is C exp(-r eta), integrable against the
+Gaussian. Consequently the posterior is proper, has finite polynomial coordinate
+moments and finite exponential moments of every linear coordinate functional
+(even tied exact observations cannot defeat this bound).
+
+The conditional design quantile is reference * exp(mu + exp(eta) z_F).
+For F <= 0.5 its positive powers are bounded by reference^h exp(h mu),
+h > 0, and hence have finite posterior expectations. For F > 0.5,
+restrict mu to a fixed compact interval and take eta to positive infinity:
+exact density and finite interval censor probabilities are asymptotically positive
+constants times exp(-eta), while one-sided censor/count factors tend to positive
+constants. The Gaussian prior contributes at worst an exponential quadratic decay.
+The factor exp(h z_F exp(eta)) dominates both; every positive power of the
+upper design quantile has divergent posterior mean. The same argument with
+exp(h mu + h^2 exp(2 eta)/2) gives divergence of positive raw predictive
+moments. Log-quantile polynomial moments are finite by the exponential-linear
+Gaussian bound. Posterior quantile limits and predictive quantiles at probabilities
+strictly inside (0,1) are finite population quantities. Binary64 numerical
+representability and sampled precision are separate; no truncation or finite
+sentinel replaces a divergent mean.
+
+### Independent mixed reference
+
+Use the same mixed systematic/count/historical synthetic data as
+[the internal fixed-scale reference](historical-exposure-posterior.md).
+The covariance is ((0.64, 0.096), (0.096, 0.16)), means (0, 0);
+reference discharge 2. The proposal equals the prior for this regression only.
+For independent standard Normal coordinates u,v, evaluate
+mu = 0.8 u, eta = 0.12 u + sqrt(0.16 - 0.12^2) v.
+The likelihood is the direct product of two lognormal densities, three censor
+probabilities and two binomial count terms (both multiplicities 3).
+Integrate against the product standard Normal density, using midpoint cells on
+[-9,9]^2. Locally executed independent NumPy/SciPy special-function arithmetic
+at 201, 401 and 801 cells per axis agrees to the displayed precision. At 401:
+normalizer 3.7024646506764644e-5; relative prior-proposal normalizer variance
+coefficient 1.3096249546258896.
+
+| Functional | Posterior reference | SNIS variance coefficient |
+| --- | ---: | ---: |
+| E[mu] | 0.04500190789633006 | 0.10854485799483884 |
+| E[eta] | -0.07122114917487074 | 0.20455485314330457 |
+| E[mu²] | 0.10453829137566424 | 0.021472773414086745 |
+| E[eta²] | 0.1065423040084098 | 0.04387691981991664 |
+| E[mu eta] | -0.007737368368444098 | 0.010477108450015708 |
+| E[AEP(2 exp(0.5))] | 0.3162600861855383 | 0.018581515924789318 |
+
+For each functional g, the variance coefficient is E_prior[(L/Z)^2 (g-E[g])^2].
+The normalizer coefficient is E_prior[(L/Z-1)^2]. Independent Python Random
+simulation (seed 87, 3200 draws) gave Zhat = 3.58989413039501e-5,
+ESS 1365.1053, max weight 0.001562551. Regression compares actual sampler
+densities and outputs against six independent reference standard errors; this
+is a case-specific comparison, not a general numerical precision guarantee.
+
+### Installed single-threshold example
+
+Copy the existing source and the new `classified-exposure-estimated-settings.json`
+from the installed examples; run:
+
+```console
+ffa fit --ams classified-exposure.json --settings classified-exposure-estimated-settings.json --output estimated-exposure --frequency-report
+```
+
+For the ten-year single-threshold source, use the same correlated Gaussian prior
+and proposal as above, but reference 10. A separate direct density/CDF integral
+gives Z = 1.0033154027816497e-8, E[mu] = -0.5048360632167747,
+E[eta] = -0.29919208549717746 and E[AEP(10)] = 0.2587808893583806.
+SNIS variance coefficients are 0.15241915901800762, 0.2605825550267011 and
+0.03143004602824103. At F=0.2 and 0.5 the raw mean design quantile is finite;
+at F=0.9 it is undefined by divergence. All three predictive quantiles and
+pointwise parameter uncertainty intervals remain separate. The numerical-only and
+plotted output bytes must match; observed positions remain the same exact fractions.
+
+Candidate implementation, actual production test execution, installed endpoint
+qualification and independent review must be recorded separately. Further
+historical plotting admission and undated magnitudes are not implied.
+
+
+### Unknown-year historical magnitudes: required observation law
+
+Suppose a completely monitored period contains n independent exchangeable annual
+maxima with one constant positive threshold T. There are r measured exceedances
+with fixed known years, m further measured exceedance magnitudes in the remaining
+n-r years with no year attribution, k unmeasured exceedances and b known
+non-exceedances; m+k+b=n-r. For exact measured magnitudes greater than T, an
+**ordered by source identity but not year** list with each measured event
+distinct has the integrated likelihood
+
+    (n-r)!/(k! b!) * product_{all r+m measured} f(q|theta)
+        * S(T|theta)^k * F(T|theta)^b.
+
+This counts injections of the m distinct measured events into the unassigned
+years and chooses k unmeasured exceedance years from the remainder. If the
+measured list is sorted as order statistics, the same factor follows from the
+order-statistic density; if the observation process instead supplies a randomly
+labelled list, its sampling/order convention may introduce a parameter-independent
+constant. Ties caused by rounding require a specified measurement interval or
+record-order rule, not an assumed continuous exact equality probability. The
+multiplicity matters for the evidence normalizer even where it cancels from a
+conditional posterior. The established labelled-year case is the m=0 limit.
+Do not divide by S(T) without including the corresponding exceedance-count law.
+
+A multi-threshold or nonstationary period, rating epochs, restricted date windows,
+incomplete discovery, event duplication, subannual peaks and uncertain
+identification may instead require a sum over feasible assignments, with
+assignment-specific threshold and density factors and an explicit discovery
+law. If several candidate periods can contain an undated magnitude, the record
+alone does not determine these probabilities. No dates may be fabricated.
+The present source schema requires actual known years for measured historical
+events; the proposed exchangeable model would need a distinct source representation
+for undated measured events, explicit eligible membership and observation law,
+independent combinatorial enumeration and quadrature, and agreement with the
+classification owner. It is **not installed or implemented**; existing refusal
+remains in place. Unknown native flags and unmeasured magnitudes remain separate.
+
+The mixed-source installed regression constructs the complete source bytes from
+the synthetic case, uses explicit null plotting, retains missing/excluded rows,
+and verifies refusal of a requested unsupported frequency plot. The direct
+standard-library midpoint reconstruction in the posterior regression provides
+a rerunnable independent numerical check in addition to the frozen reference.

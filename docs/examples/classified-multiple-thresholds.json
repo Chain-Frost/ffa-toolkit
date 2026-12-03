@@ -1,0 +1,94 @@
+{
+  "schema_version": "ffa-classified-exposure/1",
+  "source": "Synthetic ten-year historical multiple-threshold example",
+  "source_classification": "caller_asserted_disjoint_classified_annual_maximum_exposure",
+  "discharge_unit": "m3/s",
+  "year_definition": "calendar year",
+  "annual": [
+    {
+      "id": "gauged-2000",
+      "year": 2000,
+      "kind": "exact",
+      "value": "22.00",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauged-2001",
+      "year": 2001,
+      "kind": "exact",
+      "value": "12.00",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauged-2002",
+      "year": 2002,
+      "kind": "exact",
+      "value": "5.00",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    }
+  ],
+  "groups": [],
+  "historical_periods": [
+    {
+      "id": "high",
+      "start_year": 1990,
+      "end_year": 1993,
+      "threshold": "20.00",
+      "known_exceedances": [
+        {
+          "id": "historical-1991",
+          "year": 1991,
+          "value": "30.00"
+        }
+      ],
+      "remaining_years": [
+        1990,
+        1992,
+        1993
+      ],
+      "count_at_or_below": 3,
+      "count_above": 0
+    },
+    {
+      "id": "low",
+      "start_year": 1994,
+      "end_year": 1996,
+      "threshold": "10.00",
+      "known_exceedances": [
+        {
+          "id": "historical-1994",
+          "year": 1994,
+          "value": "25.00"
+        },
+        {
+          "id": "historical-1995",
+          "year": 1995,
+          "value": "15.00"
+        }
+      ],
+      "remaining_years": [
+        1996
+      ],
+      "count_at_or_below": 1,
+      "count_above": 0
+    }
+  ],
+  "plotting": {
+    "method": "historical_multiple_thresholds",
+    "monitored_period_ids": [
+      "high",
+      "low"
+    ],
+    "gauged_years": [
+      2000,
+      2001,
+      2002
+    ]
+  }
+}
