@@ -251,6 +251,20 @@ def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:
     document = cast(dict[str, object], json.loads((plain / "results.json").read_text(encoding="utf-8")))
     canonical = _records(document, "results")
     parameters = _records(document, "parameters")
+    recorded = cast(dict[str, object], document["settings"])
+    requested = cast(dict[str, object], json.loads(SETTINGS.read_bytes()))["outputs"]
+    outputs = cast(dict[str, object], requested)
+    assert "outputs" not in recorded
+    for key in ("non_exceedance_probabilities", "discharges"):
+        values = cast(list[float], outputs[key])
+        assert recorded[key] == json.dumps([float(value) for value in values], separators=(",", ":"))
+    assert recorded["interval_mass"] == outputs["interval_mass"]
+    assert [d["name"] for d in _records(document, "diagnostics")] == [
+        "importance_draw_count",
+        "importance_effective_sample_size",
+        "importance_largest_weight",
+        "importance_zero_weight_count",
+    ]
     aep = next(row for row in canonical if row["meaning"] == "expected_annual_exceedance_probability")
     assert isclose(
         cast(float, parameters[0]["mean"]),

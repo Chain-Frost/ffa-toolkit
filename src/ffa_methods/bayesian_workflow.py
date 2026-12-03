@@ -16,7 +16,13 @@ from ffa_methods.additional_posterior import (
     ClassifiedAdditionalPosterior,
     execute_additional_posterior,
 )
-from ffa_methods.bayesian_outputs import ImportanceParticles, ProbabilityOutputs, probability_outputs, quantile_outputs
+from ffa_methods.bayesian_outputs import (
+    ImportanceParticles,
+    PosteriorMoments,
+    ProbabilityOutputs,
+    probability_outputs,
+    quantile_outputs,
+)
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     AnalysisResult,
@@ -79,6 +85,7 @@ from ffa_methods.report_schema import (
 )
 from ffa_methods.report_schema import BAYESIAN_SCHEMAS as BAYESIAN_SCHEMAS
 from ffa_methods.report_schema import compact_json as _json
+from ffa_methods.report_schema import settings_text as _text
 from ffa_methods.shape_posterior import BoundedShapePrior, ClassifiedShapePosterior, execute_shape_posterior
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
@@ -113,13 +120,6 @@ def _object(value: object, fields: frozenset[str], *, name: str) -> dict[str, ob
         msg = f"{name} keys must match exactly; missing={sorted(fields - set(result))}, unknown={sorted(set(result) - fields)}"
         raise ValueError(msg)
     return result
-
-
-def _text(value: object, *, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 or ord(c) == 127 for c in value):
-        msg = f"{name} must be a nonempty string without control characters"
-        raise ValueError(msg)
-    return value
 
 
 def _number(value: object, *, name: str) -> float:
@@ -457,6 +457,41 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
     )
 
 
+def _weight_diagnostics(moments: PosteriorMoments) -> tuple[RunDiagnostic, ...]:
+    return (
+        RunDiagnostic(name="importance_effective_sample_size", value=moments.effective_sample_size, unit="count"),
+        RunDiagnostic(name="importance_largest_weight", value=moments.largest_weight, unit="fraction"),
+    )
+
+
+def _sampling_diagnostics(moments: PosteriorMoments, draw_count: int) -> tuple[RunDiagnostic, ...]:
+    return (
+        RunDiagnostic(name="importance_draw_count", value=float(draw_count), unit="count"),
+        *_weight_diagnostics(moments),
+        RunDiagnostic(name="importance_zero_weight_count", value=float(moments.zero_weight_count), unit="count"),
+    )
+
+
+def _covariance_diagnostics(moments: PosteriorMoments, coordinates: tuple[str, ...]) -> tuple[RunDiagnostic, ...]:
+    return tuple(
+        RunDiagnostic(
+            name=f"covariance_{name}_{coordinates[j]}",
+            value=moments.covariance[i][j],
+            unit="product of named coordinate units",
+        )
+        for i, name in enumerate(coordinates)
+        for j in range(i, len(coordinates))
+    )
+
+
+def _replay_settings(particles: ImportanceParticles, *, source_file: str = "source-ams.csv") -> dict[str, str]:
+    return {
+        "random_stream": particles.random_stream_description,
+        "source_ams_file": source_file,
+        "source_settings_file": "source-settings.json",
+    }
+
+
 def calculate_bayesian(
     raw_ams: bytes, raw_settings: bytes, values: dict[str, object]
 ) -> tuple[AnalysisResult, dict[str, object]]:
@@ -555,14 +590,7 @@ def _calculate_lognormal(
     result = replace(
         result,
         diagnostics=(
-            RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
-            RunDiagnostic(
-                name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"
-            ),
-            RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
-            RunDiagnostic(
-                name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"
-            ),
+            *_sampling_diagnostics(run.moments, sampling.draw_count),
             RunDiagnostic(
                 name="local_scaled_gradient_norm", value=construction.scaled_gradient_norm, unit="dimensionless"
             ),
@@ -604,7 +632,6 @@ def _calculate_lognormal(
         "proposal_covariance": _json(construction.proposal.covariance),
         "proposal_controls": _json(asdict(proposal_settings.controls)),
         "proposal_start": _json(proposal_settings.start),
-        "random_stream": run.particles.random_stream_description,
         "sampling_draw_count": sampling.draw_count,
         "sampling_seed": sampling.random_seed,
         "minimum_effective_size": sampling.minimum_effective_size,
@@ -612,8 +639,7 @@ def _calculate_lognormal(
         "outputs": _normalized_report_outputs(outputs),
         "precision_status": precision_status,
         "precision_audit_attempted_primary_replay": audit is not None and audit.attempts[0].attempted,
-        "source_ams_file": "source-ams.csv",
-        "source_settings_file": "source-settings.json",
+        **_replay_settings(run.particles),
     }
     if audit is not None and audit_settings is not None:
         settings["precision_scheduled_draws_including_report"] = audit.plan.total_draws + sampling.draw_count
@@ -727,21 +753,12 @@ def _calculate_shape(
         probabilities=probabilities,
         warnings=warnings,
     )
-    diag = [
+    diag = (
         RunDiagnostic(
             name="log_evidence_estimate", value=run.log_evidence, unit="log likelihood in declared flow units"
         ),
-        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
-        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
-    ]
-    diag.extend(
-        RunDiagnostic(
-            name=f"covariance_{name}_{model.coordinates[j]}",
-            value=run.moments.covariance[i][j],
-            unit="product of named coordinate units",
-        )
-        for i, name in enumerate(model.coordinates)
-        for j in range(i, 3)
+        *_weight_diagnostics(run.moments),
+        *_covariance_diagnostics(run.moments, model.coordinates),
     )
     settings: dict[str, object] = {
         "schema_version": SHAPE_SCHEMA,
@@ -756,12 +773,10 @@ def _calculate_shape(
         "proposal": _json(prop),
         "sampling": _json(v["sampling"]),
         "outputs": v["outputs"],
-        "random_stream": run.particles.random_stream_description,
         "precision_status": "not_assessed",
-        "source_ams_file": "source-ams.csv",
-        "source_settings_file": "source-settings.json",
+        **_replay_settings(run.particles),
     }
-    return replace(result, diagnostics=tuple(diag)), settings
+    return replace(result, diagnostics=diag), settings
 
 
 def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditionalPosterior:
@@ -873,18 +888,9 @@ def _calculate_additional(
         probabilities=_additional_probabilities(model, outputs, run.particles),
         warnings=warnings,
     )
-    diag = [
-        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
-        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
-    ]
-    diag.extend(
-        RunDiagnostic(
-            name=f"covariance_{name}_{model.coordinates[j]}",
-            value=run.moments.covariance[i][j],
-            unit="product of named coordinate units",
-        )
-        for i, name in enumerate(model.coordinates)
-        for j in range(i, len(model.coordinates))
+    diag = (
+        *_weight_diagnostics(run.moments),
+        *_covariance_diagnostics(run.moments, model.coordinates),
     )
     settings: dict[str, object] = {
         "schema_version": ADDITIONAL_SCHEMA,
@@ -901,12 +907,10 @@ def _calculate_additional(
         "proposal": _json(prop),
         "sampling": _json(v["sampling"]),
         "outputs": v["outputs"],
-        "random_stream": run.particles.random_stream_description,
         "precision_status": "not_assessed",
-        "source_ams_file": "source-ams.csv",
-        "source_settings_file": "source-settings.json",
+        **_replay_settings(run.particles),
     }
-    return replace(result, diagnostics=tuple(diag)), settings
+    return replace(result, diagnostics=diag), settings
 
 
 def _fixed_shape_model(
@@ -1044,22 +1048,11 @@ def _calculate_fixed_shape(
         probabilities=probabilities,
         warnings=warnings,
     )
-    diagnostics = [
-        RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
-        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
-        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
-        RunDiagnostic(name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"),
+    diagnostics = (
+        *_sampling_diagnostics(run.moments, sampling.draw_count),
         RunDiagnostic(name="local_scaled_gradient_norm", value=construction.scaled_gradient_norm, unit="dimensionless"),
         RunDiagnostic(name="local_scaled_condition", value=construction.scaled_condition, unit="dimensionless"),
-    ]
-    diagnostics.extend(
-        RunDiagnostic(
-            name=f"covariance_{name}_{model.coordinates[j]}",
-            value=run.moments.covariance[i][j],
-            unit="product of named coordinate units",
-        )
-        for i, name in enumerate(model.coordinates)
-        for j in range(i, len(model.coordinates))
+        *_covariance_diagnostics(run.moments, model.coordinates),
     )
     settings: dict[str, object] = {
         "schema_version": FIXED_SHAPE_SCHEMA,
@@ -1083,12 +1076,10 @@ def _calculate_fixed_shape(
         "observation_counts": _json(
             {kind.value: sum(row.kind == kind for row in model.series.annual) for kind in ObservationKind}
         ),
-        "random_stream": run.particles.random_stream_description,
         "precision_status": "not_assessed",
-        "source_ams_file": "source-ams.csv",
-        "source_settings_file": "source-settings.json",
+        **_replay_settings(run.particles),
     }
-    return replace(result, diagnostics=tuple(diagnostics)), settings
+    return replace(result, diagnostics=diagnostics), settings
 
 
 def _exposure_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
@@ -1200,7 +1191,6 @@ def _calculate_exposure(
         "proposal_source": proposal.source,
         "proposal_means": _json(proposal.means),
         "proposal_covariance": _json(proposal.covariance),
-        "random_stream": run.particles.random_stream_description,
         "sampling_draw_count": sampling.draw_count,
         "sampling_seed": sampling.random_seed,
         "minimum_effective_size": sampling.minimum_effective_size,
@@ -1212,22 +1202,12 @@ def _calculate_exposure(
         "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
         "single_threshold_plot_admitted": source.positions is not None,
         "precision_status": "not_assessed",
-        "source_ams_file": "source-exposure.json",
-        "source_settings_file": "source-settings.json",
+        **_replay_settings(run.particles, source_file="source-exposure.json"),
     }
     return (
         replace(
             result,
-            diagnostics=(
-                RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
-                RunDiagnostic(
-                    name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"
-                ),
-                RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
-                RunDiagnostic(
-                    name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"
-                ),
-            ),
+            diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count),
         ),
         settings,
     )
@@ -1338,10 +1318,7 @@ def _calculate_shared_rating(
         ),
     )
     diagnostics = (
-        RunDiagnostic(name="importance_draw_count", value=float(sampling.draw_count), unit="count"),
-        RunDiagnostic(name="importance_effective_sample_size", value=run.moments.effective_sample_size, unit="count"),
-        RunDiagnostic(name="importance_largest_weight", value=run.moments.largest_weight, unit="fraction"),
-        RunDiagnostic(name="importance_zero_weight_count", value=float(run.moments.zero_weight_count), unit="count"),
+        *_sampling_diagnostics(run.moments, sampling.draw_count),
         RunDiagnostic(
             name=f"approximate_parameter_mean_mcse_{model.coordinates[0]}",
             value=run.approximate_mean_mcse[0],
@@ -1368,9 +1345,7 @@ def _calculate_shared_rating(
         "proposal": _json(v["proposal"]),
         "sampling": _json(v["sampling"]),
         "outputs": v["outputs"],
-        "random_stream": run.particles.random_stream_description,
         "precision_status": "not_assessed",
-        "source_ams_file": "source-ams.csv",
-        "source_settings_file": "source-settings.json",
+        **_replay_settings(run.particles),
     }
     return replace(result, diagnostics=diagnostics), settings
