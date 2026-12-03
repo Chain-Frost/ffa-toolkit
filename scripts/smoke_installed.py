@@ -634,6 +634,47 @@ def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, s
         msg = "unsupported shared rating frequency plot created a report bundle"
         raise RuntimeError(msg)
 
+    # Derive the estimated-scale settings from the same packaged byte-pinned
+    # synthetic record, preserving epoch and scenario declarations.
+    estimated = json.loads(config.read_text(encoding="utf-8"))
+    estimated["fixed_log_sd"] = None
+    for key in ("prior", "proposal"):
+        estimated[key]["coordinates"] = ["lognormal.mean_loge_flow", "lognormal.loge_sd_loge_flow"]
+        estimated[key]["means"] = [0.1, log(0.6)]
+        estimated[key]["covariance"] = [[0.64, 0.04], [0.04, 0.1225]]
+    estimated["sampling"]["maximum_single_weight"] = 0.004
+    estimated_config = output / "bayesian-shared-rating-estimated-settings.json"
+    estimated_config.write_text(json.dumps(estimated), encoding="utf-8")
+    estimated_target = output / "bayesian-shared-rating-estimated-report"
+    estimated_args = [str(console), "fit", "--ams", str(ams), "--settings", str(estimated_config)]
+    _invoke([*estimated_args, "--output", str(estimated_target)], cwd=output, env=env, expected_code=0)
+    doc = json.loads((estimated_target / "results.json").read_text(encoding="utf-8"))
+    points = {row["meaning"]: row["value"] for row in doc["results"]}
+    if (
+        doc["provenance"]["method_version"] != "explicit-shared-rating-lognormal-posterior/2"
+        or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(estimated_config.read_bytes()).hexdigest()
+        or doc["settings"]["prediction_quantity"] != "true_discharge"
+        or doc["settings"]["rating_settings_sha256"]
+        != sha256(
+            json.dumps(estimated["rating"], sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        or (estimated_target / "source-ams.csv").read_bytes() != ams.read_bytes()
+        or (estimated_target / "source-settings.json").read_bytes() != estimated_config.read_bytes()
+        or len(doc["parameters"]) != 2
+        or "posterior_mean_quantile" in points
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+    ):
+        msg = "estimated shared-rating installed report source, model or undefined-mean identity differs"
+        raise RuntimeError(msg)
+    if not (
+        abs(points["expected_annual_exceedance_probability"] - 0.1808009809220438)
+        <= 6 * sqrt(0.038332535661485506 / 4000)
+        and 2.471304938019021 <= points["posterior_predictive_quantile"] <= 2.7600209866982035
+    ):
+        msg = "estimated shared-rating installed posterior output disagrees with independent reference"
+        raise RuntimeError(msg)
+
 
 def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     screened, adopted, fitted = (output / name for name in ("low-flow-screened", "low-flow-adopted", "low-flow-fitted"))

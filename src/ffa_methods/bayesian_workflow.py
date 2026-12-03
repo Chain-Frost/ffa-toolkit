@@ -1311,9 +1311,6 @@ def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPos
     if v["source_sha256"] != sha256(data).hexdigest():
         msg = "shared-rating source SHA-256 does not match the supplied annual record bytes"
         raise ValueError(msg)
-    if v["fixed_log_sd"] is None:
-        msg = "shared rating inference requires fixed log-flow SD"
-        raise ValueError(msg)
     rating = _object(
         v["rating"], frozenset({"measurement_law", "scenario_source", "epochs", "scenarios"}), name="rating settings"
     )
@@ -1372,7 +1369,17 @@ def _calculate_shared_rating(
         parameters=run.moments.parameters,
         discharge_unit=annual.series.discharge_unit,
         quantiles=tuple(
-            quantile_outputs(run.particles, p, model.kernel, interval_mass=outputs.interval_mass)
+            quantile_outputs(
+                run.particles,
+                p,
+                model.kernel,
+                interval_mass=outputs.interval_mass,
+                mean_undefined_reason=(
+                    "upper design-flood mean diverges for the full Gaussian estimated-log-SD shared-rating model"
+                    if annual.fixed_log_sd is None and p > 0.5
+                    else None
+                ),
+            )
             for p in outputs.probabilities
         ),
         probabilities=tuple(
@@ -1389,10 +1396,9 @@ def _calculate_shared_rating(
     )
     diagnostics = (
         *_sampling_diagnostics(run.moments, sampling.draw_count),
-        RunDiagnostic(
-            name=f"approximate_parameter_mean_mcse_{model.coordinates[0]}",
-            value=run.approximate_mean_mcse[0],
-            unit="source coordinate",
+        *(
+            RunDiagnostic(name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate")
+            for coordinate, mcse in zip(model.coordinates, run.approximate_mean_mcse, strict=True)
         ),
     )
     settings: dict[str, object] = {

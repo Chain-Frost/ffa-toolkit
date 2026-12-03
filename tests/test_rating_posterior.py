@@ -1,7 +1,7 @@
 """Actual shared-rating target and sampler checks against independent Normal mathematics."""
 
 from dataclasses import replace
-from math import exp, log, sqrt
+from math import exp, fsum, log, sqrt
 from statistics import NormalDist
 
 import pytest
@@ -217,20 +217,12 @@ def test_unrepresentable_transform_refused_before_sampling(offset: float) -> Non
         replace(_model(), scenarios=(scenario,), scenario_ids=("bad",))
 
 
-def test_unsupported_exposure_and_scale_and_proposal_refused() -> None:
+def test_unsupported_exposure_and_proposal_refused() -> None:
     model = _model()
     annual = model.annual_model
     historical = replace(annual.series.annual[0], exposure=ExposureKind.HISTORICAL)
     with pytest.raises(PosteriorBindingError, match="systematic"):
         replace(annual, series=replace(annual.series, annual=(historical, *annual.series.annual[1:])))
-    prior = replace(
-        annual.prior,
-        coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
-        means=(0.1, -0.5),
-        covariance=((1.0, 0.0), (0.0, 1.0)),
-    )
-    with pytest.raises(PosteriorBindingError, match="fixed log-flow SD"):
-        replace(model, annual_model=replace(annual, fixed_log_sd=None, prior=prior))
     proposal = replace(_proposal(), coordinates=(LOG_SD_COORDINATE,))
     with pytest.raises(SamplingError, match="source-coordinate names and order must match exactly"):
         execute_shared_rating_lognormal_posterior(model, proposal=proposal, sampling=_controls())
@@ -268,3 +260,186 @@ def test_grouped_zero_threshold_and_native_flags_are_not_admitted() -> None:
     flagged = replace(annual.series.annual[0], source_flag="unknown")
     with pytest.raises(PosteriorBindingError, match="native flags"):
         replace(annual, series=replace(annual.series, annual=(flagged, *annual.series.annual[1:])))
+
+
+def _estimated_model(*, scale: float = 1.0, mixed: bool = False) -> SharedRatingLognormalPosterior:
+    model = _model(scale=scale)
+    annual = model.annual_model
+    prior = replace(
+        annual.prior,
+        coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
+        means=(0.1, log(0.6)),
+        covariance=((0.64, 0.04), (0.04, 0.1225)),
+    )
+    rows = annual.series.annual
+    if mixed:
+        rows = (
+            rows[0],
+            replace(rows[1], kind=ObservationKind.RIGHT_CENSORED, value=None, lower_bound=scale * exp(0.7)),
+            replace(
+                rows[2],
+                kind=ObservationKind.INTERVAL_CENSORED,
+                value=None,
+                lower_bound=scale * exp(-0.2),
+                upper_bound=scale * exp(0.5),
+            ),
+        )
+    return replace(
+        model,
+        annual_model=replace(annual, series=replace(annual.series, annual=rows), fixed_log_sd=None, prior=prior),
+    )
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_estimated_scale_joint_conditional_and_unit_limits(mixed: bool) -> None:
+    model = _estimated_model(mixed=mixed)
+    converted = _estimated_model(scale=1000, mixed=mixed)
+    theta = (0.3, log(0.8))
+
+    def conditional(a: float, b: float) -> float:
+        na = NormalDist(theta[0] + a, 0.8)
+        nb = NormalDist(theta[0] + b, 0.8)
+        first = na.pdf(0.2) / exp(0.2)
+        if mixed:
+            return first * (1 - na.cdf(0.7)) * (nb.cdf(0.5) - nb.cdf(-0.2))
+        return first * na.pdf(0.8) / exp(0.8) * nb.pdf(-0.1) / exp(-0.1)
+
+    expected = 0.35 * conditional(-0.35, 0.1) + 0.65 * conditional(0.45, -0.3)
+    assert near(exp(model.log_likelihood(theta)), expected, rel_tol=2e-13, abs_tol=0.0)
+    single = replace(model, scenarios=(replace(SCENARIOS[0], weight=1.0),), scenario_ids=("single",))
+    assert near(exp(single.log_likelihood(theta)), conditional(-0.35, 0.1), rel_tol=2e-13, abs_tol=0.0)
+    zero = JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+    identity = replace(model, scenarios=(zero,), scenario_ids=("zero",))
+    assert near(identity.log_likelihood(theta), model.annual_model.log_likelihood(theta), abs_tol=1e-13)
+    expected_log = model.log_likelihood(theta) - (1 if mixed else 3) * log(1000)
+    assert near(converted.log_likelihood(theta), expected_log, abs_tol=1e-12, rel_tol=0.0)
+    assert near(converted.kernel(theta).isf(0.01), 1000 * model.kernel(theta).isf(0.01), rel_tol=1e-13)
+    # Changing the reference, not the physical unit, shifts only the log mean.
+    # Translate the supplied prior consistently; measured density and true-flow
+    # output must remain invariant with no additional parameter Jacobian.
+    shift = log(10.0)
+    annual = model.annual_model
+    prior = replace(annual.prior, means=(annual.prior.means[0] - shift, annual.prior.means[1]))
+    reanchored = replace(model, annual_model=replace(annual, reference_discharge=10.0, prior=prior))
+    shifted = (theta[0] - shift, theta[1])
+    assert near(reanchored.log_likelihood(shifted), model.log_likelihood(theta), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.target().log_prior(shifted), model.target().log_prior(theta), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.kernel(shifted).isf(0.01), model.kernel(theta).isf(0.01), rel_tol=1e-13, abs_tol=0.0)
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_estimated_scale_actual_sampler_and_normalizer(mixed: bool) -> None:
+    model = _estimated_model(mixed=mixed)
+    prior = model.annual_model.prior
+    proposal = ExplicitNormalProposal(
+        coordinates=prior.coordinates, means=prior.means, covariance=prior.covariance, source="synthetic:prior proposal"
+    )
+    controls = replace(_controls(), maximum_single_weight=0.004)
+    run = execute_shared_rating_lognormal_posterior(model, proposal=proposal, sampling=controls)
+    # Independent two-coordinate Gauss-Legendre reference, measured-flow density.
+    # Six reference SEs, not a production precision certificate.
+    if mixed:
+        z, ess_fraction = 0.02387331173721428, 0.5551988911030626
+        means = (0.3358658441802027, -0.503706007845218)
+        coefficients = (0.14175513770507114, 0.15204114350725634)
+        covariance = (0.14417709328383632, 0.01820968420912196, 0.09708690177007082)
+        covariance_coefficients = (0.0377007298782848, 0.013178757347101736, 0.025011685675538728)
+    else:
+        z, ess_fraction = 0.027676319960121203, 0.4000086079991695
+        means = (0.14076754259213914, -0.6347486447335592)
+        coefficients = (0.10536886046384272, 0.2741856402285541)
+        covariance = (0.10365975965441479, 0.011317702192904847, 0.0997066360864789)
+        covariance_coefficients = (0.02306958038892522, 0.008932912552476316, 0.04953838083052767)
+    particles = run.particles
+    normalizer = (
+        fsum(
+            exp(a + b - c)
+            for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / controls.draw_count
+    )
+    assert abs(normalizer - z) <= 6 * z * sqrt((1 / ess_fraction - 1) / controls.draw_count)
+    for parameter, expected, coefficient in zip(run.moments.parameters, means, coefficients, strict=True):
+        assert abs(parameter.mean - expected) <= 6 * sqrt(coefficient / controls.draw_count)
+    actual_covariance = (run.moments.covariance[0][0], run.moments.covariance[0][1], run.moments.covariance[1][1])
+    for actual, expected, coefficient in zip(actual_covariance, covariance, covariance_coefficients, strict=True):
+        assert abs(actual - expected) <= 6 * sqrt(coefficient / controls.draw_count)
+    assert particles.coordinates == (MEAN_COORDINATE, LOG_SD_COORDINATE)
+    assert particles.provenance.method_version == "explicit-shared-rating-lognormal-posterior/2"
+    assert run.moments.effective_sample_size >= controls.minimum_effective_size
+    assert run.moments.largest_weight <= controls.maximum_single_weight
+
+
+@pytest.mark.parametrize("identity", [False, True])
+def test_estimated_scale_actual_single_scenario_and_identity_posteriors(identity: bool) -> None:
+    model = _estimated_model()
+    scenario = (
+        JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+        if identity
+        else replace(SCENARIOS[0], weight=1.0)
+    )
+    model = replace(model, scenarios=(scenario,), scenario_ids=("single",))
+    prior = model.annual_model.prior
+    proposal = ExplicitNormalProposal(
+        coordinates=prior.coordinates, means=prior.means, covariance=prior.covariance, source="synthetic:prior proposal"
+    )
+    controls = replace(_controls(), maximum_single_weight=0.004)
+    run = execute_shared_rating_lognormal_posterior(model, proposal=proposal, sampling=controls)
+    if identity:
+        z, ess_fraction = 0.022754733191069396, 0.43124186815069504
+        means = (0.27230939104161694, -0.5712878688556523)
+        coefficients = (0.10528527930672166, 0.17362422805857708)
+        covariance = (0.10011376810715965, 0.0005953234027032683, 0.08627417941226008)
+        covariance_coefficients = (0.02016519957194323, 0.0074423959832505965, 0.022902324193850587)
+    else:
+        z, ess_fraction = 0.009521055126390173, 0.4611624951740037
+        means = (0.43441701061550064, -0.44248106045005026)
+        coefficients = (0.1398607420596488, 0.11950221024935809)
+        covariance = (0.12122234544827043, -0.0029167965360910528, 0.0738196685338873)
+        covariance_coefficients = (0.029980410592801477, 0.008808309844441652, 0.013532550229544426)
+    particles = run.particles
+    normalizer = (
+        fsum(
+            exp(a + b - c)
+            for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / controls.draw_count
+    )
+    assert abs(normalizer - z) <= 6 * z * sqrt((1 / ess_fraction - 1) / controls.draw_count)
+    for parameter, expected, coefficient in zip(run.moments.parameters, means, coefficients, strict=True):
+        assert abs(parameter.mean - expected) <= 6 * sqrt(coefficient / controls.draw_count)
+    actual_covariance = (run.moments.covariance[0][0], run.moments.covariance[0][1], run.moments.covariance[1][1])
+    for actual, expected, coefficient in zip(actual_covariance, covariance, covariance_coefficients, strict=True):
+        assert abs(actual - expected) <= 6 * sqrt(coefficient / controls.draw_count)
+
+
+@pytest.mark.parametrize("estimated", [False, True])
+def test_microscopic_rating_transform_refused(estimated: bool) -> None:
+    # #10: Q = R = 100, mu = 0, SD = 1e-16, b = 5e-17.
+    # The rounded physical transform is the identity, despite a half-SD shift.
+    model = _estimated_model(scale=100.0) if estimated else _model(scale=100.0)
+    annual = model.annual_model
+    rows = tuple(replace(row, value=100.0) for row in annual.series.annual)
+    annual = replace(annual, series=replace(annual.series, annual=rows))
+    scenario = JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 5e-17), ("B", 0.0)))
+    assert 100.0 * exp(-5e-17) == 100.0
+    if estimated:
+        model = replace(model, annual_model=annual, scenarios=(scenario,), scenario_ids=("small-offset",))
+        with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+            model.log_likelihood((0.0, log(1e-16)))
+    else:
+        annual = replace(annual, fixed_log_sd=log(1e-16))
+        with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+            replace(model, annual_model=annual, scenarios=(scenario,), scenario_ids=("small-offset",))
+        zero = replace(scenario, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+        identity = replace(model, annual_model=annual, scenarios=(zero,), scenario_ids=("zero",))
+        assert near(identity.log_likelihood((0.0,)), annual.log_likelihood((0.0,)), abs_tol=1e-13)
+
+
+def test_small_flow_with_ordinary_scale_retains_measured_density() -> None:
+    model = _model(scale=1e-4)
+    mean = 0.3
+    d1 = _densities(mean, (-0.35, -0.35, 0.1))
+    d2 = _densities(mean, (0.45, 0.45, -0.3))
+    expected = (0.35 * d1[0] * d1[1] * d1[2] + 0.65 * d2[0] * d2[1] * d2[2]) / 1e-12
+    assert near(exp(model.log_likelihood((mean,))), expected, rel_tol=2e-13, abs_tol=0.0)
