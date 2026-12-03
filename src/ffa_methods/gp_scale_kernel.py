@@ -2,7 +2,9 @@
 
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal, DecimalException
 from fractions import Fraction
+from functools import cached_property
 from math import exp, expm1, inf, isfinite, isnan, log, log1p, ulp
+from sys import float_info
 
 from ffa_methods.distributions import GeneralizedPareto
 from ffa_methods.estimated_scale_kernel import (
@@ -55,12 +57,22 @@ class FixedLocationGPKernel:
 
     def __init__(self, raw: GeneralizedPareto) -> None:
         self.raw = raw
-        self._scale = _transform_bounds(raw.log_scale, logarithm=False)
-        self._shape = Fraction(raw.xi)
-        self._edge = -1 / self._shape if self._shape < 0 else None
+        self._float_scale = exp(raw.log_scale)
+
+    @cached_property
+    def _scale(self) -> Bounds:
+        return _transform_bounds(self.raw.log_scale, logarithm=False)
+
+    @cached_property
+    def _shape(self) -> Fraction:
+        return Fraction(self.raw.xi)
+
+    @cached_property
+    def _edge(self) -> Fraction | None:
+        return -1 / self._shape if self._shape < 0 else None
 
     def _coordinate_bounds(self, discharge: float) -> Bounds | float:
-        """Original standardized coordinate enclosure, or exact support sentinel."""
+        """Ordinary float64 coordinate, support sentinel, or exceptional enclosure."""
         if isnan(discharge):
             msg = "discharge must not be NaN"
             raise PosteriorBindingError(msg)
@@ -70,8 +82,22 @@ class FixedLocationGPKernel:
             return 0.0
         if discharge == inf:
             return inf
-        delta = Fraction(discharge) - Fraction(self.raw.location)
-        return delta / self._scale[1], delta / self._scale[0]
+        delta = discharge - self.raw.location
+        z = (
+            delta / self._float_scale
+            if isfinite(delta)
+            else discharge / self._float_scale - self.raw.location / self._float_scale
+        )
+        # Retain the original #98 enclosure across the cancellation-prone
+        # negative-shape region, including exact support and the 32-spacing guard.
+        # Retain the subnormal-coordinate regressions as well.
+        if self.raw.xi * z <= -0.5 or z < float_info.min or self._float_scale < float_info.min:
+            exact_delta = Fraction(discharge) - Fraction(self.raw.location)
+            return exact_delta / self._scale[1], exact_delta / self._scale[0]
+        if not isfinite(z):
+            msg = "unresolved standardized GP coordinate"
+            raise PosteriorBindingError(msg)
+        return z
 
     def _standardized(self, discharge: float) -> tuple[float, Bounds | None]:
         bounds = self._coordinate_bounds(discharge)
@@ -166,7 +192,9 @@ class FixedLocationGPKernel:
         return probability
 
     def cdf(self, discharge: float) -> float:
-        return self._probability(self.logcdf(discharge))
+        survival = self.logsf(discharge)
+        # Keep representable subnormal CDFs on runtimes where exp(log(p)) underflows.
+        return 0.0 if survival == 0.0 else -expm1(survival)
 
     def sf(self, discharge: float) -> float:
         return self._probability(self.logsf(discharge))
