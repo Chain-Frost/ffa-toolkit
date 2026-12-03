@@ -177,7 +177,7 @@ def _support_notice(result: AnalysisResult) -> str:
     return details
 
 
-def _fit_label(settings: Mapping[str, object]) -> str:
+def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
@@ -217,6 +217,13 @@ def _fit_label(settings: Mapping[str, object]) -> str:
             f"GP Bayesian annual maxima (not POT), fixed location={settings['fixed_location']}, "
             f"EVT xi={settings['fixed_shape']}"
         )
+    msg = "unsupported Bayesian frequency fit label"
+    raise ValueError(msg)
+
+
+def _fit_label(settings: Mapping[str, object]) -> str:
+    if settings["schema_version"] in BAYESIAN_PLOT_SCHEMAS:
+        return _bayesian_fit_label(settings)
     if settings["schema_version"] == SELECTED_SCHEMA:
         return f"GEV, selected H={settings['lh_shift']} (provisional)"
     if settings["schema_version"] == "ffa-gev-fixed-h/1":

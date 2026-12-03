@@ -201,6 +201,9 @@ def _check_fixed_shape_plot_identity(result: AnalysisResult, settings: Mapping[s
 
 def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
     schema = settings.get("schema_version")
+    if schema == BAYESIAN_PLOT_SCHEMA and settings.get("prior_mode") == "regional":
+        msg = "regional plot requires the regional settings schema"
+        raise ValueError(msg)
     if schema == REGIONAL_LOGNORMAL_SCHEMA:
         if (
             settings.get("prior_mode") != "regional"

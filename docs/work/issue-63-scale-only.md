@@ -44,8 +44,11 @@ The distinct schema is ffa-scale-only-family-bayesian/1. Supply fixed_location,
 fixed_shape and explicit null fixed_log_scale; prior, proposal and sampling
 vectors have exactly one ordered free coordinate. Use the existing exact or
 classified systematic annual-maximum source formats. Other schemas are
-unchanged. Only unassessed precision is supported. No new frequency plots,
-regional, historical/grouped or shared-rating admissions are implied.
+unchanged. Only unassessed precision is supported. Exact consecutive positive
+Year,AMS records admit the optional
+[scale-only frequency report](../methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
+Classified/censored plots and regional, historical/grouped or shared-rating
+admissions remain outside this route.
 
 Run from repository root:
 

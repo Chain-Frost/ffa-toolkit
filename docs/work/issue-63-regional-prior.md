@@ -71,7 +71,9 @@ The regional schema admits estimated log-SD and classified systematic exact,
 left/right/interval censoring with missing/excluded years retained by the
 existing binding. No historical/grouped exposure, rating error, zero-threshold
 law, native default, fixed-scale regional prior, regional model estimation,
-precision audit, or frequency plot is admitted here. No implicit
+or precision audit is admitted here. Exact consecutive positive Year,AMS records admit the optional
+[regional frequency report](../methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
+Classified/censored records remain excluded from this plot route. No implicit
 marginalization or conditioning of a larger regional prior.
 
 ## Independently calculated reference

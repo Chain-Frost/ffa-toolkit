@@ -293,6 +293,17 @@ def _check_regional_installed(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_regional_plot_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the separate exact regional example, retaining prior and source custody."""
+    ams = output / "bayesian-regional-exact-ams.csv"
+    settings = output / "bayesian-regional-exact-settings.json"
+    plain, plotted = output / "regional-exact", output / "regional-exact-plot"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output"]
+    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    _check_frequency_files(plotted, plain, source=ams, settings=settings)
+
+
 def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Check real console execution from admitted synthetic bytes outside checkout."""
     for kind in ("fixed", "censored", "shape"):
@@ -511,7 +522,7 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
 
 
 def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]) -> None:
-    """Check both installed scale-only examples against the retained independent references."""
+    """Check both installed scale-only examples and paired static reports."""
     ams = output / "bayesian-fixed-shape-ams.csv"
     cases = (
         ("gev", -0.07289117345123168, 0.2564915610616419, 4.706103517538547, 0.25),
@@ -554,6 +565,9 @@ def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]
         ):
             msg = "installed scale-only posterior reference or source identity differs"
             raise RuntimeError(msg)
+        plotted = output / f"scale-only-{family}-plot"
+        _invoke([*args[:-1], str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+        _check_frequency_files(plotted, target, source=ams, settings=settings)
 
 
 def _check_numerical_failure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -1026,6 +1040,7 @@ root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json", "bayesian-regional-settings.json",
+             "bayesian-regional-exact-ams.csv", "bayesian-regional-exact-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
              "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
              "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
@@ -1083,6 +1098,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
         _check_regional_installed(console, output, env)
+        _check_regional_plot_installed(console, output, env)
         _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
