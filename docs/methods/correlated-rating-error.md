@@ -63,6 +63,12 @@ expected-parameter, posterior-mean/median, predictive, interval and probability
 quantities. Neither intervals nor diagnostic MCSE are an engineering precision
 certificate. All output-specific precision states remain not_assessed.
 
+The fixed epoch evidence and joint scenario weights are prepared once using
+the shared classified-likelihood implementation. Every parameter draw evaluates
+the same epoch terms and combines them in the original scenario order, without
+rebuilding the source validation or reporting ledger. No term or weight is
+dropped; scenario integration and the measured-density Jacobian are unchanged.
+
 ## Float64 rating transformation resolution
 
 The existing physical-space transformation may round away a nonzero offset.

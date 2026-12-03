@@ -14,7 +14,7 @@ from ffa_methods.exposure_posterior import (
 )
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.likelihood import HistoricalPeriod
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE, PosteriorBindingError
+from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.rating_errors import JointRatingScenario, RatingEvidenceError
 from ffa_methods.rating_posterior import (
@@ -200,4 +200,17 @@ def test_combined_microscopic_rating_scale_refused() -> None:
     model = _model()
     exposure = replace(model.exposure_model, fixed_log_sd=log(1e-16))
     with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+        replace(model, exposure_model=exposure)
+
+
+def test_estimated_scale_combined_binding_stays_refused() -> None:
+    model = _model()
+    prior = replace(
+        model.exposure_model.prior,
+        coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
+        means=(0.1, log(0.6)),
+        covariance=((0.64, 0.04), (0.04, 0.1225)),
+    )
+    exposure = replace(model.exposure_model, fixed_log_sd=None, prior=prior)
+    with pytest.raises(PosteriorBindingError, match="requires fixed log-flow SD"):
         replace(model, exposure_model=exposure)

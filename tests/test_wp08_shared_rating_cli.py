@@ -179,3 +179,19 @@ def test_estimated_scale_rating_true_flow_report() -> None:
     assert result.provenance.settings_sha256 == sha256(settings).hexdigest()
     assert result.precision_audit is None
     assert sum(d.name.startswith("approximate_parameter_mean_mcse_") for d in result.diagnostics) == 2
+
+
+def test_unresolved_rating_transform_refuses_cli_without_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raw, config = _example()
+    values = _settings(config)
+    values["fixed_log_sd"] = log(1e-16)
+    ams, settings, output = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "report"
+    ams.write_bytes(raw)
+    settings.write_bytes(_encode(values))
+    with pytest.raises(SystemExit) as exc:
+        main(["fit", "--ams", str(ams), "--settings", str(settings), "--output", str(output)])
+    assert exc.value.code == 2
+    assert "rating transformation is unresolved" in capsys.readouterr().err
+    assert not output.exists()
