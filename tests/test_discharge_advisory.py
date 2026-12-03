@@ -49,9 +49,7 @@ def test_cubic_feet_threshold_and_unrecognized_units() -> None:
     unknown, settings = apply_discharge_advisories(result, {"discharge_unit": "custom"}, ((2000, 0.1),))
     assert settings["low_discharge_warning_threshold"] is None
     assert "threshold not assessed" in unknown.warnings[-1]
-    explicit, settings = apply_discharge_advisories(
-        result, {"discharge_unit": "custom"}, ((2000, 0.1),), threshold=0.2
-    )
+    explicit, settings = apply_discharge_advisories(result, {"discharge_unit": "custom"}, ((2000, 0.1),), threshold=0.2)
     assert settings["low_discharge_warning_threshold"] == 0.2
     assert settings["low_discharge_warning_threshold_source"] == "explicit"
     assert "year 2000." in explicit.warnings[-1]
