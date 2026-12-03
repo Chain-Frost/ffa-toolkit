@@ -400,3 +400,35 @@ def test_estimated_scale_actual_single_scenario_and_identity_posteriors(identity
     actual_covariance = (run.moments.covariance[0][0], run.moments.covariance[0][1], run.moments.covariance[1][1])
     for actual, expected, coefficient in zip(actual_covariance, covariance, covariance_coefficients, strict=True):
         assert abs(actual - expected) <= 6 * sqrt(coefficient / controls.draw_count)
+
+
+@pytest.mark.parametrize("estimated", [False, True])
+def test_microscopic_rating_transform_refused(estimated: bool) -> None:
+    # #10: Q = R = 100, mu = 0, SD = 1e-16, b = 5e-17.
+    # The rounded physical transform is the identity, despite a half-SD shift.
+    model = _estimated_model(scale=100.0) if estimated else _model(scale=100.0)
+    annual = model.annual_model
+    rows = tuple(replace(row, value=100.0) for row in annual.series.annual)
+    annual = replace(annual, series=replace(annual.series, annual=rows))
+    scenario = JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 5e-17), ("B", 0.0)))
+    assert 100.0 * exp(-5e-17) == 100.0
+    if estimated:
+        model = replace(model, annual_model=annual, scenarios=(scenario,), scenario_ids=("small-offset",))
+        with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+            model.log_likelihood((0.0, log(1e-16)))
+    else:
+        annual = replace(annual, fixed_log_sd=log(1e-16))
+        with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+            replace(model, annual_model=annual, scenarios=(scenario,), scenario_ids=("small-offset",))
+        zero = replace(scenario, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+        identity = replace(model, annual_model=annual, scenarios=(zero,), scenario_ids=("zero",))
+        assert near(identity.log_likelihood((0.0,)), annual.log_likelihood((0.0,)), abs_tol=1e-13)
+
+
+def test_small_flow_with_ordinary_scale_retains_measured_density() -> None:
+    model = _model(scale=1e-4)
+    mean = 0.3
+    d1 = _densities(mean, (-0.35, -0.35, 0.1))
+    d2 = _densities(mean, (0.45, 0.45, -0.3))
+    expected = (0.35 * d1[0] * d1[1] * d1[2] + 0.65 * d2[0] * d2[1] * d2[2]) / 1e-12
+    assert near(exp(model.log_likelihood((mean,))), expected, rel_tol=2e-13, abs_tol=0.0)

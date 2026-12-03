@@ -185,3 +185,10 @@ def test_period_membership_and_threshold_frame_fail_closed() -> None:
             scenarios=(JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 0.0), ("B", 1000.0))),),
             scenario_ids=("bad",),
         )
+
+
+def test_combined_microscopic_rating_scale_refused() -> None:
+    model = _model()
+    exposure = replace(model.exposure_model, fixed_log_sd=log(1e-16))
+    with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+        replace(model, exposure_model=exposure)

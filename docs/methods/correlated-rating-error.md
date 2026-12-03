@@ -63,6 +63,23 @@ expected-parameter, posterior-mean/median, predictive, interval and probability
 quantities. Neither intervals nor diagnostic MCSE are an engineering precision
 certificate. All output-specific precision states remain not_assessed.
 
+## Float64 rating transformation resolution
+
+The existing physical-space transformation may round away a nonzero offset.
+For example, measured Q = reference R = 100, mu = 0, SD = 1e-16 and
+b = 5e-17 give a rounded Q exp(-b) = Q, although b is half a conditional SD.
+For nonzero rating offsets, the binding refuses a conditional SD below
+2 * ulp(1.0) / 1e-6 (approximately 4.44e-10 in natural-log coordinates).
+This conservative admission check relates two ordinary float64 rounding
+operations to the existing central-score resolution criterion; it is not a
+rigorous error bound or a hydrological SD threshold. Fixed scale is checked
+at binding; estimated scale is checked for each actual draw. The no-error
+identity is unaffected. Numerical failures abort rather than dropping draws
+or changing the model. Existing transform-range and interval checks remain.
+No observation, threshold, source setting or discharge is clipped or changed;
+ordinary positive small discharges are still evaluated with their given units.
+The physical low-discharge advisory is independent of numerical resolution.
+
 ## Reproducible synthetic example
 
 Copy the two bundled resources and run in a new directory:
