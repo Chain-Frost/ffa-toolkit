@@ -293,7 +293,8 @@ def test_cli_screen_adopt_fit_and_snapshot_conservation(tmp_path: Path) -> None:
     observed = [warning for warning in warnings if "Low-discharge advisory:" in warning and "exact annual" in warning]
     assert len(observed) == 1
     assert "year 2002" in observed[0]
-    assert "year 2000" not in observed[0] and "year 2001" not in observed[0]
+    assert "year 2000" not in observed[0]
+    assert "year 2001" not in observed[0]
     assert _object((adopted_dir / "adoption.json").read_bytes())["threshold_decimal"] == "10.00"
     parameters = cast(list[dict[str, object]], result["parameters"])
     expected_mean = _independent_posterior_mean()
