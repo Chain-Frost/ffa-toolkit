@@ -1,5 +1,13 @@
 # Posterior return-period inverse precision
 
+**Historical certificate investigation — superseded by #104 (2 December 2026).**
+The directed reference engine, its versioned settings and certificate ledgers are retired.
+The derivations, original acceptance criteria, sources and test receipts below are retained as
+scientific evidence, not current installed controls or outstanding certificate development.
+Ordinary calculations, genuine moment/support restrictions and independent mathematical
+verification remain required. See the [current library-first policy](library-first-numerics.md)
+and [delivery matrix](../initial-delivery-matrix.md).
+
 Refs #5. Separate bounded candidate on #73 exact c7540fc. Preserve
 the source PR histories and coordinator integration candidate #70.
 

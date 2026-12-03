@@ -26,6 +26,10 @@ as ordinary fit requirements. Verify with independent practical references and h
 Ordinary installed fits/reports should take seconds, demanding analyses minutes at most;
 measure end-to-end representative Windows workloads, including outputs and reporting. Do not
 confuse CI duration with calculation runtime. See [numerical strategy](docs/work/library-first-numerics.md).
+The directed reference-certificate engine and `fixed_budget_reference/1` are retired in #104;
+retain historical derivations and receipts without treating them as active development requirements.
+Use the [supported-calculation matrix](docs/initial-delivery-matrix.md) for workflow admission and
+[tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for current ownership and acceptance.
 
 Windows CPython 3.11 is the sole development and qualification test target. Use modern built-in
 annotations compatible with Python 3.11. Do not schedule tests on other Python versions or platforms.

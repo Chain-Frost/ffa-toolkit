@@ -32,7 +32,20 @@ and test overhead from engineering calculation time. Record known native timings
 settings/hardware. The routine CI limit is independently 15 minutes (#116). A slow mathematical
 workflow is not made acceptable by moving it outside CI.
 
-## Repair sequence
+## Current admission after the #104 repair
+
+The internal directed reference engine and all versioned `fixed_budget_reference/1` settings are
+withdrawn. Use explicit `not_assessed` for ordinary nonconjugate fits. The existing conjugate
+known-scale exact-record `fixed_budget` diagnostic remains; reflected-record audits are explicitly
+indeterminate without audit attempts. Genuine divergent quantities remain undefined. Retain
+independent analytic, quadrature and ordinary synthetic comparator evidence, and do not substitute
+new certificate algorithms. For workflow admission see the [delivery matrix](../initial-delivery-matrix.md);
+for development/qualification commands see [development requirements](../development.md).
+
+## Historical repair sequence (retained evidence)
+
+The sections below record staged decisions and receipts leading to the repair, not a list of
+remaining implementation assignments. Check #1 and #104 for actual integration state.
 
 The held #104 parent `0ed5aa05f4f6e9f5d040c3c07a098d8dbdb8f60d` retains actual merges #93, #107 and #112, the endpoint
 correction, their scientific/code reviews and the 15-case Windows targeted validation 46688369352.
