@@ -35,7 +35,8 @@ The FFA3 candidate adds fixed- or estimated-log-SD classified historical/grouped
 explicit single- and multiple-threshold historical plots, and systematic shared-rating lognormal fits
 with fixed or estimated log-SD. It also adds supplied disjoint regional Gaussian priors for estimated-
 scale systematic lognormal fits and supplied-prior GEV/LP3 fits with fixed location/shape and
-estimated scale. Shared-rating, regional-prior and scale-only plots are not admitted. The bounded
+estimated scale. Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
+for complete consecutive positive exact annual maxima only. Shared-rating plots are not admitted. The bounded
 combined historical/grouped and rating model is internal-only. The separate `ffa screen-low-flow`
 and `ffa adopt-low-flow` commands preserve source evidence and require analyst approval before
 preparing a fixed-log-SD censor-fit source. A practical discharge warning does not select or censor

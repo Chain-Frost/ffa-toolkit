@@ -5,7 +5,7 @@ import json
 from dataclasses import replace
 from hashlib import sha256
 from html import escape
-from math import ceil, log10
+from math import ceil, isclose, log10
 from pathlib import Path
 from typing import cast
 
@@ -38,8 +38,8 @@ def _check_pixel_coordinates(rows: list[dict[str, str]], svg: str) -> None:
     for row in rows:
         x = 110 + 850 * (-log10(float(row["AEP"])) / decades)
         y = 445 - 390 * ((float(row["discharge"]) - low) / (high - low))
-        assert float(row["svg_x"]) == pytest.approx(x, abs=1e-10)
-        assert float(row["svg_y"]) == pytest.approx(y, abs=1e-10)
+        assert isclose(float(row["svg_x"]), x, rel_tol=0.0, abs_tol=1e-10)
+        assert isclose(float(row["svg_y"]), y, rel_tol=0.0, abs_tol=1e-10)
         assert f'cx="{row["svg_x"]}" cy="{row["svg_y"]}"' in svg
 
 
@@ -89,8 +89,9 @@ def test_issue63_frequency_report_identity(tmp_path: Path, kind: str) -> None:
     assert [int(row["source_index"]) for row in observed] == ([3, 2, 1] if kind == "regional" else [3, 1, 2])
     assert [float(row["discharge"]) for row in observed] == ([2.0, 1.2, 0.8] if kind == "regional" else [3.5, 3.2, 3.2])
     assert [int(row["descending_rank"]) for row in observed] == [1, 2, 3]
-    assert [float(row["AEP"]) for row in observed] == pytest.approx([3 / 16, 1 / 2, 13 / 16])
-    assert [float(row["F"]) for row in observed] == pytest.approx([13 / 16, 1 / 2, 3 / 16])
+    for row, aep in zip(observed, (3 / 16, 1 / 2, 13 / 16), strict=True):
+        assert isclose(float(row["AEP"]), aep, rel_tol=1e-15)
+        assert isclose(float(row["F"]), 1 - aep, rel_tol=1e-15)
     svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
     html = (plotted / "report.html").read_text(encoding="utf-8")
     _check_model_rows(rows[3:], _rows(doc), svg, kind)
