@@ -23,7 +23,7 @@
   "reference_register": "references.md",
   "implementation_status": "not_implemented",
   "qualification_status": "not_started",
-  "status_applies_to": "Global not_implemented denotes the incomplete full programme, not absence of calculation. The CLI supports explicit-settings fixed-H GEV and ordinary L-moment fitting; explicit lognormal Bayesian orchestration is the bounded issue #6 implementation under review. Per-method entries distinguish implemented kernels, estimators, likelihood/prior/rating/low-flow/sampling components and reporting from outstanding workflows. No method is native-qualified.",
+  "status_applies_to": "Global not_implemented denotes the incomplete full programme, not absence of calculation. The CLI supports the bounded installed workflows in initial-delivery-matrix.md, including deterministic L/LH-moment fits, selected-H/bootstrap and explicit-prior Bayesian family, classified-exposure and shared-rating fits. Per-method status distinguishes implemented independent mathematics and reporting from remaining workflows and native qualification. Live integration and acceptance are tracked in issue #1. No method is native-qualified.",
   "progress_tracker": "https://github.com/Chain-Frost/ffa-toolkit/issues",
   "work_package_issues": {},
   "schema_change_notes": [
@@ -90,7 +90,7 @@
         "Density Jacobian",
         "Legacy coordinate mapping"
       ],
-      "validation_status": "Independent mathematical tests from PR #15 and retained material lognormal coordinate, subnormal discharge, direct-tail, likelihood and adjacent-inverse evidence in issue #96. Library-first float64 simplification passed its Windows source gate; combined qualification and native Flike qualification remain open.",
+      "validation_status": "Independent mathematical tests from PR #15 and retained material lognormal coordinate, subnormal discharge, direct-tail, likelihood and adjacent-inverse evidence in issue #96. Library-first float64 simplification accepted in #104; native Flike qualification remains open.",
       "evidence_gaps": [
         "Full FLIKE 5.0.306.0 parameter mapping and matched reference cases unavailable"
       ]
@@ -269,7 +269,8 @@
         "Partial internal mathematical implementation in src/ffa_methods/likelihood.py; synthetic and pinned Normal interval tests in tests/test_likelihood.py",
         "Exact/censored rows, specified count-only historical groups with multiplicity and year-labelled measured exceedances; exposure-overlap checks",
         "Numerical interval fallback requires demonstrated convergence; not evidence of Flike 5.0.306.0 target semantics",
-        "Explicit typed disjoint systematic, counted and historical fixed-log-SD lognormal binding (#56: Ubuntu 3.11 quality and code review passed; separate bounded scientific disposition and focused Windows 3.14 checks clear). Candidate installed byte-pinned source/settings, decimal/member identity and independent ten-year reference in work/installed-classified-exposure.md; combined-tree qualification pending."
+        "Explicit typed disjoint systematic, counted and historical fixed-log-SD lognormal binding (#56 bounded independent science and historical Ubuntu 3.11/Windows 3.14 receipts; #64 installed source and settings evidence; bounded integration through #70). See work/installed-classified-exposure.md for exact membership, custody and independent ten-year reference.",
+        "FFA2-B (#147): classify and prepare fixed evidence, counts and constants once at binding; reuse the same terms for scalar evaluation and explicit reporting ledger. Isolated Windows comparisons on 1,408 workload/vector combinations and ten term-ledger cases showed zero difference; 176 paired/repeated installed fits had identical report bytes. Bounded-shape hookup in #148; see work/issue5-prepared-likelihood.md and the combined acceptance record in issue #1. Rating marginalization and interval quadrature are unchanged by this cleanup."
       ],
       "evidence_gaps": [
         "No verified file3.10 classification, actual target censor/threshold rule or matched native Flike likelihood run",
@@ -396,7 +397,7 @@
         "Independent posterior reference calculations",
         "Deterministic conjugate Normal weighted-coordinate moments and empirical interval refinement",
         "Independent correlated modal curvature, affine coordinate changes, rejection and actual builder-to-sampler weighted outputs",
-        "Library-first candidate scipy-bfgs-jacobian-hessian/1: independent mode and Hessian checks, explicit control and refusal preservation, paired installed Windows CPython 3.11 runtime and output comparisons; qualification pending",
+        "Library-first scipy-bfgs-jacobian-hessian/1: independent mode and Hessian checks, explicit controls and refusals, paired installed Windows CPython 3.11 runtime and output comparisons; accepted in #104",
         "Explicit gamma scaling: correlated covariance and Normal log-density identities, gamma=1 equivalence, representability and scaled builder-to-sampler posterior checks",
         "Exact CSV lognormal execution against analytic predictive probability; estimated-scale censored execution against independent quadrature, seeded replay, and independent censor, unit and prior checks",
         "Bounded known-scale exact-record precision audit against conjugate Normal reference outputs, centered residual MCSE, simultaneous inverse and transformed intervals, reproducibility and retained unsuccessful attempts",
@@ -407,12 +408,13 @@
         "Gumbel and fixed-location/fixed-shape GP annual-maximum posterior bindings, explicit schema, direct one- and two-dimensional quadrature reference tests and installed-wheel example checks"
       ],
       "evidence_gaps": [
-        "Independent local curvature, explicit full covariance scaling, Normal importance draws, explicit lognormal binding and a bounded known-scale exact-record precision audit are composed in the installed issue #6 lognormal CLI workflow. Broader model/exposure precision admission and native comparison remain outstanding.",
+        "Independent local curvature, explicit full covariance scaling, Normal importance draws, explicit lognormal binding and a bounded known-scale exact-record precision audit are composed in the installed issue #6 lognormal CLI workflow. Practical output-specific accuracy, remaining model/exposure bindings and native comparison remain separate outstanding work.",
         "Library-first repair: fixed_budget_reference/1 and the internal directed reference engine are withdrawn. Legacy fixed_budget remains for the conjugate exact-record route; the reflected reference audit reports indeterminate without attempting audit streams. Ordinary fit/output semantics and analytic or independent quadrature checks remain. Use explicit not_assessed for ordinary censored/estimated-scale fits.",
         "Historical deterministic certificate evidence, including original inputs, criteria, reference intervals and ledger schemas, remains in the source PRs and their Git history and docs/wp06-output-precision.md. Those routes are not current implementation or acceptance requirements. No deterministic certificate claim or native qualification follows.",
-        "GEV and LP3 posterior bindings cover location-only and estimated-log-scale inference with explicitly fixed shape. See wp06-fixed-family-posterior.md and wp06-estimated-scale.md for evidence and remaining limitations. The installed bounded-shape workflow is documented in wp06-estimated-shape.md. Fixed-shape installed adapters use ffa-fixed-shape-bayesian/1; family-specific precision admission and further family/prior combinations remain pending.",
+        "GEV and LP3 posterior bindings cover location-only and estimated-log-scale inference with explicitly fixed shape. See wp06-fixed-family-posterior.md and wp06-estimated-scale.md for evidence and remaining limitations. The installed bounded-shape workflow is documented in wp06-estimated-shape.md. Fixed-shape installed adapters use ffa-fixed-shape-bayesian/1; ordinary precision diagnostics and further family/prior combinations remain subject to their specified admission.",
         "Actual native Flike optimizer/proposal, random controls, stopping and output interpolation are not established; external native qualification remains separate.",
-        "ESS, approximate mean Monte Carlo standard error, and independent seeds do not by themselves validate extreme-tail flood estimates or native equivalence."
+        "ESS, approximate mean Monte Carlo standard error, and independent seeds do not by themselves validate extreme-tail flood estimates or native equivalence.",
+        "FFA2-A/B: ordinary float64 family coordinates and scaled correlated bounded-logit prior geometry with explicit ill-conditioning refusals, preserved moving-support/tail regressions and prepared likelihood reuse; no estimator, proposal law or output-estimand substitution. Scoped Windows combined numerical acceptance includes 28 case-seed streams and matched installed performance. See work/ffa2-a-family-coordinates.md, work/ffa2-a-bounded-shape-prior.md and work/issue5-prepared-likelihood.md; integrated acceptance tracked in issue #1."
       ],
       "scope": "mvp",
       "implementation_status": "partially_implemented",
@@ -703,8 +705,9 @@
         "Independent rank and plot-coordinate checks",
         "Identical quantile values and source hashes across the numerical and plotted runs, including three probabilities spanning the estimated-scale mean divergence",
         "Reject unresolved exposure and unsupported estimands",
-        "Single-threshold historical positions verified independently on declared period, observation and group contracts; candidate installed report preserves decimal source IDs and exact AEP fractions; combined-tree acceptance pending",
-        "Installed offline report and guidance checks"
+        "Single-threshold historical positions verified independently on declared period, observation and group contracts; installed report preserves decimal source IDs and exact AEP fractions (bounded integration through #70)",
+        "Installed offline report and guidance checks",
+        "FFA2-E (#146) canonical report rows and shared output request/assembly: paired Windows installed comparisons across seven admitted cases reproduced all 57 emitted files byte for byte, including source snapshots and graphics. See work/issue7-structured-report-flow.md; preserve integrated installed checks."
       ]
     },
     {
