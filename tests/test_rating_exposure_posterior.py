@@ -342,17 +342,20 @@ def test_combined_cli_source_snapshots_replay_and_plot_refusal(tmp_path: Path) -
         "source-exposure.json",
         "source-settings.json",
     }
-    assert main(
-        [
-            "fit",
-            "--ams",
-            str(first / "source-exposure.json"),
-            "--settings",
-            str(first / "source-settings.json"),
-            "--output",
-            str(replay),
-        ]
-    ) == 0
+    assert (
+        main(
+            [
+                "fit",
+                "--ams",
+                str(first / "source-exposure.json"),
+                "--settings",
+                str(first / "source-settings.json"),
+                "--output",
+                str(replay),
+            ]
+        )
+        == 0
+    )
     for item in first.iterdir():
         assert item.read_bytes() == (replay / item.name).read_bytes()
     report = (first / "report.txt").read_text(encoding="utf-8")

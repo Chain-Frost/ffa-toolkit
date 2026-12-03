@@ -795,13 +795,10 @@ def _check_combined_exposure_rating_installed(console: Path, output: Path, env: 
         raise RuntimeError(msg)
     mean = doc["parameters"][0]["mean"]
     points = {row["meaning"]: row["value"] for row in doc["results"]}
-    if (
-        abs(mean - 0.24614045587506636) > 6 * sqrt(0.09191224988889826 / 4000)
-        or not isclose(
-            points["quantile_at_expected_parameters"],
-            exp(mean + 0.6 * NormalDist().inv_cdf(0.9)),
-            rel_tol=1e-12,
-        )
+    if abs(mean - 0.24614045587506636) > 6 * sqrt(0.09191224988889826 / 4000) or not isclose(
+        points["quantile_at_expected_parameters"],
+        exp(mean + 0.6 * NormalDist().inv_cdf(0.9)),
+        rel_tol=1e-12,
     ):
         msg = "installed combined exposure-rating fit disagrees with frozen posterior or true-flow reference"
         raise RuntimeError(msg)
