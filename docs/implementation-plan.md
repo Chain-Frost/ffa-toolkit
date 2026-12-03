@@ -1,35 +1,27 @@
 # Implementation plan
 
-Accepted baseline: `b17c0ef1e17305e72c5b355fad7c1c4984ee8367`. [Main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46242014911) passed 1,014 tests
-(one warning per lane) on Ubuntu Python 3.11/3.14 and Windows Python 3.14, including applicable
-quality, build, distribution and installed-wheel checks. See [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for dated receipts and
-ownership. This is not final delivery or native qualification.
+Accepted integration #70: `b3309893ac728feeaf2f757205607957ab528f4b`, tree `1439fb75bb3c85cd87aa51d8e4489dbcb6da2b1f`; [post-merge CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46423929967) passed all three lanes. Performance #83 subsequently integrated #82 at `163ca0604cb1473a5cda13c41b93cb4e52712ab4`, tree `8e959fed77ad67ea5905cf8e5b2de7f6ac169759`; [combined review and endpoint qualification](https://github.com/Chain-Frost/ffa-toolkit/pull/83#issuecomment-7292511158) passed 1,346 tests on Ubuntu 3.11 and Windows 3.14. [Post-merge main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46517820887) was in progress at this checkpoint; see #1 for subsequent disposition.
 
 The initial independent mathematical/software milestone is unchanged. The
-[supported-calculation matrix](initial-delivery-matrix.md) records installed deterministic and
-bounded Bayesian paths, reports and precision limits. Internal components do not imply installed support.
+[supported-calculation matrix](initial-delivery-matrix.md) records accepted installed deterministic,
+bounded Bayesian paths, reports, precision limits, independent reference comparisons and operational
+evidence. Internal components do not imply installed support. Phase 1 A–F contributions are integrated;
+H performance is integrated. Active independent Phase 2 assignments I–P and deferred G are defined
+in the [dependency and acceptance register](agent-work-scopes.md) and live [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
 
-| Stream | Current bounded scope |
-| --- | --- |
-| A | [#9](https://github.com/Chain-Frost/ffa-toolkit/issues/9)/[#7](https://github.com/Chain-Frost/ffa-toolkit/issues/7): continue [#56](https://github.com/Chain-Frost/ffa-toolkit/pull/56), verified exposure admission and historical reporting |
-| B | [#10](https://github.com/Chain-Frost/ffa-toolkit/issues/10): explicit joint shared-rating posterior, coordinated with A |
-| C | [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5): installed precision controls/records and inverse-output qualification |
-| D | [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8)/#7: fixed-shape GEV/LP3 installed adapters and reports |
-| E | [#2](https://github.com/Chain-Frost/ffa-toolkit/issues/2): selected-H/bootstrap operational qualification |
-| F | [#13](https://github.com/Chain-Frost/ffa-toolkit/issues/13): independent posterior comparator and whole-cohort verification |
-| G | External restricted native evidence, comparisons and conformance admission |
+I/J may progress specified family and prior admissions independently; K stabilizes extended exposure,
+L agrees measured-frame rating/exposure pairing with K, M simplifies numerical implementation under the
+[library-first numerical policy](work/library-first-numerics.md) and verifies practical accuracy/runtime, N qualifies prospective operational reliability, O establishes genuine matched external evidence
+and independent references, and P installs the existing screening and analyst decision workflow.
+Coordinate shared edits through the register. Prefer grouped integration where overlap warrants;
+preserve source branches, review and validated tree identity. Use affected tests first, then the
+combined installed examples, independent review and applicable exact-tree qualification.
 
-A stabilizes exposure admission before combined historical/rating routes. B, C, D, E and F
-can progress bounded independent work in parallel. Coordinate shared edits through
-[work scopes](agent-work-scopes.md). Use focused or grouped integration where overlap warrants;
-preserve source PRs/reviews and validated tree identity, and require actual combined installed
-examples, independent review and applicable exact-tree qualification.
-
-Planning [#14](https://github.com/Chain-Frost/ffa-toolkit/issues/14) is complete. Remaining family/prior/exposure/rating combinations,
-low-flow screening-to-fit, historical plotting, unresolved no-prior/zero/unknown-year laws and
-general precision require implementation or explicit owner disposition under #1.
-Do not infer native defaults or reduce acceptance by omission. Future extensions
-[#29](https://github.com/Chain-Frost/ffa-toolkit/issues/29) remain deferred. Native qualification, release and publishing are separate decisions.
+Planning [#14](https://github.com/Chain-Frost/ffa-toolkit/issues/14) is complete. No-prior/default, LN/LP3 zero-threshold and
+unknown-year historical laws have evidence/specification owners J/K and pending owner disposition
+under #1; unsupported settings fail explicitly. Do not infer native defaults or reduce acceptance
+by omission. Future extensions [#29](https://github.com/Chain-Frost/ffa-toolkit/issues/29) remain deferred. Native qualification,
+release and publishing are separate decisions.
 
 See [development requirements](development.md), [development stages](development-stages.md)
 and [agent instructions](../AGENTS.md).

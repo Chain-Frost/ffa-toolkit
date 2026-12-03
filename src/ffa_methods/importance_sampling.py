@@ -8,43 +8,20 @@ not choose a mode, Hessian, prior, vendor setting or proposal default.
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from math import fsum, hypot, isfinite, log, pi, sqrt, ulp
+from math import hypot, isfinite, sqrt
 from random import Random
 from sys import version
 from typing import ClassVar, Protocol, TypeAlias
 
 from .bayesian_outputs import ImportanceParticles, PosteriorMoments, require_weight_adequacy
 from .contracts import EvidenceStatus, RunProvenance
+from .gaussian_geometry import GaussianGeometry
 
 LogDensity: TypeAlias = Callable[[tuple[float, ...]], float]
 
 
 class SamplingError(ValueError):
     """Invalid explicit sampling configuration or an unrepresentable result."""
-
-
-def _covariance_factor(covariance: tuple[tuple[float, ...], ...]) -> tuple[tuple[float, ...], ...]:
-    """Factor a full finite symmetric positive-definite matrix."""
-    n = len(covariance)
-    rows: list[list[float]] = [[0.0] * n for _ in range(n)]
-    for i in range(n):
-        for j in range(i + 1):
-            try:
-                remainder = covariance[i][j] - fsum(rows[i][k] * rows[j][k] for k in range(j))
-                if i == j:
-                    if remainder <= 0.0 or not isfinite(remainder):
-                        msg = "proposal covariance must be positive definite"
-                        raise SamplingError(msg)
-                    rows[i][j] = sqrt(remainder)
-                else:
-                    rows[i][j] = remainder / rows[j][j]
-            except OverflowError as exc:
-                msg = "proposal covariance factorization is not representable"
-                raise SamplingError(msg) from exc
-            if not isfinite(rows[i][j]) or (rows[i][j] == 0.0 and i == j):
-                msg = "proposal covariance factor is not representable"
-                raise SamplingError(msg)
-    return tuple(tuple(row) for row in rows)
 
 
 def _scaled_euclidean_norm(components: Iterable[float]) -> float:
@@ -92,8 +69,8 @@ class ExplicitNormalProposal:
     means: tuple[float, ...]
     covariance: tuple[tuple[float, ...], ...]
     source: str
-    _lower: tuple[tuple[float, ...], ...] = field(init=False, repr=False, compare=False)
-    _log_normalizer: float = field(init=False, repr=False, compare=False)
+    _geometry: GaussianGeometry = field(init=False, repr=False, compare=False)
+    _sampling_limits: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         n = len(self.coordinates)
@@ -109,47 +86,26 @@ class ExplicitNormalProposal:
         ):
             msg = "proposal requires source, unique coordinates, finite means and full finite covariance"
             raise SamplingError(msg)
-        if any(
-            abs(self.covariance[i][j] - self.covariance[j][i])
-            > 1e-12 * max(abs(self.covariance[i][j]), abs(self.covariance[j][i]))
-            for i in range(n)
-            for j in range(i)
-        ):
-            msg = "proposal covariance must be symmetric"
-            raise SamplingError(msg)
-        lower = _covariance_factor(self.covariance)
-        for index, mean in enumerate(self.means):
-            # A Normal coordinate is not faithfully representable when one
-            # marginal SD fits inside a single binary64 spacing at its mean.
-            marginal_sd = sqrt(self.covariance[index][index])
-            if marginal_sd <= ulp(mean):
-                msg = "proposal coordinate resolution cannot represent one marginal standard deviation"
-                raise SamplingError(msg)
         try:
-            log_normalizer = -0.5 * n * log(2.0 * pi) - fsum(log(lower[i][i]) for i in range(n))
-        except (OverflowError, ValueError) as exc:
-            msg = "proposal normalization is not representable"
-            raise SamplingError(msg) from exc
-        if not isfinite(log_normalizer):
-            msg = "proposal normalization is not finite"
-            raise SamplingError(msg)
-        object.__setattr__(self, "_lower", lower)
-        object.__setattr__(self, "_log_normalizer", log_normalizer)
+            geometry = GaussianGeometry.from_covariance(self.covariance)
+            limits = geometry.sampling_limits(self.means)
+        except ValueError as exc:
+            raise SamplingError(str(exc)) from exc
+        object.__setattr__(self, "_geometry", geometry)
+        object.__setattr__(self, "_sampling_limits", limits)
 
     def draw(self, rng: Random) -> tuple[float, ...]:
         """Return one actual random vector with the explicitly specified covariance."""
         normals = tuple(rng.gauss(0.0, 1.0) for _ in self.coordinates)
-        try:
-            sampled = tuple(
-                self.means[i] + fsum(self._lower[i][j] * normals[j] for j in range(i + 1))
-                for i in range(len(self.coordinates))
-            )
-        except OverflowError as exc:
-            msg = "proposal draw exceeded representable parameter coordinates"
-            raise SamplingError(msg) from exc
+        sampled = self._geometry.draw(self.means, normals)
         if any(not isfinite(value) for value in sampled):
             msg = "proposal draw is not finite"
             raise SamplingError(msg)
+        if any(abs(value) > limit for value, limit in zip(sampled, self._sampling_limits, strict=True)):
+            try:
+                self._geometry.check_sampling_resolution(sampled)
+            except ValueError as exc:
+                raise SamplingError(str(exc)) from exc
         return sampled
 
     def logpdf(self, values: Sequence[float]) -> float:
@@ -157,15 +113,7 @@ class ExplicitNormalProposal:
         if len(values) != len(self.coordinates) or any(not isfinite(v) for v in values):
             msg = "proposal log density requires a finite vector in the named coordinates"
             raise SamplingError(msg)
-        residuals: list[float] = []
-        try:
-            for i, value in enumerate(values):
-                residual = value - self.means[i] - fsum(self._lower[i][j] * residuals[j] for j in range(i))
-                residuals.append(residual / self._lower[i][i])
-            value = self._log_normalizer - 0.5 * fsum(v * v for v in residuals)
-        except OverflowError as exc:
-            msg = "proposal log density is not representable"
-            raise SamplingError(msg) from exc
+        value = self._geometry.logpdf(self.means, values)
         if not isfinite(value):
             msg = "proposal log density is not finite"
             raise SamplingError(msg)
@@ -260,7 +208,7 @@ def independent_importance_sample(
             log_likelihood = target.log_likelihood(theta)
             log_prior = target.log_prior(theta)
         except (ArithmeticError, ValueError, OverflowError) as exc:
-            msg = f"importance draw {index} density evaluation failed"
+            msg = f"importance draw {index} density evaluation failed: {exc}"
             raise SamplingError(msg) from exc
         if any(v != v or v == float("inf") for v in (log_likelihood, log_prior)):
             msg = f"importance draw {index} has invalid target log density"
