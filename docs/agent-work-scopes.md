@@ -47,7 +47,11 @@ FFA2-A owns remaining family arithmetic and bounded-shape priors; FFA2-B owns pr
 likelihood evaluation (#5). FFA2-C owns validation infrastructure, CI commands and installed
 smoke (#116). FFA2-D owns current/historical documentation and resource/fixture hygiene (#1,
 #5, #7), including narrow fixture-acquisition changes agreed with C. Keep D's packaging change
-stacked on C's settled head and qualify them together. Actual branch/PR status belongs in #1.
+stacked on C's settled head and qualify them together. FFA2-E owns structured reporting and
+repeated workflow assembly (#7), with shared-file edits coordinated after the relevant interfaces
+settle. FFA2-F coordinates independent review and integration (#1). Use the live
+[ownership register in #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7350192102)
+for branch/PR status, shared-file reservations and dependencies.
 
 ## Shared-file ownership and integration
 

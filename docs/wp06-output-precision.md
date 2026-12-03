@@ -1,14 +1,14 @@
 # WP06 — Output-specific importance-sampling precision (proposed contract)
 
-**Historical precision specification — 2 December 2026:** The directed Decimal/reference certificate routes described below are withdrawn in the held #104 repair. Retain this document for source and scientific traceability, not current installed or internal admission. The conjugate known-scale exact-record `fixed_budget` diagnostic and ordinary mathematical calculations remain; see [library-first numerical strategy](work/library-first-numerics.md) and issue #5 for current policy. Genuine moment divergence and independent verification remain required.
+**Historical precision specification — 2 December 2026:** The directed Decimal/reference certificate routes described below are withdrawn by the merged [#104 repair](https://github.com/Chain-Frost/ffa-toolkit/pull/104). Retain this document for source and scientific traceability, not current installed or internal admission. The conjugate known-scale exact-record `fixed_budget` diagnostic and ordinary mathematical calculations remain; see [library-first numerical strategy](work/library-first-numerics.md) and issue #5 for current policy. Genuine moment divergence and independent verification remain required.
 
 The surviving conjugate diagnostic is described in the [installed CLI guide](wp08-bayesian-cli.md).
 The following proposed contract is retained only to explain historical decisions and criteria;
 its certificate routes, ledgers and multi-stream expansion are not a current development plan.
 
-**Current status (29 November 2026):** #53 accepted bounded internal estimated-scale scalar/transformed audits; #55 accepted centered log10 SD audit. The grouped candidate includes #59/#65/#68/#69 opt-in installed controls, bounded fixed-scale inverses, partition reuse and finite lower raw means. Combined-tree qualification is pending; #5 remains open for broader output/model admission. Earlier candidate descriptions below are historical development records; no general or adaptive precision acceptance.
+**Historical checkpoint (29 November 2026):** #53 accepted bounded internal estimated-scale scalar/transformed audits; #55 accepted centered log10 SD audit. The grouped candidate included #59/#65/#68/#69 opt-in installed controls, bounded fixed-scale inverses, partition reuse and finite lower raw means. At that checkpoint combined-tree qualification was pending. These retired certificate admissions are retained as evidence; remaining #5 work follows the current library-first policy.
 
-**Mathematical contract with a bounded fixed-scale implementation; broader model admission and integration remain pending.**
+**Original mathematical contract and bounded fixed-scale implementation (historical).**
 Tracking: [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5),
 initial delivery [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
 Model binding #3, proposal scaling #4, CLI integration #6 and presentation #7
@@ -17,9 +17,9 @@ This specification is for the existing independent self-normalized importance
 sampler (SNIS), not a different posterior, an adaptive sampler or native
 Flike qualification. Native qualification remains separate.
 
-The internal fixed-budget audit also admits parameter mean and expected
+The former internal fixed-budget audit also admitted parameter mean and expected
 CDF/direct AEP for classified fixed-scale censored records when explicitly
-configured with [deterministic reference controls](work/wp06-censored-precision-admission.md).
+configured with the now-retired [deterministic reference controls](work/wp06-censored-precision-admission.md).
 Each successful check requires both endpoints of the Decimal reference
 enclosure inside the relevant interval. The exact-record route retains
 its conjugate reference and existing criteria.
