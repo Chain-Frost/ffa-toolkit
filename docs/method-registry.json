@@ -608,10 +608,11 @@
       "evidence_gaps": [
         "No complete controlled MGB configuration/output fixture is yet admitted",
         "External USGS MGBT 1.0.7 comparison components now include source-identified W(r) statistics, deterministic conditional rank p-value quadrature, verified source sweep decisions, source-preserving annual audit and a separately approved ARR-style exclusion/count proposal. The comparator is mathematical evidence only; see docs/wp07-conditional-mgbt-spec.md, src/ffa_methods/mgbt_pvalues.py and tests/test_wp07_mgbt_pvalues.py.",
+        "Explicit systematic advisory screening and separate approved paired-censor source preparation are introduced in #84; the existing fixed-log-SD classified exposure fit consumes the byte-pinned derivative. See docs/work/installed-low-flow.md and the historical bounded scientific acceptance on #94; current combined acceptance remains pending. The physical low-discharge advisory is a separate fit-time warning, not a selection rule or adopted censor limit.",
         "Actual Flike 5.0.306.0 MGBT variant, p-value integration/defaults, controlled classifications, source flags, threshold rounding, censor likelihood and corresponding outputs remain unqualified."
       ],
       "scope": "mvp",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial",
       "qualification_status": "not_started"
     },
     {

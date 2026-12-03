@@ -102,6 +102,12 @@ packages = ["src/ffa_methods"]
 "docs/examples/classified-multiple-thresholds-settings.json" = "ffa_methods/resources/examples/classified-multiple-thresholds-settings.json"
 "docs/work/installed-classified-exposure.md" = "ffa_methods/resources/work/installed-classified-exposure.md"
 
+"docs/examples/low-flow-decision-template.json" = "ffa_methods/resources/examples/low-flow-decision-template.json"
+"docs/examples/low-flow-fit-settings-template.json" = "ffa_methods/resources/examples/low-flow-fit-settings-template.json"
+"docs/examples/low-flow-screen-settings.json" = "ffa_methods/resources/examples/low-flow-screen-settings.json"
+"docs/examples/low-flow-source.json" = "ffa_methods/resources/examples/low-flow-source.json"
+"docs/work/installed-low-flow.md" = "ffa_methods/resources/work/installed-low-flow.md"
+
 [tool.hatch.build.targets.sdist]
 include = [
     "/src/ffa_methods",
@@ -141,6 +147,11 @@ include = [
     "/docs/examples/classified-multiple-thresholds.json",
     "/docs/examples/classified-multiple-thresholds-settings.json",
     "/docs/work/installed-classified-exposure.md",
+    "/docs/examples/low-flow-decision-template.json",
+    "/docs/examples/low-flow-fit-settings-template.json",
+    "/docs/examples/low-flow-screen-settings.json",
+    "/docs/examples/low-flow-source.json",
+    "/docs/work/installed-low-flow.md",
     "/docs/methods/l-moments.md",
     "/docs/methods/correlated-rating-error.md",
     "/docs/examples/bayesian-shared-rating-ams.csv",
