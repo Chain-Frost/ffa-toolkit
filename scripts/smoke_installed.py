@@ -513,6 +513,31 @@ def _check_numerical_failure_installed(console: Path, output: Path, env: dict[st
         raise RuntimeError(msg)
 
 
+def _check_multiple_thresholds_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    multiple = output / "multiple-threshold-report"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            "classified-multiple-thresholds.json",
+            "--settings",
+            "classified-multiple-thresholds-settings.json",
+            "--output",
+            str(multiple),
+            "--frequency-report",
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    with (multiple / "exposure-positions.csv").open(encoding="utf-8", newline="") as handle:
+        fractions = [(row["AEP_numerator"], row["AEP_denominator"]) for row in csv.DictReader(handle)]
+    if fractions != [("9", "160"), ("3", "20"), ("39", "160"), ("87", "220"), ("61", "110"), ("33", "40")]:
+        msg = "installed historical multiple-threshold coordinates disagree with the six exact reference positions"
+        raise RuntimeError(msg)
+
+
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
     plotted = output / "exposure-frequency"
@@ -542,6 +567,37 @@ def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) 
         if not (plotted / name).is_file():
             msg = f"classified exposure installed report missing {name}"
             raise RuntimeError(msg)
+
+    estimated_settings = output / "classified-exposure-estimated-settings.json"
+    estimated = output / "exposure-estimated-frequency"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(source),
+            "--settings",
+            str(estimated_settings),
+            "--output",
+            str(estimated),
+            "--frequency-report",
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    doc = json.loads((estimated / "results.json").read_text(encoding="utf-8"))
+    aep = next(point for point in doc["results"] if point["meaning"] == "expected_annual_exceedance_probability")
+    if (
+        len(doc["parameters"]) != 2
+        or not isclose(aep["value"], 0.2587808893583806, rel_tol=0, abs_tol=0.018805)
+        or any(point["precision_state"] != "not_assessed" for point in doc["results"])
+        or (estimated / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (estimated / "source-settings.json").read_bytes() != estimated_settings.read_bytes()
+        or not (estimated / "exposure-positions.csv").is_file()
+    ):
+        msg = "installed estimated-scale exposure reference, precision or source custody differs"
+        raise RuntimeError(msg)
 
 
 def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -779,6 +835,8 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
              "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
              "bayesian-fixed-shape-lp3-estimated.json",
              "classified-exposure.json", "classified-exposure-settings.json",
+             "classified-exposure-estimated-settings.json",
+             "classified-multiple-thresholds.json", "classified-multiple-thresholds-settings.json",
              "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
@@ -829,6 +887,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_fixed_shape_installed(console, output, env)
         _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
+        _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))

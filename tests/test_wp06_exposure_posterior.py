@@ -17,7 +17,7 @@ from ffa_methods.exposure_posterior import (
 )
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, exposure_intervals
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE, PosteriorBindingError
+from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 REFERENCE = 2.0
@@ -98,9 +98,9 @@ def _model() -> ClassifiedExposureLognormalPosterior:
     )
 
 
-def _reference_likelihood(mu: float) -> float:
+def _reference_likelihood(mu: float, eta: float = 0.0) -> float:
     """Direct probability products, including both exchangeable multiplicities."""
-    law = NormalDist(mu, 1.0)
+    law = NormalDist(mu, exp(eta))
     group_f = law.cdf(0.1)
     history_f = law.cdf(0.2)
     return (
@@ -212,6 +212,133 @@ def test_actual_sampler_matches_independent_quadrature() -> None:
     assert particles.provenance.input_sha256 == model.evidence.source_sha256
     assert particles.provenance.settings_sha256 == settings_sha
     assert result.moments.effective_sample_size > 100
+
+
+def _estimated_model() -> ClassifiedExposureLognormalPosterior:
+    return replace(
+        _model(),
+        fixed_log_sd=None,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
+            means=(0.0, 0.0),
+            covariance=((0.64, 0.096), (0.096, 0.16)),
+            source="synthetic correlated supplied prior",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+
+
+@pytest.mark.parametrize(("mu", "eta"), [(-0.8, -0.3), (0.0, 0.0), (0.7, 0.4)])
+def test_estimated_scale_mixed_likelihood(mu: float, eta: float) -> None:
+    model = _estimated_model()
+    evaluated = model.evaluate((mu, eta))
+    assert isclose(exp(evaluated.log_value), _reference_likelihood(mu, eta), rel_tol=1e-12)
+    assert tuple(term.included for term in evaluated.terms[4:6]) == (False, False)
+
+
+def test_estimated_scale_refuses_wrong_coordinate_order_and_shape() -> None:
+    model = _estimated_model()
+    with pytest.raises(PosteriorBindingError, match="ordered free"):
+        replace(model, prior=_model().prior)
+    with pytest.raises(PosteriorBindingError, match="ordered free"):
+        replace(model, prior=replace(model.prior, coordinates=tuple(reversed(model.coordinates))))
+    with pytest.raises(PosteriorBindingError, match="match the free coordinates"):
+        model.kernel((0.0,))
+    with pytest.raises(PosteriorBindingError, match="match the free coordinates"):
+        model.kernel((0.0, float("nan")))
+    with pytest.raises(ValueError, match="scale"):
+        model.kernel((0.0, 1000.0))
+
+
+def test_estimated_scale_actual_sampler_and_normalizer() -> None:
+    model = _estimated_model()
+    proposal = ExplicitNormalProposal(
+        coordinates=model.coordinates,
+        means=model.prior.means,
+        covariance=model.prior.covariance,
+        source="explicit synthetic correlated prior proposal",
+    )
+    count = 3200
+    result = execute_exposure_lognormal_posterior(
+        model,
+        proposal=proposal,
+        sampling=ExplicitSamplingControls(
+            draw_count=count, random_seed=87, minimum_effective_size=100.0, maximum_single_weight=0.01
+        ),
+    )
+    particles = result.particles
+    # Independent 2D midpoint references in whitened coordinates on [-9, 9]^2;
+    # 201/401/801 cells per axis. See installed-classified-exposure.md.
+    normalizer = (
+        fsum(
+            exp(a + b - c)
+            for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / count
+    )
+    assert isclose(normalizer, 3.7024646506764644e-5, rel_tol=6 * sqrt(1.3096249546258896 / count))
+    raw_moments = tuple(
+        fsum(w * x[i] * x[j] for w, x in zip(particles.weights, particles.draws, strict=True))
+        for i, j in ((0, 0), (1, 1), (0, 1))
+    )
+    aep = probability_outputs(particles, _flow(0.5), model.kernel, interval_mass=0.9).expected_aep
+    observed = (*(p.mean for p in result.moments.parameters), *raw_moments, aep)
+    expected = (
+        0.04500190789633006,
+        -0.07122114917487074,
+        0.10453829137566424,
+        0.1065423040084098,
+        -0.007737368368444098,
+        0.3162600861855383,
+    )
+    coefficients = (
+        0.10854485799483884,
+        0.20455485314330457,
+        0.021472773414086745,
+        0.04387691981991664,
+        0.010477108450015708,
+        0.018581515924789318,
+    )
+    for actual, target, coefficient in zip(observed, expected, coefficients, strict=True):
+        assert isclose(actual, target, rel_tol=0, abs_tol=6 * sqrt(coefficient / count))
+    assert particles.provenance.method_version == model.method_version
+    assert particles.provenance.input_sha256 == model.evidence.source_sha256
+
+
+def _independent_estimated_reference(cells: int) -> tuple[float, tuple[float, ...], tuple[float, ...], float]:
+    """Reconstruct the reference without any Toolkit probability or density evaluation."""
+    normal = NormalDist()
+    step = 18 / cells
+    grid = tuple(-9 + (index + 0.5) * step for index in range(cells))
+    nodes = tuple((point, normal.pdf(point) * step) for point in grid)
+    rows: list[tuple[float, float, tuple[float, ...]]] = []
+    for u, wu in nodes:
+        for v, wv in nodes:
+            mu = 0.8 * u
+            eta = 0.12 * u + sqrt(0.16 - 0.12**2) * v
+            likelihood = _reference_likelihood(mu, eta)
+            aep = NormalDist(-mu, exp(eta)).cdf(-0.5)
+            rows.append((wu * wv, likelihood, (mu, eta, mu**2, eta**2, mu * eta, aep)))
+    z = fsum(w * likelihood for w, likelihood, _ in rows)
+    moments = tuple(fsum(w * likelihood * g[i] for w, likelihood, g in rows) / z for i in range(6))
+    coefficients = tuple(
+        fsum(w * (likelihood / z) ** 2 * (g[i] - moment) ** 2 for w, likelihood, g in rows)
+        for i, moment in enumerate(moments)
+    )
+    variance = fsum(w * (likelihood / z - 1) ** 2 for w, likelihood, _ in rows)
+    return z, moments, coefficients, variance
+
+
+def test_estimated_scale_independent_reference_reconstruction() -> None:
+    coarse = _independent_estimated_reference(201)
+    refined = _independent_estimated_reference(401)
+    assert isclose(coarse[0], refined[0], rel_tol=1e-10)
+    assert isclose(refined[0], 3.7024646506764644e-5, rel_tol=1e-10)
+    for left, right in ((coarse[1], refined[1]), (coarse[2], refined[2])):
+        for actual, target in zip(left, right, strict=True):
+            assert isclose(actual, target, rel_tol=0, abs_tol=1e-10)
+    assert isclose(coarse[3], refined[3], rel_tol=0, abs_tol=1e-10)
+    assert isclose(refined[3], 1.3096249546258896, rel_tol=0, abs_tol=1e-10)
 
 
 def test_exposure_target_reuses_preparation(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,4 +1,4 @@
-"""Single-threshold plotting positions for explicitly accounted historical and gauged years."""
+"""Threshold plotting positions for explicitly accounted historical and gauged years."""
 
 from dataclasses import dataclass
 from decimal import Decimal
@@ -20,6 +20,66 @@ class ThresholdPosition:
     above_threshold: bool
     stratum_rank: int
     aep: Fraction
+    band: str | None = None
+
+    @property
+    def stratum(self) -> str:
+        return self.band or ("above" if self.above_threshold else "below")
+
+
+@dataclass(frozen=True, slots=True)
+class ThresholdRiskSet:
+    threshold: Decimal
+    eligible: frozenset[int]
+    higher: frozenset[int]
+    exceedances: frozenset[int]
+    cumulative_aep: Fraction
+
+
+def multiple_threshold_positions(
+    gauged: frozenset[int],
+    monitored: dict[int, Decimal],
+    observations: tuple[Observation, ...],
+) -> tuple[tuple[ThresholdPosition, ...], tuple[ThresholdRiskSet, ...]]:
+    """Bulletin 17C App. 5 for complete historical surveillance and fully gauged years.
+
+    The source adapter accounts for every non-event and checks each measured historical
+    exceedance against its own threshold. Equality at any boundary is unadmitted.
+    """
+    thresholds = sorted(set(monitored.values()), reverse=True)
+    if len(thresholds) < 2 or not gauged or gauged.intersection(monitored):
+        msg = "multiple-threshold positions require distinct historical thresholds and disjoint fully gauged years"
+        raise ValueError(msg)
+    peaks: list[tuple[Decimal, Observation]] = []
+    for row in observations:
+        if row.kind != ObservationKind.EXACT or row.value is None or row.value <= 0 or row.value in thresholds:
+            msg = "multiple-threshold positions require measured positive peaks distinct from every threshold"
+            raise ValueError(msg)
+        peaks.append((row.value, row))
+
+    positions: list[ThresholdPosition] = []
+    risks: list[ThresholdRiskSet] = []
+    previous = Fraction(0)
+    upper: Decimal | None = None
+    for threshold in thresholds:
+        eligible = gauged.union(year for year, floor in monitored.items() if floor <= threshold)
+        higher = frozenset(row.year for q, row in peaks if upper is not None and q > upper and row.year in eligible)
+        denominator = len(eligible - higher)
+        if not denominator:
+            msg = "empty conditional risk set at a declared threshold"
+            raise ValueError(msg)
+        band = [(q, row) for q, row in peaks if q > threshold and (upper is None or q < upper)]
+        events = frozenset(row.year for _, row in band)
+        mass = (1 - previous) * Fraction(len(events), denominator)
+        label = f"Q > {threshold}" if upper is None else f"{threshold} < Q < {upper}"
+        positions.extend(_rank_band(band, previous, mass, above=True, label=label))
+        previous += mass
+        risks.append(ThresholdRiskSet(threshold, eligible, higher, events, previous))
+        upper = threshold
+    lowest = thresholds[-1]
+    below = [(q, row) for q, row in peaks if q < lowest]
+    positions.extend(_rank_band(below, previous, 1 - previous, above=False, label=f"Q < {lowest}"))
+    return tuple(positions), tuple(risks)
 
 
 def single_threshold_positions(
@@ -63,17 +123,16 @@ def single_threshold_positions(
         (above if value > threshold else below).append((value, observation))
 
     p = Fraction(len(above), len(audit.covered_years))
-    return (*_stratum_positions(above, p, above=True), *_stratum_positions(below, p, above=False))
+    return (*_rank_band(above, Fraction(0), p, above=True), *_rank_band(below, p, 1 - p, above=False))
 
 
-def _stratum_positions(
-    peaks: list[tuple[Decimal, Observation]], threshold_aep: Fraction, *, above: bool
+def _rank_band(
+    peaks: list[tuple[Decimal, Observation]], offset: Fraction, mass: Fraction, *, above: bool, label: str | None = None
 ) -> tuple[ThresholdPosition, ...]:
-    offset, mass = (Fraction(0), threshold_aep) if above else (threshold_aep, 1 - threshold_aep)
     ordered = sorted(peaks, key=lambda item: (item[0].copy_negate(), item[1].year))
     positions: list[ThresholdPosition] = []
     for rank, (_, observation) in enumerate(ordered, start=1):
         # Cunnane's (rank - 2/5) / (count + 1/5), in exact arithmetic.
         conditional = Fraction(5 * rank - 2, 5 * len(ordered) + 1)
-        positions.append(ThresholdPosition(observation, above, rank, offset + mass * conditional))
+        positions.append(ThresholdPosition(observation, above, rank, offset + mass * conditional, label))
     return tuple(positions)

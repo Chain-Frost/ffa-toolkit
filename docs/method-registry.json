@@ -270,7 +270,8 @@
         "Exact/censored rows, specified count-only historical groups with multiplicity and year-labelled measured exceedances; exposure-overlap checks",
         "Numerical interval fallback requires demonstrated convergence; not evidence of Flike 5.0.306.0 target semantics",
         "Explicit typed disjoint systematic, counted and historical fixed-log-SD lognormal binding (#56 bounded independent science and historical Ubuntu 3.11/Windows 3.14 receipts; #64 installed source and settings evidence; bounded integration through #70). See work/installed-classified-exposure.md for exact membership, custody and independent ten-year reference.",
-        "FFA2-B (#147): classify and prepare fixed evidence, counts and constants once at binding; reuse the same terms for scalar evaluation and explicit reporting ledger. Isolated Windows comparisons on 1,408 workload/vector combinations and ten term-ledger cases showed zero difference; 176 paired/repeated installed fits had identical report bytes. Bounded-shape hookup in #148; see work/issue5-prepared-likelihood.md and the combined acceptance record in issue #1. Rating marginalization and interval quadrature are unchanged by this cleanup."
+        "FFA2-B (#147): classify and prepare fixed evidence, counts and constants once at binding; reuse the same terms for scalar evaluation and explicit reporting ledger. Isolated Windows comparisons on 1,408 workload/vector combinations and ten term-ledger cases showed zero difference; 176 paired/repeated installed fits had identical report bytes. Bounded-shape hookup in #148; see work/issue5-prepared-likelihood.md and the combined acceptance record in issue #1. Rating marginalization and interval quadrature are unchanged by this cleanup.",
+        "Assignment K / #89 adds estimated log-SD with an explicit correlated Gaussian prior/proposal, independently checked two-dimensional mixed-exposure normalizer/moments, and preserved prepared likelihood. Original implementation and sources qualified; current combined-tree acceptance pending."
       ],
       "evidence_gaps": [
         "No verified file3.10 classification, actual target censor/threshold rule or matched native Flike likelihood run",
@@ -681,7 +682,7 @@
     },
     {
       "method_id": "frequency-plots",
-      "title": "Exact systematic and classified single-threshold annual maxima frequency plots",
+      "title": "Exact systematic and classified threshold annual maxima frequency plots",
       "kind": "output_documentation",
       "scope": "mvp",
       "implementation_status": "partial_independent_exact_systematic_cli",
@@ -691,12 +692,14 @@
       ],
       "source_keys": [
         "ARR3",
-        "CUNNANE1978"
+        "CUNNANE1978",
+        "HIRSCHSTEDINGER1987",
+        "BULLETIN17C"
       ],
-      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36",
+      "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36. Historical thresholds use Hirsch and Stedinger Appendix C, pp. 725–726, and Bulletin 17C Appendix 5, equations 5-2 to 5-5.",
       "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal, fixed- and bounded-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
       "key_assumptions": [
-        "Consecutive exact positive annual maxima or explicitly accounted single-threshold exposure; unmeasured years are not discharge markers",
+        "Consecutive exact positive annual maxima or explicitly accounted single-threshold or complete multiple-threshold historical exposure; unmeasured years are not discharge markers",
         "Descending ranks, Cunnane AEP; ascending year breaks ties as an explicit presentation rule",
         "Log AEP axis, linear signed discharge; distinguish pointwise posterior quantile limits from successful-refit-conditional bootstrap sampling intervals and numerical error; preserve precision states; no engineering adoption claim"
       ],
@@ -707,7 +710,8 @@
         "Reject unresolved exposure and unsupported estimands",
         "Single-threshold historical positions verified independently on declared period, observation and group contracts; installed report preserves decimal source IDs and exact AEP fractions (bounded integration through #70)",
         "Installed offline report and guidance checks",
-        "FFA2-E (#146) canonical report rows and shared output request/assembly: paired Windows installed comparisons across seven admitted cases reproduced all 57 emitted files byte for byte, including source snapshots and graphics. See work/issue7-structured-report-flow.md; preserve integrated installed checks."
+        "FFA2-E (#146) canonical report rows and shared output request/assembly: paired Windows installed comparisons across seven admitted cases reproduced all 57 emitted files byte for byte, including source snapshots and graphics. See work/issue7-structured-report-flow.md; preserve integrated installed checks.",
+        "Historical multiple-threshold #89 candidate: Bulletin 17C Appendix 5 equations 5-2 to 5-5 and Hirsch and Stedinger Appendix C; eligible year membership, within-risk-set subtraction and six exact stratum coordinates independently verified on the original source; combined acceptance pending."
       ]
     },
     {
