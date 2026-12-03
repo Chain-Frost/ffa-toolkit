@@ -350,3 +350,31 @@ def test_estimated_scale_actual_sampler_and_normalizer(mixed: bool) -> None:
     assert particles.provenance.method_version == "explicit-shared-rating-lognormal-posterior/2"
     assert run.moments.effective_sample_size >= controls.minimum_effective_size
     assert run.moments.largest_weight <= controls.maximum_single_weight
+
+@pytest.mark.parametrize("estimated", [False, True])
+def test_microscopic_rating_transform_refused(estimated: bool) -> None:
+    # #10: Q = R = 100, mu = 0, SD = 1e-16, b = 5e-17.
+    # The rounded physical transform is the identity, despite a half-SD shift.
+    model = _estimated_model(scale=100.0) if estimated else _model(scale=100.0)
+    annual = model.annual_model
+    rows = tuple(replace(row, value=100.0) for row in annual.series.annual)
+    annual = replace(annual, series=replace(annual.series, annual=rows))
+    scenario = JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 5e-17), ("B", 0.0)))
+    assert 100.0 * exp(-5e-17) == 100.0
+    if estimated:
+        model = replace(model, annual_model=annual, scenarios=(scenario,), scenario_ids=("small-offset",))
+        with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+            model.log_likelihood((0.0, log(1e-16)))
+    else:
+        annual = replace(annual, fixed_log_sd=log(1e-16))
+        with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+            replace(model, annual_model=annual, scenarios=(scenario,), scenario_ids=("small-offset",))
+
+
+def test_small_flow_with_ordinary_scale_retains_measured_density() -> None:
+    model = _model(scale=1e-4)
+    mean = 0.3
+    d1 = _densities(mean, (-0.35, -0.35, 0.1))
+    d2 = _densities(mean, (0.45, 0.45, -0.3))
+    expected = (0.35 * d1[0] * d1[1] * d1[2] + 0.65 * d2[0] * d2[1] * d2[2]) / 1e-12
+    assert near(exp(model.log_likelihood((mean,))), expected, rel_tol=2e-13, abs_tol=0.0)

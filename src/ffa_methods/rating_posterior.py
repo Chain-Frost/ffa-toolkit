@@ -5,7 +5,7 @@ its existing rows. No historical, counted, native or zero-mass pairing is inferr
 """
 
 from dataclasses import dataclass, field, replace
-from math import exp, isfinite
+from math import exp, isfinite, log, ulp
 from re import fullmatch
 
 from ffa_methods import __version__
@@ -88,6 +88,8 @@ class SharedRatingLognormalPosterior:
         epochs = self._partition()
         validate_shared_rating_evidence(epochs, self.scenarios)
         _validate_transforms(epochs, self.scenarios)
+        if self.annual_model.fixed_log_sd is not None:
+            _validate_offset_resolution(self.annual_model.fixed_log_sd, self.scenarios)
         object.__setattr__(self, "_epochs", epochs)
 
     def _partition(self) -> tuple[RatingEpoch, ...]:
@@ -125,7 +127,10 @@ class SharedRatingLognormalPosterior:
         return self.annual_model.kernel(values)
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return marginal_shared_rating_log_likelihood(self.kernel(values), self._epochs, self.scenarios)
+        kernel = self.kernel(values)
+        if self.annual_model.fixed_log_sd is None:
+            _validate_offset_resolution(values[1], self.scenarios)
+        return marginal_shared_rating_log_likelihood(kernel, self._epochs, self.scenarios)
 
     def target(self) -> ExplicitPosteriorTarget:
         return ExplicitPosteriorTarget(
@@ -140,6 +145,18 @@ class SharedRatingLognormalPosterior:
                 f"prior means={self.annual_model.prior.means}; covariance={self.annual_model.prior.covariance}"
             ),
         )
+
+
+def _validate_offset_resolution(log_sd: float, scenarios: tuple[JointRatingScenario, ...]) -> None:
+    """Refuse microscopic nonzero rating transforms, not small measured flows."""
+    # The physical-space transform rounds both exp(-b) and its product with y.
+    # Use the existing lognormal central-score resolution criterion (1e-6 SD)
+    # as a conservative admission check, not a formal accuracy bound.
+    if log_sd < log(2 * ulp(1.0) / 1e-6) and any(
+        offset != 0.0 for scenario in scenarios for _, offset in scenario.log_error_by_epoch
+    ):
+        msg = "rating transformation is unresolved at the conditional log-flow SD and float64 precision"
+        raise PosteriorBindingError(msg)
 
 
 def _validate_transforms(epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]) -> None:
