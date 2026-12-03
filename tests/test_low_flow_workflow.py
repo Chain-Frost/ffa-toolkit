@@ -254,6 +254,7 @@ def test_cli_screen_adopt_fit_and_snapshot_conservation(tmp_path: Path) -> None:
         )
         == 0
     )
+    assert (screen_dir / "source.json").read_bytes() == (EXAMPLES / "low-flow-source.json").read_bytes()
     report = (screen_dir / "screening.json").read_bytes()
     decision_path = tmp_path / "decision.json"
     decision_path.write_bytes(_decision(report))
@@ -277,12 +278,23 @@ def test_cli_screen_adopt_fit_and_snapshot_conservation(tmp_path: Path) -> None:
     derived = adopted_dir / "likelihood-source.json"
     fit_settings = _object((EXAMPLES / "low-flow-fit-settings-template.json").read_bytes())
     fit_settings["source_sha256"] = _digest(derived.read_bytes())
+    # A fit-time physical advisory is not the MGBT selection or adopted censor threshold.
+    fit_settings["low_discharge_warning_threshold"] = 30.0
     fit_path = tmp_path / "fit-settings.json"
     fit_path.write_bytes(_json(fit_settings))
     assert main(["fit", "--ams", str(derived), "--settings", str(fit_path), "--output", str(fit_dir)]) == 0
     assert (fit_dir / "source-exposure.json").read_bytes() == derived.read_bytes()
     assert (fit_dir / "source-settings.json").read_bytes() == fit_path.read_bytes()
     result = _object((fit_dir / "results.json").read_bytes())
+    report_settings = cast(dict[str, object], result["settings"])
+    assert report_settings["low_discharge_warning_threshold"] == 30.0
+    assert report_settings["low_discharge_warning_threshold_source"] == "explicit"
+    warnings = cast(list[str], result["warnings"])
+    observed = [warning for warning in warnings if "Low-discharge advisory:" in warning and "exact annual" in warning]
+    assert len(observed) == 1
+    assert "year 2002" in observed[0]
+    assert "year 2000" not in observed[0] and "year 2001" not in observed[0]
+    assert _object((adopted_dir / "adoption.json").read_bytes())["threshold_decimal"] == "10.00"
     parameters = cast(list[dict[str, object]], result["parameters"])
     expected_mean = _independent_posterior_mean()
     assert isclose(expected_mean, -0.2651979344558593, abs_tol=1e-10, rel_tol=0)
