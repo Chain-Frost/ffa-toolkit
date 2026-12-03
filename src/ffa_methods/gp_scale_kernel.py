@@ -265,9 +265,7 @@ class FreeLocationGPKernel(FixedLocationGPKernel):
             z = delta / self._float_scale
             # Use the same exceptional path as the accepted fixed GP, but
             # form the enclosure from BOTH original exponential coordinates.
-            if not (
-                self.raw.xi * z <= -0.5 or z < float_info.min or self._float_scale < float_info.min
-            ):
+            if not (self.raw.xi * z <= -0.5 or z < float_info.min or self._float_scale < float_info.min):
                 if not isfinite(z):
                     msg = "unresolved standardized GP coordinate"
                     raise PosteriorBindingError(msg)
