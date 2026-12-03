@@ -33,25 +33,23 @@ years. Those constants cancel in normalized posterior expectations.
 
 ## Finite support in numerical evaluation
 
-Likelihood, CDF and survival queries standardize each observed flow before applying the WP03
-unit-scale law. Work from the exact binary64 inputs, enclose exp(eta) and the two LP3 logarithms
-with adjacent 80-digit decimals, and propagate the enclosures with rational arithmetic. Compare
-the resulting interval with the exact standardized endpoint. This preserves distinct neighboring
-flows when ordinary subtraction of logarithms rounds to zero. It also distinguishes a proven
-exterior point from an interior point whose log probability underflows. Reject an unresolved
-standardized coordinate or an interior distance within 32 spacings of the rounded statistic:
-in that range even a one-spacing error consumes at least about 3% of the distance at the cutoff.
-This guard applies to bound evaluations, independently of sample weight. Inverse kernel evaluations
-use the existing WP03 conditional quantiles. Finite-sample raw-quantile aggregation and output
-precision admission remain outside the estimated-scale binding.
+Likelihood, CDF and survival queries use float64 centring/scaling and the WP03
+unit-scale law. LP3 uses the shared stable log-ratio calculation. A
+practical screen estimates amplified log-ratio rounding in standardized
+units (eight log-value spacings divided by SD). Refuse when that estimate
+exceeds 1e-6 of max(1, abs(z)), including cancellation in either tail.
+A subnormal scale or nonfinite standardized interior score is refused
+after exceptional exterior-support resolution when applicable. The
+ordinary path does not claim correct rounding.
 
-For LP3, a 24-digit Decimal screening interval may be used first, but only when its
-exact rational propagation certifies the same support and nonzero rounded binary64
-coordinate as the nested original 80-digit interval. Otherwise execute the original
-80-digit path, including refusal. GEV retains its original scale enclosure. The
-32-spacing guard is applied unchanged; the screening is not a relaxed tolerance.
-See [certified coordinate screening](work/certified-coordinate-screen.md) for the
-nested-enclosure argument and benchmark evidence.
+A narrow exact-input fallback near a moving endpoint accounts for the
+amplified log-coordinate spacing in addition to the scaled product
+rounding. It preserves the existing exterior-support decision and
+interior 32-spacing refusal. The original
+24/80-digit all-coordinate screening is retired; the exceptional endpoint
+decision and GP's separately demonstrated #98 correction remain. Direct
+probability/log-tail refusal and the existing conditional quantiles are
+unchanged. See [FFA2-A work record](work/ffa2-a-family-coordinates.md).
 
 ## Propriety, moments and precision
 

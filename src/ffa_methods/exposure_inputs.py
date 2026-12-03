@@ -8,6 +8,7 @@ from math import isfinite
 from re import fullmatch
 from typing import cast
 
+from ffa_methods import report_schema
 from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION, ClassifiedLognormalExposure
 from ffa_methods.legacy.models import CensorGroup as PlotGroup
@@ -15,10 +16,15 @@ from ffa_methods.legacy.models import ExposureKind as PlotExposureKind
 from ffa_methods.legacy.models import ExposurePeriod, Observation
 from ffa_methods.legacy.models import ObservationKind as PlotObservationKind
 from ffa_methods.likelihood import HistoricalPeriod, exposure_intervals
-from ffa_methods.threshold_positions import ThresholdPosition, single_threshold_positions
+from ffa_methods.threshold_positions import (
+    ThresholdPosition,
+    ThresholdRiskSet,
+    multiple_threshold_positions,
+    single_threshold_positions,
+)
 
 EXPOSURE_SOURCE_SCHEMA = "ffa-classified-exposure/1"
-EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
+EXPOSURE_SETTINGS_SCHEMA = report_schema.EXPOSURE_SETTINGS_SCHEMA
 EXPOSURE_SOURCE_FORMAT = "classified_exposure_json"
 EXPOSURE_ESTIMATOR = "classified_exposure_lognormal_bayesian"
 
@@ -189,6 +195,7 @@ class ExposureSource:
     positions: tuple[ThresholdPosition, ...] | None
     declared_year_count: int
     informative_year_count: int
+    risk_sets: tuple[ThresholdRiskSet, ...] = ()
 
 
 def _validate_decimal_bounds(row: SourceObservation) -> None:
@@ -346,6 +353,35 @@ def _plot_groups(
     return tuple(groups)
 
 
+def _multiple_positions(
+    declaration: object,
+    observations: tuple[SourceObservation, ...],
+    memberships: tuple[CountedMembership, ...],
+    periods: tuple[HistoricalPeriod, ...],
+) -> tuple[tuple[ThresholdPosition, ...], tuple[ThresholdRiskSet, ...]]:
+    fields = _object(declaration, "method monitored_period_ids gauged_years")
+    if fields["method"] != "historical_multiple_thresholds":
+        msg = "unknown classified exposure plotting method"
+        raise ValueError(msg)
+    declared = [_text(item) for item in _items(fields["monitored_period_ids"])]
+    if sorted(declared) != sorted(member.identity for member in memberships):
+        msg = "plotting must name every monitored period or group exactly once"
+        raise ValueError(msg)
+    gauged = _years(fields["gauged_years"])
+    if gauged != frozenset(row.year for row in observations if row.exposure == ExposureKind.SYSTEMATIC):
+        msg = "fully gauged plotting years must match the explicit systematic observations"
+        raise ValueError(msg)
+    historical_years = {p.source_record: range(p.start_year, p.end_year + 1) for p in periods}
+    monitored: dict[int, Decimal] = {}
+    for member in memberships:
+        if member.exposure != ExposureKind.HISTORICAL or member.above:
+            msg = "historical surveillance requires a measured, year-labelled value for every exceedance"
+            raise ValueError(msg)
+        years = historical_years.get(member.identity, member.years)
+        monitored.update((year, member.threshold) for year in years)
+    return multiple_threshold_positions(gauged, monitored, tuple(row.plot_observation() for row in observations))
+
+
 def _plot_positions(
     value: object,
     observations: tuple[SourceObservation, ...],
@@ -407,12 +443,19 @@ def parse_exposure_source(raw: bytes, expected_sha256: str) -> ExposureSource:
     intervals = exposure_intervals(evidence.series, evidence.historical_periods)
     declared = sum(end - start + 1 for start, end in intervals)
     omitted = sum(row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in annual)
+    plotting = v["plotting"]
+    risks: tuple[ThresholdRiskSet, ...] = ()
+    if isinstance(plotting, dict) and "method" in plotting:
+        positions, risks = _multiple_positions(v["plotting"], observations, memberships, evidence.historical_periods)
+    else:
+        positions = _plot_positions(v["plotting"], observations, memberships)
     return ExposureSource(
         evidence,
         (*(row.identity for row in annual), *(membership.identity for membership in memberships)),
         observations,
         memberships,
-        _plot_positions(v["plotting"], observations, memberships),
+        positions,
         declared,
         declared - omitted,
+        risks,
     )

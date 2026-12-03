@@ -1,0 +1,14 @@
+{
+  "schema_version": "ffa-low-flow-decision/1",
+  "screening_sha256": "REPLACE_WITH_SCREENING_JSON_SHA256",
+  "treatment": "paired_censor",
+  "approve": true,
+  "candidate_years": [
+    2000,
+    2001
+  ],
+  "approval_source": "Synthetic example analyst approval only; not a recommendation for real data",
+  "censor_threshold": "10.00",
+  "threshold_source": "Synthetic threshold strictly between tied selected 1 and retained 20",
+  "synthetic_start_year": -1000
+}

@@ -1,0 +1,129 @@
+{
+  "schema_version": "ffa-classified-exposure/1",
+  "source": "Synthetic independent low-flow example",
+  "source_classification": "caller_asserted_disjoint_classified_annual_maximum_exposure",
+  "discharge_unit": "m3/s",
+  "year_definition": "calendar year",
+  "annual": [
+    {
+      "id": "gauge-2000",
+      "year": 2000,
+      "kind": "exact",
+      "value": "1.00",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2001",
+      "year": 2001,
+      "kind": "exact",
+      "value": "1.0",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2002",
+      "year": 2002,
+      "kind": "exact",
+      "value": "20",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2003",
+      "year": 2003,
+      "kind": "exact",
+      "value": "40",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2004",
+      "year": 2004,
+      "kind": "exact",
+      "value": "75",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2005",
+      "year": 2005,
+      "kind": "exact",
+      "value": "120",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2006",
+      "year": 2006,
+      "kind": "exact",
+      "value": "170",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2007",
+      "year": 2007,
+      "kind": "exact",
+      "value": "190",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2008",
+      "year": 2008,
+      "kind": "exact",
+      "value": "250",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2009",
+      "year": 2009,
+      "kind": "exact",
+      "value": "300",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2010",
+      "year": 2010,
+      "kind": "exact",
+      "value": "500",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "gauge-2011",
+      "year": 2011,
+      "kind": "excluded",
+      "value": "999.00",
+      "lower": null,
+      "upper": null,
+      "reason": "Synthetic invalid gauge year"
+    },
+    {
+      "id": "gauge-2012",
+      "year": 2012,
+      "kind": "missing",
+      "value": null,
+      "lower": null,
+      "upper": null,
+      "reason": "Synthetic missing year"
+    }
+  ],
+  "groups": [],
+  "historical_periods": [],
+  "plotting": null
+}

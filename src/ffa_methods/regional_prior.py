@@ -5,8 +5,8 @@ from math import isfinite
 
 from ffa_methods.lognormal_coordinates import log_ratio
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode, PriorEvidenceError
+from ffa_methods.report_schema import REGIONAL_LOGNORMAL_SCHEMA as REGIONAL_LOGNORMAL_SCHEMA
 
-REGIONAL_LOGNORMAL_SCHEMA = "ffa-regional-lognormal-bayesian/1"
 DISJOINT_GAUGES_POLICY = "disjoint_training_gauges_only"
 
 

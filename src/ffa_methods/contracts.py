@@ -80,6 +80,19 @@ class ResultMeaning(StrEnum):
     LOG10_QUANTILE_POSTERIOR_MOMENT = "log10_quantile_posterior_moment"
 
 
+MODELLED_DISCHARGE_MEANINGS: frozenset[ResultMeaning] = frozenset(
+    {
+        ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS,
+        ResultMeaning.DETERMINISTIC_FITTED_QUANTILE,
+        ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT,
+        ResultMeaning.POSTERIOR_MEAN_QUANTILE,
+        ResultMeaning.POSTERIOR_MEDIAN_QUANTILE,
+        ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE,
+        ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+    }
+)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AnnualObservation:
     """One observed annual-maximum record, with original flags retained by WP02.

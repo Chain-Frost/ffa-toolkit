@@ -1,10 +1,13 @@
 # WP06 — Censored and estimated-scale precision: mathematical eligibility
 
-**Current status (29 November 2026):** #33/#34 and later #53/#55 integrations accepted bounded internal fixed/estimated-scale enclosures and transformed/centered-log-SD audits. General inverse endpoints and installed reference controls remain #5 work. Preserve each reference route's assumptions and limitations; earlier open-gate narrative is historical.
+**Historical precision specification — 2 December 2026:** The directed Decimal/reference certificate routes described below are withdrawn by the merged [#104 repair](https://github.com/Chain-Frost/ffa-toolkit/pull/104). Retain this document for source and scientific traceability, not current installed or internal admission. The conjugate known-scale exact-record `fixed_budget` diagnostic and ordinary mathematical calculations remain; see [library-first numerical strategy](work/library-first-numerics.md) and issue #5 for current policy. Genuine moment divergence and independent verification remain required.
+
+**Historical checkpoint (29 November 2026):** #33/#34 and later #53/#55 integrations accepted bounded internal fixed/estimated-scale enclosures and transformed/centered-log-SD audits. General inverse endpoints and installed reference controls were then outstanding; their certificate expansion is now withdrawn. Preserve each reference route's assumptions and limitations as evidence.
 
 Refs [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5), #3, #4, #6 and #7.
 Base: merged PR #31, `affc0315e96978c22930cdb0776f90fca2f9528b`.
-Runtime admission covers the restricted reflection case described below.
+Former runtime admission covered the restricted reflection case described below; that audit is
+now indeterminate without audit attempts.
 
 ## Global sufficient moment condition
 
@@ -210,7 +213,7 @@ A conditional pass describes agreement within the specified integration
 tolerance for that output and schedule. The posterior flood uncertainty
 is a separate quantity.
 
-## Remaining gates
+## Historical remaining gates (superseded)
 
 General asymmetric fixed-scale censoring needs integration of the
 deterministic reference enclosures being developed in PR #33. General
