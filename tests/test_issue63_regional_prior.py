@@ -119,9 +119,7 @@ def test_unit_and_reference_invariance_of_bound_joint_model() -> None:
     assert isclose(second.kernel(translated).ppf(0.9), 1000 * first.kernel(values).ppf(0.9), rel_tol=2e-14, abs_tol=0.0)
 
 
-def test_regional_cli_actual_posterior_and_source_custody(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_regional_cli_actual_posterior_and_source_custody(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     raw, settings = _raw()
     result, report = calculate_from_bytes(raw, settings)
     assert result.provenance.input_sha256 == sha256(raw).hexdigest()
@@ -170,7 +168,8 @@ def test_regional_cli_actual_posterior_and_source_custody(
     assert len(observed) == 1
     assert "2 exact annual observations" in observed[0]
     assert "year 2000, year 2001." in observed[0]
-    assert "year 2002" not in observed[0] and "year 2003" not in observed[0]
+    assert "year 2002" not in observed[0]
+    assert "year 2003" not in observed[0]
     stderr = capsys.readouterr().err
     assert all(w in stderr for w in warnings)
     assert (output / "results.csv").is_file()

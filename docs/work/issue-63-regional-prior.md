@@ -179,3 +179,32 @@ advisory override, exact numerical-report identity and exclusion of censor
 bounds from measured-year warnings, without increasing the number of fits.
 The owner policy of 3 December 2026 permits any supported CPython 3.11
 qualification environment; the required combined hosted gate remains Windows.
+
+### Supplemental development verification (3 December 2026)
+
+The owner authorized available-runtime checks; formal Python 3.11 qualification
+is assigned to FFA3-A. Direct Git HTTPS failed DNS resolution, and the connector
+could not deliver a complete source archive. Reconstructed 11 exact source
+files from authenticated reads, checking every Git blob hash against the
+regional/scale-only proposals 83128bf0 and 4e1e009d. The kernel's sole dependency
+on the unrecovered lognormal-posterior module in this probe was its verbatim
+PosteriorBindingError definition. This is an isolated production numerical
+component probe, not a full checkout, binding, sampler or installed CLI test.
+
+Linux CPython 3.13.5, NumPy 2.3.5, SciPy 1.17.0, pytest 9.0.2 (available,
+not asserted to match repository pins). Separate local pytest probes passed
+22 prior/refusal/translation cases in 0.88 s and 17 likelihood/kernel/reference
+cases in 1.68 s. These include the eight scale-only references. Evaluated
+production JointGaussianPrior, RegionalPriorEvidence, Lognormal and
+PreparedLikelihood on the retained example with a 48-by-48 Gauss-Legendre
+quadrature on the independent Normal innovation domain [-9,9]^2, normalized
+weights and root solving of the predictive mixture CDF. Against the four
+existing frozen targets, errors in mu, eta, AEP and predictive F=.9 discharge
+were 5.77e-13, 2.38e-13, 2.04e-12 and 8.31e-12 m3/s respectively (only the
+last quantity is a discharge). Density/Jacobian, nearby reference, full
+covariance, disjoint membership and refusal probes passed. No targets,
+tolerances, repository regression cases or sampler settings changed.
+
+Full binding, advisory/CLI/source snapshots, sampler, repository tests,
+static tools and wheel acceptance remain for the composed 3.11 tree. The
+probe timings are not installed fit/report timings.
