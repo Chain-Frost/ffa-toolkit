@@ -8,7 +8,12 @@ import pytest
 
 from ffa_methods.bayesian_outputs import weighted_quantile
 from ffa_methods.contracts import EvidenceStatus, RunProvenance
-from ffa_methods.importance_proposal import CurvatureControls, ProposalConstructionError, build_curvature_proposal
+from ffa_methods.importance_proposal import (
+    PROPOSAL_ALGORITHM,
+    CurvatureControls,
+    ProposalConstructionError,
+    build_curvature_proposal,
+)
 from ffa_methods.importance_sampling import (
     ExplicitPosteriorTarget,
     ExplicitSamplingControls,
@@ -80,7 +85,9 @@ def test_independent_correlated_posterior() -> None:
     assert result.iterations > 0
     assert result.evaluations > 0
     assert result.scaled_step <= result.controls.initial_step / 2
-    assert "local Newton/adaptive inverse Hessian" in result.proposal.source
+    assert result.algorithm == PROPOSAL_ALGORITHM
+    assert PROPOSAL_ALGORITHM in result.proposal.source
+    assert result.scipy_version in result.proposal.source
 
 
 def test_affine_scale_translation_and_coordinate_order() -> None:
@@ -117,7 +124,7 @@ def test_nonquadratic_local_mode_and_curvature() -> None:
     assert isclose(result.proposal.covariance[0][0], 0.125, rel_tol=1e-4)
 
 
-def test_negligible_newton_component_may_round_to_zero() -> None:
+def test_negligible_optimizer_component_may_round_to_zero() -> None:
     # Analytic mode (1, 0), precision diag(1, 2); a tiny numerical x update
     # must not discard a well-resolved y update from the initial point (1, 1).
     target = ExplicitPosteriorTarget(
@@ -342,3 +349,21 @@ def test_unresolved_coordinates_and_objective_roundoff() -> None:
             starting_point=(("x", 0.0),),
             controls=_controls((1.0,)),
         )
+
+
+def test_shifted_nonquadratic_target_retains_local_mode_and_actual_curvature() -> None:
+    # A sizable log-density constant does not change the posterior's mode
+    # or Hessian. The cubic term makes curvature vary with the coordinate.
+    def density(t: tuple[float, ...]) -> float:
+        x = t[0] - 2.0
+        return -500.0 - 2.0 * x**2 - 0.25 * x**3 - x**4
+
+    result = build_curvature_proposal(
+        target=_one_dimensional(density),
+        starting_point=(("x", 1.0),),
+        controls=_controls((0.5,)),
+    )
+    _assert_vector_close(result.proposal.means, (2.0,), atol=1e-6)
+    assert isclose(result.log_posterior, -500.0, abs_tol=1e-10, rel_tol=0.0)
+    assert isclose(result.negative_log_hessian[0][0], 4.0, rel_tol=1e-4)
+    assert isclose(result.proposal.covariance[0][0], 0.25, rel_tol=1e-4)
