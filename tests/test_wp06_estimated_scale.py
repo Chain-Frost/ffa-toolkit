@@ -292,8 +292,11 @@ def test_lp3_neighbour_of_reference_at_small_scale(skew: float) -> None:
 
 def test_lp3_log_observation_resolution() -> None:
     model = replace(_estimated(PosteriorFamily.LP3, 1.0), reference_discharge=1.0)
-    # 70-digit direct Erlang evaluation retains ln(2)-binary64 ln(2) before scaling.
-    assert isclose(model.kernel((log(2), log(3e-17))).logpdf(2), 35.8467913373, abs_tol=6e-11, rel_tol=0)
+    # The retained 70-digit Erlang reference is 35.8467913373. The SD
+    # (3e-17) is smaller than the resolution of the ordinary log transform.
+    # Refuse rather than report an inaccurate central score.
+    with pytest.raises(PosteriorBindingError, match="ill-conditioned"):
+        model.kernel((log(2), log(3e-17))).logpdf(2)
 
 
 @pytest.mark.parametrize(

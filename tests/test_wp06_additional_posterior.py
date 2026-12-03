@@ -21,6 +21,7 @@ from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKi
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
+from ffa_methods.likelihood import log_likelihood
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.reporting import report_document
@@ -277,3 +278,21 @@ def test_additional_report_contract(kind: str) -> None:
     settings["proposal"]["gamma"] = 1.5
     with pytest.raises(ValueError, match="gamma=1"):
         calculate_from_bytes(raw, json.dumps(settings).encode())
+
+
+@pytest.mark.parametrize(("family", "shape"), [(PosteriorFamily.GUMBEL, None), (PosteriorFamily.GP, 0.2)])
+def test_additional_target_reuses_prepared_likelihood(
+    family: PosteriorFamily, shape: float | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = _model(family, shape)
+    values = model.prior.means
+    expected = log_likelihood(model.kernel(values), model.series).log_value
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("sampled likelihood must not repeat exposure validation or create ledger records")
+
+    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    target = model.target()
+    assert target.log_likelihood(values) == expected
+    assert target.log_likelihood(values) == expected

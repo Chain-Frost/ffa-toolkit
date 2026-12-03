@@ -1,8 +1,10 @@
-# Temporary 15-minute routine CI budget
+# Routine CI budget and scientific qualification history
 
 Owner direction, 1 December 2026: routine CI exceeding 15 minutes total is excessive.
-[Restoration issue #116](https://github.com/Chain-Frost/ffa-toolkit/issues/116) remains open until
-the deferred tests can be reinstated or the owner explicitly approves a separate long-running policy.
+[Restoration issue #116](https://github.com/Chain-Frost/ffa-toolkit/issues/116) tracks historical
+deferrals, their completed reinstatement in #104 and successor infrastructure cleanup.
+The historical sections below describe past candidates; the final section records current commands
+and acceptance requirements.
 
 ## Measured basis
 
@@ -31,7 +33,7 @@ reference reconstruction, independent oracles, criteria, seeds, budgets or recei
   checks, distribution build/verification and clean installed-wheel smoke. Its total runner job
   timeout is 15 minutes; queue delays are external and not controlled by the job timeout.
 - `python -m scripts.ci_tests` collects the normal suite, deselects only the 27
-  exact node IDs listed in [scripts/ci_tests.py](../../scripts/ci_tests.py), prints them and
+  exact node IDs listed in `scripts/ci_tests.py` (historical, now retired), prints them and
   reports durations. Missing/stale IDs cause a failed check, not a silent pass. A future
   parametrization or unlisted regression is not excluded. No test files are removed or changed.
 - `python -m pytest --durations=25` runs all tests without the selector. The existing manual
@@ -175,3 +177,102 @@ full comparators for substantive inference or mathematical-contract changes and
 before release, and retain earlier full-scope evidence with its exact source.
 This is the owner-authorized successor policy to the historical temporary
 exclusion and later restoration records above, not permanent test deselection.
+
+## FFA2-C: retire the empty selector and streamline installed-wheel smoke
+
+Accepted #104 squash base `0dc2019cb76afe60fa0383a36201f08e00df08dc` has tree
+`19acb7caf70ea4039fea44481ed11621dbdf674b`, identical to `60b5deac`.
+[Full two-seed Windows gate 46874153311](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46874153311)
+at `24de9fdf39ce40aa3883e204f724974bda857d0e` passed 1,364 tests with one warning,
+pytest 307.95 s, smoke 3m19s and complete job 9m44s. The subsequent
+[owner-authorized single-seed routine gate 46878120596](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46878120596/job/143449620122)
+passed 1,364 tests with one warning, pytest 191.45 s, smoke approximately 189 s
+(from step log start to success), and complete job approximately 7m37s (first to last log line).
+These are observed hosted times, not controlled paired timings.
+
+Routine quality now invokes `python -m pytest --routine-comparators --durations=25`
+directly. Delete the empty selector and its five selector-only tests; expected
+collection 1,359, with every surviving scientific case enabled. Default pytest
+and unchanged manual/release qualification retain both original seeds.
+The routine check name, timeout, documentation preflight, draft behavior, static,
+build, distribution, platform and protection settings are unchanged.
+
+### Retained installed coverage
+
+The clean environment, actual console, module entry point, version/help, import origin,
+mandatory resource reads and offline guidance checks remain. Every formerly successful
+installed schema still executes: fixed and selected-H GEV, ordinary L-moments,
+lognormal fixed/estimated-scale, bounded-shape LP3, Gumbel/GP, fixed-shape GEV/LP3,
+classified exposure and shared-rating lognormal. Keep the original public examples,
+reference values, draws, seeds and independent numerical criteria. No production
+source, estimator or scientific test is modified. Distribution verification
+continues to check packaged resource bytes against tracked source.
+
+| Repeated installed work removed | Retained in installed smoke | Existing detailed pytest coverage |
+| --- | --- | --- |
+| Five ordinary plain fits before identical plotted fits | All five plotted fits, original independent parameter/quantile values, source bytes/hashes, result semantics and files; fixed-H retains plain/plot comparison | `test_frequency_reporting.py::test_ordinary_frequency_plot_coordinates`, `test_fixed_gev_frequency_report_custody` |
+| Censored and bounded-shape repeated seeded fits and two collisions | Fixed lognormal fresh seeded replay and collision, fixed-H collision, all three original reference fits and classified plot refusals | `test_wp08_bayesian_cli.py::test_known_scale_bayesian_file_to_reports_and_precision_replay`, `test_estimated_scale_censored_reference_and_undefined_mean`, `test_explicit_audit_budget_duplicate_keys_and_output_collision`; bounded-shape independent comparator and WP06 regressions |
+| Two Gumbel/GP collisions and two plain presentation fits | Both original 1,600-draw reference fits; both 72-draw temporary plot settings, plot files and actual source snapshots | `test_frequency_bayesian.py::test_additional_family_frequency_rows`, `test_wp08_bayesian_cli.py::test_output_rejects_parent_traversal_and_existing_empty_directory`, `test_frequency_reporting.py::test_frequency_output_collision_preserves_existing_directory` |
+| Classified exposure plain fit before same plotted fit | Original independent expected-AEP comparison, source/settings bytes and hashes, precision state, numerical and plot files on plotted output | `test_wp08_classified_exposure.py::test_installed_numeric_and_frequency_bundle` |
+
+Fourteen installed command executions are removed, not distinct scientific cases
+(ten successful fits, four repeated collision refusals). Keep the selected-H successful
+bootstrap and endpoint-count refusal with retained point fit, GEV support violation,
+invalid input, shared-rating plot refusal, and explicit withdrawn
+`fixed_budget_reference/1` refusal with no report. Keep all four fixed-shape plot runs
+and their existing 256-draw controls and exact plot-row correspondence. Existing pytest
+coverage retains plain/plot equality for all four. No new sampling budgets or thresholds.
+
+### Timing and remaining work
+
+Each installed subprocess emits elapsed wall seconds and exit code, with separate
+venv creation, pip installation, resource/probe and executable commands. Version/help
+measure a lightweight CLI invocation, not isolated interpreter startup. Fit timings
+include process startup, input parsing, calculation, outputs and reporting; do not subtract
+a startup proxy to claim isolated sampling time. Total script timing includes temporary
+environment setup, checks and cleanup. Failures retain the complete command and captured
+stdout/stderr. Normal quality retains pytest's 25 longest durations.
+
+On the latest successful routine baseline, bounded-shape LP3 positive/negative took
+10.80/9.56 s, GP-negative one-coordinate comparator 8.59 s, estimated LP3 zero-shape
+6.97 s, bounded-shape GEV 6.82 s, and estimated LP3 negative 6.53 s. The prior bounded-shape
+profile (46866864653) recorded independent-grid setup below one second per case;
+the remainder includes production sampling, outputs and live comparisons. Do not infer
+isolated production cost from whole-test duration. With the latest routine gate well
+within budget, retain these scientific checks; coordinate measured production
+bottlenecks with FFA2-A/B rather than cutting scientific work again. Compare subsequent
+command-level timings on the implementation PR; no measured candidate speedup yet.
+
+FFA2-D owns historical fixture relocation, package manifests and distribution checks.
+Proposed external fixture directory: `tests/fixtures/withdrawn-reference/`,
+retaining the original two `bayesian-precision-*` input files byte-for-byte. C retains
+the refusal assertion; D must stack on settled C smoke changes, remove the retired inputs
+from the installed example copy list and copy the external regression fixtures into the
+outside-checkout working directory. Require combined C/D Windows CPython 3.11 build,
+distribution verification and installed smoke before integration. No unauthorized main merge.
+
+### Combined C/D acceptance receipt (3 December 2026)
+
+The earlier standalone C run 47002952332 passed 1,359 tests, static checks and distribution
+verification, but failed installed smoke because it incorrectly expected source snapshots in
+a plain fixed-H GEV report. The smoke correction keeps numerical JSON/CSV/text equality and
+checks plotted snapshots directly against the original source and settings bytes. No
+production report contract or scientific criterion changed.
+
+The composed C/D child `94d1bbec029e1b2f3b3750052e78d9b119128fcb`, tree
+`1ed33c2886dbf804a3e59d4db202c4d1a2259ab7`, passed
+[Windows quality 47007089316](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/47007089316/job/143915015331):
+1,362 tests, zero deferrals, one existing SciPy warning, 147.42 s pytest, 134.82 s installed
+smoke including environment setup/cleanup, and approximately 5m50s overall. Lint, format,
+strict typing, wheel/sdist build, distribution checks, and exact-head review passed.
+The three additional collected tests exercise retired-fixture distribution exclusions; the
+five deleted tests exercised the retired empty selector, not scientific cases.
+The baseline accepted main 46913207205 recorded 1,364 tests, 225.82 s pytest,
+188.64 s installed smoke and approximately 8m12s overall. These are observed separate
+hosted runs, not a controlled paired runtime comparison.
+
+Actual squash merges #143 into #149 at `e1aa9af2dd698761f3e5d95af3dedcebf180e7a4`
+and #149 into #145 at `65ee2246e773d7b3c9d3cc019a4d01eef7f70470` preserve the
+qualified C/D tree exactly. #145 was then actually merged into held #147 at
+`679e8560049f82e1283d549db1a5e4843f1d5365`. Final integrated quality and acceptance are recorded in tracker #1.
+Original #116 restoration is closed completed; broader #5/#7/#13/#1 scope remains open.

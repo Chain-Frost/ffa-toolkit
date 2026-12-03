@@ -26,6 +26,10 @@ as ordinary fit requirements. Verify with independent practical references and h
 Ordinary installed fits/reports should take seconds, demanding analyses minutes at most;
 measure end-to-end representative Windows workloads, including outputs and reporting. Do not
 confuse CI duration with calculation runtime. See [numerical strategy](docs/work/library-first-numerics.md).
+The directed reference-certificate engine and `fixed_budget_reference/1` are retired in #104;
+retain historical derivations and receipts without treating them as active development requirements.
+Use the [supported-calculation matrix](docs/initial-delivery-matrix.md) for workflow admission and
+[tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for current ownership and acceptance.
 
 Windows CPython 3.11 is the sole development and qualification test target. Use modern built-in
 annotations compatible with Python 3.11. Do not schedule tests on other Python versions or platforms.
@@ -39,7 +43,7 @@ existing L-kurtosis absolute tolerance of 1e-13 multiplied by reference L2 as th
 All L1–L3, ratio and other reference checks remain unchanged. This is not permission to relax other tests.
 Routine CI has a 15-minute total job budget. All test cases are enabled. The owner-authorized routine
 regression policy uses seed 87 in the existing issue #13 synthetic comparator tests, with unchanged
-draw counts, independent references and numerical acceptance criteria. Use `python -m scripts.ci_tests`
+draw counts, independent references and numerical acceptance criteria. Use `python -m pytest --routine-comparators --durations=25`
 for routine CI and `python -m pytest` for full two-seed qualification (51 and 87). Re-run applicable
 full comparators when inference algorithms or their mathematical contracts change and before release.
 Do not claim full multi-seed qualification from routine acceptance or silently add test exclusions.

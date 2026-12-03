@@ -51,6 +51,10 @@ def test_bayesian_quantile_plot_keeps_report_identity(tmp_path: Path, probabilit
         assert path.read_bytes() == (plotted / path.name).read_bytes()
     document = cast(dict[str, object], json.loads((plotted / "results.json").read_text(encoding="utf-8")))
     canonical = _result_rows(document)
+    recorded = cast(dict[str, object], document["settings"])
+    assert "outputs" not in recorded
+    assert recorded["non_exceedance_probabilities"] == json.dumps(probabilities, separators=(",", ":"))
+    assert recorded["interval_mass"] == 0.8
     with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 3 + 6 * len(probabilities)
@@ -152,6 +156,18 @@ def test_bounded_shape_frequency_rows(tmp_path: Path, family: str) -> None:
     args = ["fit", "--ams", str(ams), "--settings", str(settings), "--output"]
     assert main([*args, str(target), "--frequency-report"]) == 0
     doc = cast(dict[str, object], json.loads((target / "results.json").read_bytes()))
+    recorded = cast(dict[str, object], doc["settings"])
+    assert recorded["outputs"] == json.dumps(
+        config["outputs"], sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":")
+    )
+    coordinates = [p["coordinate"] for p in cast(list[dict[str, object]], doc["parameters"])]
+    diagnostics = cast(list[dict[str, object]], doc["diagnostics"])
+    assert [d["name"] for d in diagnostics] == [
+        "log_evidence_estimate",
+        "importance_effective_sample_size",
+        "importance_largest_weight",
+        *(f"covariance_{name}_{other}" for i, name in enumerate(coordinates) for other in coordinates[i:]),
+    ]
     with (target / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
         rows = [row for row in csv.DictReader(stream) if row["series"] != "observed"]
     means = [float(row["F"]) for row in rows if row["meaning"] == ResultMeaning.POSTERIOR_MEAN_QUANTILE.value]

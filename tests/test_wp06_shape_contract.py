@@ -2,7 +2,6 @@
 
 import json
 from dataclasses import replace
-from decimal import Context, Decimal, localcontext
 from hashlib import sha256
 from math import exp, fsum, inf, isclose, log, nextafter, pi, sqrt
 from pathlib import Path
@@ -74,6 +73,8 @@ def test_support_rejections_and_tied_years() -> None:
     ):
         with pytest.raises(PosteriorBindingError, match="lower triangular"):
             replace(gev.prior, lower_factor=factor)
+    with pytest.raises(PosteriorBindingError, match="well-conditioned"):
+        replace(gev.prior, lower_factor=((1.0, 0.0, 0.0), (1.0, 1e-8, 0.0), (0.0, 0.0, 1.0)))
     with pytest.raises(PosteriorBindingError, match="representable open"):
         replace(gev.prior, bounds=(0.5, nextafter(0.5, inf)))
     with pytest.raises(PosteriorBindingError, match="unresolved"):
@@ -151,10 +152,13 @@ def test_nearly_degenerate_logit_density() -> None:
         lower_factor=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1e-16)),
         bounds=(0.0, 1.0),
     )
-    with localcontext(Context(prec=110)):
-        expected = float((Decimal(3).ln() - Decimal(log(3.0))) / Decimal(prior.lower_factor[2][2]))
-    assert prior.innovations((0.0, 0.0, 0.75))[2] == expected
-    assert isclose(prior.logpdf((0.0, 0.0, 0.75)), 35.34708015423365, abs_tol=1e-13, rel_tol=0)
+    # The independent 110-digit density was 35.34708015423365.
+    # The conditional SD is below the spacing of the log odds; float64
+    # must refuse rather than report a zero conditional innovation.
+    with pytest.raises(PosteriorBindingError, match="ill-conditioned"):
+        prior.innovations((0.0, 0.0, 0.75))
+    with pytest.raises(PosteriorBindingError, match="ill-conditioned"):
+        prior.logpdf((0.0, 0.0, 0.75))
 
 
 def test_unrepresentable_likelihood_and_sample_covariance() -> None:

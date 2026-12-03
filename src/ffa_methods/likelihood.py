@@ -195,73 +195,156 @@ def exposure_intervals(
     return tuple(intervals)
 
 
-def _annual_observation_log_value(kernel: DistributionKernel, row: AnnualObservation) -> float:
-    """Evaluate a classified continuous observation, without implicit censoring."""
-    if row.kind == ObservationKind.EXACT:
-        if row.value is None:
-            msg = "exact observation is missing its value"
-            raise LikelihoodEvidenceError(msg)
-        return kernel.logpdf(row.value)
-    if row.kind == ObservationKind.LEFT_CENSORED:
-        if row.upper_bound is None:
-            msg = "left-censored observation has no upper bound"
-            raise LikelihoodEvidenceError(msg)
-        return kernel.logcdf(row.upper_bound)
-    if row.kind == ObservationKind.RIGHT_CENSORED:
-        if row.lower_bound is None:
-            msg = "right-censored observation has no lower bound"
-            raise LikelihoodEvidenceError(msg)
-        return kernel.logsf(row.lower_bound)
-    if row.kind == ObservationKind.INTERVAL_CENSORED:
-        if row.lower_bound is None or row.upper_bound is None:
-            msg = "interval-censored observation is missing a bound"
-            raise LikelihoodEvidenceError(msg)
-        return _interval_log_probability(kernel, row.lower_bound, row.upper_bound)
-    msg = f"unsupported observation kind {row.kind}"
-    raise LikelihoodEvidenceError(msg)
+@dataclass(frozen=True, slots=True)
+class _PreparedAnnual:
+    """Validated observation, with its fixed ledger identity retained."""
+
+    source: str
+    kind: ObservationKind
+    first: float = 0.0
+    second: float = 0.0
+
+    @property
+    def included(self) -> bool:
+        return self.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED)
+
+    def log_value(self, kernel: DistributionKernel) -> float:
+        if self.kind == ObservationKind.EXACT:
+            return kernel.logpdf(self.first)
+        if self.kind == ObservationKind.LEFT_CENSORED:
+            return kernel.logcdf(self.first)
+        if self.kind == ObservationKind.RIGHT_CENSORED:
+            return kernel.logsf(self.first)
+        if self.kind == ObservationKind.INTERVAL_CENSORED:
+            return _interval_log_probability(kernel, self.first, self.second)
+        if not self.included:
+            return 0.0
+        msg = f"unsupported observation kind {self.kind}"
+        raise LikelihoodEvidenceError(msg)
 
 
-def _annual_log_term(kernel: DistributionKernel, row: AnnualObservation) -> LikelihoodTerm:
-    """Keep exposure classification separate from continuous density logic."""
+@dataclass(frozen=True, slots=True)
+class _PreparedCount:
+    """One complete count or historical period; constants are data-only."""
+
+    source: str
+    threshold: float
+    count_above: int
+    count_below: int
+    log_multiplicity: float
+    known_flows: tuple[float, ...] = ()
+    included: bool = True
+
+    def log_value(self, kernel: DistributionKernel) -> float:
+        exact = fsum(kernel.logpdf(flow) for flow in self.known_flows) if self.known_flows else 0.0
+        return (
+            exact
+            + self.log_multiplicity
+            + _log_power(kernel.logsf(self.threshold), self.count_above)
+            + _log_power(kernel.logcdf(self.threshold), self.count_below)
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedLikelihood:
+    """Immutable classified likelihood data, prepared before fitting.
+
+    Retain exposure and ledger order; only distribution-dependent values are
+    evaluated at each parameter vector. Construct through prepare_likelihood.
+    """
+
+    intervals: tuple[tuple[int, int], ...]
+    _terms: tuple[_PreparedAnnual | _PreparedCount, ...]
+
+    def _values(self, kernel: DistributionKernel) -> list[float]:
+        values = [term.log_value(kernel) for term in self._terms]
+        if any(isnan(value) or value == float("inf") for value in values):
+            msg = "distribution kernel returned invalid likelihood values"
+            raise ValueError(msg)
+        return values
+
+    def log_value(self, kernel: DistributionKernel) -> float:
+        """Numerical likelihood only, without constructing a reporting ledger."""
+        return fsum(self._values(kernel))
+
+    def evaluate(self, kernel: DistributionKernel) -> LikelihoodResult:
+        """The same contributions, with the complete explanatory ledger."""
+        values = self._values(kernel)
+        terms = tuple(
+            LikelihoodTerm(term.source, value, included=term.included)
+            for term, value in zip(self._terms, values, strict=True)
+        )
+        return LikelihoodResult(fsum(values), terms)
+
+
+def _prepare_annual(row: AnnualObservation) -> _PreparedAnnual:
     name = f"annual:{row.year}:{row.kind.value}"
     if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
-        return LikelihoodTerm(name, 0.0, included=False)
+        return _PreparedAnnual(name, row.kind)
     if row.exposure == ExposureKind.UNRESOLVED:
         msg = f"unresolved exposure for {name}"
         raise LikelihoodEvidenceError(msg)
     if row.kind == ObservationKind.AT_OR_BELOW_ZERO_THRESHOLD:
         msg = "legacy zero-threshold mass/likelihood is not established (WP07)"
         raise LikelihoodEvidenceError(msg)
-    return LikelihoodTerm(name, _annual_observation_log_value(kernel, row))
+    first: float | None
+    second: float | None = 0.0
+    if row.kind == ObservationKind.EXACT:
+        first = row.value
+    elif row.kind == ObservationKind.LEFT_CENSORED:
+        first = row.upper_bound
+    elif row.kind == ObservationKind.RIGHT_CENSORED:
+        first = row.lower_bound
+    elif row.kind == ObservationKind.INTERVAL_CENSORED:
+        first, second = row.lower_bound, row.upper_bound
+    else:
+        msg = f"unsupported observation kind {row.kind}"
+        raise LikelihoodEvidenceError(msg)
+    if first is None or second is None:
+        msg = f"observation is missing its required value or bound: {name}"
+        raise LikelihoodEvidenceError(msg)
+    return _PreparedAnnual(name, row.kind, first, second)
 
 
-def _group_log_term(kernel: DistributionKernel, group: CensorGroup, index: int) -> LikelihoodTerm:
+def _prepare_group(group: CensorGroup, index: int) -> _PreparedCount:
     if group.exposure == ExposureKind.UNRESOLVED:
         msg = "grouped exposure classification is unresolved"
         raise LikelihoodEvidenceError(msg)
     if group.count_above is None or group.count_at_or_below is None:
         msg = "grouped counts are incomplete"
         raise LikelihoodEvidenceError(msg)
-    n = group.count_above + group.count_at_or_below
-    value = (
-        _log_choose(n, group.count_above)
-        + _log_power(kernel.logsf(group.threshold), group.count_above)
-        + _log_power(kernel.logcdf(group.threshold), group.count_at_or_below)
+    return _PreparedCount(
+        f"group:{index}",
+        group.threshold,
+        group.count_above,
+        group.count_at_or_below,
+        _log_choose(group.count_above + group.count_at_or_below, group.count_above),
     )
-    return LikelihoodTerm(f"group:{index}", value)
 
 
-def _historical_log_term(kernel: DistributionKernel, period: HistoricalPeriod, index: int) -> LikelihoodTerm:
+def _prepare_historical(period: HistoricalPeriod, index: int) -> _PreparedCount:
     n_remain = period.end_year - period.start_year + 1 - len(period.known_exceedances)
-    n_below = n_remain - period.unmeasured_exceedances
-    exact = fsum(kernel.logpdf(flow) for _, flow in period.known_exceedances)
-    value = (
-        exact
-        + _log_choose(n_remain, period.unmeasured_exceedances)
-        + _log_power(kernel.logsf(period.threshold), period.unmeasured_exceedances)
-        + _log_power(kernel.logcdf(period.threshold), n_below)
+    return _PreparedCount(
+        f"historical:{index}",
+        period.threshold,
+        period.unmeasured_exceedances,
+        n_remain - period.unmeasured_exceedances,
+        _log_choose(n_remain, period.unmeasured_exceedances),
+        tuple(flow for _, flow in period.known_exceedances),
     )
-    return LikelihoodTerm(f"historical:{index}", value)
+
+
+def prepare_likelihood(
+    series: ObservationSeries, *, historical_periods: tuple[HistoricalPeriod, ...] = ()
+) -> PreparedLikelihood:
+    """Validate and prepare one fixed, explicitly classified observation series."""
+    intervals = exposure_intervals(series, historical_periods)
+    terms = (
+        *(_prepare_annual(row) for row in series.annual),
+        *(_prepare_group(group, i) for i, group in enumerate(series.groups)),
+        *(_prepare_historical(period, i) for i, period in enumerate(historical_periods)),
+    )
+    return PreparedLikelihood(intervals, terms)
 
 
 def log_likelihood(
@@ -270,14 +353,5 @@ def log_likelihood(
     *,
     historical_periods: tuple[HistoricalPeriod, ...] = (),
 ) -> LikelihoodResult:
-    """Evaluate explicitly classified evidence; never invent legacy censor controls."""
-    exposure_intervals(series, historical_periods)
-    terms = (
-        tuple(_annual_log_term(kernel, row) for row in series.annual)
-        + tuple(_group_log_term(kernel, group, i) for i, group in enumerate(series.groups))
-        + tuple(_historical_log_term(kernel, period, i) for i, period in enumerate(historical_periods))
-    )
-    if any(isnan(term.log_value) or term.log_value == float("inf") for term in terms):
-        msg = "distribution kernel returned invalid likelihood values"
-        raise ValueError(msg)
-    return LikelihoodResult(fsum(term.log_value for term in terms), terms)
+    """Evaluate explicitly classified evidence once, retaining every ledger term."""
+    return prepare_likelihood(series, historical_periods=historical_periods).evaluate(kernel)
