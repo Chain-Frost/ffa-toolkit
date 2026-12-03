@@ -42,6 +42,8 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/examples/bayesian-censored-ams.csv", "ffa_methods/resources/examples/bayesian-censored-ams.csv"),
     ("docs/examples/bayesian-shape-ams.csv", "ffa_methods/resources/examples/bayesian-shape-ams.csv"),
     ("docs/examples/bayesian-censored-settings.json", "ffa_methods/resources/examples/bayesian-censored-settings.json"),
+    ("docs/examples/bayesian-regional-settings.json", "ffa_methods/resources/examples/bayesian-regional-settings.json"),
+    ("docs/work/issue-63-regional-prior.md", "ffa_methods/resources/work/issue-63-regional-prior.md"),
     ("docs/methods/frequency-plots.md", "ffa_methods/resources/methods/frequency-plots.md"),
     ("docs/methods/manual.html", "ffa_methods/resources/methods/manual.html"),
     ("docs/examples/bayesian-shape-settings.json", "ffa_methods/resources/examples/bayesian-shape-settings.json"),
@@ -72,15 +74,41 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
         "docs/examples/bayesian-fixed-shape-lp3-estimated.json",
         "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-estimated.json",
     ),
+    ("docs/examples/bayesian-scale-only-gev.json", "ffa_methods/resources/examples/bayesian-scale-only-gev.json"),
+    ("docs/examples/bayesian-scale-only-lp3.json", "ffa_methods/resources/examples/bayesian-scale-only-lp3.json"),
+    ("docs/work/issue-63-scale-only.md", "ffa_methods/resources/work/issue-63-scale-only.md"),
     ("docs/examples/classified-exposure.json", "ffa_methods/resources/examples/classified-exposure.json"),
     (
         "docs/examples/classified-exposure-settings.json",
         "ffa_methods/resources/examples/classified-exposure-settings.json",
     ),
     (
+        "docs/examples/classified-exposure-estimated-settings.json",
+        "ffa_methods/resources/examples/classified-exposure-estimated-settings.json",
+    ),
+    (
+        "docs/examples/classified-multiple-thresholds.json",
+        "ffa_methods/resources/examples/classified-multiple-thresholds.json",
+    ),
+    (
+        "docs/examples/classified-multiple-thresholds-settings.json",
+        "ffa_methods/resources/examples/classified-multiple-thresholds-settings.json",
+    ),
+    (
         "docs/work/installed-classified-exposure.md",
         "ffa_methods/resources/work/installed-classified-exposure.md",
     ),
+    ("docs/examples/low-flow-source.json", "ffa_methods/resources/examples/low-flow-source.json"),
+    ("docs/examples/low-flow-screen-settings.json", "ffa_methods/resources/examples/low-flow-screen-settings.json"),
+    (
+        "docs/examples/low-flow-decision-template.json",
+        "ffa_methods/resources/examples/low-flow-decision-template.json",
+    ),
+    (
+        "docs/examples/low-flow-fit-settings-template.json",
+        "ffa_methods/resources/examples/low-flow-fit-settings-template.json",
+    ),
+    ("docs/work/installed-low-flow.md", "ffa_methods/resources/work/installed-low-flow.md"),
 )
 BLOCKED_COMPONENTS = frozenset(
     {"reference", "legacy-candidates", "private-evidence", "local-evidence", "withdrawn-reference"}

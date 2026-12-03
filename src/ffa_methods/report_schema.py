@@ -6,6 +6,8 @@ BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
 FIXED_SHAPE_SCHEMA = "ffa-fixed-shape-bayesian/1"
+REGIONAL_LOGNORMAL_SCHEMA = "ffa-regional-lognormal-bayesian/1"
+SCALE_ONLY_SCHEMA = "ffa-scale-only-family-bayesian/1"
 EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
 SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
 BAYESIAN_SCHEMAS = (
@@ -13,6 +15,8 @@ BAYESIAN_SCHEMAS = (
     SHAPE_SCHEMA,
     ADDITIONAL_SCHEMA,
     FIXED_SHAPE_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
+    SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     SHARED_RATING_SCHEMA,
 )

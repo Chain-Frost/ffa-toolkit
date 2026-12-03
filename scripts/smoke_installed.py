@@ -264,6 +264,35 @@ def _check_gev_support_report(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_regional_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    ams = output / "bayesian-censored-ams.csv"
+    settings = output / "bayesian-regional-settings.json"
+    destination = output / "bayesian-regional-report"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)]
+    _invoke(args, cwd=output, env=env, expected_code=0)
+    doc = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+    rows = {point["meaning"]: point for point in doc["results"]}
+    if (
+        doc["method_qualification"] != "not_established_by_formatter"
+        or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+        or doc["settings"]["prior_mode"] != "regional"
+        or json.loads(doc["settings"]["prior_means"]) != [0.0, 0.0]
+        or json.loads(doc["settings"]["prior_covariance"]) != [[0.16, 0.024], [0.024, 0.0144]]
+        or json.loads(doc["settings"]["regional_prior_source"]) != json.loads(settings.read_bytes())["prior"]
+        or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+        or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        or not isclose(doc["parameters"][0]["mean"], -0.0002880384933485, abs_tol=0.04)
+        or not isclose(doc["parameters"][1]["mean"], -0.010156406669205, abs_tol=0.02)
+        or not isclose(rows["expected_annual_exceedance_probability"]["value"], 0.363161965604434, abs_tol=0.02)
+        or not isclose(rows["posterior_predictive_quantile"]["value"], 3.84626757278005, abs_tol=0.25)
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+        or "posterior_mean_quantile" in rows
+    ):
+        msg = "installed regional Bayesian example failed source identity or independent reference"
+        raise RuntimeError(msg)
+
+
 def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Check real console execution from admitted synthetic bytes outside checkout."""
     for kind in ("fixed", "censored", "shape"):
@@ -513,6 +542,52 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
                 raise RuntimeError(msg)
 
 
+def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Check both installed scale-only examples against the retained independent references."""
+    ams = output / "bayesian-fixed-shape-ams.csv"
+    cases = (
+        ("gev", -0.07289117345123168, 0.2564915610616419, 4.706103517538547, 0.25),
+        ("lp3", -0.07668118704733129, 0.3556770120802124, 11.500040208924501, 0.65),
+    )
+    for family, mean_eta, reference, predictive, tolerance in cases:
+        settings = output / f"bayesian-scale-only-{family}.json"
+        target = output / f"scale-only-{family}"
+        args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(target)]
+        _invoke(args, cwd=output, env=env, expected_code=0)
+        doc = json.loads((target / "results.json").read_bytes())
+        config = json.loads(settings.read_bytes())
+        aep = next(p for p in doc["results"] if p["meaning"] == "expected_annual_exceedance_probability")
+        quantile = next(
+            p
+            for p in doc["results"]
+            if p["meaning"] == "posterior_predictive_quantile" and p["input_non_exceedance_probability"] == 0.9
+        )
+        means = [
+            p["input_non_exceedance_probability"] for p in doc["results"] if p["meaning"] == "posterior_mean_quantile"
+        ]
+        coordinate = "gev.log_scale" if family == "gev" else "lp3.loge_sd_loge_flow"
+        if (
+            doc["method_qualification"] != "not_established_by_formatter"
+            or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or (target / "source-ams.csv").read_bytes() != ams.read_bytes()
+            or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+            or doc["settings"]["schema_version"] != config["schema_version"]
+            or doc["settings"]["fixed_log_scale"] is not None
+            or doc["settings"]["fixed_location"] != config["fixed_location"]
+            or doc["settings"]["fixed_shape"] != config["fixed_shape"]
+            or len(doc["parameters"]) != 1
+            or doc["parameters"][0]["coordinate"] != coordinate
+            or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+            or not isclose(doc["parameters"][0]["mean"], mean_eta, abs_tol=0.025, rel_tol=0)
+            or not isclose(aep["value"], reference, abs_tol=0.012, rel_tol=0)
+            or not isclose(quantile["value"], predictive, abs_tol=tolerance, rel_tol=0)
+            or means != ([0.2, 0.9] if family == "gev" else [0.2])
+        ):
+            msg = "installed scale-only posterior reference or source identity differs"
+            raise RuntimeError(msg)
+
+
 def _check_numerical_failure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """The adverse GEV evaluation must report the application error, not a raw SciPy warning."""
     config = json.loads((output / "bayesian-fixed-shape-gev-estimated.json").read_bytes())
@@ -545,6 +620,31 @@ def _check_numerical_failure_installed(console: Path, output: Path, env: dict[st
         raise RuntimeError(msg)
 
 
+def _check_multiple_thresholds_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    multiple = output / "multiple-threshold-report"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            "classified-multiple-thresholds.json",
+            "--settings",
+            "classified-multiple-thresholds-settings.json",
+            "--output",
+            str(multiple),
+            "--frequency-report",
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    with (multiple / "exposure-positions.csv").open(encoding="utf-8", newline="") as handle:
+        fractions = [(row["AEP_numerator"], row["AEP_denominator"]) for row in csv.DictReader(handle)]
+    if fractions != [("9", "160"), ("3", "20"), ("39", "160"), ("87", "220"), ("61", "110"), ("33", "40")]:
+        msg = "installed historical multiple-threshold coordinates disagree with the six exact reference positions"
+        raise RuntimeError(msg)
+
+
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
     plotted = output / "exposure-frequency"
@@ -574,6 +674,37 @@ def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) 
         if not (plotted / name).is_file():
             msg = f"classified exposure installed report missing {name}"
             raise RuntimeError(msg)
+
+    estimated_settings = output / "classified-exposure-estimated-settings.json"
+    estimated = output / "exposure-estimated-frequency"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(source),
+            "--settings",
+            str(estimated_settings),
+            "--output",
+            str(estimated),
+            "--frequency-report",
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    doc = json.loads((estimated / "results.json").read_text(encoding="utf-8"))
+    aep = next(point for point in doc["results"] if point["meaning"] == "expected_annual_exceedance_probability")
+    if (
+        len(doc["parameters"]) != 2
+        or not isclose(aep["value"], 0.2587808893583806, rel_tol=0, abs_tol=0.018805)
+        or any(point["precision_state"] != "not_assessed" for point in doc["results"])
+        or (estimated / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (estimated / "source-settings.json").read_bytes() != estimated_settings.read_bytes()
+        or not (estimated / "exposure-positions.csv").is_file()
+    ):
+        msg = "installed estimated-scale exposure reference, precision or source custody differs"
+        raise RuntimeError(msg)
 
 
 def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -608,6 +739,128 @@ def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, s
     _invoke([*args, "--output", str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
     if refused.exists():
         msg = "unsupported shared rating frequency plot created a report bundle"
+        raise RuntimeError(msg)
+
+    # Derive the estimated-scale settings from the same packaged byte-pinned
+    # synthetic record, preserving epoch and scenario declarations.
+    estimated = json.loads(config.read_text(encoding="utf-8"))
+    estimated["fixed_log_sd"] = None
+    for key in ("prior", "proposal"):
+        estimated[key]["coordinates"] = ["lognormal.mean_loge_flow", "lognormal.loge_sd_loge_flow"]
+        estimated[key]["means"] = [0.1, log(0.6)]
+        estimated[key]["covariance"] = [[0.64, 0.04], [0.04, 0.1225]]
+    estimated["sampling"]["maximum_single_weight"] = 0.004
+    estimated_config = output / "bayesian-shared-rating-estimated-settings.json"
+    estimated_config.write_text(json.dumps(estimated), encoding="utf-8")
+    estimated_target = output / "bayesian-shared-rating-estimated-report"
+    estimated_args = [str(console), "fit", "--ams", str(ams), "--settings", str(estimated_config)]
+    _invoke([*estimated_args, "--output", str(estimated_target)], cwd=output, env=env, expected_code=0)
+    doc = json.loads((estimated_target / "results.json").read_text(encoding="utf-8"))
+    points = {row["meaning"]: row["value"] for row in doc["results"]}
+    if (
+        doc["provenance"]["method_version"] != "explicit-shared-rating-lognormal-posterior/2"
+        or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(estimated_config.read_bytes()).hexdigest()
+        or doc["settings"]["prediction_quantity"] != "true_discharge"
+        or doc["settings"]["rating_settings_sha256"]
+        != sha256(
+            json.dumps(estimated["rating"], sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        or (estimated_target / "source-ams.csv").read_bytes() != ams.read_bytes()
+        or (estimated_target / "source-settings.json").read_bytes() != estimated_config.read_bytes()
+        or len(doc["parameters"]) != 2
+        or "posterior_mean_quantile" in points
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+    ):
+        msg = "estimated shared-rating installed report source, model or undefined-mean identity differs"
+        raise RuntimeError(msg)
+    if not (
+        abs(points["expected_annual_exceedance_probability"] - 0.1808009809220438)
+        <= 6 * sqrt(0.038332535661485506 / 4000)
+        and 2.471304938019021 <= points["posterior_predictive_quantile"] <= 2.7600209866982035
+    ):
+        msg = "estimated shared-rating installed posterior output disagrees with independent reference"
+        raise RuntimeError(msg)
+
+
+def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    screened, adopted, fitted = (output / name for name in ("low-flow-screened", "low-flow-adopted", "low-flow-fitted"))
+    screen_args = [
+        str(console),
+        "screen-low-flow",
+        "--ams",
+        "low-flow-source.json",
+        "--settings",
+        "low-flow-screen-settings.json",
+        "--output",
+        str(screened),
+    ]
+    _invoke(screen_args, cwd=output, env=env, expected_code=0)
+    raw_report = (screened / "screening.json").read_bytes()
+    report = json.loads(raw_report)
+    if (
+        report["candidate_years"] != [2000, 2001]
+        or report["status"] != "advisory_only"
+        or (screened / "source.json").read_bytes() != (output / "low-flow-source.json").read_bytes()
+    ):
+        msg = "installed advisory screening altered source evidence or selected unexpected years"
+        raise RuntimeError(msg)
+    _invoke(screen_args, cwd=output, env=env, expected_code=2)
+    decision = json.loads((output / "low-flow-decision-template.json").read_bytes())
+    decision["screening_sha256"] = sha256(raw_report).hexdigest()
+    decision_path = output / "low-flow-decision.json"
+    decision_path.write_text(json.dumps(decision), encoding="utf-8")
+    adopt_args = [
+        str(console),
+        "adopt-low-flow",
+        "--screening",
+        str(screened),
+        "--decision",
+        str(decision_path),
+        "--output",
+        str(adopted),
+    ]
+    _invoke(adopt_args, cwd=output, env=env, expected_code=0)
+    ledger = json.loads((adopted / "adoption.json").read_bytes())
+    derived = adopted / "likelihood-source.json"
+    digest = sha256(derived.read_bytes()).hexdigest()
+    if (
+        ledger["likelihood_source_sha256"] != digest
+        or ledger["declared_year_count"] != 13
+        or ledger["informative_year_count"] != 11
+        or ledger["likelihood_group_count"] != 0
+        or (adopted / "decision.json").read_bytes() != decision_path.read_bytes()
+    ):
+        msg = "installed paired-censor adoption did not conserve source exposure or approval identity"
+        raise RuntimeError(msg)
+    fit_settings = json.loads((output / "low-flow-fit-settings-template.json").read_bytes())
+    fit_settings["source_sha256"] = digest
+    fit_settings["low_discharge_warning_threshold"] = 30.0
+    settings_path = output / "low-flow-fit-settings.json"
+    settings_path.write_text(json.dumps(fit_settings), encoding="utf-8")
+    _invoke(
+        [str(console), "fit", "--ams", str(derived), "--settings", str(settings_path), "--output", str(fitted)],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    fit = json.loads((fitted / "results.json").read_bytes())
+    observed = [
+        warning for warning in fit["warnings"] if "Low-discharge advisory:" in warning and "exact annual" in warning
+    ]
+    if (
+        fit["provenance"]["input_sha256"] != digest
+        or (fitted / "source-exposure.json").read_bytes() != derived.read_bytes()
+        or (fitted / "source-settings.json").read_bytes() != settings_path.read_bytes()
+        or fit["settings"]["low_discharge_warning_threshold"] != 30.0
+        or ledger["threshold_decimal"] != "10.00"
+        or len(observed) != 1
+        or "year 2002" not in observed[0]
+        or "year 2000" in observed[0]
+        or "year 2001" in observed[0]
+        or not isclose(fit["parameters"][0]["mean"], -0.2651979344558593, abs_tol=0.02, rel_tol=0)
+    ):
+        msg = "installed low-flow-to-fit example does not reproduce the independent posterior reference"
         raise RuntimeError(msg)
 
 
@@ -804,15 +1057,20 @@ from pathlib import Path
 root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
-             "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
+             "bayesian-censored-ams.csv", "bayesian-censored-settings.json", "bayesian-regional-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
              "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
              "bayesian-gp-free-location-settings.json",
              "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
              "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
              "bayesian-fixed-shape-lp3-estimated.json",
+             "bayesian-scale-only-gev.json", "bayesian-scale-only-lp3.json",
              "classified-exposure.json", "classified-exposure-settings.json",
-             "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
+             "classified-exposure-estimated-settings.json",
+             "classified-multiple-thresholds.json", "classified-multiple-thresholds-settings.json",
+             "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json",
+             "low-flow-source.json", "low-flow-screen-settings.json",
+             "low-flow-decision-template.json", "low-flow-fit-settings-template.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 """
         _invoke(
@@ -857,13 +1115,17 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
+        _check_regional_installed(console, output, env)
         _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_gp_free_location_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
+        _check_scale_only_installed(console, output, env)
         _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
+        _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
+        _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
         )

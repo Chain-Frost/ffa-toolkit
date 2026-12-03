@@ -150,11 +150,14 @@ def test_source_pinned_comparator_is_visible_in_packaged_guidance() -> None:
     method = data["methods"][0]
 
     assert method["method_id"] == "mgb-low-flow-screen"
-    assert method["implementation_status"] == "not_implemented"
+    # The installed independent screening and approved adoption are partial
+    # implementation, not qualification of the legacy Flike method.
+    assert method["implementation_status"] == "partial"
     assert method["qualification_status"] == "not_started"
     assert any("conditional rank p-value quadrature" in item for item in method["evidence_gaps"])
     assert "mgbt_pvalues.calculate_usgs_mgbt_1_0_7" in markdown
     assert "estimated absolute integration error" in markdown
     assert "This comparison is **not** an original Flike run" in markdown
     assert "External USGS MGBT 1.0.7" in summary
-    assert "not_implemented" in summary
+    assert "partial" in summary
+    assert "not_started" in summary

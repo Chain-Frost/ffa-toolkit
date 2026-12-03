@@ -77,6 +77,8 @@ packages = ["src/ffa_methods"]
 "docs/examples/bayesian-censored-ams.csv" = "ffa_methods/resources/examples/bayesian-censored-ams.csv"
 "docs/examples/bayesian-shape-ams.csv" = "ffa_methods/resources/examples/bayesian-shape-ams.csv"
 "docs/examples/bayesian-censored-settings.json" = "ffa_methods/resources/examples/bayesian-censored-settings.json"
+"docs/examples/bayesian-regional-settings.json" = "ffa_methods/resources/examples/bayesian-regional-settings.json"
+"docs/work/issue-63-regional-prior.md" = "ffa_methods/resources/work/issue-63-regional-prior.md"
 "docs/examples/bayesian-shape-settings.json" = "ffa_methods/resources/examples/bayesian-shape-settings.json"
 "docs/examples/bayesian-additional-ams.csv" = "ffa_methods/resources/examples/bayesian-additional-ams.csv"
 "docs/examples/bayesian-gumbel-settings.json" = "ffa_methods/resources/examples/bayesian-gumbel-settings.json"
@@ -90,6 +92,9 @@ packages = ["src/ffa_methods"]
 "docs/examples/bayesian-fixed-shape-gev-estimated.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-gev-estimated.json"
 "docs/examples/bayesian-fixed-shape-lp3-fixed.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-fixed.json"
 "docs/examples/bayesian-fixed-shape-lp3-estimated.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-estimated.json"
+"docs/examples/bayesian-scale-only-gev.json" = "ffa_methods/resources/examples/bayesian-scale-only-gev.json"
+"docs/examples/bayesian-scale-only-lp3.json" = "ffa_methods/resources/examples/bayesian-scale-only-lp3.json"
+"docs/work/issue-63-scale-only.md" = "ffa_methods/resources/work/issue-63-scale-only.md"
 
 "docs/methods/correlated-rating-error.md" = "ffa_methods/resources/methods/correlated-rating-error.md"
 "docs/examples/bayesian-shared-rating-ams.csv" = "ffa_methods/resources/examples/bayesian-shared-rating-ams.csv"
@@ -98,7 +103,16 @@ packages = ["src/ffa_methods"]
 
 "docs/examples/classified-exposure.json" = "ffa_methods/resources/examples/classified-exposure.json"
 "docs/examples/classified-exposure-settings.json" = "ffa_methods/resources/examples/classified-exposure-settings.json"
+"docs/examples/classified-exposure-estimated-settings.json" = "ffa_methods/resources/examples/classified-exposure-estimated-settings.json"
+"docs/examples/classified-multiple-thresholds.json" = "ffa_methods/resources/examples/classified-multiple-thresholds.json"
+"docs/examples/classified-multiple-thresholds-settings.json" = "ffa_methods/resources/examples/classified-multiple-thresholds-settings.json"
 "docs/work/installed-classified-exposure.md" = "ffa_methods/resources/work/installed-classified-exposure.md"
+
+"docs/examples/low-flow-decision-template.json" = "ffa_methods/resources/examples/low-flow-decision-template.json"
+"docs/examples/low-flow-fit-settings-template.json" = "ffa_methods/resources/examples/low-flow-fit-settings-template.json"
+"docs/examples/low-flow-screen-settings.json" = "ffa_methods/resources/examples/low-flow-screen-settings.json"
+"docs/examples/low-flow-source.json" = "ffa_methods/resources/examples/low-flow-source.json"
+"docs/work/installed-low-flow.md" = "ffa_methods/resources/work/installed-low-flow.md"
 
 [tool.hatch.build.targets.sdist]
 include = [
@@ -121,6 +135,8 @@ include = [
     "/docs/examples/bayesian-censored-ams.csv",
     "/docs/examples/bayesian-shape-ams.csv",
     "/docs/examples/bayesian-censored-settings.json",
+    "/docs/examples/bayesian-regional-settings.json",
+    "/docs/work/issue-63-regional-prior.md",
     "/docs/examples/bayesian-shape-settings.json",
     "/docs/examples/bayesian-additional-ams.csv",
     "/docs/examples/bayesian-gumbel-settings.json",
@@ -134,9 +150,20 @@ include = [
     "/docs/examples/bayesian-fixed-shape-gev-estimated.json",
     "/docs/examples/bayesian-fixed-shape-lp3-fixed.json",
     "/docs/examples/bayesian-fixed-shape-lp3-estimated.json",
+    "/docs/examples/bayesian-scale-only-gev.json",
+    "/docs/examples/bayesian-scale-only-lp3.json",
+    "/docs/work/issue-63-scale-only.md",
     "/docs/examples/classified-exposure.json",
     "/docs/examples/classified-exposure-settings.json",
+    "/docs/examples/classified-exposure-estimated-settings.json",
+    "/docs/examples/classified-multiple-thresholds.json",
+    "/docs/examples/classified-multiple-thresholds-settings.json",
     "/docs/work/installed-classified-exposure.md",
+    "/docs/examples/low-flow-decision-template.json",
+    "/docs/examples/low-flow-fit-settings-template.json",
+    "/docs/examples/low-flow-screen-settings.json",
+    "/docs/examples/low-flow-source.json",
+    "/docs/work/installed-low-flow.md",
     "/docs/methods/l-moments.md",
     "/docs/methods/correlated-rating-error.md",
     "/docs/examples/bayesian-shared-rating-ams.csv",

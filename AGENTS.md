@@ -24,15 +24,17 @@ Preserve the specified model, estimator and estimands; library convergence estim
 rigorous bounds. Do not extend custom interval certification or compulsory multi-stream audits
 as ordinary fit requirements. Verify with independent practical references and honest diagnostics.
 Ordinary installed fits/reports should take seconds, demanding analyses minutes at most;
-measure end-to-end representative Windows workloads, including outputs and reporting. Do not
+measure end-to-end representative Python 3.11 workloads, including outputs and reporting. Do not
 confuse CI duration with calculation runtime. See [numerical strategy](docs/work/library-first-numerics.md).
 The directed reference-certificate engine and `fixed_budget_reference/1` are retired in #104;
 retain historical derivations and receipts without treating them as active development requirements.
 Use the [supported-calculation matrix](docs/initial-delivery-matrix.md) for workflow admission and
 [tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for current ownership and acceptance.
 
-Windows CPython 3.11 is the sole development and qualification test target. Use modern built-in
-annotations compatible with Python 3.11. Do not schedule tests on other Python versions or platforms.
+CPython 3.11 is the development and qualification version on any supported operating system.
+Use an available Windows, Linux or macOS environment; record the actual environment and results.
+Use modern built-in annotations compatible with Python 3.11. Do not add redundant platform/version
+campaigns. Retain the single required hosted Windows 3.11 gate; local validation is not Windows-only.
 Use pinned tools in pyproject.toml, Ruff lint/format with 120 columns and strict Pyright across first-party
 source, tests and development scripts. Run the complete commands in docs/development.md, including
 build, distribution verification and a clean installed-wheel/CLI smoke outside checkout for packaging.

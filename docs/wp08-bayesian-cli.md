@@ -301,23 +301,47 @@ and historical/rating inference (#9/#10) remain separate.
 
 ## Classified historical and grouped exposure
 
-The separately versioned fixed-log-SD candidate accepts byte-pinned classified exposure JSON
+The separately versioned fixed- or estimated-log-SD workflow accepts byte-pinned classified exposure JSON
 through the same `--ams` source argument, with no native interpretation or output-specific
 precision admission. See [the source/settings contract](work/installed-classified-exposure.md).
 The bundled example is `classified-exposure.json` with `classified-exposure-settings.json`.
 ~~~console
 ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
 ~~~
-The optional plot is limited to explicitly verified single-threshold exposure and preserves
-the exact decimal/rational positions separately from binary64 graph coordinates. The byte-exact
+The optional plot is limited to explicitly declared and verified single- or multiple-threshold
+exposure and preserves the exact decimal/rational positions separately from binary64 graph
+coordinates. Estimated-scale settings and multiple-threshold examples are provided in the
+same [source/settings contract](work/installed-classified-exposure.md). The byte-exact
 source snapshot is named `source-exposure.json`.
 
 ## Shared-rating lognormal schema (issue #10)
 
-The separate `ffa-shared-rating-lognormal-bayesian/1` schema binds a fixed-log-SD
+The separate `ffa-shared-rating-lognormal-bayesian/1` schema binds a fixed- or estimated-log-SD
 systematic lognormal posterior to the declared whole-record joint rating scenario
 law, with an explicit supplied Normal proposal, byte-pinned annual CSV and
 source/settings snapshots. It reports true-discharge estimands and refuses
 frequency plots and precision-audit requests. See the bundled
 [shared rating method page](methods/correlated-rating-error.md) for the complete
-configuration, synthetic example, independent references and limitations.
+configuration, synthetic example, independent references and limitations. The combined fixed-scale
+historical/grouped measured-frame rating binding is internal-only; no combined installed schema
+or estimated-scale combined model is admitted.
+
+## Supplied regional Gaussian prior (issue #63 candidate)
+
+The explicit `ffa-regional-lognormal-bayesian/1` settings select the estimated-log-SD
+lognormal model with a complete declared disjoint regional training cohort and full
+source-coordinate covariance. See [the regional contract](work/issue-63-regional-prior.md)
+for the source/settings identity, reference translation, example, numerical criteria
+and refusal domain. Other family/exposure/rating combinations, overlapping regional
+information, numerical precision audits and plots are not admitted by this increment.
+
+## Fixed-location and fixed-shape, estimated scale (candidate)
+
+The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only candidate](work/issue-63-scale-only.md). This does not qualify regional priors, output-specific precision or frequency plots.
+
+## Explicit low-flow screening and censor adoption
+
+See [the screen/adopt/fit workflow](work/installed-low-flow.md) for `ffa screen-low-flow`,
+`ffa adopt-low-flow` and the fixed-log-SD classified fit of the approved derivative. Screening
+is advisory; approval, exact candidate membership, source hashes and a strictly interior positive
+threshold are required for adoption. The practical discharge warning is independent of selection.

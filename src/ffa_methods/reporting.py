@@ -39,6 +39,7 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMAS,
     DETERMINISTIC_SCHEMAS,
     EXPOSURE_SETTINGS_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
 )
 
@@ -316,7 +317,7 @@ def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
         if set(config) != {"non_exceedance_probabilities", "discharges", "interval_mass"}:
             msg = "structured Bayesian outputs must contain exactly the recorded output fields"
             raise ValueError(msg)
-        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA):
+        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
             if config.keys() & values.keys():
                 msg = "structured Bayesian outputs conflict with flat report settings"
                 raise ValueError(msg)
