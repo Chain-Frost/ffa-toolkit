@@ -8,6 +8,7 @@ from math import isfinite
 from re import fullmatch
 from typing import cast
 
+from ffa_methods import report_schema
 from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION, ClassifiedLognormalExposure
 from ffa_methods.legacy.models import CensorGroup as PlotGroup
@@ -23,7 +24,7 @@ from ffa_methods.threshold_positions import (
 )
 
 EXPOSURE_SOURCE_SCHEMA = "ffa-classified-exposure/1"
-EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
+EXPOSURE_SETTINGS_SCHEMA = report_schema.EXPOSURE_SETTINGS_SCHEMA
 EXPOSURE_SOURCE_FORMAT = "classified_exposure_json"
 EXPOSURE_ESTIMATOR = "classified_exposure_lognormal_bayesian"
 

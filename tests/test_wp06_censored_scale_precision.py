@@ -8,6 +8,7 @@ from statistics import NormalDist
 import pytest
 
 from ffa_methods import importance_precision
+from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.contracts import (
     AnnualObservation,
     EvidenceStatus,
@@ -19,8 +20,6 @@ from ffa_methods.contracts import (
 )
 from ffa_methods.importance_moment_domain import MomentState, assess_lognormal_moments
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
-from ffa_methods.importance_ratio_envelope import RatioEnvelopeError, normalized_log_ratio_bound
-from ffa_methods.importance_reflection_reference import reflected_discharge, reflected_discharge_bounds
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
@@ -300,7 +299,7 @@ def test_correlated_covariance_requires_matrix_not_marginal_dominance() -> None:
 
 
 @pytest.mark.parametrize("free", [False, True])
-def test_reflection_admits_only_independently_known_outputs(*, free: bool) -> None:
+def test_reflection_reference_audit_withdrawn_but_ordinary_identity_preserved(*, free: bool) -> None:
     model = _model(free=free)
     model = replace(
         model,
@@ -330,50 +329,78 @@ def test_reflection_admits_only_independently_known_outputs(*, free: bool) -> No
     audit = audit_lognormal_precision(
         model=model, proposal=proposal, provenance=_provenance(model), plan=plan, requests=requests
     )
-    assert audit.attempted_count == audit.completed_count == len(plan.seeds)
+    assert audit.attempted_count == audit.completed_count == 0
     assert audit.states == (
-        *((PrecisionState.CONDITIONAL_PASS,) * 5),
-        PrecisionState.INDETERMINATE,
+        *((PrecisionState.INDETERMINATE,) * 6),
         PrecisionState.UNDEFINED if free else PrecisionState.INDETERMINATE,
         PrecisionState.INDETERMINATE,
     )
-    for attempt in audit.attempts[1:]:
-        assert tuple(output.reference for output in attempt.outputs[:5]) == (0.0, 0.5, 2.0, 1.0, 0.0)
-        assert all(output.integration_interval is not None for output in attempt.outputs[:5])
-        inverse = attempt.outputs[-1]
-        assert inverse.reference == 1.0
-        assert len(inverse.scalar_checks) == 2
-        assert all(check.reference is None for check in inverse.scalar_checks)
-        assert inverse.reason == "independent inverse endpoint probability bounds unavailable"
+    reason = audit.attempts[0].reason
+    assert reason is not None
+    assert "reflected reference audit withdrawn" in reason
 
-    rejected = audit_lognormal_precision(
-        model=model,
-        proposal=proposal,
-        provenance=_provenance(model),
-        plan=replace(plan, maximum_log_ratio=0.01),
-        requests=requests,
+    # The symmetry is still a defining-law check of ordinary sampling, not a
+    # deterministic certificate. Preserve the original mean and AEP tolerances.
+    run = independent_importance_sample(
+        proposal=proposal, target=model.target(), controls=plan.primary, provenance=_provenance(model)
     )
-    assert rejected.attempted_count == 0
-    assert rejected.attempts[0].reason == "normalized ratio envelope exceeds the explicit ceiling"
+    draws = run.particles.draws
+    weights = run.particles.weights
+    assert abs(fsum(w * draw[0] for w, draw in zip(weights, draws, strict=True))) < mean.absolute_tolerance
+    expected_aep = fsum(w * model.kernel(draw).sf(1.0) for w, draw in zip(weights, draws, strict=True))
+    assert abs(expected_aep - 0.5) < aep.absolute_tolerance
 
 
-@pytest.mark.parametrize(("free", "ideal_cap"), [(False, 6.67354), (True, 8.79755)])
-def test_outward_ratio_bound_and_exact_covariance_gate(*, free: bool, ideal_cap: float) -> None:
-    model = _model(free=free)
-    proposal = _proposal(model)
-    cap = normalized_log_ratio_bound(model, proposal)
-    # Independently computed box using the sharper Gaussian mass and density
-    # constants in the worked example. The implemented upper bound is looser.
-    assert ideal_cap < cap < 11.0
-    displaced = replace(proposal, means=(0.01, *proposal.means[1:]))
-    with pytest.raises(RatioEnvelopeError, match="strict Gaussian ratio"):
-        normalized_log_ratio_bound(model, displaced)
-    wider = replace(displaced, covariance=tuple(tuple(2 * v for v in row) for row in proposal.covariance))
-    assert normalized_log_ratio_bound(model, wider) > cap
-
-
-@pytest.mark.parametrize("reference", [1e-300, 1e300])
-def test_reflection_discharge_encloses_exact_identity_at_zero(reference: float) -> None:
-    assert reflected_discharge(reference, 0.0) == reference
-    lower, upper = reflected_discharge_bounds(reference, 0.0, 0.0)
-    assert lower < reference < upper
+def test_ordinary_fixed_censor_beta_law_matches_retained_reference() -> None:
+    """Replay the historical single-left-censor scientific fixture without certificates."""
+    model = ClassifiedLognormalPosterior(
+        series=ObservationSeries(
+            discharge_unit="m3/s",
+            year_definition="calendar year",
+            annual=(
+                _row(2000, ObservationKind.LEFT_CENSORED, upper=2.0),
+                _row(2001, ObservationKind.MISSING),
+                _row(2002, ObservationKind.EXCLUDED, value=0.0),
+            ),
+        ),
+        source="synthetic explicitly classified annual records",
+        source_sha256=sha256(b"synthetic all-censored source identity").hexdigest(),
+        source_classification=SOURCE_CLASSIFICATION,
+        reference_discharge=2.0,
+        fixed_log_sd=0.0,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE,),
+            means=(0.0,),
+            covariance=((1.0,),),
+            source="synthetic explicit Gaussian mean prior",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+    proposal = ExplicitNormalProposal(
+        coordinates=model.coordinates, means=(0.0,), covariance=((1.0,),), source="synthetic prior proposal"
+    )
+    sampling = ExplicitSamplingControls(
+        draw_count=1800, random_seed=51, minimum_effective_size=600, maximum_single_weight=0.05
+    )
+    run = independent_importance_sample(
+        proposal=proposal, target=model.target(), controls=sampling, provenance=_provenance(model)
+    )
+    q = quantile_outputs(run.particles, 0.9, model.kernel, interval_mass=0.8)
+    p = probability_outputs(run.particles, 2.0, model.kernel, interval_mass=0.8)
+    # With this prior and single left censor at the reference discharge,
+    # U=Phi(mu) ~ Beta(1,2). T=1/U, and P(T<=t)=(1-1/t)^2.
+    # Population values and tolerances retained from the historical
+    # test_wp06_bound_censor_reference.py scalar and return-period tests.
+    expected = (5.69556394322275, 4.0980414422184, 0.6125763459723905, 0.3585731852814924, 3.0)
+    actual = (
+        q.mean_of_quantiles,
+        q.at_expected_parameters,
+        q.mean_log10_quantile,
+        q.standard_deviation_log10_quantile,
+        p.return_period,
+    )
+    for observed, reference, tolerance in zip(actual, expected, (0.6, 0.45, 0.08, 0.10, 0.4), strict=True):
+        assert observed is not None
+        assert isclose(observed, reference, rel_tol=0, abs_tol=tolerance)
+    for observed, level, tolerance in zip(p.return_period_limits, (0.1, 0.9), (0.15, 10.0), strict=True):
+        assert isclose(observed, 1 / (1 - sqrt(level)), rel_tol=0, abs_tol=tolerance)

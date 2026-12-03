@@ -14,11 +14,41 @@ CLI only. Static plots/reports and offline documentation are permitted; GUI, TUI
 services and a separately supported public Python API are outside scope. Internal callable functions
 are appropriate. New production algorithms and WMAwater additions are future scope.
 
-Python 3.11–3.14, preferring 3.14; modern built-in annotations compatible with the declared minimum.
+## Library-first numerical policy
+
+Use maintained NumPy, SciPy and other licence-compatible established libraries for standard
+statistical and numerical operations. Do not write a competing numerical or statistical algorithm
+when a suitable maintained implementation exists. A custom workaround requires a demonstrated
+material defect in a supported engineering case, narrow scope, documented evidence and review.
+Preserve the specified model, estimator and estimands; library convergence estimates are not
+rigorous bounds. Do not extend custom interval certification or compulsory multi-stream audits
+as ordinary fit requirements. Verify with independent practical references and honest diagnostics.
+Ordinary installed fits/reports should take seconds, demanding analyses minutes at most;
+measure end-to-end representative Windows workloads, including outputs and reporting. Do not
+confuse CI duration with calculation runtime. See [numerical strategy](docs/work/library-first-numerics.md).
+The directed reference-certificate engine and `fixed_budget_reference/1` are retired in #104;
+retain historical derivations and receipts without treating them as active development requirements.
+Use the [supported-calculation matrix](docs/initial-delivery-matrix.md) for workflow admission and
+[tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for current ownership and acceptance.
+
+Windows CPython 3.11 is the sole development and qualification test target. Use modern built-in
+annotations compatible with Python 3.11. Do not schedule tests on other Python versions or platforms.
 Use pinned tools in pyproject.toml, Ruff lint/format with 120 columns and strict Pyright across first-party
 source, tests and development scripts. Run the complete commands in docs/development.md, including
 build, distribution verification and a clean installed-wheel/CLI smoke outside checkout for packaging.
 Do not invent tests that mirror prose, weaken numerical tolerances or overwrite reference outputs.
+The owner-authorized exception recorded in `docs/work/lmoment-library-assessment.md` applies only to
+raw L4 in `test_external_exact_rational_large_l_moments`: retain its 1e-12 relative term and use the
+existing L-kurtosis absolute tolerance of 1e-13 multiplied by reference L2 as the raw absolute floor.
+All L1–L3, ratio and other reference checks remain unchanged. This is not permission to relax other tests.
+Routine CI has a 15-minute total job budget. All test cases are enabled. The owner-authorized routine
+regression policy uses seed 87 in the existing issue #13 synthetic comparator tests, with unchanged
+draw counts, independent references and numerical acceptance criteria. Use `python -m pytest --routine-comparators --durations=25`
+for routine CI and `python -m pytest` for full two-seed qualification (51 and 87). Re-run applicable
+full comparators when inference algorithms or their mathematical contracts change and before release.
+Do not claim full multi-seed qualification from routine acceptance or silently add test exclusions.
+Record performance and qualification results on the owning implementation PR; do not create
+validation-only PRs. See [development requirements](docs/development.md).
 Report checks actually run and distinguish local from hosted results.
 
 ## Licence and third-party material

@@ -4,7 +4,7 @@ This is an internal binding, not a native project reader or an installed schema.
 All exposure and source classifications are supplied by the caller.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from re import fullmatch
 
@@ -27,7 +27,7 @@ from ffa_methods.importance_sampling import (
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodResult, exposure_intervals, log_likelihood
+from ffa_methods.likelihood import HistoricalPeriod, LikelihoodResult, PreparedLikelihood, prepare_likelihood
 from ffa_methods.likelihood_integration import (
     _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
 )
@@ -86,6 +86,7 @@ class ClassifiedLognormalExposure:
     source: str
     source_sha256: str
     source_classification: str
+    prepared_likelihood: PreparedLikelihood = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if (
@@ -122,7 +123,6 @@ class ClassifiedLognormalExposure:
         if any(label is None or not label.strip() for label in labels) or len(set(labels)) != len(labels):
             msg = "grouped and historical periods require unique nonempty source-record identities"
             raise PosteriorBindingError(msg)
-        exposure_intervals(self.series, self.historical_periods)
         if not (
             self.series.groups
             or self.historical_periods
@@ -130,10 +130,13 @@ class ClassifiedLognormalExposure:
         ):
             msg = "posterior binding requires informative classified exposure"
             raise PosteriorBindingError(msg)
+        object.__setattr__(
+            self, "prepared_likelihood", prepare_likelihood(self.series, historical_periods=self.historical_periods)
+        )
 
     def evaluate(self, kernel: DistributionKernel) -> LikelihoodResult:
         """Retain the independent likelihood's annual, group and historical terms."""
-        return log_likelihood(kernel, self.series, historical_periods=self.historical_periods)
+        return self.prepared_likelihood.evaluate(kernel)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -180,7 +183,7 @@ class ClassifiedExposureLognormalPosterior:
         return self.evidence.evaluate(self.kernel(values))
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return self.evaluate(values).log_value
+        return self.evidence.prepared_likelihood.log_value(self.kernel(values))
 
     def target(self) -> ExplicitPosteriorTarget:
         return ExplicitPosteriorTarget(

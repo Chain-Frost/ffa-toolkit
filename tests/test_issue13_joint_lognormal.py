@@ -44,7 +44,7 @@ from ffa_methods.lognormal_posterior import (
     ClassifiedLognormalPosterior,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
-from tests.test_issue13_posterior_comparator import DRAWS, MASS, SEEDS, Metric
+from tests.test_issue13_posterior_comparator import DRAWS, MASS, Metric
 
 Array = NDArray[np.float64]
 COV = ((0.16, 0.02), (0.02, 0.0144))
@@ -407,8 +407,8 @@ def _stream(seed: int, reference: JointReference, metrics: dict[str, Metric]) ->
     }
 
 
-def test_issue13_joint_estimated_scale(capsys: pytest.CaptureFixture[str]) -> None:
-    """Retain every fixed stream; references are resolved before any sampler execution."""
+def test_issue13_joint_estimated_scale(capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]) -> None:
+    """Check every selected fixed stream against independently resolved references."""
     receipt: dict[str, object] = {
         "schema": "issue13-joint-comparator/1",
         "case": "correlated-mixed-estimated-lognormal",
@@ -423,7 +423,8 @@ def test_issue13_joint_estimated_scale(capsys: pytest.CaptureFixture[str]) -> No
         "exact_log_flows": (-0.4, 0.5),
         "censors_log_flows": (-0.2, 0.1, -0.5, 0.5),
         "draw_count": DRAWS,
-        "seeds": SEEDS,
+        "seeds": issue13_seeds,
+        "qualification_mode": "routine_regression" if len(issue13_seeds) == 1 else "full_comparator",
         "design_f": PROBABILITIES,
         "credible_mass": MASS,
         "fixed_discharge": exp(0.35),
@@ -442,7 +443,7 @@ def test_issue13_joint_estimated_scale(capsys: pytest.CaptureFixture[str]) -> No
         }
         _verify_references(first, second, coarse, fine)
         streams: list[dict[str, object]] = []
-        for seed in SEEDS:
+        for seed in issue13_seeds:
             stream: dict[str, object]
             try:
                 stream = _stream(seed, second, fine)

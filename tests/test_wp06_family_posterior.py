@@ -61,7 +61,9 @@ def _terms(family: PosteriorFamily, shape: float, mu: float) -> tuple[float, ...
         (PosteriorFamily.LP3, -1.0),
     ],
 )
-def test_family_density_prior_and_censor_terms(family: PosteriorFamily, shape: float) -> None:
+def test_family_density_prior_and_censor_terms(
+    family: PosteriorFamily, shape: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
     model = _model(family, shape)
     mu = model.prior.means[0] + 0.1
     kernel = model.kernel((mu,))
@@ -70,6 +72,13 @@ def test_family_density_prior_and_censor_terms(family: PosteriorFamily, shape: f
     assert tuple(term.included for term in actual.terms) == (True, True, True, True, False, False)
     for term, reference in zip(actual.terms[:4], expected, strict=True):
         assert isclose(term.log_value, reference, rel_tol=0, abs_tol=2e-12)
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("sampled likelihood must not repeat exposure validation or create ledger records")
+
+    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    assert model.target().log_likelihood((mu,)) == actual.log_value
     assert isclose(model.target().log_likelihood((mu,)), fsum(expected), rel_tol=0, abs_tol=3e-12)
     expected_prior = log(NormalDist(model.prior.means[0], 0.25).pdf(mu))
     assert isclose(model.target().log_prior((mu,)), expected_prior, rel_tol=0, abs_tol=1e-12)

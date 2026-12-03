@@ -71,8 +71,6 @@ packages = ["src/ffa_methods"]
 "docs/methods/frequency-plots.md" = "ffa_methods/resources/methods/frequency-plots.md"
 "docs/methods/manual.html" = "ffa_methods/resources/methods/manual.html"
 
-"docs/examples/bayesian-precision-ams.csv" = "ffa_methods/resources/examples/bayesian-precision-ams.csv"
-"docs/examples/bayesian-precision-settings.json" = "ffa_methods/resources/examples/bayesian-precision-settings.json"
 "docs/examples/bayesian-fixed-ams.csv" = "ffa_methods/resources/examples/bayesian-fixed-ams.csv"
 "docs/examples/bayesian-fixed-settings.json" = "ffa_methods/resources/examples/bayesian-fixed-settings.json"
 "docs/examples/bayesian-estimated-settings.json" = "ffa_methods/resources/examples/bayesian-estimated-settings.json"
@@ -119,8 +117,6 @@ include = [
     "/docs/examples/fixed-gev-settings.json",
     "/docs/examples/ordinary-settings.json",
     "/docs/examples/ordinary-ams.csv",
-    "/docs/examples/bayesian-precision-ams.csv",
-    "/docs/examples/bayesian-precision-settings.json",
     "/docs/examples/bayesian-fixed-ams.csv",
     "/docs/examples/bayesian-fixed-settings.json",
     "/docs/examples/bayesian-estimated-settings.json",

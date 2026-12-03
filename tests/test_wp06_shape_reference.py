@@ -6,6 +6,7 @@ comparison. Each sampled statistic gets its own reference influence variance.
 """
 
 from dataclasses import dataclass, replace
+from functools import cache
 from hashlib import sha256
 from itertools import combinations_with_replacement
 from math import exp, fsum, gamma, inf, isclose, log, pi, sqrt
@@ -20,7 +21,12 @@ from scipy.special import gammainc, gammaincc, gammainccinv, gammaincinv, gammal
 from ffa_methods.bayesian_outputs import probability_outputs
 from ffa_methods.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD, LP3_MEAN, PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.shape_posterior import BoundedShapePrior, ClassifiedShapePosterior, execute_shape_posterior
+from ffa_methods.shape_posterior import (
+    BoundedShapePrior,
+    ClassifiedShapePosterior,
+    ExecutedShapePosterior,
+    execute_shape_posterior,
+)
 from tests.family_posterior_cases import synthetic_flow, synthetic_model
 
 Array = NDArray[np.float64]
@@ -149,12 +155,20 @@ def synthetic_shape_model(family: PosteriorFamily, bounds: tuple[float, float]) 
     )
 
 
+@cache
+def sample_shape_case(
+    family: PosteriorFamily, bounds: tuple[float, float], sampling: ExplicitSamplingControls
+) -> ExecutedShapePosterior:
+    """Share the immutable actual posterior between matching independent regressions."""
+    return execute_shape_posterior(synthetic_shape_model(family, bounds), gamma=1.0, sampling=sampling)
+
+
 @pytest.mark.parametrize(("family", "bounds"), CASES)
 def test_executed_shape_posterior_against_3d_reference(family: PosteriorFamily, bounds: tuple[float, float]) -> None:
     coarse = shape_reference(family, bounds, 32)
     reference = shape_reference(family, bounds, 56)
     model = synthetic_shape_model(family, bounds)
-    run = execute_shape_posterior(model, gamma=1.0, sampling=SAMPLES)
+    run = sample_shape_case(family, bounds, SAMPLES)
     q = synthetic_flow(family, 1.0)
     output = probability_outputs(run.particles, q, model.kernel, interval_mass=0.9)
     conditional_designs = (model.kernel(draw).ppf(0.99) for draw in run.particles.draws)
