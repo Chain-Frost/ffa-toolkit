@@ -322,9 +322,19 @@ law, with an explicit supplied Normal proposal, byte-pinned annual CSV and
 source/settings snapshots. It reports true-discharge estimands and refuses
 frequency plots and precision-audit requests. See the bundled
 [shared rating method page](methods/correlated-rating-error.md) for the complete
-configuration, synthetic example, independent references and limitations. The combined fixed-scale
-historical/grouped measured-frame rating binding is internal-only; no combined installed schema
-or estimated-scale combined model is admitted.
+configuration, synthetic example, independent references and limitations.
+
+The distinct candidate `ffa-classified-exposure-shared-rating-lognormal/1` schema binds
+fixed-log-SD classified annual/historical/grouped exposure to the same explicit joint scenario
+law, with measured-discharge thresholds, every standalone annual year and complete period
+ID assigned to exactly one epoch. The [combined installed example and replay](methods/correlated-rating-error.md#combined-exposure-and-rating-explicit-installed-workflow)
+uses the existing classified source JSON format, supplied one-coordinate Gaussian prior,
+Normal proposal and unassessed precision. Reports retain the exact source JSON and settings,
+count distinctions, canonical rating hash, and whole-scenario marginal likelihood at the
+posterior mean coordinate; all numerical output discharge estimands refer to true flow.
+Estimated combined scale, regional prior, other families, true-frame thresholds, split
+pooled counts, zero-threshold laws, precision audits and frequency reports remain refused.
+Candidate acceptance is separate from the previously merged internal model and native qualification.
 
 ## Supplied regional Gaussian prior (issue #63 candidate)
 
