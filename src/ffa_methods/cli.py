@@ -11,6 +11,7 @@ from ffa_methods.bayesian_workflow import (
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
     FIXED_SHAPE_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
     SHAPE_SCHEMA,
     SHARED_RATING_SCHEMA,
 )
@@ -33,7 +34,8 @@ def make_parser() -> argparse.ArgumentParser:
             "selected-H GEV and parametric bootstrap. Explicit lognormal and fixed- or bounded-shape GEV/LP3 "
             "Bayesian fits are available. "
             "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits and explicit fixed-log-SD "
-            "classified historical/grouped exposure are also supported."
+            "classified historical/grouped exposure are also supported. "
+            "Explicit disjoint regional Gaussian priors are supported for estimated-scale lognormal fits."
         ),
     )
     parser.add_argument(
@@ -149,6 +151,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
         EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
         SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
+        REGIONAL_LOGNORMAL_SCHEMA: "supplied regional-prior lognormal Bayesian",
     }.get(str(settings["schema_version"]), "deterministic")
     print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
     return 0

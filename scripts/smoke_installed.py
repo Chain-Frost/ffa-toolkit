@@ -264,6 +264,35 @@ def _check_gev_support_report(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_regional_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    ams = output / "bayesian-censored-ams.csv"
+    settings = output / "bayesian-regional-settings.json"
+    destination = output / "bayesian-regional-report"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)]
+    _invoke(args, cwd=output, env=env, expected_code=0)
+    doc = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+    rows = {point["meaning"]: point for point in doc["results"]}
+    if (
+        doc["method_qualification"] != "not_established_by_formatter"
+        or doc["provenance"]["input_sha256"] != sha256(ams.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+        or doc["settings"]["prior_mode"] != "regional"
+        or json.loads(doc["settings"]["prior_means"]) != [0.0, 0.0]
+        or json.loads(doc["settings"]["prior_covariance"]) != [[0.16, 0.024], [0.024, 0.0144]]
+        or json.loads(doc["settings"]["regional_prior_source"]) != json.loads(settings.read_bytes())["prior"]
+        or (destination / "source-ams.csv").read_bytes() != ams.read_bytes()
+        or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        or not isclose(doc["parameters"][0]["mean"], -0.0002880384933485, abs_tol=0.04)
+        or not isclose(doc["parameters"][1]["mean"], -0.010156406669205, abs_tol=0.02)
+        or not isclose(rows["expected_annual_exceedance_probability"]["value"], 0.363161965604434, abs_tol=0.02)
+        or not isclose(rows["posterior_predictive_quantile"]["value"], 3.84626757278005, abs_tol=0.25)
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+        or "posterior_mean_quantile" in rows
+    ):
+        msg = "installed regional Bayesian example failed source identity or independent reference"
+        raise RuntimeError(msg)
+
+
 def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Check real console execution from admitted synthetic bytes outside checkout."""
     for kind in ("fixed", "censored", "shape"):
@@ -950,7 +979,7 @@ from pathlib import Path
 root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
-             "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
+             "bayesian-censored-ams.csv", "bayesian-censored-settings.json", "bayesian-regional-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
              "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
              "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
@@ -1006,6 +1035,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
+        _check_regional_installed(console, output, env)
         _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)

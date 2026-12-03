@@ -42,6 +42,8 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/examples/bayesian-censored-ams.csv", "ffa_methods/resources/examples/bayesian-censored-ams.csv"),
     ("docs/examples/bayesian-shape-ams.csv", "ffa_methods/resources/examples/bayesian-shape-ams.csv"),
     ("docs/examples/bayesian-censored-settings.json", "ffa_methods/resources/examples/bayesian-censored-settings.json"),
+    ("docs/examples/bayesian-regional-settings.json", "ffa_methods/resources/examples/bayesian-regional-settings.json"),
+    ("docs/work/issue-63-regional-prior.md", "ffa_methods/resources/work/issue-63-regional-prior.md"),
     ("docs/methods/frequency-plots.md", "ffa_methods/resources/methods/frequency-plots.md"),
     ("docs/methods/manual.html", "ffa_methods/resources/methods/manual.html"),
     ("docs/examples/bayesian-shape-settings.json", "ffa_methods/resources/examples/bayesian-shape-settings.json"),

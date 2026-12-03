@@ -321,3 +321,12 @@ source/settings snapshots. It reports true-discharge estimands and refuses
 frequency plots and precision-audit requests. See the bundled
 [shared rating method page](methods/correlated-rating-error.md) for the complete
 configuration, synthetic example, independent references and limitations.
+
+## Supplied regional Gaussian prior (issue #63 candidate)
+
+The explicit `ffa-regional-lognormal-bayesian/1` settings select the estimated-log-SD
+lognormal model with a complete declared disjoint regional training cohort and full
+source-coordinate covariance. See [the regional contract](work/issue-63-regional-prior.md)
+for the source/settings identity, reference translation, example, numerical criteria
+and refusal domain. Other family/exposure/rating combinations, overlapping regional
+information, numerical precision audits and plots are not admitted by this increment.

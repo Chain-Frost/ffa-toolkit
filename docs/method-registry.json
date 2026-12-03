@@ -325,7 +325,8 @@
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
         "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py; shared float64 scaled SciPy covariance factorization with explicit symmetry and conditioning admission (#97/#121)",
-        "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests"
+        "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests",
+        "Issue #63 candidate ffa-regional-lognormal-bayesian/1: caller-supplied disjoint training-gauge bivariate Gaussian prior, explicit source identity, reference translation, original/effective custody and independent posterior references (work/issue-63-regional-prior.md); integrated qualification pending."
       ],
       "integration_documentation": "wp05-integration.md",
       "integration_scope": "independent_synthetic_mathematics_only",
