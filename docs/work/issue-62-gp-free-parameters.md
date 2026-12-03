@@ -200,3 +200,38 @@ boundary equality is classified analytically in the candidate; numerical
 regression includes exact-bound and immediately-above-bound tests.
 Production candidate tests, CI and independent comparator review remain
 required before either admission can be accepted.
+
+## FFA3-F rebind staging
+
+The current main reference is `1d09ee1c74463064c0333fd5f21ebaa5035ee290`, including #104, #147 and #151.
+The free-location kernel now uses the accepted fixed GP standardized interface
+and retains the original log-location and log-scale for the exceptional lower
+support, negative-shape endpoint, and subnormal paths. Ordinary coordinates
+use float64 with a practical cancellation screen; no universal error bound is
+claimed. The fixed GP implementation is unchanged from the current main
+reference. The additional-family binding uses the current prepared likelihood
+interface. Original independent targets, draw counts and acceptance tolerances
+are unchanged; the comparator checks seed 87 in routine mode and both 51/87 in
+full qualification. New tests cover original-coordinate tails and subnormal
+and overflow decisions.
+
+This is a core-only staging commit on the existing PR branch, not a synchronized
+or qualified candidate. FFA3-A owns reconciliation of the old shared
+workflow/report/registry/package/smoke changes and the current main base.
+Windows CPython 3.11 checks, full applicable comparators, installed outputs,
+runtime measurements and independent exact-head review remain pending. Do not
+run historical platform CI or interpret the old science receipt as new acceptance.
+
+### Internal bounded-shape rebind
+
+The child retains its original separate GP model laws and reference integrals.
+The shared bounded-shape prior now accepts the two or three explicitly named
+GP dimensions using the same normalized float64 triangular solve, practical
+conditional-logit screen, log-Jacobian, and per-fit inversion cache as the
+current GEV/LP3 bindings. The original shape bounds, correlations, proposal
+scaling and moment-existence conditions remain. The inherited likelihood
+uses the prepared observation plan. The existing tests retain their targets
+and six-SE criteria; full mode checks both seeds 51 and 87, routine mode 87.
+A correlated nonunit-gamma check additionally tests prior/proposal ratios.
+No installed estimated-shape route is added. Exact synchronized Windows
+acceptance and review remain pending; this is not a qualification receipt.

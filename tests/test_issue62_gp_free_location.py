@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass, replace
+from decimal import Decimal, localcontext
 from hashlib import sha256
 from itertools import pairwise
 from math import exp, expm1, fsum, inf, isclose, log, log1p, nextafter, pi, sqrt
@@ -22,6 +23,7 @@ from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.frequency_reporting import render_frequency_files
+from ffa_methods.gp_scale_kernel import FreeLocationGPKernel
 from ffa_methods.importance_sampling import ExplicitSamplingControls
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
@@ -146,10 +148,15 @@ def _check(coarse: tuple[float, float], fine: tuple[float, float], actual: float
 
 
 @pytest.mark.parametrize("shape", [-0.2, 0.0, 0.2])
-def test_executed_free_location_gp(shape: float) -> None:
+def test_executed_free_location_gp(shape: float, issue13_seeds: tuple[int, ...]) -> None:
+    for seed in issue13_seeds:
+        _check_executed_free_location_gp(shape, seed)
+
+
+def _check_executed_free_location_gp(shape: float, seed: int) -> None:
     model = _free_model(shape)
     coarse, fine = _grid(shape, 10, 24), _grid(shape, 12, 32)
-    run = execute_additional_posterior(model, sampling=SAMPLING)
+    run = execute_additional_posterior(model, sampling=replace(SAMPLING, random_seed=seed))
     particles = run.particles
     assert particles.coordinates == GP_FREE_LOCATION_COORDINATES
     assert particles.provenance.method_version == model.method_version
@@ -282,3 +289,45 @@ def test_free_location_exact_report_and_classified_plot_refusal() -> None:
         else:
             with pytest.raises(ValueError, match="exact systematic"):
                 render_frequency_files(result, settings=meta, raw_ams=data, report_text="", numerical_rows=rows)
+
+
+def test_free_location_original_endpoint_coordinates() -> None:
+    # Deliberately nonzero log-location and log-scale. The upper-tail residual
+    # must be evaluated before rounding either physical coordinate.
+    lam = log(1.25)
+    eta = float.fromhex("0x1.d5240f0e0e078p-1")
+    xi = -0.2
+    flow = float.fromhex("0x1.b7fffffffffc0p+3")
+    kernel = FreeLocationGPKernel(lam, eta, xi)
+    with localcontext() as context:
+        context.prec = 180
+        z = (Decimal(flow) - Decimal(lam).exp()) / Decimal(eta).exp()
+        logsf = -(1 + Decimal(xi) * z).ln() / Decimal(xi)
+        logpdf = (1 + Decimal(xi)) * logsf - Decimal(eta)
+    assert kernel.logsf(flow) == float(logsf)
+    assert kernel.logpdf(flow) == float(logpdf)
+    assert isclose(kernel.sf(flow), exp(float(logsf)), rel_tol=2e-13)
+    assert kernel.logpdf(14.0) == kernel.logsf(14.0) == -inf
+
+    # exp(log(2)) rounds to 2. The original coordinate lies below 2,
+    # so this is an interior point, not exact lower-endpoint equality.
+    lam = log(2.0)
+    lower = FreeLocationGPKernel(lam, 0.0, 0.0)
+    with localcontext() as context:
+        context.prec = 180
+        delta = Decimal(2) - Decimal(lam).exp()
+    assert lower.logsf(2.0) == -float(delta)
+    assert lower.logpdf(nextafter(2.0, 0.0)) == -inf
+
+
+def test_free_location_overflow_and_subnormal_coordinates() -> None:
+    with pytest.raises(PosteriorBindingError, match="standardized"):
+        FreeLocationGPKernel(0.0, -700.0, 0.2).logsf(1e308)
+    assert FreeLocationGPKernel(0.0, -700.0, -0.2).logsf(1e308) == -inf
+    kernel = FreeLocationGPKernel(0.0, 700.0, 0.0)
+    flow = nextafter(1.0, inf)
+    with localcontext() as context:
+        context.prec = 180
+        z = (Decimal(flow) - 1) / Decimal(700).exp()
+    assert kernel.logsf(flow) == -float(z)
+    assert kernel.cdf(flow) == float(z) > 0

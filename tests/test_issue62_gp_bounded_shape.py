@@ -161,9 +161,14 @@ def _reference(
 
 
 @pytest.mark.parametrize("free", [False, True])
-def test_executed_bounded_gp_shape(free: bool) -> None:
+def test_executed_bounded_gp_shape(free: bool, issue13_seeds: tuple[int, ...]) -> None:
+    for seed in issue13_seeds:
+        _check_executed_bounded_gp_shape(free, seed)
+
+
+def _check_executed_bounded_gp_shape(free: bool, seed: int) -> None:
     model = _shape_model(free)
-    run = execute_shape_posterior(model, gamma=1.0, sampling=SAMPLING)
+    run = execute_shape_posterior(model, gamma=1.0, sampling=replace(SAMPLING, random_seed=seed))
     assert run.particles.coordinates == model.coordinates
     assert run.particles.provenance.method_version == model.method_version
     assert all(
@@ -258,3 +263,21 @@ def test_bounded_gp_unit_transform(free: bool) -> None:
     assert isclose(scaled.log_likelihood(shifted), model.log_likelihood(theta) - 2 * log(c), abs_tol=1e-12)
     assert isclose(scaled.kernel(shifted).ppf(P), c * model.kernel(theta).ppf(P), rel_tol=1e-12)
     assert isclose(scaled.kernel(shifted).sf(c * 4.0), model.kernel(theta).sf(4.0), rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("free", [False, True])
+def test_bounded_gp_scaled_correlated_proposal(free: bool) -> None:
+    model = _shape_model(free)
+    factor = ((SD, 0.0, 0.0), (0.03, SD, 0.0), (0.1, -0.2, 0.8)) if free else ((SD, 0.0), (0.2, 0.8))
+    model = replace(model, prior=replace(model.prior, lower_factor=factor))
+    sampling = replace(SAMPLING, draw_count=96, minimum_effective_size=2, maximum_single_weight=0.7)
+    gamma = 1.2
+    result = execute_shape_posterior(model, gamma=gamma, sampling=sampling)
+    for theta, lp, lq in zip(
+        result.particles.draws, result.particles.log_prior, result.particles.log_proposal, strict=True
+    ):
+        u = model.prior.innovations(theta)
+        expected = len(theta) * log(gamma) - 0.5 * sum(v * v for v in u) * (1 - 1 / gamma**2)
+        assert isclose(lp - lq, expected, abs_tol=2e-14, rel_tol=0)
+    with pytest.raises(PosteriorBindingError, match="second-weight-moment"):
+        execute_shape_posterior(model, gamma=0.7, sampling=sampling)
