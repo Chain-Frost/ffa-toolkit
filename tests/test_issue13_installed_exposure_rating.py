@@ -24,7 +24,6 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 NORMAL = NormalDist()
 P = 0.9
 MASS = 0.8
-SEEDS = (51, 87)
 LOG10 = log(10)
 Scalar = Callable[[float], float]
 Json = dict[str, object]
@@ -608,7 +607,7 @@ def test_nonpass_stream_preserves_report_evidence(tmp_path: Path) -> None:
         report.write_text(json.dumps(doc, allow_nan=False), encoding="utf-8")
         return code
 
-    receipt = _stream(case, SEEDS[0], tmp_path / "nonpass", ref, metrics, cli=corrupt_report)
+    receipt = _stream(case, 51, tmp_path / "nonpass", ref, metrics, cli=corrupt_report)
     assert receipt["status"] == "nonpass"
     assert receipt["input_sha256"] != receipt["input_snapshot_sha256"]
     assert receipt["settings_sha256"] == receipt["settings_snapshot_sha256"]
@@ -626,7 +625,9 @@ def test_nonpass_stream_preserves_report_evidence(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-def test_issue13_installed_exposure_rating(case: Case, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_issue13_installed_exposure_rating(
+    case: Case, tmp_path: Path, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]
+) -> None:
     receipt: Json = {
         "schema": "issue13-installed-comparator/1",
         "case": asdict(case),
@@ -635,7 +636,8 @@ def test_issue13_installed_exposure_rating(case: Case, tmp_path: Path, capsys: p
         "scipy": scipy.__version__,
         "toolkit": __version__,
         "checkout": os.environ.get("GITHUB_SHA", "local: record git rev-parse HEAD"),
-        "seeds": SEEDS,
+        "seeds": issue13_seeds,
+        "qualification_mode": "routine_regression" if len(issue13_seeds) == 1 else "full_comparator",
         "design_f": P,
         "credible_mass": MASS,
     }
@@ -652,7 +654,7 @@ def test_issue13_installed_exposure_rating(case: Case, tmp_path: Path, capsys: p
         _verify_reference(case, first, second, coarse, fine)
         streams: list[Json] = []
         receipt["streams"] = streams
-        streams.extend(_stream(case, seed, tmp_path / str(seed), second, fine) for seed in SEEDS)
+        streams.extend(_stream(case, seed, tmp_path / str(seed), second, fine) for seed in issue13_seeds)
         assert all(stream["status"] == "pass" for stream in streams), streams
     except (ArithmeticError, AssertionError, ValueError) as exc:
         receipt["nonpass"] = repr(exc)

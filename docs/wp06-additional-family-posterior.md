@@ -49,8 +49,12 @@ Missing/excluded years remain in the classified input. For the GP kernel,
 enclose exp(eta) as in the existing estimated-scale kernel; compare the
 standardized bounds with the exact upper endpoint before rounding.
 Refuse unresolved interior coordinates and distances within 32 binary64
-spacings of the endpoint. Use the log1p ratio form for the exponential
-limit; forward-check finite conditional quantiles in the smaller log tail.
+spacings of the endpoint. For the cancellation-prone negative-shape tail,
+retain the original rational coordinate enclosure through the endpoint
+residual and certify the rounded log survival and density as described in
+[the #98 correction](work/wp06-gp-endpoint-tail.md). Use the log1p ratio
+form away from cancellation, including the exponential limit; forward-check
+finite conditional quantiles in the smaller log tail.
 These are representability checks, not integration-precision claims.
 
 ## Propriety and proposal
@@ -145,8 +149,13 @@ outputs and supplied Gaussian prior format. `reference_discharge` must
 be null. `fixed_location` and `fixed_shape` must both be null for Gumbel
 and numeric for GP. The proposal must be
 `{"law":"supplied_prior","gamma":1}`; precision must be
-`{"mode":"not_assessed"}`. Output-specific precision is not inherited
-from the lognormal implementation. GP's fixed coordinates are recorded
+`{"mode":"not_assessed"}`. Preserve ordinary GP and Gumbel fitting and
+all defined statistical outputs. The unreleased GP-specific reference
+certificate routes and ledgers /7, /8 and /9 are not supported settings;
+their historical design/qualification is preserved under #104. Use
+existing independent quadrature and sampler checks, not compulsory
+certification of every result. See the [library-first numerical policy](work/library-first-numerics.md).
+GP's fixed coordinates are recorded
 in settings, not in the posterior free-coordinate estimates.
 Predictions at or below the fixed GP lower endpoint have structurally
 zero non-exceedance and AEP one, not underflow or missed posterior mass.

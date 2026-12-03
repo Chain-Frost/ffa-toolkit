@@ -114,8 +114,15 @@ owns precision admission.
   Expected AEP at fixed discharge and an interior predictive quantile are different quantities.
   The report omits divergent raw design means while retaining defined estimands when representable.
 
-The prior encloses physical log odds at increasing decimal precision before solving the final
-conditional Gaussian innovation. Upper-tail predictive inversion compares the directly averaged
+The prior computes stable float64 physical log odds and solves the supplied row-scaled triangular
+factor with SciPy, preserving the density and Jacobian in the stored physical coordinates.
+The factor must be numerically well-conditioned in correlation coordinates (condition of the
+row-normalized factor below 1e4). Refuse a conditional logit when the spacing of its input
+log odds or conditional-center terms exceeds 1e-6 of its conditional SD. This is a practical
+resolution screen, not a certified density bound. The formerly admitted 1e-16 conditional
+SD witness is deliberately refused. In a fit, a one-entry cache shares the inversion of the
+same stored physical tuple across the proposal round trip and both density evaluations.
+See [FFA2-A2 work record](work/ffa2-a-bounded-shape-prior.md). Upper-tail predictive inversion compares the directly averaged
 survival with 1-p, preserving the smallest representable flow that reaches the requested level.
 Collapsed transformed shape, unresolvable Gaussian draws or variances, zeroed positive weights and failed
 interior likelihoods stop the fit. The innovation round trip uses a 1e-10 absolute/relative

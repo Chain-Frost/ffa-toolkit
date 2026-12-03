@@ -1,5 +1,13 @@
 # WP06 — Censored lognormal precision admission: Gaussian envelopes
 
+**Historical certificate investigation — superseded by #104 (2 December 2026).**
+The directed reference engine, its versioned settings and certificate ledgers are retired.
+The derivations, original acceptance criteria, sources and test receipts below are retained as
+scientific evidence, not current installed controls or outstanding certificate development.
+Ordinary calculations, genuine moment/support restrictions and independent mathematical
+verification remain required. See the [current library-first policy](library-first-numerics.md)
+and [delivery matrix](../initial-delivery-matrix.md).
+
 **Proposed scientific extension, for independent review before runtime
 admission.** Refs [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5)
 and [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).

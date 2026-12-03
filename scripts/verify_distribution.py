@@ -33,11 +33,6 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ("docs/examples/ordinary-settings.json", "ffa_methods/resources/examples/ordinary-settings.json"),
     ("docs/examples/ordinary-ams.csv", "ffa_methods/resources/examples/ordinary-ams.csv"),
     ("docs/methods/l-moments.md", "ffa_methods/resources/methods/l-moments.md"),
-    ("docs/examples/bayesian-precision-ams.csv", "ffa_methods/resources/examples/bayesian-precision-ams.csv"),
-    (
-        "docs/examples/bayesian-precision-settings.json",
-        "ffa_methods/resources/examples/bayesian-precision-settings.json",
-    ),
     ("docs/examples/bayesian-fixed-ams.csv", "ffa_methods/resources/examples/bayesian-fixed-ams.csv"),
     ("docs/examples/bayesian-fixed-settings.json", "ffa_methods/resources/examples/bayesian-fixed-settings.json"),
     (
@@ -79,6 +74,18 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
         "ffa_methods/resources/examples/classified-exposure-settings.json",
     ),
     (
+        "docs/examples/classified-exposure-estimated-settings.json",
+        "ffa_methods/resources/examples/classified-exposure-estimated-settings.json",
+    ),
+    (
+        "docs/examples/classified-multiple-thresholds.json",
+        "ffa_methods/resources/examples/classified-multiple-thresholds.json",
+    ),
+    (
+        "docs/examples/classified-multiple-thresholds-settings.json",
+        "ffa_methods/resources/examples/classified-multiple-thresholds-settings.json",
+    ),
+    (
         "docs/work/installed-classified-exposure.md",
         "ffa_methods/resources/work/installed-classified-exposure.md",
     ),
@@ -94,7 +101,10 @@ RESOURCE_FILES: tuple[tuple[str, str], ...] = (
     ),
     ("docs/work/installed-low-flow.md", "ffa_methods/resources/work/installed-low-flow.md"),
 )
-BLOCKED_COMPONENTS = frozenset({"reference", "legacy-candidates", "private-evidence", "local-evidence"})
+BLOCKED_COMPONENTS = frozenset(
+    {"reference", "legacy-candidates", "private-evidence", "local-evidence", "withdrawn-reference"}
+)
+RETIRED_FIXTURE_NAMES = frozenset({"bayesian-precision-ams.csv", "bayesian-precision-settings.json"})
 BLOCKED_SUFFIXES = (".fld", ".fid", ".7z")
 
 
@@ -106,6 +116,9 @@ def check_member_names(names: list[str]) -> None:
             msg = f"disallowed archive member: {name}"
             raise ValueError(msg)
         basename = parts[-1].casefold()
+        if basename in RETIRED_FIXTURE_NAMES:
+            msg = f"retired reference fixture in distribution: {name}"
+            raise ValueError(msg)
         if (
             basename.endswith(BLOCKED_SUFFIXES)
             or "_bayes_out" in basename

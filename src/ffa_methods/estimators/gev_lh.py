@@ -10,6 +10,10 @@ from dataclasses import dataclass
 from math import comb, exp, expm1, fsum, isfinite, lgamma, log, pi
 from random import Random
 
+import numpy as np
+from scipy.optimize import brentq
+from scipy.stats import lmoment
+
 # Euler-Mascheroni constant, not Euler's number.
 _EULER_GAMMA = 0.5772156649015329
 _MIN_SHAPE = -0.999999
@@ -47,11 +51,38 @@ def _sorted_sample(values: Iterable[float]) -> list[float]:
     return sample
 
 
+def _ordinary_lmoments(sample: list[float], order: int) -> tuple[float, ...]:
+    """SciPy raw sample L-moments in centered, scaled coordinates."""
+    anchor = sample[len(sample) // 2]
+    with np.errstate(over="ignore", invalid="ignore"):
+        centered = np.asarray(sample, dtype=np.float64) - anchor
+        scale = float(np.max(np.abs(centered)))
+    if scale == 0.0:
+        return (anchor,) + (0.0,) * (order - 1)
+    if not isfinite(scale):
+        msg = "sample L-moments are not numerically representable"
+        raise ValueError(msg)
+    # Standardization is disabled: the estimator consumes raw L3 and L4.
+    # Centering and scaling avoid offset cancellation and weighted-sum overflow.
+    moments = np.asarray(
+        lmoment(centered / scale, order=np.arange(1, order + 1), sorted=True, standardize=False),
+        dtype=np.float64,
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        moments *= scale
+        moments[0] += anchor
+    if not np.isfinite(moments).all():
+        msg = "sample L-moments are not numerically representable"
+        raise ValueError(msg)
+    return tuple(float(value) for value in moments)
+
+
 def sample_lh_moments(values: Iterable[float], *, shift: int = 0, order: int = 4) -> tuple[float, ...]:
     """Unbiased Wang (1997) order-statistic LH estimators, 1 <= order <= 4.
 
-    The H=0 case is the usual Hosking sample L-moments. The input must contain
-    complete, exact, equally weighted observations; no flags are discarded.
+    H=0 delegates the ordinary Hosking sample L-moments to SciPy; H>0 retains
+    Wang's shifted definition. The input must contain complete, exact, equally
+    weighted observations; no flags are discarded.
     """
     _validate_shift(shift)
     if type(order) is not int or not 1 <= order <= 4:
@@ -62,6 +93,8 @@ def sample_lh_moments(values: Iterable[float], *, shift: int = 0, order: int = 4
     if n < shift + order:
         msg = f"at least {shift + order} exact observations are required for H={shift}, order={order}"
         raise ValueError(msg)
+    if shift == 0:
+        return _ordinary_lmoments(sample, order)
     # Expand each order statistic about the smallest observation and express
     # all higher LH moments in adjacent sorted spacings.  The signed binomial
     # counts below are exact integers; only the final weighted gaps are floats.
@@ -168,13 +201,7 @@ def _shape_from_lh_skew(skew: float, shift: int) -> float:
             f"shape interval ({_MIN_SHAPE}, {_MAX_SHAPE}); range [{hi_ratio:.8g}, {lo_ratio:.8g}]"
         )
         raise ValueError(msg)
-    for _ in range(80):
-        mid = (lo + hi) / 2
-        if ratio(mid) > skew:
-            lo = mid
-        else:
-            hi = mid
-    shape = (lo + hi) / 2
+    shape = float(brentq(lambda k: ratio(k) - skew, lo, hi, xtol=1e-14, rtol=1e-14, maxiter=80))
     if abs(ratio(shape) - skew) > 5e-11:
         msg = "GEV LH shape inversion did not attain the required residual"
         raise ValueError(msg)

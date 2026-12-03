@@ -11,6 +11,7 @@ from ffa_methods.bayesian_outputs import probability_outputs
 from ffa_methods.contracts import AnnualObservation, EvidenceStatus, ExposureKind, ObservationKind, ObservationSeries
 from ffa_methods.importance_proposal import CurvatureControls
 from ffa_methods.importance_sampling import ExplicitSamplingControls
+from ffa_methods.likelihood import log_likelihood
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
@@ -318,3 +319,25 @@ def test_estimated_scale_censored_execution_against_independent_quadrature() -> 
     for observed, expected, coefficient in zip(actual, reference, variance, strict=True):
         assert coefficient > 0
         assert isclose(observed, expected, rel_tol=0, abs_tol=6 * sqrt(coefficient / sampling.draw_count))
+
+
+@pytest.mark.parametrize("estimate_scale", [False, True])
+def test_lognormal_target_reuses_prepared_likelihood(estimate_scale: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _model(
+        (
+            _row(2000, ObservationKind.EXACT, value=3.0),
+            _row(2001, ObservationKind.LEFT_CENSORED, upper=5.0),
+        ),
+        estimate_scale=estimate_scale,
+    )
+    values = model.prior.means
+    expected = log_likelihood(model.kernel(values), model.series).log_value
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("sampled likelihood must not repeat exposure validation or create ledger records")
+
+    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    target = model.target()
+    assert target.log_likelihood(values) == expected
+    assert target.log_likelihood(values) == expected

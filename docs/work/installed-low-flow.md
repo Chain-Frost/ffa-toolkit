@@ -170,7 +170,8 @@ records the independent likelihood and posterior comparisons. These are
 historical results for that exact revision, not acceptance of a subsequent
 combined tree.
 
-Current reconciliation uses the Windows CPython 3.11 policy in
+Current reconciliation uses CPython 3.11 on any supported operating system,
+with the existing required hosted Windows gate; see
 [development.md](../development.md). Recheck the installed workflow against
 the current prepared likelihood, report and advisory implementations;
 retain the original independent reference criteria. Record the exact

@@ -145,3 +145,27 @@ python -m pytest -q tests/test_issue13_additional_family.py
 
 Retain ISSUE13_ADDITIONAL_RECEIPT records. Combined full-tree
 acceptance remains separate; validation-only branches must not merge.
+
+## Routine test runtime reassessment (2 December 2026)
+
+After the bounded-shape test simplification, apply the same distinction to the
+four Gumbel/GP comparators. The prior all-test Windows run 46799819786 spent
+15.02 s in the Gumbel case and 8.48 s in the negative-shape GP case. The
+original independent targets, both refinements and influence coefficients were
+already generated before sampling. Routine regression uses those unchanged
+frozen values and one live refined grid (radius 16, order 128); evidence and
+its influence must agree with the frozen values. Independent population CDF/SF
+at actual sampled design, predictive and period inverses still use the same
+refined quadrature and support subdivisions. All four cases, both seeds,
+draw counts, scalar and inverse comparisons, undefined moments and support
+criteria are unchanged. The original WP06 scalar crosscheck remains in
+explicit reference requalification and its ordinary tests are untouched.
+
+Use `python -m pytest -q tests/test_issue13_additional_family.py --durations=4`
+for regression. Use `python -m tests.test_issue13_additional_family` to
+reconstruct both refinements and reverify the frozen fixture when the oracle,
+case or relevant numerical library changes, or when investigating a discrepancy.
+Neither command rewrites reference values. Receipts distinguish immutable targets
+from live inverse comparisons and record reference setup and sampling/comparison
+elapsed seconds. Execute ordinary CI on the owning implementation PR; no
+validation-only PR or separate automatic workflow is needed.
