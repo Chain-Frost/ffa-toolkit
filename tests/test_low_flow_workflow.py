@@ -2,7 +2,7 @@
 
 import json
 from hashlib import sha256
-from math import exp, isclose, log
+from math import exp, fsum, isclose, log
 from pathlib import Path
 from statistics import mean, stdev
 from typing import cast
@@ -13,6 +13,7 @@ from scipy.stats import norm
 
 from ffa_methods.cli import main
 from ffa_methods.contracts import ObservationKind
+from ffa_methods.distributions import LogCoordinates, Lognormal
 from ffa_methods.exposure_inputs import parse_exposure_source
 from ffa_methods.low_flow_workflow import calculate_screening, prepare_approved_source
 
@@ -106,6 +107,29 @@ def test_approved_source_conserves_real_years_and_likelihood(screened: tuple[byt
     assert derived_rows[2:] == original[2:]
     for before, after in zip(original[:2], derived_rows[:2], strict=True):
         assert (before["id"], before["year"], before["value"]) == (after["id"], after["year"], after["value"])
+    # Retain the independent four-location likelihood witness as a regression
+    # of the actual classified binding, including the prepared likelihood ledger.
+    exact = (20, 40, 75, 120, 170, 190, 250, 300, 500)
+    for mu in (-1.5, -0.25, 0.0, 1.5):
+        kernel = Lognormal(LogCoordinates(mean=mu, log_sd=0, reference_discharge=100))
+        actual = evidence.evidence.evaluate(kernel)
+        censor = float(norm.logcdf(log(10 / 100), loc=mu))
+        expected = [censor, censor, *(float(norm.logpdf(log(q / 100), loc=mu)) - log(q) for q in exact), 0.0, 0.0]
+        assert len(actual.terms) == 13
+        assert [term.source for term in actual.terms] == [
+            "annual:2000:left_censored",
+            "annual:2001:left_censored",
+            *(f"annual:{year}:exact" for year in range(2002, 2011)),
+            "annual:2011:excluded",
+            "annual:2012:missing",
+        ]
+        assert [term.included for term in actual.terms] == [True] * 11 + [False, False]
+        assert all(
+            isclose(term.log_value, reference, abs_tol=1e-12, rel_tol=0)
+            for term, reference in zip(actual.terms, expected, strict=True)
+        )
+        assert isclose(actual.log_value, fsum(expected), abs_tol=1e-12, rel_tol=0)
+
     recorded = _object(ledger)
     assert recorded["likelihood_source_sha256"] == _digest(derived)
     assert recorded["likelihood_group_count"] == 0
@@ -126,6 +150,8 @@ def test_approved_source_conserves_real_years_and_likelihood(screened: tuple[byt
         ({"candidate_years": [2000, 2000]}, "match all selected candidate years"),
         ({"censor_threshold": "1.00"}, "strictly between"),
         ({"censor_threshold": "20"}, "strictly between"),
+        ({"censor_threshold": "1.00000000000000001"}, "strictly between"),
+        ({"censor_threshold": "19.99999999999999999"}, "strictly between"),
         ({"synthetic_start_year": 2000}, "before year zero"),
     ],
 )
@@ -148,6 +174,19 @@ def test_changed_source_and_report_refuse(screened: tuple[bytes, bytes, bytes]) 
     raw = _json(tampered)
     with pytest.raises(ValueError, match="replayed"):
         prepare_approved_source(source, settings, raw, _decision(raw))
+
+
+def test_partial_screening_cohort_cannot_be_adopted() -> None:
+    source, raw_settings = _source_and_settings()
+    settings = _object(raw_settings)
+    settings["screened_years"] = list(range(2000, 2010))
+    partial_settings = _json(settings)
+    report = calculate_screening(source, partial_settings).report
+    result = _object(report)
+    assert result["unscreened_exact_years"] == [2010]
+    decision = _decision(report, candidate_years=result["candidate_years"])
+    with pytest.raises(ValueError, match="complete exact systematic cohort"):
+        prepare_approved_source(source, partial_settings, report, decision)
 
 
 def test_duplicate_or_grouped_exposure_refuses() -> None:
@@ -250,3 +289,24 @@ def test_cli_screen_adopt_fit_and_snapshot_conservation(tmp_path: Path) -> None:
     assert isclose(cast(float, parameters[0]["mean"]), expected_mean, abs_tol=0.02, rel_tol=0)
     provenance = cast(dict[str, object], result["provenance"])
     assert provenance["input_sha256"] == _digest(derived.read_bytes())
+
+    commands = (
+        (
+            screen_dir,
+            [
+                "screen-low-flow",
+                "--ams",
+                str(EXAMPLES / "low-flow-source.json"),
+                "--settings",
+                str(EXAMPLES / "low-flow-screen-settings.json"),
+            ],
+        ),
+        (adopted_dir, ["adopt-low-flow", "--screening", str(screen_dir), "--decision", str(decision_path)]),
+        (fit_dir, ["fit", "--ams", str(derived), "--settings", str(fit_path)]),
+    )
+    for destination, command in commands:
+        before = {path.name: path.read_bytes() for path in destination.iterdir()}
+        with pytest.raises(SystemExit) as refused:
+            main([*command, "--output", str(destination)])
+        assert refused.value.code == 2
+        assert {path.name: path.read_bytes() for path in destination.iterdir()} == before

@@ -66,7 +66,11 @@ with its supplied Gaussian prior/proposal, explicit sampler controls and
 derived-source SHA-256. The fit report retains the derived source and
 settings snapshots. Keep the adoption bundle alongside it to preserve
 the complete original source/decision chain. Screening and adoption are
-not themselves fits. No automatic exclusion-only operation, partial-tie
+not themselves fits. The separate fit-time physical low-discharge advisory
+(#150/#151) reviews positive observed and modelled discharges against a
+unit-aware warning threshold. It does not select MGBT candidates, modify
+source rows or supply an adopted censor threshold. An advisory override
+belongs to fit settings only, not the screening or decision schema. No automatic exclusion-only operation, partial-tie
 or subset adoption, unknown zero-threshold, native variant or historical
 group treatment is enabled by this workflow. Posterior numerical precision
 is not assessed by screening/adoption, and no flood uncertainty is inferred
@@ -155,6 +159,20 @@ case only. No release or merge is implied.
 
 ## Qualification
 
-This increment has been submitted for focused and complete Python endpoint,
-quality/build/clean installed-wheel checks and independent review. Record
-actual receipts on #84; do not infer acceptance from the presence of tests.
+The original workflow at `0545aaafacb2fe8824adc65da595c4d9937d2169`
+passed 1,358 tests, quality, distribution and clean installed CLI checks
+in [run 46520850589](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46520850589)
+and [run 46526108935](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46526108935).
+The [independent scientific review](https://github.com/Chain-Frost/ffa-toolkit/pull/94#pullrequestreview-6122645888)
+accepted the bounded systematic route; the
+[actual screen/adopt/fit receipt](https://github.com/Chain-Frost/ffa-toolkit/pull/94#issuecomment-7295059628)
+records the independent likelihood and posterior comparisons. These are
+historical results for that exact revision, not acceptance of a subsequent
+combined tree.
+
+Current reconciliation uses the Windows CPython 3.11 policy in
+[development.md](../development.md). Recheck the installed workflow against
+the current prepared likelihood, report and advisory implementations;
+retain the original independent reference criteria. Record the exact
+combined revision and executed checks on #94/#84. No native qualification
+or broader inference admission follows from the historical evidence.
