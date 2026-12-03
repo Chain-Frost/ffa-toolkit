@@ -29,6 +29,7 @@ from ffa_methods.frequency_quantiles import (
 )
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
+from ffa_methods.report_schema import REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA
 from ffa_methods.threshold_positions import ThresholdPosition
 
 # Deliberately version-gated here: future fitter schemas do not automatically gain plotting admission.
@@ -181,6 +182,17 @@ def _fit_label(settings: Mapping[str, object]) -> str:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
         return f"Classified exposure lognormal Bayesian fit, {scale}"
+    if settings["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA:
+        return "Lognormal Bayesian fit, supplied regional prior, estimated log SD"
+    if settings["schema_version"] == SCALE_ONLY_SCHEMA:
+        gev = settings["estimator"] == "gev_bayesian"
+        family = "GEV" if gev else "Log-Pearson III"
+        location = "location" if gev else "log-flow mean"
+        shape = "EVT xi" if gev else "log-flow skew"
+        return (
+            f"{family} Bayesian fit, fixed {location}={settings['fixed_location']}, "
+            f"fixed {shape}={settings['fixed_shape']}, estimated log-scale"
+        )
     if settings["schema_version"] == BAYESIAN_PLOT_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"

@@ -78,6 +78,8 @@ packages = ["src/ffa_methods"]
 "docs/examples/bayesian-shape-ams.csv" = "ffa_methods/resources/examples/bayesian-shape-ams.csv"
 "docs/examples/bayesian-censored-settings.json" = "ffa_methods/resources/examples/bayesian-censored-settings.json"
 "docs/examples/bayesian-regional-settings.json" = "ffa_methods/resources/examples/bayesian-regional-settings.json"
+"docs/examples/bayesian-regional-exact-ams.csv" = "ffa_methods/resources/examples/bayesian-regional-exact-ams.csv"
+"docs/examples/bayesian-regional-exact-settings.json" = "ffa_methods/resources/examples/bayesian-regional-exact-settings.json"
 "docs/work/issue-63-regional-prior.md" = "ffa_methods/resources/work/issue-63-regional-prior.md"
 "docs/examples/bayesian-shape-settings.json" = "ffa_methods/resources/examples/bayesian-shape-settings.json"
 "docs/examples/bayesian-additional-ams.csv" = "ffa_methods/resources/examples/bayesian-additional-ams.csv"
@@ -135,6 +137,8 @@ include = [
     "/docs/examples/bayesian-shape-ams.csv",
     "/docs/examples/bayesian-censored-settings.json",
     "/docs/examples/bayesian-regional-settings.json",
+    "/docs/examples/bayesian-regional-exact-ams.csv",
+    "/docs/examples/bayesian-regional-exact-settings.json",
     "/docs/work/issue-63-regional-prior.md",
     "/docs/examples/bayesian-shape-settings.json",
     "/docs/examples/bayesian-additional-ams.csv",

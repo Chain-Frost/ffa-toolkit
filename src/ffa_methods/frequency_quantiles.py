@@ -15,6 +15,8 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMA,
     DETERMINISTIC_SCHEMAS,
     FIXED_SHAPE_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
+    SCALE_ONLY_SCHEMA,
     SELECTED_SCHEMA,
     SHAPE_SCHEMA,
 )
@@ -28,6 +30,8 @@ BAYESIAN_PLOT_SCHEMAS = (
     BOUNDED_SHAPE_SCHEMA,
     ADDITIONAL_PLOT_SCHEMA,
     FIXED_SHAPE_PLOT_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
+    SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
 )
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
@@ -195,6 +199,34 @@ def _check_fixed_shape_plot_identity(result: AnalysisResult, settings: Mapping[s
         raise ValueError(msg)
 
 
+def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    schema = settings.get("schema_version")
+    if schema == REGIONAL_LOGNORMAL_SCHEMA:
+        if (
+            settings.get("prior_mode") != "regional"
+            or "regional_prior_source" not in settings
+            or settings.get("source_sha256") != result.provenance.input_sha256
+            or "fixed_log_sd" not in settings
+            or settings["fixed_log_sd"] is not None
+        ):
+            msg = "regional plot requires the executed estimated-log-SD regional prior and source identity"
+            raise ValueError(msg)
+    elif schema == SCALE_ONLY_SCHEMA:
+        location, shape = settings.get("fixed_location"), settings.get("fixed_shape")
+        coordinate = "gev.log_scale" if settings["estimator"] == "gev_bayesian" else "lp3.loge_sd_loge_flow"
+        if (
+            "fixed_log_scale" not in settings
+            or settings["fixed_log_scale"] is not None
+            or type(location) not in (int, float)
+            or not isfinite(cast(float, location))
+            or type(shape) not in (int, float)
+            or not isfinite(cast(float, shape))
+            or tuple(p.coordinate for p in result.parameters) != (coordinate,)
+        ):
+            msg = "scale-only plot assumptions do not match the executed fixed-location binding"
+            raise ValueError(msg)
+
+
 def bayesian_quantile_rows(
     result: AnalysisResult,
     *,
@@ -208,6 +240,9 @@ def bayesian_quantile_rows(
         identity
         in (
             (BAYESIAN_PLOT_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
+            (REGIONAL_LOGNORMAL_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
+            (SCALE_ONLY_SCHEMA, "gev_bayesian", "explicit-fixed-location-family-posterior/1"),
+            (SCALE_ONLY_SCHEMA, "lp3_bayesian", "explicit-fixed-location-family-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gumbel_bayesian", "gumbel-fixed-location-gp-posterior/1"),
@@ -242,6 +277,7 @@ def bayesian_quantile_rows(
         msg = "classified exposure plot scale setting and method identity must agree"
         raise ValueError(msg)
     _check_fixed_shape_plot_identity(result, settings)
+    _check_issue63_plot_identity(result, settings)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
         msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"
@@ -255,10 +291,11 @@ def bayesian_quantile_rows(
             raise ValueError(msg)
         row = _plot_row(point, record, index, unit, requested)
         if (
-            settings.get("schema_version") in (ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA)
+            settings.get("schema_version")
+            in (ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA)
             and row.precision_state != "not_assessed"
         ):
-            msg = "Fixed-shape and Gumbel/GP plot precision must remain unassessed"
+            msg = "Fixed-shape, Gumbel/GP, regional and scale-only plot precision must remain unassessed"
             raise ValueError(msg)
         if exposure and row.precision_state != "not_assessed":
             msg = "classified exposure plot precision must remain unassessed"
