@@ -37,7 +37,7 @@ Before adding a dependency, record its purpose, exact version, upstream source, 
 
 The repository remains under **Sustainable Use License 1.0**. The [lmoments3 documentation](https://lmoments3.readthedocs.io/stable/readme.html) identifies GPL version 3 or later; under the [agent licence rules](../AGENTS.md#licence-and-third-party-material), treat it only as a separately installed external comparator. Do not copy or translate its implementation/tests or add it as a project dependency. Independently implement the referenced mathematical relationships. Any SciPy-based helper or alternative such as [Lmo](https://github.com/jorenham/Lmo), whose repository identifies BSD-3-Clause licensing, still requires version, suitability and dependency review. Preserve applicable third-party notices; optional packaging does not itself establish licence compatibility.
 
-Keep plotting, document rendering and independent verification samplers outside the compulsory numerical dependency set unless an implemented command needs them. Pin releases for validation; upgrades require focused regression evidence. Apply the Ruff, strict Pyright, Windows Python 3.11 and packaging requirements in [repository setup](repository-setup.md).
+Keep plotting, document rendering and independent verification samplers outside the compulsory numerical dependency set unless an implemented command needs them. Pin releases for validation; upgrades require focused regression evidence. Apply the Ruff, strict Pyright, Python 3.11 and packaging requirements in [repository setup](repository-setup.md).
 
 ## 3 One scientific core
 
@@ -181,7 +181,7 @@ Run this gate only when the controlled executable, source/settings correspondenc
 
 ### Gate E Platform and release evidence
 
-Target Windows CPython 3.11 using compatible built-in collections and union syntax. Do not use legacy typing.List-style aliases. Require Ruff lint/format checks and strict Pyright for first-party source, tests and maintained scripts, following the [repository setup](repository-setup.md) baseline. Confirm that every selected dependency installs and works on the sole Windows Python 3.11 validation target before claiming qualification. Independent verification tools need recorded compatible environments.
+Target CPython 3.11 on any supported operating system using compatible built-in collections and union syntax. Do not use legacy typing.List-style aliases. Require Ruff lint/format checks and strict Pyright for first-party source, tests and maintained scripts, following the [repository setup](repository-setup.md) baseline. Confirm selected dependencies install and work on the recorded Python 3.11 qualification environment and retain the required hosted Windows job. Independent verification tools need recorded compatible environments; do not claim untested platform qualification.
 
 Keep CI focused on scientific contracts, essential CLI integration paths and packaging. Verify the built wheel outside the checkout, including installed help/version commands and packaged method/reference resources. Independent review should examine formulas, observation semantics and uncertainty calculations, not only coding style. Release claims must identify which distributions and observation combinations actually passed. A partial working slice may be merged as implementation progress without being labelled the complete replication MVP.
 

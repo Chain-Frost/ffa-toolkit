@@ -68,8 +68,8 @@ and independent affected tests. Coordinate overlapping hunks before moving sourc
 source PR merges, not copied-and-closed contributions or validation-only workflows. Hold the
 integration PR as draft until its admitted candidate is coherent; keep GP and optional performance
 work from delaying ready functional contributions. Retain exact prior scientific receipts without
-treating historical CI as current-tree acceptance. Use the current Windows CPython 3.11 gate,
-applicable two-seed comparators, clean installed-wheel checks and independent review on the
+treating historical CI as current-tree acceptance. Use CPython 3.11 on any supported operating system,
+the existing required hosted gate, applicable two-seed comparators, clean installed-wheel checks and independent review on the
 composed candidate. Internal-only bindings are not installed features.
 
 ## Shared-file ownership and integration

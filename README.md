@@ -6,11 +6,11 @@ FFA Toolkit is not affiliated with or endorsed by TUFLOW, BMT or WMAwater.
 
 ## Install and run
 
-Use Python 3.11 on Windows, the sole current software qualification target.
-The installation metadata retains its minimum Python 3.11 requirement; other versions and platforms
-are not independently qualified under the current policy.
+Use Python 3.11 for development and validation on Windows, Linux or macOS. The toolkit is intended
+for any operating system supporting its Python and dependency requirements. The minimum supported
+Python version remains 3.11; compatibility and qualification evidence are limited to tested environments.
 
-```powershell
+```console
 python -m pip install .
 ffa --help
 ffa explain lh-moments-gev

@@ -36,9 +36,13 @@ New production methods and WMAwater additions remain future scope.
 
 ## Setup and validation
 
-```powershell
-py -3.11 -m venv .venv
-.venv/Scripts/python -m pip install -e ".[dev]"
+Create and activate a CPython 3.11 virtual environment. On Windows, use `py -3.11 -m venv .venv`
+and activate it with `.venv\Scripts\Activate.ps1` in PowerShell. On Linux or macOS, use
+`python3.11 -m venv .venv` and `source .venv/bin/activate` in a compatible shell.
+
+```console
+python --version
+python -m pip install -e ".[dev]"
 python -m ruff check .
 python -m ruff format --check .
 python -m pyright
@@ -49,10 +53,12 @@ python scripts/smoke_installed.py dist
 git diff --check
 ```
 
-Activate the Windows Python 3.11 environment or invoke its Python explicitly. As directed by the owner
-on 1 December 2026, all new software tests and qualification use Windows CPython 3.11 only.
-Do not schedule Linux, macOS, other Python versions or cross-runtime comparison runs. Existing
-historical evidence remains valid within its recorded scope and need not be repeated solely for compatibility.
+As directed by the owner on 3 December 2026, CPython 3.11 is the validation version, not an
+operating-system restriction. Use any supported available operating system for local development and
+qualification, recording the actual OS, Python/dependency versions, commands and results. Existing
+historical evidence remains valid within its recorded scope. Do not add redundant platform or version
+campaigns solely for compatibility. Paired performance comparisons use the same identified hardware
+and environment; do not extrapolate measured timings across systems.
 Pinned development tool versions and strict typing configuration are in `pyproject.toml`; Ruff uses
 120 columns. Run focused tests during development and the complete applicable contract before review.
 Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
@@ -72,9 +78,9 @@ documentation-only PRs retain the existing preflight-only path. Lint, formatting
 packaging, distribution and clean installed-wheel checks remain required. Routine green status does
 not establish fresh full multi-seed scientific qualification. Record the actual comparator mode and
 completed evidence; run applicable full checks before claiming their qualification or releasing. See
-the [CI runtime and regression policy record](work/ci-runtime-budget.md). The required protected-main check is
-`Quality (windows-latest, Python 3.11)` after the owner completes the status-check migration from
-`Quality (ubuntu-latest, Python 3.11)`. Preserve the remaining protection settings.
+the [CI runtime and regression policy record](work/ci-runtime-budget.md). The required protected-main check
+remains `Quality (windows-latest, Python 3.11)`. Its runner does not constrain local development or
+qualification. Preserve branch protection and the single required hosted job.
 A build or green workflow does not authorize a release or publication.
 
 [External evidence](external-evidence.md) is optional and separate from ordinary public tests.
