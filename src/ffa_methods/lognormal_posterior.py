@@ -4,7 +4,7 @@ No legacy project flags, default priors or unverified zero/rating laws are
 interpreted. The binding is an internal component for later CLI integration.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from math import isfinite
 from re import fullmatch
@@ -30,7 +30,7 @@ from ffa_methods.importance_sampling import (
 )
 from ffa_methods.legacy.models import ObservationKind as LegacyObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
-from ffa_methods.likelihood import exposure_intervals, log_likelihood
+from ffa_methods.likelihood import PreparedLikelihood, prepare_likelihood
 from ffa_methods.likelihood_integration import (
     _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
 )
@@ -103,6 +103,7 @@ class ClassifiedLognormalPosterior:
     fixed_log_sd: float | None
     prior: JointGaussianPrior
     regional_evidence: RegionalPriorEvidence | None = None
+    prepared_likelihood: PreparedLikelihood = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self._validate_source()
@@ -139,12 +140,12 @@ class ClassifiedLognormalPosterior:
         if self.series.groups or self.series.zero_threshold is not None:
             msg = "grouped or zero-threshold likelihood is not admitted by this binding"
             raise PosteriorBindingError(msg)
-        exposure_intervals(self.series)
         for row in self.series.annual:
             _check_row(row)
         if not any(row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in self.series.annual):
             msg = "posterior binding requires at least one included observation"
             raise PosteriorBindingError(msg)
+        object.__setattr__(self, "prepared_likelihood", prepare_likelihood(self.series))
 
     @property
     def coordinates(self) -> tuple[str, ...]:
@@ -163,7 +164,7 @@ class ClassifiedLognormalPosterior:
         )
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return log_likelihood(self.kernel(values), self.series).log_value
+        return self.prepared_likelihood.log_value(self.kernel(values))
 
     def target(self) -> ExplicitPosteriorTarget:
         """Return the existing sampler's target; no extra parameter Jacobian."""

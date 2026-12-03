@@ -1,8 +1,9 @@
 """Explicit evidence for an independently supplied regional Gaussian prior."""
 
 from dataclasses import dataclass, replace
-from math import isfinite, log, log1p
+from math import isfinite
 
+from ffa_methods.lognormal_coordinates import log_ratio
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode, PriorEvidenceError
 
 REGIONAL_LOGNORMAL_SCHEMA = "ffa-regional-lognormal-bayesian/1"
@@ -52,10 +53,6 @@ class RegionalPriorEvidence:
         if not self.discharge_unit or self.discharge_unit != self.discharge_unit.strip():
             msg = "regional discharge unit must be an explicit canonical unit"
             raise PriorEvidenceError(msg)
-        covariance = self.prior.covariance
-        if any(covariance[i][j] != covariance[j][i] for i in range(len(covariance)) for j in range(i)):
-            msg = "regional covariance must be exactly symmetric"
-            raise PriorEvidenceError(msg)
 
     def lognormal_prior(
         self, *, reference_discharge: float, discharge_unit: str, coordinates: tuple[str, ...]
@@ -76,7 +73,5 @@ class RegionalPriorEvidence:
             msg = "model reference discharge must be finite and positive"
             raise PriorEvidenceError(msg)
         mean, log_sd = self.prior.means
-        # Nearby references must not lose their shift by subtracting large, rounded logarithms.
-        relative = (self.reference_discharge - reference_discharge) / reference_discharge
-        shift = log1p(relative) if -0.5 <= relative <= 0.5 else log(self.reference_discharge) - log(reference_discharge)
+        shift = log_ratio(self.reference_discharge, reference_discharge)
         return replace(self.prior, means=(mean + shift, log_sd))

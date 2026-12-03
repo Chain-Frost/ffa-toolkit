@@ -138,8 +138,8 @@ design quantiles have all positive absolute moments; predictive absolute
 moments require h xi<1. LP3 log design moments are finite; raw design
 moments diverge exactly when the standardized quantile is positive and
 predictive raw positive moments diverge for unbounded Gaussian log-SD.
-Use the existing certified estimated-scale kernel, not a raw endpoint
-subtraction or a new endpoint approximation. The one-coordinate prior is
+Use the maintained estimated-scale kernel and its existing support checks,
+not a new endpoint approximation. The one-coordinate prior is
 explicitly supplied, not silently extracted from a larger prior.
 
 Shape-estimated, fixed-S (LH or H), and fixed-L estimated-S/H (SH) need
@@ -160,3 +160,17 @@ whether independent, explicitly named alternative prior laws are needed
 for initial mathematical delivery, or defer those until settings-matched
 native evidence is admitted. No broad Gaussian or implicit flat prior is
 substituted.
+
+## FFA3-E reconciliation
+
+Domain changes prepared against `1d09ee1c74463064c0333fd5f21ebaa5035ee290` after #104, #147 and #151.
+Reuse the maintained Gaussian geometry (including exact symmetry and
+positive-definiteness checks), shared float64 log-ratio translation and
+prepared likelihood. The original source law, example bytes, four independent
+reference quantities and tolerances are unchanged. Additional checks exercise
+nearby large references, a singular covariance and mismatch of the effective
+prior with the declared evidence. The shared workflow, source/report custody,
+package and installed smoke composition and Windows CPython 3.11 validation
+remain to be completed on the coordinated PR tree. The historical independent
+scientific review and completed hosted gate are retained; the historical full
+Windows installed smoke was stopped, not passed.

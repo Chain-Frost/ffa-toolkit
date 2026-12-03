@@ -3,7 +3,7 @@
 import json
 from dataclasses import replace
 from hashlib import sha256
-from math import exp, isclose, log, pi, sqrt
+from math import exp, isclose, log, log1p, nextafter, pi, sqrt
 from pathlib import Path
 from typing import cast
 
@@ -17,6 +17,7 @@ from ffa_methods.lognormal_posterior import (
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
     ClassifiedLognormalPosterior,
+    PosteriorBindingError,
     bind_exact_lognormal_csv,
 )
 from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
@@ -75,6 +76,14 @@ def test_correlated_density_reference_translation_and_raw_sd_jacobian() -> None:
     independent = replace(effective, covariance=((0.16, 0.0), (0.0, 0.0144)))
     assert abs(independent.logpdf((mu, eta)) - reference) > 0.1
 
+    # Nearby large references have a small nonzero translation; do not subtract rounded logs.
+    target = 1e200
+    source = nextafter(target, float("inf"))
+    nearby = replace(evidence, reference_discharge=source, prior=replace(evidence.prior, means=(0.0, 0.0)))
+    translated = nearby.lognormal_prior(reference_discharge=target, discharge_unit="m3/s", coordinates=COORDINATES)
+    assert translated.means == (log1p((source - target) / target), 0.0)
+    assert translated.covariance == nearby.prior.covariance
+
 
 def test_unit_and_reference_invariance_of_bound_joint_model() -> None:
     evidence = _evidence()
@@ -96,6 +105,8 @@ def test_unit_and_reference_invariance_of_bound_joint_model() -> None:
     # Coherent unit rescaling and a different reference; no implicit unit conversion.
     scaled_evidence = replace(evidence, reference_discharge=2000.0, discharge_unit="L/s")
     second = bind(b"Year,AMS\n2000,1000\n2001,2000\n", scaled_evidence, 4000.0, "L/s")
+    with pytest.raises(PosteriorBindingError, match="effective joint prior must match"):
+        replace(first, prior=replace(first.prior, means=(0.1, 0.0)))
     values = (0.2, -0.08)
     translated = (values[0] - log(4), values[1])
     assert isclose(second.prior.logpdf(translated), first.prior.logpdf(values), abs_tol=2e-13, rel_tol=0.0)
@@ -155,6 +166,7 @@ def test_regional_cli_actual_posterior_and_source_custody(tmp_path: Path) -> Non
         ({"overlap_policy": "assume_independent"}, "disjoint training gauges"),
         ({"coordinates": [LOG_SD_COORDINATE, MEAN_COORDINATE]}, "ordered"),
         ({"covariance": [[0.16, 0.05], [0.05, 0.0144]]}, "positive definite"),
+        ({"covariance": [[1.0, 1.0], [1.0, 1.0]]}, "positive definite"),
         ({"covariance": [[0.16, 0.024], [0.024000000000001, 0.0144]]}, "exactly symmetric"),
         ({"discharge_unit": "L/s"}, "identical discharge units"),
         ({"reference_discharge": 0}, "regional reference discharge"),
