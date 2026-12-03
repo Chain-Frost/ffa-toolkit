@@ -4,17 +4,13 @@ This repository contains the accepted independent mathematical software baseline
 activated individually through their owning issues; preserve existing owners and do not infer that
 an issue is active merely because it is listed. The package/import names remain `ffa-toolkit` / `ffa_methods`; the command is `ffa`.
 
-Installed deterministic paths include fixed-H GEV L/LH with fitted-support reporting, ordinary
-L-moment Gumbel, lognormal, LP3 and explicit fixed/free-location GP, provisional selected-H GEV
-and explicit parametric bootstrap. Bounded Bayesian workflows include fixed/estimated-scale lognormal,
-fixed- and bounded estimated-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP annual maxima.
-Bounded fixed-scale classified historical/grouped exposure and joint shared-rating lognormal are
-installed; the latter refuses plots. Optional frequency reports cover admitted consecutive exact
-positive annual maxima, completed bootstrap intervals and classified single-threshold exposure.
-Ordinary lognormal fits and the legacy fixed_budget diagnostics remain installed. In the held numerical repair, versioned deterministic certificate settings are withdrawn explicitly; see #5.
-
-Accepted integration #70: `b3309893ac728feeaf2f757205607957ab528f4b`, tree `1439fb75bb3c85cd87aa51d8e4489dbcb6da2b1f`; [post-merge CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46423929967) passed all three lanes. Performance #83 subsequently integrated #82 at `163ca0604cb1473a5cda13c41b93cb4e52712ab4`, tree `8e959fed77ad67ea5905cf8e5b2de7f6ac169759`; [combined review and endpoint qualification](https://github.com/Chain-Frost/ffa-toolkit/pull/83#issuecomment-7292511158) passed 1,346 tests on Ubuntu 3.11 and Windows 3.14. [Post-merge main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46517820887) was in progress at this checkpoint; see #1 for subsequent disposition.
-This is not final delivery or native qualification.
+The [supported-calculation matrix](initial-delivery-matrix.md) is the authoritative workflow and
+remaining-delivery crosswalk. [Tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1)
+records current integration, ownership and acceptance receipts. Earlier integrated-tree and CI
+checkpoints are preserved there and in their source PRs, not repeated as current requirements here.
+The library-first repair #104 withdraws directed reference certificates; ordinary fits and the
+known-scale exact-record conjugate `fixed_budget` diagnostic remain. See [current numerical policy](work/library-first-numerics.md).
+No independent software acceptance establishes native qualification.
 
 ## Remaining software requirements
 
@@ -85,15 +81,15 @@ A build or green workflow does not authorize a release or publication.
 
 ## Work-package issues
 
-Use the linked issues and [active work register](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for current activation and acceptance.
-#3/#4/#6/#11/#12, planning #14 and performance #81 are closed; #29 is deferred. Remaining delivery issues are
-#2/#5/#7/#8/#9/#10/#13/#62/#63/#84 and parent #1. See [agent work scopes](agent-work-scopes.md).
+Use the live [active work register](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for issue
+state, activation and acceptance, and [agent work scopes](agent-work-scopes.md) for coordination.
+The following links identify the original responsibilities, not a second live status register.
 
 - [Complete independent mathematical CLI delivery](https://github.com/Chain-Frost/ffa-toolkit/issues/1)
 - [Standardized LH diagnostics, optimized H and declared uncertainty](https://github.com/Chain-Frost/ffa-toolkit/issues/2)
 - [Bind an explicit lognormal source model to executed posterior inference](https://github.com/Chain-Frost/ffa-toolkit/issues/3)
 - [Expose explicit proposal covariance scaling](https://github.com/Chain-Frost/ffa-toolkit/issues/4)
-- [Verify output-specific Monte Carlo precision and acceptance](https://github.com/Chain-Frost/ffa-toolkit/issues/5)
+- [Practical library-based numerical accuracy and performance](https://github.com/Chain-Frost/ffa-toolkit/issues/5)
 - [Install an explicitly configured lognormal Bayesian CLI workflow](https://github.com/Chain-Frost/ffa-toolkit/issues/6)
 - [Deliver scientific static reports, plots and offline examples](https://github.com/Chain-Frost/ffa-toolkit/issues/7)
 - [Add explicit posterior family bindings and installed paths](https://github.com/Chain-Frost/ffa-toolkit/issues/8)

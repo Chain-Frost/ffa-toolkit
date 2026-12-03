@@ -341,10 +341,12 @@ def _check_bayesian_replay(args: list[str], destination: Path, output: Path, env
     _invoke(args, cwd=output, env=env, expected_code=2)
 
 
-def _check_precision_installed(console: Path, output: Path, env: dict[str, str]) -> None:
-    """The former reference-mode example is a withdrawal/refusal fixture, not a supported fit."""
+def _check_precision_installed(console: Path, output: Path, env: dict[str, str], fixture_dir: Path) -> None:
+    """Copy source-controlled refusal inputs, then exercise only the installed CLI."""
     ams = output / "bayesian-precision-ams.csv"
     settings = output / "bayesian-precision-settings.json"
+    ams.write_bytes((fixture_dir / ams.name).read_bytes())
+    settings.write_bytes((fixture_dir / settings.name).read_bytes())
     destination = output / "bayesian-precision-report"
     result = _invoke(
         [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output", str(destination)],
@@ -726,7 +728,6 @@ from importlib.resources import files
 from pathlib import Path
 root = files("ffa_methods").joinpath("resources", "examples")
 for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
-             "bayesian-precision-ams.csv", "bayesian-precision-settings.json",
              "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
              "bayesian-censored-ams.csv", "bayesian-censored-settings.json",
              "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
@@ -780,7 +781,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
-        _check_precision_installed(console, output, env)
+        _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
         _check_exposure_installed(console, output, env)
