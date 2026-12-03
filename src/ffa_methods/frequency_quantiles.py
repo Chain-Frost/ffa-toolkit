@@ -1,6 +1,5 @@
 """Validate report-backed quantile series and intervals without performing inference."""
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
@@ -11,11 +10,19 @@ from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_SOURCE_FORMAT
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION
 from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
+from ffa_methods.report_schema import (
+    ADDITIONAL_SCHEMA,
+    BAYESIAN_SCHEMA,
+    DETERMINISTIC_SCHEMAS,
+    FIXED_SHAPE_SCHEMA,
+    SELECTED_SCHEMA,
+    SHAPE_SCHEMA,
+)
 
-BAYESIAN_PLOT_SCHEMA = "ffa-lognormal-bayesian/1"
-BOUNDED_SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
-ADDITIONAL_PLOT_SCHEMA = "ffa-gumbel-gp-bayesian/1"
-FIXED_SHAPE_PLOT_SCHEMA = "ffa-fixed-shape-bayesian/1"
+BAYESIAN_PLOT_SCHEMA = BAYESIAN_SCHEMA
+BOUNDED_SHAPE_SCHEMA = SHAPE_SCHEMA
+ADDITIONAL_PLOT_SCHEMA = ADDITIONAL_SCHEMA
+FIXED_SHAPE_PLOT_SCHEMA = FIXED_SHAPE_SCHEMA
 BAYESIAN_PLOT_SCHEMAS = (
     BAYESIAN_PLOT_SCHEMA,
     BOUNDED_SHAPE_SCHEMA,
@@ -58,37 +65,24 @@ class QuantilePlotRow:
 
 
 def _posterior_requests(settings: Mapping[str, object]) -> tuple[tuple[float, ...], float]:
-    if settings.get("schema_version") in (BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA):
-        raw = settings.get("outputs")
-        if not isinstance(raw, str):
-            msg = "family Bayesian report requires its recorded outputs"
-            raise TypeError(msg)
-        outputs: object = json.loads(raw)
-        if not isinstance(outputs, dict):
-            msg = "family Bayesian output settings must be an object"
-            raise TypeError(msg)
-        config = cast(dict[str, object], outputs)
-        data = config.get("non_exceedance_probabilities")
-        mass = config.get("interval_mass")
-    else:
-        raw = settings.get("non_exceedance_probabilities")
-        if not isinstance(raw, str):
-            msg = "Bayesian frequency reporting requires recorded requested probabilities"
-            raise TypeError(msg)
-        data = cast(object, json.loads(raw))
-        mass = settings.get("interval_mass")
+    raw = settings.get("outputs")
+    if not isinstance(raw, dict):
+        msg = "Bayesian frequency reporting requires recorded output settings"
+        raise TypeError(msg)
+    config = cast(dict[str, object], raw)
+    mass = config.get("interval_mass")
     if isinstance(mass, bool) or not isinstance(mass, int | float) or not 0.0 < mass < 1.0:
         msg = "Bayesian frequency plotting requires the recorded central posterior interval mass"
         raise ValueError(msg)
-    return _ordered_probabilities(data), float(mass)
+    return _ordered_probabilities(config.get("non_exceedance_probabilities")), float(mass)
 
 
 def _ordered_probabilities(data: object) -> tuple[float, ...]:
-    if not isinstance(data, list):
+    if not isinstance(data, list | tuple):
         msg = "Bayesian frequency reporting requires recorded requested probabilities"
         raise TypeError(msg)
     values: list[float] = []
-    for value in cast(list[object], data):
+    for value in cast(Sequence[object], data):
         if isinstance(value, bool) or not isinstance(value, int | float):
             msg = "Bayesian plot probabilities must be numbers"
             raise TypeError(msg)
@@ -265,8 +259,6 @@ def bayesian_quantile_rows(
     return tuple(row for rows in groups.values() for row in rows)
 
 
-SELECTED_SCHEMA = "ffa-gev-selected-h/1"
-DETERMINISTIC_SCHEMAS = ("ffa-gev-fixed-h/1", "ffa-ordinary-lmoments/1", SELECTED_SCHEMA)
 DETERMINISTIC_SOURCE = "caller_asserted_complete_exact_positive_annual_maxima"
 BOOTSTRAP_LIMIT = ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT
 BOOTSTRAP_CONSTRUCTION = "parametric_percentile_type_7_successful_refits"
@@ -274,10 +266,14 @@ BOOTSTRAP_CONSTRUCTION = "parametric_percentile_type_7_successful_refits"
 
 def _deterministic_probabilities(settings: Mapping[str, object]) -> tuple[float, ...]:
     raw = settings.get("non_exceedance_probabilities")
-    if not isinstance(raw, str) or not raw:
+    if not isinstance(raw, tuple) or not raw:
         msg = "frequency report requires recorded requested deterministic probabilities"
         raise ValueError(msg)
-    values = tuple(float(token) for token in raw.split(","))
+    items = cast(tuple[object, ...], raw)
+    if any(type(value) not in (int, float) for value in items):
+        msg = "deterministic plot probabilities must be numbers"
+        raise TypeError(msg)
+    values = tuple(float(value) for value in cast(tuple[int | float, ...], items))
     if any(not 0.0 < f < 1.0 for f in values) or any(left >= right for left, right in pairwise(values)):
         msg = "deterministic plot probabilities must be ordered and strictly inside (0, 1)"
         raise ValueError(msg)
@@ -351,7 +347,7 @@ def deterministic_quantile_rows(
             settings.get("selection") != "lowest_passing_h"
             or type(shift) is not int
             or shift not in range(5)
-            or result.provenance.method_version != "wang-direct-lh-selected-h/1"
+            or result.provenance.method_version not in ("wang-direct-lh-selected-h/1", "wang-direct-lh-selected-h/2")
         ):
             msg = "selected-H frequency report requires a successfully selected candidate"
             raise ValueError(msg)

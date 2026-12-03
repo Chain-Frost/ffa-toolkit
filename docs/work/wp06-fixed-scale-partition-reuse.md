@@ -1,5 +1,13 @@
 # WP06 fixed-scale reference partition reuse
 
+**Historical certificate investigation — superseded by #104 (2 December 2026).**
+The directed reference engine, its versioned settings and certificate ledgers are retired.
+The derivations, original acceptance criteria, sources and test receipts below are retained as
+scientific evidence, not current installed controls or outstanding certificate development.
+Ordinary calculations, genuine moment/support restrictions and independent mathematical
+verification remain required. See the [current library-first policy](library-first-numerics.md)
+and [delivery matrix](../initial-delivery-matrix.md).
+
 Refs #5; separate performance increment stacked on #65 (7e07b08).
 Preserve reviewed #59 and #65 heads; this increment is not a dependency
 for their integration.

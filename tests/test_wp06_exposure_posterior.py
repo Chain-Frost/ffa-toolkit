@@ -16,7 +16,7 @@ from ffa_methods.exposure_posterior import (
     execute_exposure_lognormal_posterior,
 )
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError
+from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, exposure_intervals
 from ffa_methods.lognormal_posterior import MEAN_COORDINATE, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
@@ -125,6 +125,7 @@ def test_mixed_exposure_likelihood_and_term_ledger(mu: float) -> None:
     model = _model()
     evaluated = model.evaluate((mu,))
     assert isclose(exp(evaluated.log_value), _reference_likelihood(mu), rel_tol=1e-12)
+    assert model.log_likelihood((mu,)) == evaluated.log_value
     assert len(evaluated.terms) == 8
     assert tuple(term.source for term in evaluated.terms[-2:]) == ("group:0", "historical:0")
     assert tuple(term.included for term in evaluated.terms[4:6]) == (False, False)
@@ -211,3 +212,29 @@ def test_actual_sampler_matches_independent_quadrature() -> None:
     assert particles.provenance.input_sha256 == model.evidence.source_sha256
     assert particles.provenance.settings_sha256 == settings_sha
     assert result.moments.effective_sample_size > 100
+
+
+def test_exposure_target_reuses_preparation(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+
+    def checked_intervals(
+        series: ObservationSeries, historical_periods: tuple[HistoricalPeriod, ...] = ()
+    ) -> tuple[tuple[int, int], ...]:
+        nonlocal calls
+        calls += 1
+        return exposure_intervals(series, historical_periods)
+
+    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", checked_intervals)
+    model = _model()
+    assert calls == 1
+    parameters = ((-0.8,), (0.0,), (0.7,))
+    expected = tuple(model.evaluate(values).log_value for values in parameters)
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("sampled likelihood must reuse the bound prepared data without reporting allocation")
+
+    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.lgamma", unexpected)
+    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    target = model.target()
+    assert tuple(target.log_likelihood(values) for values in parameters) == expected

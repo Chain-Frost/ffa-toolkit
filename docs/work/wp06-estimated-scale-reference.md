@@ -1,5 +1,13 @@
 # Estimated-scale reference enclosures — issue #5
 
+**Historical certificate investigation — superseded by #104 (2 December 2026).**
+The directed reference engine, its versioned settings and certificate ledgers are retired.
+The derivations, original acceptance criteria, sources and test receipts below are retained as
+scientific evidence, not current installed controls or outstanding certificate development.
+Ordinary calculations, genuine moment/support restrictions and independent mathematical
+verification remain required. See the [current library-first policy](library-first-numerics.md)
+and [delivery matrix](../initial-delivery-matrix.md).
+
 **Acceptance update (29 November 2026):** #41 was accepted via [#53](https://github.com/Chain-Frost/ffa-toolkit/pull/53) at `703f0c7e9ca96db54bbbc0efbc2f6cb038bb5746` (bounded internal reference contribution). Earlier candidate narrative and receipts remain historical evidence. Installed controls and broader inverse-output qualification remain #5 work.
 
 This candidate adds a deterministic reference component and an explicit opt-in

@@ -1,5 +1,13 @@
 # Full fixed-scale censored scalar precision
 
+**Historical certificate investigation — superseded by #104 (2 December 2026).**
+The directed reference engine, its versioned settings and certificate ledgers are retired.
+The derivations, original acceptance criteria, sources and test receipts below are retained as
+scientific evidence, not current installed controls or outstanding certificate development.
+Ordinary calculations, genuine moment/support restrictions and independent mathematical
+verification remain required. See the [current library-first policy](library-first-numerics.md)
+and [delivery matrix](../initial-delivery-matrix.md).
+
 Refs #5. Separate candidate on the return-period inverse increment.
 Preserve earlier source heads and coordinator grouped integration.
 See issue #5 predeclaration 7267689360.
