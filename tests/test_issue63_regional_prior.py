@@ -22,7 +22,8 @@ from ffa_methods.lognormal_posterior import (
     bind_exact_lognormal_csv,
 )
 from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
-from ffa_methods.regional_prior import DISJOINT_GAUGES_POLICY, REGIONAL_LOGNORMAL_SCHEMA, RegionalPriorEvidence
+from ffa_methods.regional_prior import DISJOINT_GAUGES_POLICY, RegionalPriorEvidence
+from ffa_methods.report_schema import REGIONAL_LOGNORMAL_SCHEMA
 from ffa_methods.reporting import report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"

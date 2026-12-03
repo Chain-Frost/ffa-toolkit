@@ -31,17 +31,24 @@ consecutive exact positive annual maxima for these fits and completed bootstrap 
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 
-Installed bounded fixed-log-SD lognormal historical/grouped and shared-rating workflows use
-explicit classified source/settings or joint rating scenarios. Historical frequency plots are admitted
-only for the specified single-threshold exposure; shared-rating plots are refused. The existing opt-in
-systematic lognormal fixed-budget audits remain bounded diagnostics under simplification review;
-other models do not inherit those audit claims. Independent synthetic posterior comparisons and
+The FFA3 candidate adds fixed- or estimated-log-SD classified historical/grouped lognormal fits,
+explicit single- and multiple-threshold historical plots, and systematic shared-rating lognormal fits
+with fixed or estimated log-SD. It also adds supplied disjoint regional Gaussian priors for estimated-
+scale systematic lognormal fits and supplied-prior GEV/LP3 fits with fixed location/shape and
+estimated scale. Shared-rating, regional-prior and scale-only plots are not admitted. The bounded
+combined historical/grouped and rating model is internal-only. The separate `ffa screen-low-flow`
+and `ffa adopt-low-flow` commands preserve source evidence and require analyst approval before
+preparing a fixed-log-SD censor-fit source. A practical discharge warning does not select or censor
+observations. See the [low-flow workflow](docs/work/installed-low-flow.md) and
+[delivery matrix](docs/initial-delivery-matrix.md); current combined acceptance is tracked in #1.
+The existing opt-in known-scale exact-record lognormal fixed-budget diagnostic remains bounded;
+other models do not inherit its numerical precision claims. Independent synthetic posterior comparisons and
 bounded selected-H/bootstrap operational evidence are integrated through #70; #83 optimises runtime
 without changing the scientific contracts. See the matrix for admissions and limitations.
 
-Further GP/free-parameter and regional-prior bindings, exposure/rating extensions, practical numerical accuracy,
-censored reports, installed low-flow screening with analyst-approved treatment, operational reliability
-and genuinely matched published-result comparisons remain active requirements. Unspecified no-prior,
+Further GP/free-parameter and family/prior bindings, broader exposure/rating combinations,
+practical numerical accuracy, general censored reports, operational reliability and genuinely
+matched published-result comparisons remain active requirements. Unspecified no-prior,
 zero-threshold and unknown-year historical laws remain unsupported pending explicit disposition.
 Internal components are not all installed workflows. Unsupported workflows fail explicitly. The [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) records current assignments.
 

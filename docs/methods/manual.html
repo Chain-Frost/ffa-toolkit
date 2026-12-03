@@ -32,8 +32,8 @@ remain separate from the independent calculations described here.</p>
 <ol>
 <li>Supply a UTF-8 CSV with the exact header <code>Year,AMS</code> and one finite positive
 maximum per year. Record the annual-period definition and a consistent discharge unit in settings.
-Frequency plots require consecutive years. Missing, censored, historical, zero and rating-error
-observations require separate analysis methods and explicit exposure.</li>
+Systematic frequency plots require consecutive years. Missing, censored, historical, zero and
+rating-error observations require separate analysis methods and explicit exposure.</li>
 <li>Choose the settings schema, estimator and all required method fields. Provide strictly increasing
 non-exceedance probabilities F in (0, 1). For an annual maximum, F=0.99 corresponds to AEP=0.01,
 a 1% chance of exceeding that model quantile in a year under the model assumptions.</li>
@@ -265,7 +265,9 @@ meanings. A pointwise posterior quantile interval describes parameter-induced un
 at one F. Its width is distinct from a predictive interval, a simultaneous band, or Monte Carlo error.
 The exact Year,AMS Bayesian plot displays the separate central estimands and requested
 pointwise posterior quantile limits. Completed parametric-bootstrap plots use distinct sampling
-intervals conditional on successful refits. The classified fixed-log-SD exposure candidate adds explicitly declared common-threshold historical/systematic positions; unsupported censor ranks and multiple thresholds remain unavailable.</li>
+intervals conditional on successful refits. The classified fixed- or estimated-log-SD exposure workflow
+supports explicitly declared single- and multiple-threshold historical/systematic positions; general
+censored ranks remain unavailable. Shared-rating, regional-prior and scale-only plots are refused.</li>
 <li>Retain <code>results.json</code>, <code>results.csv</code>, <code>report.txt</code>,
 <code>frequency-coordinates.csv</code> and both source snapshots. Source and settings hashes
 identify the analysed bytes. Replay with the same package and dependency versions using the

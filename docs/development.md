@@ -17,10 +17,12 @@ No independent software acceptance establishes native qualification.
 - Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
 - Simplify numerical components using maintained statistical libraries, verify practical output-specific
   accuracy and representative end-to-end engineering runtime (#5); see [library-first numerical policy](work/library-first-numerics.md).
-- Admit free GP location/shape (#62), remaining family/parameter combinations and supplied
-  regional priors (#63/#8); extend historical/grouped exposure (#9) and joint rating (#10).
-- Extend historical/censored and other supported reports (#7); install explicit low-flow screening
-  and separate analyst-approved censor treatment (#84).
+- Admit free GP location/shape (#62) and remaining family/parameter, supplied-prior, exposure and
+  rating combinations (#63/#8/#9/#10). The bounded FFA3 candidates for historical exposure/plots,
+  low-flow screening and explicit adoption, estimated systematic rating, regional priors and
+  scale-only families are composed in #152; current combined acceptance remains required.
+- Extend general historical/censored and other supported reports (#7); preserve the explicit
+  analyst approval and source/likelihood conservation requirements (#84).
 - Preserve the five accepted independent synthetic comparators and publication-data lineage;
   obtain genuinely matched published fitting provenance and permitted evidence (#13).
 - Resolve or explicitly disposition no-prior/default, zero-threshold and unknown-year historical

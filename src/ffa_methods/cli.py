@@ -34,9 +34,10 @@ def make_parser() -> argparse.ArgumentParser:
             "Explicit settings for complete positive annual maxima support fixed-H GEV and ordinary L-moment fits, "
             "selected-H GEV and parametric bootstrap. Explicit lognormal and fixed- or bounded-shape GEV/LP3 "
             "Bayesian fits are available, including fixed-location/fixed-shape GEV/LP3 scale-only fits. "
-            "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits and explicit fixed-log-SD "
-            "classified historical/grouped exposure are also supported. "
-            "Explicit disjoint regional Gaussian priors are supported for estimated-scale lognormal fits."
+            "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits are also supported. "
+            "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
+            "or systematic shared rating. Disjoint regional Gaussian priors are supported for estimated-scale "
+            "systematic lognormal fits. Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
     )
     parser.add_argument(

@@ -13,9 +13,11 @@ from scipy.stats import norm
 
 from ffa_methods.cli import main
 from ffa_methods.contracts import ObservationKind
-from ffa_methods.distributions import LogCoordinates, Lognormal
 from ffa_methods.exposure_inputs import parse_exposure_source
+from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.lognormal_posterior import MEAN_COORDINATE
 from ffa_methods.low_flow_workflow import calculate_screening, prepare_approved_source
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 
@@ -110,9 +112,20 @@ def test_approved_source_conserves_real_years_and_likelihood(screened: tuple[byt
     # Retain the independent four-location likelihood witness as a regression
     # of the actual classified binding, including the prepared likelihood ledger.
     exact = (20, 40, 75, 120, 170, 190, 250, 300, 500)
+    model = ClassifiedExposureLognormalPosterior(
+        evidence=evidence.evidence,
+        reference_discharge=100.0,
+        fixed_log_sd=0.0,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE,),
+            means=(0.0,),
+            covariance=((1.0,),),
+            source="synthetic supplied mean prior",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
     for mu in (-1.5, -0.25, 0.0, 1.5):
-        kernel = Lognormal(LogCoordinates(mean=mu, log_sd=0, reference_discharge=100))
-        actual = evidence.evidence.evaluate(kernel)
+        actual = model.evaluate((mu,))
         censor = float(norm.logcdf(log(10 / 100), loc=mu))
         expected = [censor, censor, *(float(norm.logpdf(log(q / 100), loc=mu)) - log(q) for q in exact), 0.0, 0.0]
         assert len(actual.terms) == 13
