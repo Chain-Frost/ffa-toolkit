@@ -274,6 +274,9 @@ class FreeLocationGPKernel(FixedLocationGPKernel):
                     msg = "unresolved standardized GP coordinate"
                     raise PosteriorBindingError(msg)
                 return z
+        return self._enclosed_coordinate_bounds(discharge)
+
+    def _enclosed_coordinate_bounds(self, discharge: float) -> Bounds | float:
         q = Fraction(discharge)
         a, b = self._location_bounds
         if q < a:
