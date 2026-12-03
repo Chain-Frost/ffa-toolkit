@@ -144,7 +144,8 @@ The measured 100,000-particle case fits in a single process.
 
 ## Directed references and regression cost
 
-Use the bundled `bayesian-precision` data and settings, primary/audit schedule 40/40/40 and
+The historical experiment used the now-withdrawn [data and settings](../../tests/fixtures/withdrawn-reference/README.md),
+primary/audit schedule 40/40/40 and
 original six requested precision quantities. For a scaling experiment only, vary dyadic level
 L from 1 to 3, extent 6, maximum cells (12 × 2^L)², maximum terms 40000 × 4^max(0,L−2).
 These resource ceilings fund different predeclared grids. Every scientific tolerance, error

@@ -120,19 +120,26 @@ the versioned deterministic-reference mode.
 
 ## Example and acceptance
 
-The **historical, now refused** [precision settings](examples/bayesian-precision-settings.json)
-and [single left-censored annual maximum](examples/bayesian-precision-ams.csv)
+The **historical, now refused** [precision settings](../tests/fixtures/withdrawn-reference/bayesian-precision-settings.json)
+and [single left-censored annual maximum](../tests/fixtures/withdrawn-reference/bayesian-precision-ams.csv)
 use narrow independent Gaussian priors, a deliberately broad local proposal
 and 40 draws per stream, with synthetic criteria only. The reference flow
 is 2 m3/s. Conditional integration over eta gives the normalizer 1/2,
 location mean -0.0007803205570087061 and expected AEP at the threshold
 0.49968702530850073. See the independently derived
 [centered SD regression](work/wp06-estimated-scale-sd-audit.md).
-These settings now fail explicitly; the example is retained as a regression fixture.
-For an ordinary fit, explicitly replace the entire precision object with `{"mode":"not_assessed"}`. The undefined upper design mean
-is retained as an explicit refusal, never a finite result.
-The synthetic configuration is included in wheel/sdist and exercised by
-the clean installed-wheel smoke.
+These settings fail explicitly and the original bytes are retained only in the repository's
+[withdrawn-reference fixtures](../tests/fixtures/withdrawn-reference/README.md), excluded from
+both wheel and sdist. The source test and installed-wheel smoke use the fixture to verify refusal
+without publishing a report. For an ordinary estimated-scale censored fit use the existing
+supported example, with its original sampling budget:
+
+```console
+ffa fit --ams docs/examples/bayesian-censored-ams.csv --settings docs/examples/bayesian-censored-settings.json --output censored-bayes
+```
+
+Its precision mode is explicitly `not_assessed`; genuine undefined upper design means remain
+undefined, never finite replacements.
 
 The four files under [examples](examples/) are generated mathematical data,
 also included in wheel and sdist. Run both command examples from
