@@ -41,17 +41,36 @@ disposition in its issue. The coordinator retains these rows in #1; the owner mu
 initial-delivery scope exclusion. Pending evidence/owner disposition is **not** an accepted exclusion.
 Unknown laws fail closed; no guessed vendor defaults, prior, atom, offset or dates.
 
-## FFA2 cleanup coordination
+## FFA2 closeout and FFA3 functional integration
 
-FFA2-A owns remaining family arithmetic and bounded-shape priors; FFA2-B owns prepared
-likelihood evaluation (#5). FFA2-C owns validation infrastructure, CI commands and installed
-smoke (#116). FFA2-D owns current/historical documentation and resource/fixture hygiene (#1,
-#5, #7), including narrow fixture-acquisition changes agreed with C. Keep D's packaging change
-stacked on C's settled head and qualify them together. FFA2-E owns structured reporting and
-repeated workflow assembly (#7), with shared-file edits coordinated after the relevant interfaces
-settle. FFA2-F coordinates independent review and integration (#1). Use the live
-[ownership register in #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7350192102)
-for branch/PR status, shared-file reservations and dependencies.
+FFA2-A–E numerical, likelihood, reporting, documentation and validation cleanup is integrated
+through #104 and #147; FFA2-F's integration responsibility continues under FFA3-A. The
+unit-aware discharge advisory and checked GEV numerical failure handling in #151 remain
+part of the accepted baseline. Do not repeat those implementation or benchmark campaigns.
+The superseded #114 bespoke coordinate certification proposal is not a delivery prerequisite.
+
+FFA3 continues existing ownership. The live tracker #1 records exact heads, reviews, branch
+admission and results; the following order defines coordination, not accepted workflow status.
+
+| Assignment | Source PRs and ownership | Integration responsibility |
+| --- | --- | --- |
+| FFA3-B (K) | #89 / #9, #7 | First: classified estimated-scale exposure and bounded historical plots. |
+| FFA3-C (P) | #94 / #84 | Next: advisory screening and explicit analyst-approved censor adoption; preserve #151. |
+| FFA3-D (L) | #85 then #88 / #10 | Prepare in parallel; systematic estimated-scale shared rating, then internal measured-frame exposure/rating. |
+| FFA3-E (J) | #90 then #101 / #63, #8 | Prepare in parallel; supplied regional LN and separate fixed-location/fixed-shape scale-only GEV/LP3. |
+| FFA3-F (I) | #92 then #102 / #62 | Separate GP correction and requalification; #102 internal only. |
+| FFA3-G | #109 / #2 | Lower-priority exact-stream bootstrap optimization; #99 remains stopped, #105 separate research. |
+
+FFA3-A owns the common integration base and the final combined changes to shared dispatch,
+workflow/report contracts, frequency outputs, method registry, delivery matrix, package resource
+manifest, distribution verifier and installed smoke. Each feature owner supplies scoped changes
+and independent affected tests. Coordinate overlapping hunks before moving source refs; use actual
+source PR merges, not copied-and-closed contributions or validation-only workflows. Hold the
+integration PR as draft until its admitted candidate is coherent; keep GP and optional performance
+work from delaying ready functional contributions. Retain exact prior scientific receipts without
+treating historical CI as current-tree acceptance. Use the current Windows CPython 3.11 gate,
+applicable two-seed comparators, clean installed-wheel checks and independent review on the
+composed candidate. Internal-only bindings are not installed features.
 
 ## Shared-file ownership and integration
 
