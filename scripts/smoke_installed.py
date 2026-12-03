@@ -481,6 +481,38 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
                 raise RuntimeError(msg)
 
 
+def _check_numerical_failure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """The adverse GEV evaluation must report the application error, not a raw SciPy warning."""
+    config = json.loads((output / "bayesian-fixed-shape-gev-estimated.json").read_bytes())
+    config["fixed_shape"] = 0.0
+    config["proposal"]["start"] = [1000.0, 0.0]
+    settings = output / "adverse-gev-settings.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    destination = output / "adverse-gev-refused"
+    completed = _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(output / "bayesian-fixed-shape-ams.csv"),
+            "--settings",
+            str(settings),
+            "--output",
+            str(destination),
+        ],
+        cwd=output,
+        env=env,
+        expected_code=2,
+    )
+    if (
+        destination.exists()
+        or "unresolved interior GEV log density" not in completed.stderr
+        or "RuntimeWarning" in completed.stderr
+    ):
+        msg = f"installed GEV numerical refusal was not a clean diagnostic: {completed.stderr}"
+        raise RuntimeError(msg)
+
+
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
     plotted = output / "exposure-frequency"
@@ -795,6 +827,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
         _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_fixed_shape_installed(console, output, env)
+        _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_selected_h_installed(

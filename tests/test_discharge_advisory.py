@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from hashlib import sha256
+from math import isclose
 from pathlib import Path
 from typing import cast
 
@@ -42,7 +43,7 @@ def test_threshold_is_physical_and_strict(unit: str, threshold: float) -> None:
 def test_cubic_feet_threshold_and_unrecognized_units() -> None:
     threshold = default_warning_threshold("cfs")
     assert threshold is not None
-    assert threshold * 0.3048**3 == pytest.approx(0.001)  # pyright: ignore[reportUnknownMemberType]
+    assert isclose(threshold * 0.3048**3, 0.001, rel_tol=1e-15)
     assert default_warning_threshold("mL/day") is None
     result = replace(sample_result(), values=())
     unknown, settings = apply_discharge_advisories(result, {"discharge_unit": "custom"}, ((2000, 0.1),))
@@ -58,7 +59,7 @@ def test_cubic_feet_threshold_and_unrecognized_units() -> None:
 
 @pytest.mark.parametrize("value", [None, True, "0.001", 0, -1, float("inf"), float("nan")])
 def test_threshold_override_refuses_invalid_values(value: object) -> None:
-    with pytest.raises(ValueError, match="positive finite"):
+    with pytest.raises((TypeError, ValueError), match="positive finite"):
         pop_warning_threshold({"low_discharge_warning_threshold": value})
 
 
@@ -90,10 +91,13 @@ def test_aggregated_observation_and_result_warnings_preserve_classifications() -
     )
     warned, _ = apply_discharge_advisories(result, {"discharge_unit": "m3/s"}, exact_annual_discharges(rows))
     observed, calculated = warned.warnings[-2:]
-    assert "2 exact annual observations" in observed and "minimum 0.0001" in observed
+    assert "2 exact annual observations" in observed
+    assert "minimum 0.0001" in observed
     assert "year 2000, year 2001." in observed
-    assert "2 calculated discharge results" in calculated and "minimum 0.0003" in calculated
-    assert "result row 1" in calculated and "result row 2" in calculated
+    assert "2 calculated discharge results" in calculated
+    assert "minimum 0.0003" in calculated
+    assert "result row 1" in calculated
+    assert "result row 2" in calculated
     assert replace(warned, warnings=result.warnings) == result
 
 
@@ -107,9 +111,7 @@ def test_large_advisory_has_one_bounded_summary() -> None:
     assert "and 12 more" in warned.warnings[-1]
 
 
-def test_ordinary_cli_advisories_are_in_console_and_reports(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_ordinary_cli_advisories_are_in_console_and_reports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     fixture = Path(__file__).resolve().parents[1] / "docs/examples/ordinary-settings.json"
     settings = cast(dict[str, object], json.loads(fixture.read_bytes()))
     raw = b"Year,AMS\n2000,0.0002\n2001,0.001\n2002,0.002\n"

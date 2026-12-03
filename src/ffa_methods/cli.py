@@ -77,6 +77,12 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _print_discharge_advisories(warnings: Sequence[str]) -> None:
+    for warning in warnings:
+        if warning.startswith(WARNING_PREFIX):
+            print(f"ffa: {warning}", file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 2 for invalid inputs, 1 for IO/broken resources."""
     parser = make_parser()
@@ -125,9 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except OSError as exc:
             print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
             return 1
-        for warning in result.warnings:
-            if warning.startswith(WARNING_PREFIX):
-                print(f"ffa: {warning}", file=sys.stderr)
+        _print_discharge_advisories(result.warnings)
         if settings.get("bootstrap_status") == "refused":
             print(
                 f"ffa: {settings['bootstrap_refusal_detail']}. Point fit and attempt ledger: {paths[0].parent}",

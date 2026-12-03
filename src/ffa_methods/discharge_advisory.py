@@ -28,7 +28,7 @@ def pop_warning_threshold(settings: dict[str, object]) -> float | None:
     raw = settings.pop(THRESHOLD_SETTING)
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
         msg = f"{THRESHOLD_SETTING} must be a positive finite number in the declared discharge units"
-        raise ValueError(msg)
+        raise TypeError(msg)
     try:
         value = float(raw)
     except OverflowError as exc:
@@ -56,9 +56,7 @@ def exact_annual_discharges(rows: Iterable[AnnualObservation]) -> Iterator[tuple
             yield row.year, row.value
 
 
-def _summary(
-    entries: Iterable[tuple[str, float]], *, threshold: float, unit: str, label: str
-) -> str | None:
+def _summary(entries: Iterable[tuple[str, float]], *, threshold: float, unit: str, label: str) -> str | None:
     affected = [(identity, value) for identity, value in entries if 0 < value < threshold]
     if not affected:
         return None

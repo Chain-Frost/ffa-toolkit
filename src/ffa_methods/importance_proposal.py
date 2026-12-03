@@ -109,7 +109,7 @@ class _Objective:
             prior = self.target.log_prior(point)
             value = -fsum((likelihood, prior))
         except (ArithmeticError, ValueError, TypeError) as exc:
-            msg = "posterior density evaluation failed"
+            msg = f"posterior density evaluation failed: {exc}"
             raise ProposalConstructionError(msg) from exc
         if not all(isfinite(v) for v in (likelihood, prior, value)):
             msg = "nonfinite posterior density; boundary or invalid target is unsupported"

@@ -1,7 +1,8 @@
 # Issue #150 — practical discharge and numerical failure diagnostics
 
-Base: `500a3ca34f33d59c11b76c11dec91c533db8099c` (qualified #147 head, tree
-`039ed5a1317a3ddd8e3cd5be9254a21181f2de4d`).
+Base: `9c3f7c824f3c844f48d6616502df8958a1352e9d` (actual #147 main
+squash; tree `039ed5a1317a3ddd8e3cd5be9254a21181f2de4d` identical to
+the qualified #147 head `500a3ca34f33d59c11b76c11dec91c533db8099c`).
 Separate follow-up; no change to the held parent.
 
 A non-mutating post-fit advisory uses the already admitted exact
@@ -29,3 +30,14 @@ Validation pending: Windows CPython 3.11 normal implementation gate
 and independent review. Existing installed Gumbel smoke now checks
 advisory propagation while retaining the numerical and source checks.
 No additional performance or native qualification campaign requested.
+
+Initial normal gate 47098928782 stopped at Ruff (complexity, exception
+type, assertion style); corrected without changing numerical logic.
+Retain the original exception detail through the proposal and sampler
+density-evaluation wrappers, so the user sees the family-specific
+diagnostic rather than a generic failed-density message. Add one fast
+installed CLI refusal using the packaged estimated-scale GEV example
+with location start 1000, log scale 0 and shape 0; require exit 2, no
+output directory and no raw RuntimeWarning. Existing bounded-shape
+report tests now exercise the override and exact-versus-censored
+classification.
