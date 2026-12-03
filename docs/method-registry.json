@@ -612,7 +612,7 @@
         "Actual Flike 5.0.306.0 MGBT variant, p-value integration/defaults, controlled classifications, source flags, threshold rounding, censor likelihood and corresponding outputs remain unqualified."
       ],
       "scope": "mvp",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial",
       "qualification_status": "not_started"
     },
     {
