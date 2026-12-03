@@ -351,6 +351,7 @@ def test_estimated_scale_actual_sampler_and_normalizer(mixed: bool) -> None:
     assert run.moments.effective_sample_size >= controls.minimum_effective_size
     assert run.moments.largest_weight <= controls.maximum_single_weight
 
+
 @pytest.mark.parametrize("estimated", [False, True])
 def test_microscopic_rating_transform_refused(estimated: bool) -> None:
     # #10: Q = R = 100, mu = 0, SD = 1e-16, b = 5e-17.
@@ -369,6 +370,9 @@ def test_microscopic_rating_transform_refused(estimated: bool) -> None:
         annual = replace(annual, fixed_log_sd=log(1e-16))
         with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
             replace(model, annual_model=annual, scenarios=(scenario,), scenario_ids=("small-offset",))
+        zero = replace(scenario, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+        identity = replace(model, annual_model=annual, scenarios=(zero,), scenario_ids=("zero",))
+        assert near(identity.log_likelihood((0.0,)), annual.log_likelihood((0.0,)), abs_tol=1e-13)
 
 
 def test_small_flow_with_ordinary_scale_retains_measured_density() -> None:
