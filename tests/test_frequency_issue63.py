@@ -187,9 +187,7 @@ def test_issue63_plot_refuses_bad_rows(case: tuple[str, AnalysisResult, dict[str
         )
     duplicate = replace(result, values=(*result.values, result.values[index]))
     with pytest.raises(ValueError, match="incomplete or duplicate"):
-        bayesian_quantile_rows(
-            duplicate, settings=settings, unit="m3/s", numerical_rows=[*canonical, canonical[index]]
-        )
+        bayesian_quantile_rows(duplicate, settings=settings, unit="m3/s", numerical_rows=[*canonical, canonical[index]])
 
 
 @pytest.mark.parametrize("kind", ["regional", "gev", "lp3"])
