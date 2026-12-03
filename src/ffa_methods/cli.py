@@ -112,6 +112,48 @@ def _print_discharge_advisories(warnings: Sequence[str]) -> None:
             print(f"ffa: {warning}", file=sys.stderr)
 
 
+def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    try:
+        raw_ams = args.ams.read_bytes()
+        raw_settings = args.settings.read_bytes()
+        validate_output_path(args.output)
+        result, settings = calculate_from_bytes(raw_ams, raw_settings)
+        source_inputs = (
+            (raw_ams, raw_settings)
+            if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
+            else None
+        )
+        paths = write_report_bundle(
+            result,
+            args.output,
+            settings=settings,
+            source_inputs=source_inputs,
+            frequency_report=args.frequency_report,
+        )
+    except (ValueError, TypeError, OverflowError, FileExistsError) as exc:
+        parser.error(str(exc))
+    except OSError as exc:
+        print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
+        return 1
+    _print_discharge_advisories(result.warnings)
+    if settings.get("bootstrap_status") == "refused":
+        print(
+            f"ffa: {settings['bootstrap_refusal_detail']}. Point fit and attempt ledger: {paths[0].parent}",
+            file=sys.stderr,
+        )
+        return 2
+    mode = {
+        BAYESIAN_SCHEMA: "lognormal Bayesian",
+        SHAPE_SCHEMA: "bounded-shape Bayesian",
+        FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
+        ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
+        EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
+        SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
+    }.get(str(settings["schema_version"]), "deterministic")
+    print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 2 for invalid inputs, 1 for IO/broken resources."""
     parser = make_parser()
@@ -140,44 +182,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command in ("screen-low-flow", "adopt-low-flow"):
         return _run_low_flow(args, parser)
     if args.command == "fit":
-        try:
-            raw_ams = args.ams.read_bytes()
-            raw_settings = args.settings.read_bytes()
-            validate_output_path(args.output)
-            result, settings = calculate_from_bytes(raw_ams, raw_settings)
-            source_inputs = (
-                (raw_ams, raw_settings)
-                if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
-                else None
-            )
-            paths = write_report_bundle(
-                result,
-                args.output,
-                settings=settings,
-                source_inputs=source_inputs,
-                frequency_report=args.frequency_report,
-            )
-        except (ValueError, TypeError, OverflowError, FileExistsError) as exc:
-            parser.error(str(exc))
-        except OSError as exc:
-            print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
-            return 1
-        _print_discharge_advisories(result.warnings)
-        if settings.get("bootstrap_status") == "refused":
-            print(
-                f"ffa: {settings['bootstrap_refusal_detail']}. Point fit and attempt ledger: {paths[0].parent}",
-                file=sys.stderr,
-            )
-            return 2
-        mode = {
-            BAYESIAN_SCHEMA: "lognormal Bayesian",
-            SHAPE_SCHEMA: "bounded-shape Bayesian",
-            FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
-            ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
-            EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
-            SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
-        }.get(str(settings["schema_version"]), "deterministic")
-        print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
-        return 0
+        return _run_fit(args, parser)
     parser.error("no command selected; use --help")
     return 2  # Unreachable: parser.error raises SystemExit.
