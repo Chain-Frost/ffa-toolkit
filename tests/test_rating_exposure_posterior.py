@@ -436,8 +436,26 @@ def _refuse_combined(tmp_path: Path, raw: bytes, config: bytes) -> None:
     [
         ("measurement_law", "independent"),
         ("threshold_frame", "true_discharge"),
-        ("scenarios", [{"identifier": "only", "weight": 0.5, "offsets": []}]),
-        ("scenarios", [{"identifier": "only", "weight": 0.0, "offsets": []}]),
+        (
+            "scenarios",
+            [
+                {
+                    "identifier": "only",
+                    "weight": 0.5,
+                    "offsets": [{"epoch": "A", "log_error": 0.0}, {"epoch": "B", "log_error": 0.0}],
+                }
+            ],
+        ),
+        (
+            "scenarios",
+            [
+                {
+                    "identifier": "only",
+                    "weight": 0.0,
+                    "offsets": [{"epoch": "A", "log_error": 0.0}, {"epoch": "B", "log_error": 0.0}],
+                }
+            ],
+        ),
         ("scenarios", [{"identifier": "only", "weight": 1.0, "offsets": [{"epoch": "A", "log_error": 0.0}]}]),
     ],
 )
