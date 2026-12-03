@@ -5,6 +5,21 @@ and [#5]. The #104 repair retires the directed reference engine and `fixed_budge
 ordinary workflows and the known-scale exact-record conjugate `fixed_budget` diagnostic remain.
 Historical certificate investigations are evidence, not current implementation requirements.
 
+The FFA2 cleanup in [#147](https://github.com/Chain-Frost/ffa-toolkit/pull/147) preserves these
+admitted workflows and estimands. Ordinary family coordinates and bounded-shape prior geometry
+use practical float64 evaluation with explicit conditioning refusals; demonstrated endpoint
+corrections are retained. Fixed classified likelihood evidence is prepared once for repeated
+evaluation, with identical contributions available for reporting. Canonical report assembly
+preserves the numerical rows and source identities. See the scoped
+[numerical](work/ffa2-a-family-coordinates.md),
+[prior](work/ffa2-a-bounded-shape-prior.md),
+[likelihood](work/issue5-prepared-likelihood.md) and
+[reporting](work/issue7-structured-report-flow.md) evidence. The withdrawn reference settings
+are test-only refusal fixtures, not distributed examples. The
+[CI policy record](work/ci-runtime-budget.md) documents restored scientific collection,
+routine/full seed policy and installed-wheel smoke checks. No new family, exposure, prior,
+rating or plotting combination is admitted by this cleanup.
+
 Use [#1] for live integration and acceptance status, including the historical #70/#83 receipts and
 #104 qualification. This matrix describes the workflow scope of the tree containing it; a held
 candidate is not an accepted main-branch release. Separate native qualification remains pending.

@@ -250,3 +250,29 @@ the refusal assertion; D must stack on settled C smoke changes, remove the retir
 from the installed example copy list and copy the external regression fixtures into the
 outside-checkout working directory. Require combined C/D Windows CPython 3.11 build,
 distribution verification and installed smoke before integration. No unauthorized main merge.
+
+### Combined C/D acceptance receipt (3 December 2026)
+
+The earlier standalone C run 47002952332 passed 1,359 tests, static checks and distribution
+verification, but failed installed smoke because it incorrectly expected source snapshots in
+a plain fixed-H GEV report. The smoke correction keeps numerical JSON/CSV/text equality and
+checks plotted snapshots directly against the original source and settings bytes. No
+production report contract or scientific criterion changed.
+
+The composed C/D child `94d1bbec029e1b2f3b3750052e78d9b119128fcb`, tree
+`1ed33c2886dbf804a3e59d4db202c4d1a2259ab7`, passed
+[Windows quality 47007089316](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/47007089316/job/143915015331):
+1,362 tests, zero deferrals, one existing SciPy warning, 147.42 s pytest, 134.82 s installed
+smoke including environment setup/cleanup, and approximately 5m50s overall. Lint, format,
+strict typing, wheel/sdist build, distribution checks, and exact-head review passed.
+The three additional collected tests exercise retired-fixture distribution exclusions; the
+five deleted tests exercised the retired empty selector, not scientific cases.
+The baseline accepted main 46913207205 recorded 1,364 tests, 225.82 s pytest,
+188.64 s installed smoke and approximately 8m12s overall. These are observed separate
+hosted runs, not a controlled paired runtime comparison.
+
+Actual squash merges #143 into #149 at `e1aa9af2dd698761f3e5d95af3dedcebf180e7a4`
+and #149 into #145 at `65ee2246e773d7b3c9d3cc019a4d01eef7f70470` preserve the
+qualified C/D tree exactly. #145 was then actually merged into held #147 at
+`679e8560049f82e1283d549db1a5e4843f1d5365`. Final integrated quality and acceptance are recorded in tracker #1.
+Original #116 restoration is closed completed; broader #5/#7/#13/#1 scope remains open.
