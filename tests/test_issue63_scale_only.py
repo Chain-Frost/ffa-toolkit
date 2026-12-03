@@ -2,7 +2,7 @@
 
 import json
 from hashlib import sha256
-from math import isclose, log
+from math import inf, isclose, isfinite, log
 from pathlib import Path
 from typing import cast
 
@@ -11,6 +11,8 @@ import pytest
 from ffa_methods.bayesian_workflow import _fixed_shape_model  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_methods.family_posterior import ClassifiedFixedLocationPosterior
+from ffa_methods.lognormal_posterior import PosteriorBindingError
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 EXACT = (EXAMPLES / "bayesian-fixed-shape-ams.csv").read_bytes()
@@ -67,6 +69,34 @@ def test_scale_only_posterior(
     assert isclose(quantile.value, predictive, abs_tol=0.25 if family == "gev" else 0.65, rel_tol=0)
     assert result.undefined_quantile_means_at == ((0.9,) if family == "lp3" else ())
     assert result.precision_audit is None
+
+
+@pytest.mark.parametrize(
+    ("family", "shape", "outside", "expected_cdf"),
+    [
+        ("gev", 0.2, 2.0, 0.0),
+        ("gev", -0.2, 4.0, 1.0),
+        ("lp3", 1.0, 2.0, 0.0),
+        ("lp3", -1.0, 5.0, 1.0),
+    ],
+)
+def test_scale_only_kernel_support_and_named_coordinate(
+    family: str, shape: float, outside: float, expected_cdf: float
+) -> None:
+    config = _config(family)
+    config["fixed_shape"] = shape
+    model = _fixed_shape_model(EXACT, config)
+    assert isinstance(model, ClassifiedFixedLocationPosterior)
+    assert len(model.coordinates) == 1
+    kernel = model.kernel((log(0.1),))
+    assert isfinite(kernel.logpdf(3.2))
+    assert kernel.logpdf(outside) == -inf
+    assert kernel.cdf(outside) == expected_cdf
+    assert kernel.sf(outside) == 1.0 - expected_cdf
+    assert model.raw_mean_undefined_reason(0.2) is None
+    assert (model.raw_mean_undefined_reason(0.9) is not None) == (family == "lp3")
+    with pytest.raises(PosteriorBindingError, match="one finite log-scale"):
+        model.kernel((0.0, 0.0))
 
 
 @pytest.mark.parametrize("family", ["gev", "lp3"])

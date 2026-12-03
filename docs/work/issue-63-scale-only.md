@@ -68,3 +68,17 @@ with the likelihood data-coordinate Jacobian and translated prior.
 Further shape-estimated reduced-coordinate combinations (H, LH, SH) require
 their own explicit proper bounded shape laws and independent support,
 propriety and moment qualification. They are not admitted by this schema.
+
+## FFA3-E reconciliation
+
+Domain changes prepared against `1d09ee1c74463064c0333fd5f21ebaa5035ee290` after #104, #147 and #151.
+The reviewed fixed-location subclass retains its one named free log-scale,
+using the current family validation, prepared likelihood, moving-support
+kernel and shared Gaussian geometry. The eight frozen reference cases,
+example bytes and predeclared numerical tolerances are unchanged. Additional
+cheap support checks cover both signs of GEV shape and LP3 skew, structural
+exterior zero density, the one-coordinate contract and divergent-moment
+classification. Shared workflow/report/packaging and Windows CPython 3.11
+qualification remain to be completed on the coordinated tree. The historical
+scientific acceptance remains bounded; the full historical Windows smoke
+was stopped, not passed. No native equivalence or new family admission.
