@@ -597,7 +597,11 @@ else:
             expected_code=0,
             label=f"direct installed {location}-location estimated-shape GP report comparison",
         )
-        _check_bayesian_replay(args, destination, output, env)
+        replay = output / f"{stem}-replay"
+        _invoke([*args, str(replay)], cwd=output, env=env, expected_code=0)
+        if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
+            msg = "estimated-shape GP installed seeded replay differs"
+            raise RuntimeError(msg)
         refused = output / f"{stem}-plot"
         refusal = _invoke([*args, str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
         if refused.exists() or "frequency report is not admitted for estimated-shape GP" not in refusal.stderr:
