@@ -4,6 +4,7 @@ import json
 
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
+GP_SHAPE_SCHEMA = "ffa-gp-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
 FIXED_SHAPE_SCHEMA = "ffa-fixed-shape-bayesian/1"
 REGIONAL_LOGNORMAL_SCHEMA = "ffa-regional-lognormal-bayesian/1"
@@ -13,6 +14,7 @@ SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
 BAYESIAN_SCHEMAS = (
     BAYESIAN_SCHEMA,
     SHAPE_SCHEMA,
+    GP_SHAPE_SCHEMA,
     ADDITIONAL_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
