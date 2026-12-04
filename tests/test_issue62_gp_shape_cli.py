@@ -198,6 +198,12 @@ def test_estimated_shape_gp_binding_and_replay(free: bool, tmp_path: Path) -> No
         {"precision": {"mode": "fixed_budget"}},
         {"proposal": {"law": "scaled_prior_innovations", "gamma": 0.7}},
         {"source_format": "historical_grouped_csv"},
+        {"estimator": "gev_bayesian"},
+        {"estimator": "lp3_bayesian"},
+        {"estimator": "gp_free_location_annual_maxima_bayesian"},
+        {"fixed_log_sd": 0.2},
+        {"fixed_location": True},
+        {"fixed_location": -1.0},
     ],
 )
 def test_gp_shape_rejects_unadmitted_fields(free: bool, override: dict[str, object]) -> None:
@@ -205,6 +211,29 @@ def test_gp_shape_rejects_unadmitted_fields(free: bool, override: dict[str, obje
     config = cast(dict[str, object], json.loads(settings))
     config.update(override)
     with pytest.raises((ValueError, TypeError)):
+        calculate_from_bytes(raw, json.dumps(config).encode())
+
+
+@pytest.mark.parametrize("free", [False, True])
+def test_gp_shape_requires_its_explicit_schema_and_location(free: bool) -> None:
+    raw, settings = _example(free)
+    config = cast(dict[str, object], json.loads(settings))
+    del config["fixed_location"]
+    with pytest.raises(ValueError, match="missing=.*fixed_location"):
+        calculate_from_bytes(raw, json.dumps(config).encode())
+
+    config["schema_version"] = "ffa-bounded-shape-bayesian/1"
+    with pytest.raises(ValueError, match="expected gev_bayesian or lp3_bayesian"):
+        calculate_from_bytes(raw, json.dumps(config).encode())
+
+
+@pytest.mark.parametrize("free", [False, True])
+def test_gp_shape_rejects_raw_predictive_moment_requests(free: bool) -> None:
+    raw, settings = _example(free)
+    config = cast(dict[str, object], json.loads(settings))
+    outputs = cast(dict[str, object], config["outputs"])
+    outputs["predictive_raw_moment_orders"] = [1, 2]
+    with pytest.raises(ValueError, match="unknown=.*predictive_raw_moment_orders"):
         calculate_from_bytes(raw, json.dumps(config).encode())
 
 
