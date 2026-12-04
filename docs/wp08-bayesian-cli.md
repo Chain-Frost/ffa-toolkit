@@ -296,8 +296,62 @@ quantiles exist. GEV log10 moments are not admitted without population positivit
 design quantile; signed raw quantiles are retained. Finite output representability and inherited
 support guards still apply. See the [one-dimensional references](wp06-fixed-family-posterior.md)
 and [two-dimensional references and moment proof](wp06-estimated-scale.md).
-Further prior/exposure combinations, free GP location/shape (#8), quantity-specific precision (#5)
-and historical/rating inference (#9/#10) remain separate.
+Further prior/exposure combinations, quantity-specific precision (#5) and historical/rating inference
+(#9/#10) remain separate.
+
+## Bounded estimated-shape GP annual maxima (issue #62)
+
+The separate `ffa-gp-bounded-shape-bayesian/1` schema exposes the existing independently specified
+fixed-location and free-location bounded-shape GP posterior models. It is a law for one annual
+maximum, not a POT law or event-rate annualization. These supplied priors are illustrative, not native defaults.
+
+- Use `gp_fixed_location_estimated_shape_annual_maxima_bayesian` with a finite nonnegative
+  `fixed_location` in the declared discharge units, or
+  `gp_free_location_estimated_shape_annual_maxima_bayesian` with explicit JSON null for `fixed_location`.
+  In both cases `reference_discharge` must be null; no `fixed_shape` or `fixed_log_sd` key is admitted.
+- The fixed-location model estimates `gp.log_scale` and physical `gp.shape_xi`; the free-location
+  model additionally estimates `gp.log_location`, the natural logarithm of positive location.
+  The physical EVT convention is xi = -ARR kappa.
+- Supply `gaussian_scaled_logit` prior law, nonempty provenance, ordered latent coordinates, means,
+  the complete lower triangular factor (positive diagonal and explicit upper zeros) and finite open
+  `shape_bounds` with -1 strictly below the lower bound. Fixed-location latent coordinates are
+  `gp.log_scale`, `gp.logit_shape_fraction`; prepend `gp.log_location` for free location.
+  Correlations are in latent coordinates, not physical shape. Existing conditioning, Jacobian,
+  support and representability checks apply.
+- Specify `scaled_prior_innovations` proposal with admitted finite gamma (2 gamma squared > 1),
+  explicit sampling controls, ordered requested probabilities/discharges, central interval mass,
+  and `precision: {"mode": "not_assessed"}`. The existing seed and density/weight rules are unchanged.
+- Both exact Year,AMS and classified systematic CSV support tied observations. Classified records
+  retain exact, left/right/interval-censored, missing and excluded distinctions. Fixed-location exact
+  observations and finite upper censor bounds must lie strictly above the location.
+  At a queried positive discharge at or below the fixed location, F=0, AEP=1 and period/limits=1 year.
+  Unresolved mathematically positive expected tails fail explicitly.
+
+Two original synthetic example pairs demonstrate the respective bindings:
+
+```console
+ffa fit --ams docs/examples/bayesian-gp-fixed-location-estimated-shape-ams.csv --settings docs/examples/bayesian-gp-fixed-location-estimated-shape-settings.json --output gp-fixed-shape-estimate
+ffa fit --ams docs/examples/bayesian-gp-free-location-estimated-shape-ams.csv --settings docs/examples/bayesian-gp-free-location-estimated-shape-settings.json --output gp-free-shape-estimate
+```
+
+The first uses exact annual maxima and fixed location; the second uses all admitted censor types and
+explicit missing/excluded records. Both report the posterior mean of physical xi (not an inverse-logit
+of the mean latent shape), the distinct expected-parameter, posterior mean/median and predictive
+quantiles, central weighted empirical quantile limits, log10 design moments, probabilities and return
+periods. The finite fixed-probability design moments are not raw predictive discharge moments.
+A raw predictive moment of order h>0 exists precisely when h times the upper shape bound is at most
+one. The examples deliberately distinguish divergence of the predictive variance alone from divergence
+of both the predictive mean and variance; neither implies divergent interior design quantiles.
+No finite surrogate for divergent quantities is supplied. Numerical integration precision is not
+assessed; global weight diagnostics are not precision evidence.
+
+Numerical JSON, CSV and text plus exact source/settings snapshots and SHA-256 support replay.
+The existing low-discharge advisories apply without changing observations or results. Estimated-shape
+GP frequency plots, historical/grouped exposure, rating errors, zero mixtures, inferred/default priors,
+POT, and new precision machinery are not admitted. The existing fixed-shape GP report paths are unchanged.
+See [GP model derivations and independent references](work/issue-62-gp-free-parameters.md) and
+[issue #62](https://github.com/Chain-Frost/ffa-toolkit/issues/62) for separate scientific/installed acceptance.
+Native Flike qualification remains unestablished.
 
 ## Classified historical and grouped exposure
 
