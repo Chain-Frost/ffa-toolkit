@@ -100,6 +100,8 @@ def test_issue63_frequency_report_identity(tmp_path: Path, kind: str) -> None:
     assert escape((plain / "report.txt").read_text(encoding="utf-8")) in html
     assert "All plotted numerical precision states are unassessed" in svg
     assert "not predictive intervals" in html
+    assert "<td>Pointwise posterior quantile limit</td>" in html
+    assert f"<td>{POSTERIOR_LIMIT.value}</td>" not in html
     label = {
         "regional": "supplied regional prior, estimated log SD",
         "gev": "fixed location=3.0, fixed EVT xi=-0.2, estimated log-scale",
@@ -232,7 +234,8 @@ def test_scale_only_plot_refuses_missing_year(tmp_path: Path) -> None:
 def test_scale_only_plot_retains_signed_quantiles(tmp_path: Path) -> None:
     ams, example = _example("gev")
     config = cast(dict[str, object], json.loads(example.read_bytes()))
-    cast(dict[str, object], config["outputs"])["non_exceedance_probabilities"] = [1e-8, 0.9]
+    # Exercise a negative quantile at a probability the predictive inversion can resolve.
+    cast(dict[str, object], config["outputs"])["non_exceedance_probabilities"] = [1e-4, 0.9]
     settings = tmp_path / "settings.json"
     settings.write_text(json.dumps(config), encoding="utf-8")
     plotted = tmp_path / "signed"
