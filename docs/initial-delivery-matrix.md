@@ -41,12 +41,16 @@ equivalent**. See the [compatibility contract](compatibility-contract.md) and
 
 The CLI supports fixed-H GEV (H=0–4) and ordinary L-moment Gumbel, LN2, LP3 and GP
 (explicit fixed/free location) fits. Inputs are complete, exact, strictly positive annual maxima
-with explicit family-specific settings. Run the generated installed examples from a repository copy:
+with explicit family-specific settings. Export the installed synthetic examples from any writable
+directory outside the checkout (templates require analyst input):
 
 ```console
-ffa fit --ams docs/examples/fixed-gev-ams.csv --settings docs/examples/fixed-gev-settings.json --output example-gev-result
+ffa examples
+ffa examples --output examples
+cd examples
+ffa fit --ams fixed-gev-ams.csv --settings fixed-gev-settings.json --output example-gev-result
 ffa explain lh-moments-gev --format markdown
-ffa fit --ams docs/examples/ordinary-ams.csv --settings docs/examples/ordinary-settings.json --output example-ordinary-result
+ffa fit --ams ordinary-ams.csv --settings ordinary-settings.json --output example-ordinary-result
 ffa explain l-moments --format markdown
 ```
 
@@ -60,7 +64,10 @@ is invoked by this command. The output directory must not exist. See
 with explicit positive references for LN/LP3 and explicit GP location choice. Ordinary reports
 include original source/settings byte snapshots checked against their SHA-256 provenance. GEV reports
 preserve exact endpoint/outside diagnostics and warnings. Signed mathematical quantiles remain signed.
-The example commands request point fits. The selected-H schema and optional bootstrap are described in [the GEV method guide](methods/lh-moments-gev.md).
+The example commands request point fits. The installed manual (`ffa manual`) provides
+complete ordinary and explicit Bayesian lognormal getting-started walkthroughs, including source
+and settings decisions, probability meaning, static frequency reports and replay. The export
+preserves the original packaged example bytes and requires a new directory. The selected-H schema and optional bootstrap are described in [the GEV method guide](methods/lh-moments-gev.md).
 
 ## Workflow matrix
 

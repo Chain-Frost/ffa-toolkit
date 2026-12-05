@@ -20,7 +20,7 @@ from ffa_methods.bayesian_workflow import (
 from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
 from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
-from ffa_methods.guidance import explain, method_manual, references
+from ffa_methods.guidance import explain, method_manual, read_examples, references
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
@@ -56,6 +56,12 @@ def make_parser() -> argparse.ArgumentParser:
     explain_parser.add_argument("method_id", nargs="?", help="registered method ID; omit to list all entries")
     explain_parser.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
     commands.add_parser("manual", allow_abbrev=False, help="Write the offline HTML method manual to standard output")
+    examples_parser = commands.add_parser(
+        "examples", allow_abbrev=False, help="List or export the bundled synthetic examples and templates"
+    )
+    examples_parser.add_argument(
+        "--output", type=Path, metavar="NEW_DIRECTORY", help="Copy exact example bytes into a new directory"
+    )
     references_parser = commands.add_parser(
         "references",
         allow_abbrev=False,
@@ -93,6 +99,30 @@ def make_parser() -> argparse.ArgumentParser:
     adopt_parser.add_argument("--decision", required=True, type=Path)
     adopt_parser.add_argument("--output", required=True, type=Path)
     return parser
+
+
+def _run_examples(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    try:
+        examples = read_examples()
+        if args.output is None:
+            print("Bundled synthetic example files (not engineering defaults):")
+            for name in examples:
+                suffix = " (template; analyst input required)" if name.endswith("-template.json") else ""
+                print(f"  {name}{suffix}")
+            print("Export with: ffa examples --output NEW_DIRECTORY")
+        else:
+            target = validate_output_path(args.output)
+            target.mkdir()
+            for name, content in examples.items():
+                with (target / name).open("xb") as stream:
+                    stream.write(content)
+            print(f"Exported {len(examples)} example files to {target}. Templates require analyst input.")
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
+    except OSError as exc:
+        print(f"ffa: example I/O failure: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _run_low_flow(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -168,6 +198,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 2 for invalid inputs, 1 for IO/broken resources."""
     parser = make_parser()
     args = parser.parse_args(argv)
+    if args.command == "examples":
+        return _run_examples(args, parser)
     if args.command == "manual":
         try:
             sys.stdout.buffer.write(method_manual().encode("utf-8"))

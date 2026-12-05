@@ -6,22 +6,76 @@ This module is internal to the CLI and reporting workflow.
 
 import json
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import cast
 
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 
+# Explicitly distributed synthetic inputs and analyst-input templates.
+_EXAMPLE_NAMES = (
+    "bayesian-additional-ams.csv",
+    "bayesian-censored-ams.csv",
+    "bayesian-censored-settings.json",
+    "bayesian-estimated-settings.json",
+    "bayesian-fixed-ams.csv",
+    "bayesian-fixed-settings.json",
+    "bayesian-fixed-shape-ams.csv",
+    "bayesian-fixed-shape-gev-estimated.json",
+    "bayesian-fixed-shape-gev-fixed.json",
+    "bayesian-fixed-shape-lp3-estimated.json",
+    "bayesian-fixed-shape-lp3-fixed.json",
+    "bayesian-gev-plot.json",
+    "bayesian-gp-fixed-location-estimated-shape-ams.csv",
+    "bayesian-gp-fixed-location-estimated-shape-settings.json",
+    "bayesian-gp-free-location-estimated-shape-ams.csv",
+    "bayesian-gp-free-location-estimated-shape-settings.json",
+    "bayesian-gp-free-location-settings.json",
+    "bayesian-gp-settings.json",
+    "bayesian-gumbel-settings.json",
+    "bayesian-lp3-plot.json",
+    "bayesian-regional-settings.json",
+    "bayesian-scale-only-gev.json",
+    "bayesian-scale-only-lp3.json",
+    "bayesian-shape-ams.csv",
+    "bayesian-shape-settings.json",
+    "bayesian-shared-rating-ams.csv",
+    "bayesian-shared-rating-settings.json",
+    "classified-exposure-estimated-settings.json",
+    "classified-exposure-settings.json",
+    "classified-exposure.json",
+    "classified-multiple-thresholds-settings.json",
+    "classified-multiple-thresholds.json",
+    "fixed-gev-ams.csv",
+    "fixed-gev-settings.json",
+    "low-flow-decision-template.json",
+    "low-flow-fit-settings-template.json",
+    "low-flow-screen-settings.json",
+    "low-flow-source.json",
+    "ordinary-ams.csv",
+    "ordinary-settings.json",
+)
 
-def _read_resource(resource_name: str) -> str:
+
+def _resource_path(resource_name: str) -> Traversable | Path:
     """Use bundled wheel data, or the authoritative docs in an editable source checkout."""
     resource = files("ffa_methods").joinpath("resources", resource_name)
     if resource.is_file():
-        return resource.read_text(encoding="utf-8")
+        return resource
     source_root = Path(__file__).resolve().parents[2]
     if (source_root / "pyproject.toml").is_file() and (source_root / "src/ffa_methods/guidance.py").is_file():
-        return (source_root / "docs" / resource_name).read_text(encoding="utf-8")
+        return source_root / "docs" / resource_name
     msg = f"required packaged reference resource is absent: {resource_name}"
     raise FileNotFoundError(msg)
+
+
+def _read_resource(resource_name: str) -> str:
+    return _resource_path(resource_name).read_text(encoding="utf-8")
+
+
+def read_examples() -> dict[str, bytes]:
+    """Read every supported example before listing or exporting; preserve the original bytes."""
+    return {name: _resource_path(f"examples/{name}").read_bytes() for name in _EXAMPLE_NAMES}
 
 
 def _read_catalogue() -> tuple[dict[str, object], list[dict[str, object]]]:
