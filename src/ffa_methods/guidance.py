@@ -5,6 +5,7 @@ This module is internal to the CLI and reporting workflow.
 """
 
 import json
+import re
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
@@ -31,6 +32,13 @@ def _read_resource(resource_name: str) -> str:
 def read_examples() -> dict[str, bytes]:
     """Read every supported example before listing or exporting; preserve the original bytes."""
     names = _read_resource("example-inventory.txt").splitlines()
+    if (
+        not names
+        or names != sorted(set(names))
+        or any(re.fullmatch(r"[a-z0-9-]+\.(?:csv|json)", name) is None for name in names)
+    ):
+        msg = "example inventory must contain sorted, unique, flat CSV/JSON filenames"
+        raise ValueError(msg)
     return {name: _resource_path(f"examples/{name}").read_bytes() for name in names}
 
 

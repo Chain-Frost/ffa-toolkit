@@ -2,7 +2,7 @@
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from hatchling.builders.config import BuilderConfig
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
@@ -34,4 +34,5 @@ class ExampleBuildHook(BuildHookInterface[BuilderConfig]):
     """Apply the same explicit selection to wheel, editable wheel and sdist."""
 
     def initialize(self, version: str, build_data: dict[str, Any]) -> None:  # noqa: ARG002
-        build_data["force_include"].update(example_mapping(Path(self.root), self.target_name))
+        force_include = cast(dict[str, str], build_data["force_include"])
+        force_include.update(example_mapping(Path(self.root), self.target_name))

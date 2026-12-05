@@ -109,6 +109,23 @@ def test_examples_ignore_unapproved_resource(tmp_path: Path) -> None:
         assert guidance.read_examples() == {"approved.csv": b"Year,AMS\n"}
 
 
+def test_examples_invalid_inventory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    package = tmp_path / "site" / "ffa_methods"
+    resources = package / "resources"
+    resources.mkdir(parents=True)
+    (resources / "example-inventory.txt").write_text("../outside.csv\n", encoding="utf-8")
+    destination = tmp_path / "export"
+    with (
+        patch.object(guidance, "files", return_value=package),
+        patch.object(guidance, "__file__", str(package / "guidance.py")),
+        pytest.raises(SystemExit) as error,
+    ):
+        main(["examples", "--output", str(destination)])
+    assert error.value.code == 2
+    assert "example inventory" in capsys.readouterr().err
+    assert not destination.exists()
+
+
 def test_examples_write_failure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     destination = tmp_path / "export"
     with (

@@ -80,6 +80,34 @@ def _check_example_members(names: list[str], prefix: str, expected: list[str]) -
         raise ValueError(msg)
 
 
+def _verify_sdist(source_dist: Path, resources: tuple[tuple[str, str], ...], examples: list[str]) -> None:
+    """Check source-archive membership and compare the bundled guidance bytes."""
+    with tarfile.open(source_dist, mode="r:gz") as archive:
+        names = archive.getnames()
+        check_member_names(names)
+        root = source_dist.name.removesuffix(".tar.gz")
+        payloads = [member.name for member in archive.getmembers() if not member.isdir()]
+        _check_example_members(payloads, f"{root}/docs/examples/", examples)
+        _check_example_members(payloads, f"{root}/src/ffa_methods/resources/examples/", [])
+        for source, _ in resources:
+            name = f"{root}/{source}"
+            if name not in names:
+                msg = f"sdist missing required guidance: {source}"
+                raise ValueError(msg)
+            member = archive.getmember(name)
+            stream = archive.extractfile(member) if member.isfile() else None
+            if stream is None:
+                msg = f"sdist guidance is not a regular file: {source}"
+                raise ValueError(msg)
+            with stream:
+                if stream.read() != (REPO_ROOT / source).read_bytes():
+                    msg = f"sdist guidance differs from maintained source: {source}"
+                    raise ValueError(msg)
+        if f"{root}/src/ffa_methods/py.typed" not in names:
+            msg = "sdist missing typed package marker"
+            raise ValueError(msg)
+
+
 def verify_distribution(dist_dir: Path) -> tuple[Path, Path]:
     """Inspect both archives read-only and check documentation is byte-for-byte current."""
     if not dist_dir.is_dir():
@@ -110,30 +138,7 @@ def verify_distribution(dist_dir: Path) -> tuple[Path, Path]:
                 msg = f"packaged guidance differs from maintained source: {source}"
                 raise ValueError(msg)
 
-    with tarfile.open(source_dist, mode="r:gz") as archive:
-        names = archive.getnames()
-        check_member_names(names)
-        root = source_dist.name.removesuffix(".tar.gz")
-        payloads = [member.name for member in archive.getmembers() if not member.isdir()]
-        _check_example_members(payloads, f"{root}/docs/examples/", examples)
-        _check_example_members(payloads, f"{root}/src/ffa_methods/resources/examples/", [])
-        for source, _ in resources:
-            name = f"{root}/{source}"
-            if name not in names:
-                msg = f"sdist missing required guidance: {source}"
-                raise ValueError(msg)
-            member = archive.getmember(name)
-            stream = archive.extractfile(member) if member.isfile() else None
-            if stream is None:
-                msg = f"sdist guidance is not a regular file: {source}"
-                raise ValueError(msg)
-            with stream:
-                if stream.read() != (REPO_ROOT / source).read_bytes():
-                    msg = f"sdist guidance differs from maintained source: {source}"
-                    raise ValueError(msg)
-        if f"{root}/src/ffa_methods/py.typed" not in names:
-            msg = "sdist missing typed package marker"
-            raise ValueError(msg)
+    _verify_sdist(source_dist, resources, examples)
 
     print(f"Verified {len(examples)} approved example files in wheel and sdist")
 
