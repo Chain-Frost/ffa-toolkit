@@ -1257,12 +1257,18 @@ def _check_exported_examples(console: Path, output: Path, env: dict[str, str], w
             for name in archive.namelist()
             if name.startswith(prefix) and not name.endswith("/")
         }
-    listed = {line.strip().split()[0] for line in listing.stdout.splitlines() if line.startswith("  ")}
+    listing_lines = listing.stdout.splitlines()
+    listed = {line.strip().split()[0] for line in listing_lines if line.startswith("  ")}
     _invoke(args, cwd=output, env=env, expected_code=2)
     exported = {path.name: path.read_bytes() for path in destination.iterdir()}
     if not expected or listed != set(expected) or exported != expected:
         msg = "installed example listing/export differs from bundled wheel resources"
         raise RuntimeError(msg)
+    for name in expected:
+        if name.endswith("-template.json") and f"  {name} (template; analyst input required)" not in listing_lines:
+            msg = f"installed example listing lacks analyst-input template label: {name}"
+            raise RuntimeError(msg)
+    print(f"Installed listing and export match all {len(expected)} approved example files", flush=True)
     return destination
 
 

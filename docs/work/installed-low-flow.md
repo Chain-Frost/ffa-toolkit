@@ -78,24 +78,16 @@ from screening probabilities.
 
 ## Complete synthetic example
 
-Copy the four example resources from the repository docs/examples directory
-or from an installed wheel, using:
+From a working directory where `examples` does not already exist, export
+the approved synthetic examples and enter the new directory:
 
-```python
-from importlib.resources import files
-from pathlib import Path
-
-root = files("ffa_methods").joinpath("resources", "examples")
-for name in (
-    "low-flow-source.json",
-    "low-flow-screen-settings.json",
-    "low-flow-decision-template.json",
-    "low-flow-fit-settings-template.json",
-):
-    Path(name).write_bytes(root.joinpath(name).read_bytes())
+```console
+ffa examples --output examples
+cd examples
 ```
 
-Run the screen in a directory with no existing output folders:
+Run the screen and all remaining commands in this directory, with no
+existing output folders:
 
 ```console
 ffa screen-low-flow --ams low-flow-source.json --settings low-flow-screen-settings.json --output screened
