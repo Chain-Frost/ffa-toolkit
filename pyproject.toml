@@ -47,12 +47,16 @@ dev = [
     "ruff==0.16.6",
 ]
 
+[tool.hatch.build.hooks.custom]
+path = "scripts/build_examples.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/ffa_methods"]
 
 # A single authoritative documentation register is kept under docs/.
 # Hatchling embeds these exact files inside the wheel; it does NOT include reference/.
 [tool.hatch.build.targets.wheel.force-include]
+"docs/example-inventory.txt" = "ffa_methods/resources/example-inventory.txt"
 "docs/method-registry.json" = "ffa_methods/resources/method-registry.json"
 "docs/references.md" = "ffa_methods/resources/references.md"
 "docs/compatibility-contract.md" = "ffa_methods/resources/compatibility-contract.md"
@@ -63,68 +67,26 @@ packages = ["src/ffa_methods"]
 "docs/methods/quantile-estimands.md" = "ffa_methods/resources/methods/quantile-estimands.md"
 "docs/methods/importance-sampling-reference.md" = "ffa_methods/resources/methods/importance-sampling-reference.md"
 "docs/methods/lh-moments-gev.md" = "ffa_methods/resources/methods/lh-moments-gev.md"
-"docs/examples/fixed-gev-ams.csv" = "ffa_methods/resources/examples/fixed-gev-ams.csv"
-"docs/examples/fixed-gev-settings.json" = "ffa_methods/resources/examples/fixed-gev-settings.json"
-"docs/examples/ordinary-settings.json" = "ffa_methods/resources/examples/ordinary-settings.json"
-"docs/examples/ordinary-ams.csv" = "ffa_methods/resources/examples/ordinary-ams.csv"
 "docs/methods/l-moments.md" = "ffa_methods/resources/methods/l-moments.md"
 "docs/methods/frequency-plots.md" = "ffa_methods/resources/methods/frequency-plots.md"
 "docs/methods/manual.html" = "ffa_methods/resources/methods/manual.html"
 
-"docs/examples/bayesian-fixed-ams.csv" = "ffa_methods/resources/examples/bayesian-fixed-ams.csv"
-"docs/examples/bayesian-fixed-settings.json" = "ffa_methods/resources/examples/bayesian-fixed-settings.json"
-"docs/examples/bayesian-estimated-settings.json" = "ffa_methods/resources/examples/bayesian-estimated-settings.json"
-"docs/examples/bayesian-censored-ams.csv" = "ffa_methods/resources/examples/bayesian-censored-ams.csv"
-"docs/examples/bayesian-shape-ams.csv" = "ffa_methods/resources/examples/bayesian-shape-ams.csv"
-"docs/examples/bayesian-censored-settings.json" = "ffa_methods/resources/examples/bayesian-censored-settings.json"
-"docs/examples/bayesian-regional-settings.json" = "ffa_methods/resources/examples/bayesian-regional-settings.json"
-"docs/examples/bayesian-regional-exact-ams.csv" = "ffa_methods/resources/examples/bayesian-regional-exact-ams.csv"
-"docs/examples/bayesian-regional-exact-settings.json" = "ffa_methods/resources/examples/bayesian-regional-exact-settings.json"
 "docs/work/issue-63-regional-prior.md" = "ffa_methods/resources/work/issue-63-regional-prior.md"
-"docs/examples/bayesian-shape-settings.json" = "ffa_methods/resources/examples/bayesian-shape-settings.json"
-"docs/examples/bayesian-additional-ams.csv" = "ffa_methods/resources/examples/bayesian-additional-ams.csv"
-"docs/examples/bayesian-gumbel-settings.json" = "ffa_methods/resources/examples/bayesian-gumbel-settings.json"
-"docs/examples/bayesian-gp-settings.json" = "ffa_methods/resources/examples/bayesian-gp-settings.json"
-"docs/examples/bayesian-gp-free-location-settings.json" = "ffa_methods/resources/examples/bayesian-gp-free-location-settings.json"
-"docs/examples/bayesian-gp-fixed-location-estimated-shape-ams.csv" = "ffa_methods/resources/examples/bayesian-gp-fixed-location-estimated-shape-ams.csv"
-"docs/examples/bayesian-gp-fixed-location-estimated-shape-settings.json" = "ffa_methods/resources/examples/bayesian-gp-fixed-location-estimated-shape-settings.json"
-"docs/examples/bayesian-gp-free-location-estimated-shape-ams.csv" = "ffa_methods/resources/examples/bayesian-gp-free-location-estimated-shape-ams.csv"
-"docs/examples/bayesian-gp-free-location-estimated-shape-settings.json" = "ffa_methods/resources/examples/bayesian-gp-free-location-estimated-shape-settings.json"
 "docs/wp06-additional-family-posterior.md" = "ffa_methods/resources/wp06-additional-family-posterior.md"
-"docs/examples/bayesian-gev-plot.json" = "ffa_methods/resources/examples/bayesian-gev-plot.json"
-"docs/examples/bayesian-lp3-plot.json" = "ffa_methods/resources/examples/bayesian-lp3-plot.json"
-"docs/examples/bayesian-fixed-shape-ams.csv" = "ffa_methods/resources/examples/bayesian-fixed-shape-ams.csv"
-"docs/examples/bayesian-fixed-shape-gev-fixed.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-gev-fixed.json"
-"docs/examples/bayesian-fixed-shape-gev-estimated.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-gev-estimated.json"
-"docs/examples/bayesian-fixed-shape-lp3-fixed.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-fixed.json"
-"docs/examples/bayesian-fixed-shape-lp3-estimated.json" = "ffa_methods/resources/examples/bayesian-fixed-shape-lp3-estimated.json"
-"docs/examples/bayesian-scale-only-gev.json" = "ffa_methods/resources/examples/bayesian-scale-only-gev.json"
-"docs/examples/bayesian-scale-only-lp3.json" = "ffa_methods/resources/examples/bayesian-scale-only-lp3.json"
 "docs/work/issue-63-scale-only.md" = "ffa_methods/resources/work/issue-63-scale-only.md"
 
 "docs/methods/correlated-rating-error.md" = "ffa_methods/resources/methods/correlated-rating-error.md"
-"docs/examples/bayesian-shared-rating-ams.csv" = "ffa_methods/resources/examples/bayesian-shared-rating-ams.csv"
-"docs/examples/bayesian-shared-rating-settings.json" = "ffa_methods/resources/examples/bayesian-shared-rating-settings.json"
 "docs/wp08-bayesian-cli.md" = "ffa_methods/resources/wp08-bayesian-cli.md"
 
-"docs/examples/classified-exposure.json" = "ffa_methods/resources/examples/classified-exposure.json"
-"docs/examples/classified-exposure-settings.json" = "ffa_methods/resources/examples/classified-exposure-settings.json"
-"docs/examples/classified-exposure-shared-rating.json" = "ffa_methods/resources/examples/classified-exposure-shared-rating.json"
-"docs/examples/classified-exposure-shared-rating-settings.json" = "ffa_methods/resources/examples/classified-exposure-shared-rating-settings.json"
-"docs/examples/classified-exposure-estimated-settings.json" = "ffa_methods/resources/examples/classified-exposure-estimated-settings.json"
-"docs/examples/classified-multiple-thresholds.json" = "ffa_methods/resources/examples/classified-multiple-thresholds.json"
-"docs/examples/classified-multiple-thresholds-settings.json" = "ffa_methods/resources/examples/classified-multiple-thresholds-settings.json"
 "docs/work/installed-classified-exposure.md" = "ffa_methods/resources/work/installed-classified-exposure.md"
 
-"docs/examples/low-flow-decision-template.json" = "ffa_methods/resources/examples/low-flow-decision-template.json"
-"docs/examples/low-flow-fit-settings-template.json" = "ffa_methods/resources/examples/low-flow-fit-settings-template.json"
-"docs/examples/low-flow-screen-settings.json" = "ffa_methods/resources/examples/low-flow-screen-settings.json"
-"docs/examples/low-flow-source.json" = "ffa_methods/resources/examples/low-flow-source.json"
 "docs/work/installed-low-flow.md" = "ffa_methods/resources/work/installed-low-flow.md"
 
 [tool.hatch.build.targets.sdist]
 include = [
     "/src/ffa_methods",
+    "/scripts/build_examples.py",
+    "/docs/example-inventory.txt",
     "/docs/compatibility-contract.md",
     "/docs/distribution-kernels.md",
     "/docs/methods/mgb-low-flow-screen.md",
@@ -133,57 +95,13 @@ include = [
     "/docs/methods/quantile-estimands.md",
     "/docs/methods/importance-sampling-reference.md",
     "/docs/methods/lh-moments-gev.md",
-    "/docs/examples/fixed-gev-ams.csv",
-    "/docs/examples/fixed-gev-settings.json",
-    "/docs/examples/ordinary-settings.json",
-    "/docs/examples/ordinary-ams.csv",
-    "/docs/examples/bayesian-fixed-ams.csv",
-    "/docs/examples/bayesian-fixed-settings.json",
-    "/docs/examples/bayesian-estimated-settings.json",
-    "/docs/examples/bayesian-censored-ams.csv",
-    "/docs/examples/bayesian-shape-ams.csv",
-    "/docs/examples/bayesian-censored-settings.json",
-    "/docs/examples/bayesian-regional-settings.json",
-    "/docs/examples/bayesian-regional-exact-ams.csv",
-    "/docs/examples/bayesian-regional-exact-settings.json",
     "/docs/work/issue-63-regional-prior.md",
-    "/docs/examples/bayesian-shape-settings.json",
-    "/docs/examples/bayesian-additional-ams.csv",
-    "/docs/examples/bayesian-gumbel-settings.json",
-    "/docs/examples/bayesian-gp-settings.json",
-    "/docs/examples/bayesian-gp-free-location-settings.json",
-    "/docs/examples/bayesian-gp-fixed-location-estimated-shape-ams.csv",
-    "/docs/examples/bayesian-gp-fixed-location-estimated-shape-settings.json",
-    "/docs/examples/bayesian-gp-free-location-estimated-shape-ams.csv",
-    "/docs/examples/bayesian-gp-free-location-estimated-shape-settings.json",
     "/docs/wp06-additional-family-posterior.md",
-    "/docs/examples/bayesian-gev-plot.json",
-    "/docs/examples/bayesian-lp3-plot.json",
-    "/docs/examples/bayesian-fixed-shape-ams.csv",
-    "/docs/examples/bayesian-fixed-shape-gev-fixed.json",
-    "/docs/examples/bayesian-fixed-shape-gev-estimated.json",
-    "/docs/examples/bayesian-fixed-shape-lp3-fixed.json",
-    "/docs/examples/bayesian-fixed-shape-lp3-estimated.json",
-    "/docs/examples/bayesian-scale-only-gev.json",
-    "/docs/examples/bayesian-scale-only-lp3.json",
     "/docs/work/issue-63-scale-only.md",
-    "/docs/examples/classified-exposure.json",
-    "/docs/examples/classified-exposure-settings.json",
-    "/docs/examples/classified-exposure-shared-rating.json",
-    "/docs/examples/classified-exposure-shared-rating-settings.json",
-    "/docs/examples/classified-exposure-estimated-settings.json",
-    "/docs/examples/classified-multiple-thresholds.json",
-    "/docs/examples/classified-multiple-thresholds-settings.json",
     "/docs/work/installed-classified-exposure.md",
-    "/docs/examples/low-flow-decision-template.json",
-    "/docs/examples/low-flow-fit-settings-template.json",
-    "/docs/examples/low-flow-screen-settings.json",
-    "/docs/examples/low-flow-source.json",
     "/docs/work/installed-low-flow.md",
     "/docs/methods/l-moments.md",
     "/docs/methods/correlated-rating-error.md",
-    "/docs/examples/bayesian-shared-rating-ams.csv",
-    "/docs/examples/bayesian-shared-rating-settings.json",
     "/docs/wp08-bayesian-cli.md",
     "/docs/methods/frequency-plots.md",
     "/docs/methods/manual.html",
