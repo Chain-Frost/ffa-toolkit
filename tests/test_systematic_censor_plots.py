@@ -63,7 +63,8 @@ def test_one_right_censored_largest_flood() -> None:
 
 def test_overlapping_bounds_against_independent_enumeration() -> None:
     source = _parse(SOURCE.read_bytes())
-    assert source.positions is None and not source.risk_sets
+    assert source.positions is None
+    assert not source.risk_sets
     assert source.declared_year_count == source.informative_year_count == 6
     choices = ((6,), (8,), (8,), (10, 11, 12, 13), (7, 8, 10, 11, 12), (8, 10, 11))
     orders = [
@@ -84,14 +85,26 @@ def test_decimal_ordering_before_binary_plot_conversion() -> None:
     records = (
         Observation(2000, ObservationKind.EXACT, Decimal("8.000000000000000001"), "larger"),
         Observation(2001, ObservationKind.EXACT, Decimal("8.000000000000000002"), "largest"),
-        Observation(2002, ObservationKind.RIGHT_CENSORED, None, "right", lower=Decimal("10")),
+        Observation(2002, ObservationKind.RIGHT_CENSORED, None, "right", lower=Decimal(10)),
     )
     assert float(records[0].value or 0) == float(records[1].value or 0)
     assert [p.rank_min for p in systematic_censor_rank_bounds(records)] == [3, 2, 1]
 
 
-@pytest.mark.parametrize("case", ("gap", "missing", "excluded", "left", "group", "historical", "retained", "zero"))
-def test_systematic_censor_rank_admission_refuses_other_exposure(case: str) -> None:
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("gap", "complete consecutive distinct annual years"),
+        ("missing", "systematic censor rank bounds require positive"),
+        ("excluded", "systematic censor rank bounds require positive"),
+        ("left", "systematic censor rank bounds require positive"),
+        ("group", "do not admit grouped or historical exposure"),
+        ("historical", "do not admit grouped or historical exposure"),
+        ("retained", "Right-censored observations need only a lower bound"),
+        ("zero", "exact lognormal maxima must be strictly positive"),
+    ],
+)
+def test_systematic_censor_rank_admission_refuses_other_exposure(case: str, message: str) -> None:
     doc = _document()
     rows = _annual(doc)
     if case == "gap":
@@ -110,7 +123,7 @@ def test_systematic_censor_rank_admission_refuses_other_exposure(case: str) -> N
         rows[3]["value"] = "11"
     else:
         rows[0]["value"] = "0"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         _parse(json.dumps(doc).encode("utf-8"))
 
 
@@ -163,7 +176,7 @@ def _check_rendered_rows(plotted: Path) -> None:
         assert f'M{row["svg_x_at_AEP_min"]} {row["svg_y_lower"]} H{row["svg_x_at_AEP_max"]}' in svg
 
 
-@pytest.mark.parametrize("estimated", (False, True))
+@pytest.mark.parametrize("estimated", [False, True])
 def test_systematic_censor_report_keeps_numerical_and_snapshot_identity(tmp_path: Path, estimated: bool) -> None:
     settings = SETTINGS
     if estimated:

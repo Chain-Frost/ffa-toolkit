@@ -1063,7 +1063,9 @@ def _render_censor_frequency(
         "frequency.svg": svg,
         "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit),
         "censor-rank-bounds.csv": _censor_rank_csv(source, scale, unit),
-        "report.html": _quantile_html(svg, observed, rows, unit, year_definition, report_text, description, exposure=source),
+        "report.html": _quantile_html(
+            svg, observed, rows, unit, year_definition, report_text, description, exposure=source
+        ),
     }
 
 
