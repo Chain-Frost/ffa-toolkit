@@ -670,15 +670,14 @@ def _check_gp_shape_plot_content(plotted: Path, *, free: bool) -> None:
         ):
             msg = "installed estimated-shape GP plot interval metadata differs"
             raise RuntimeError(msg)
-    if not free:
-        structural = {row["meaning"]: row["value"] for row in doc["results"] if row["input_discharge"] == 2.0}
-        if (
-            structural["expected_non_exceedance_probability"] != 0.0
-            or structural["expected_annual_exceedance_probability"] != 1.0
-            or structural["return_period_from_expected_aep"] != 1.0
-        ):
-            msg = "installed fixed-location GP structural probability result differs"
-            raise RuntimeError(msg)
+    structural = {row["meaning"]: row["value"] for row in doc["results"] if row["input_discharge"] == 2.0}
+    if not free and (
+        structural["expected_non_exceedance_probability"] != 0.0
+        or structural["expected_annual_exceedance_probability"] != 1.0
+        or structural["return_period_from_expected_aep"] != 1.0
+    ):
+        msg = "installed fixed-location GP structural probability result differs"
+        raise RuntimeError(msg)
     print(f"smoke verified {plotted.name}: 10 coordinates, 1 posterior interval, {location}", flush=True)
 
 
