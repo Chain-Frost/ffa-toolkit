@@ -59,6 +59,14 @@ python scripts/smoke_installed.py dist
 git diff --check
 ```
 
+To admit a new synthetic installed example, add the reviewed payload under
+`docs/examples/` and add its filename once, in alphabetical order, to
+[the example inventory](example-inventory.txt). The Hatch build hook selects
+only those files for both archives, the CLI reads the packaged inventory, and
+the distribution verifier checks the exact member names and source bytes.
+Do not include restricted material or retired fixtures. Run the existing
+distribution and installed-export checks after changing the inventory.
+
 As directed by the owner on 3 December 2026, CPython 3.11 is the validation version, not an
 operating-system restriction. Use any supported available operating system for local development and
 qualification, recording the actual OS, Python/dependency versions, commands and results. Existing

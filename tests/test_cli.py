@@ -39,8 +39,9 @@ def test_unimplemented_operation_is_failure(args: list[str], capsys: pytest.Capt
 
 
 def test_examples_list_and_export(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    source = Path(__file__).resolve().parents[1] / "docs" / "examples"
-    expected = {path.name: path.read_bytes() for path in source.iterdir() if path.is_file()}
+    docs = Path(__file__).resolve().parents[1] / "docs"
+    names = (docs / "example-inventory.txt").read_text(encoding="utf-8").splitlines()
+    expected = {name: (docs / "examples" / name).read_bytes() for name in names}
     assert main(["examples"]) == 0
     listing = capsys.readouterr().out
     assert {line.strip().split()[0] for line in listing.splitlines() if line.startswith("  ")} == set(expected)
@@ -74,18 +75,38 @@ def test_examples_refuse_existing_output(tmp_path: Path, capsys: pytest.CaptureF
         assert not list(destination.iterdir())
 
 
-def test_examples_missing_resource(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("missing", ["example-inventory.txt", "examples/ordinary-ams.csv"])
+def test_examples_missing_resource(tmp_path: Path, capsys: pytest.CaptureFixture[str], missing: str) -> None:
     package = tmp_path / "site" / "ffa_methods"
+    if missing.startswith("examples/"):
+        resources = package / "resources"
+        resources.mkdir(parents=True)
+        (resources / "example-inventory.txt").write_text("ordinary-ams.csv\n", encoding="utf-8")
     destination = tmp_path / "export"
     with (
         patch.object(guidance, "files", return_value=package),
         patch.object(guidance, "__file__", str(package / "guidance.py")),
     ):
         assert main(["examples"]) == 1
-        assert "required packaged reference resource is absent: examples/" in capsys.readouterr().err
+        assert f"required packaged reference resource is absent: {missing}" in capsys.readouterr().err
         assert main(["examples", "--output", str(destination)]) == 1
-    assert "required packaged reference resource is absent: examples/" in capsys.readouterr().err
+    assert f"required packaged reference resource is absent: {missing}" in capsys.readouterr().err
     assert not destination.exists()
+
+
+def test_examples_ignore_unapproved_resource(tmp_path: Path) -> None:
+    package = tmp_path / "site" / "ffa_methods"
+    resources = package / "resources"
+    examples = resources / "examples"
+    examples.mkdir(parents=True)
+    (resources / "example-inventory.txt").write_text("approved.csv\n", encoding="utf-8")
+    (examples / "approved.csv").write_bytes(b"Year,AMS\n")
+    (examples / "unapproved.csv").write_bytes(b"not approved")
+    with (
+        patch.object(guidance, "files", return_value=package),
+        patch.object(guidance, "__file__", str(package / "guidance.py")),
+    ):
+        assert guidance.read_examples() == {"approved.csv": b"Year,AMS\n"}
 
 
 def test_examples_write_failure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

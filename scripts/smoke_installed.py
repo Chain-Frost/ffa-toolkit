@@ -1263,6 +1263,13 @@ def _check_exported_examples(console: Path, output: Path, env: dict[str, str], w
     if not expected or listed != set(expected) or exported != expected:
         msg = "installed example listing/export differs from bundled wheel resources"
         raise RuntimeError(msg)
+    for name in expected:
+        if name.endswith("-template.json") and f"  {name} (template; analyst input required)" not in (
+            listing.stdout.splitlines()
+        ):
+            msg = f"installed example listing lacks analyst-input template label: {name}"
+            raise RuntimeError(msg)
+    print(f"Installed listing and export match all {len(expected)} approved example files", flush=True)
     return destination
 
 

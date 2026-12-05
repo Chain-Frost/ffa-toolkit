@@ -76,7 +76,8 @@ def _package_inputs(root: Path) -> list[str]:
         or set(build_system) != {"requires", "build-backend"}
         or not all(item.startswith("hatchling==") for item in _strings(build_system["requires"]))
         or set(hatch) != {"build"}
-        or set(build) != {"targets"}
+        or set(build) != {"targets", "hooks"}
+        or build["hooks"] != {"custom": {"path": "scripts/build_examples.py"}}
         or set(targets) != {"wheel", "sdist"}
         or set(wheel) != {"packages", "force-include"}
         or set(sdist) != {"include", "exclude"}
@@ -93,7 +94,8 @@ def _package_inputs(root: Path) -> list[str]:
         *wheel_packages,
         *_table(wheel["force-include"]),
     ]
-    inputs = [*sources, *sdist_inputs]
+    # The reviewed hook reads the inventory and only selects files under docs/examples/.
+    inputs = [*sources, *sdist_inputs, "docs/examples"]
     if any(source.startswith("/") for source in sources) or any(
         re.search(r"[*?\[!\\]", pattern) or any(part in {"", ".", ".."} for part in pattern.strip("/").split("/"))
         for pattern in inputs

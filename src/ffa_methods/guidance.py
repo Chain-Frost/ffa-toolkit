@@ -12,55 +12,6 @@ from typing import cast
 
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 
-# Explicitly distributed synthetic inputs and analyst-input templates.
-_EXAMPLE_NAMES = (
-    "bayesian-additional-ams.csv",
-    "bayesian-censored-ams.csv",
-    "bayesian-censored-settings.json",
-    "bayesian-estimated-settings.json",
-    "bayesian-fixed-ams.csv",
-    "bayesian-fixed-settings.json",
-    "bayesian-fixed-shape-ams.csv",
-    "bayesian-fixed-shape-gev-estimated.json",
-    "bayesian-fixed-shape-gev-fixed.json",
-    "bayesian-fixed-shape-lp3-estimated.json",
-    "bayesian-fixed-shape-lp3-fixed.json",
-    "bayesian-gev-plot.json",
-    "bayesian-gp-fixed-location-estimated-shape-ams.csv",
-    "bayesian-gp-fixed-location-estimated-shape-settings.json",
-    "bayesian-gp-free-location-estimated-shape-ams.csv",
-    "bayesian-gp-free-location-estimated-shape-settings.json",
-    "bayesian-gp-free-location-settings.json",
-    "bayesian-gp-settings.json",
-    "bayesian-gumbel-settings.json",
-    "bayesian-lp3-plot.json",
-    "bayesian-regional-exact-ams.csv",
-    "bayesian-regional-exact-settings.json",
-    "bayesian-regional-settings.json",
-    "bayesian-scale-only-gev.json",
-    "bayesian-scale-only-lp3.json",
-    "bayesian-shape-ams.csv",
-    "bayesian-shape-settings.json",
-    "bayesian-shared-rating-ams.csv",
-    "bayesian-shared-rating-settings.json",
-    "classified-exposure-estimated-settings.json",
-    "classified-exposure-settings.json",
-    "classified-exposure-shared-rating-settings.json",
-    "classified-exposure-shared-rating.json",
-    "classified-exposure.json",
-    "classified-multiple-thresholds-settings.json",
-    "classified-multiple-thresholds.json",
-    "fixed-gev-ams.csv",
-    "fixed-gev-settings.json",
-    "low-flow-decision-template.json",
-    "low-flow-fit-settings-template.json",
-    "low-flow-screen-settings.json",
-    "low-flow-source.json",
-    "ordinary-ams.csv",
-    "ordinary-settings.json",
-)
-
-
 def _resource_path(resource_name: str) -> Traversable | Path:
     """Use bundled wheel data, or the authoritative docs in an editable source checkout."""
     resource = files("ffa_methods").joinpath("resources", resource_name)
@@ -79,7 +30,8 @@ def _read_resource(resource_name: str) -> str:
 
 def read_examples() -> dict[str, bytes]:
     """Read every supported example before listing or exporting; preserve the original bytes."""
-    return {name: _resource_path(f"examples/{name}").read_bytes() for name in _EXAMPLE_NAMES}
+    names = _read_resource("example-inventory.txt").splitlines()
+    return {name: _resource_path(f"examples/{name}").read_bytes() for name in names}
 
 
 def _read_catalogue() -> tuple[dict[str, object], list[dict[str, object]]]:
