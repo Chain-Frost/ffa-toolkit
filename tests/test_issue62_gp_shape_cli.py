@@ -335,8 +335,9 @@ def test_gp_shape_plot_refuses_before_sampling(
     source, config_path, target = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "refused"
     source.write_bytes(raw)
     config_path.write_text(json.dumps(config), encoding="utf-8")
+    args = ["fit", "--ams", str(source), "--settings", str(config_path), "--output", str(target)]
     with pytest.raises(SystemExit) as exc:
-        main(["fit", "--ams", str(source), "--settings", str(config_path), "--output", str(target), "--frequency-report"])
+        main([*args, "--frequency-report"])
     assert exc.value.code == 2
     assert not target.exists()
     message = {

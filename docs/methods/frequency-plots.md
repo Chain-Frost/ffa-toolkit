@@ -238,6 +238,62 @@ for kind in ("gumbel", "gp"):
 print(root)
 ~~~
 
+## Estimated-shape GP annual maxima
+
+The schema `ffa-gp-bounded-shape-bayesian/1` admits exact-record plots for both
+fixed-location and positive free-location estimated-shape GP models. This is a fit
+to annual maxima, not a POT model. Location is either explicitly fixed in the
+discharge unit or estimated on the natural-log coordinate; log-scale and bounded
+physical EVT xi (xi = -ARR kappa) are estimated in both cases. No model is refitted
+by the renderer. A classified source, incomplete year sequence, missing/zero
+discharge or probability-at-flow-only request is refused before sampling.
+
+Export the installed examples into a new directory, change into it, and run the
+fixed-location example:
+
+~~~console
+ffa examples --output gp-examples
+cd gp-examples
+ffa fit --ams bayesian-gp-fixed-location-estimated-shape-ams.csv --settings bayesian-gp-fixed-location-estimated-shape-settings.json --output gp-fixed-plot --frequency-report
+~~~
+
+For the free-location exact example, keep the same four observations and the original
+free-location prior, proposal, output and seed controls. Create a separate settings
+file (do not overwrite the classified example):
+
+~~~python
+import json
+from pathlib import Path
+
+settings = json.loads(Path("bayesian-gp-free-location-estimated-shape-settings.json").read_bytes())
+settings.update(
+    source_format="year_ams_csv",
+    source="synthetic exact annual maxima for free-location estimated-shape GP",
+)
+Path("gp-free-exact-settings.json").write_text(json.dumps(settings), encoding="utf-8")
+~~~
+
+~~~console
+ffa fit --ams bayesian-gp-fixed-location-estimated-shape-ams.csv --settings gp-free-exact-settings.json --output gp-free-plot --frequency-report
+~~~
+
+The two tied observations (3.2 m3/s in 2000 and 2001) retain separate ranks.
+Descending years 2003, 2002, 2000, 2001 have AEP fractions 1/7, 8/21, 13/21 and 6/7.
+Each example requests F=0.9 and a pointwise central posterior quantile interval of
+mass 0.9. The four defined design estimands and both limits come from canonical
+numerical rows, with `not_assessed` precision. The fixed-location probability-at-flow
+result at 2 m3/s (F=0, AEP=1, return period one year) remains in the numerical table;
+it is not a fitted quantile marker. The fixed-location predictive variance and the
+free-location predictive mean and variance diverge under the respective supplied
+priors, while the interior design quantiles remain finite. The full HTML report
+retains the original warnings. These are illustrative priors, not engineering defaults.
+
+For a paired comparison, rerun each command without `--frequency-report` to a different
+new output directory: all five existing numerical/source/settings files must be
+identical. The original classified free-location example remains a supported numerical
+fit, but requesting its frequency plot exits 2 and produces no output directory.
+See the [installed GP settings and inference references](../wp08-bayesian-cli.md#bounded-estimated-shape-gp-annual-maxima-issue-62).
+
 ## Selected-H and completed parametric-bootstrap plots
 
 The `ffa-gev-selected-h/1` workflow displays the actual selected fitted quantiles,
