@@ -11,6 +11,7 @@ from math import exp, expm1, isclose, log, log1p, pi, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from time import perf_counter
+from zipfile import ZipFile
 
 
 def _invoke(
@@ -147,6 +148,38 @@ def _check_ordinary_result(
         ):
             msg = f"ordinary installed example quantile mismatch: {point}"
             raise RuntimeError(msg)
+
+
+def _check_ordinary_walkthrough(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Run the unchanged getting-started pair, with and without a frequency report."""
+    ams = output / "ordinary-ams.csv"
+    settings = output / "ordinary-settings.json"
+    plain, plotted = output / "ordinary-replay", output / "ordinary-result"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output"]
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(plotted / "source-ams.csv"),
+            "--settings",
+            str(plotted / "source-settings.json"),
+            "--output",
+            str(plain),
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    _check_frequency_files(plotted, plain, source=ams, settings=settings)
+    probabilities = (0.5, 0.9)
+    expected, quantiles = _ordinary_reference("gumbel_lmoments", {}, probabilities)
+    _check_ordinary_result(plotted, settings.read_bytes(), ams.read_bytes(), expected, quantiles, probabilities)
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    if "Annual exceedance probability (AEP, log scale)" not in svg or "Requested fitted quantile" not in svg:
+        msg = "ordinary walkthrough frequency report lacks its AEP/point-fit labels"
+        raise RuntimeError(msg)
 
 
 def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -374,7 +407,17 @@ def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) 
 def _check_bayesian_replay(args: list[str], destination: Path, output: Path, env: dict[str, str]) -> None:
     """Keep one representative installed seeded replay and output-collision check."""
     replay = output / "bayesian-fixed-replay"
-    _invoke([*args[:-1], str(replay)], cwd=output, env=env, expected_code=0)
+    replay_args = [
+        args[0],
+        "fit",
+        "--ams",
+        str(destination / "source-ams.csv"),
+        "--settings",
+        str(destination / "source-settings.json"),
+        "--output",
+        str(replay),
+    ]
+    _invoke(replay_args, cwd=output, env=env, expected_code=0)
     if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
         msg = "installed Bayesian same-environment seeded replay differs"
         raise RuntimeError(msg)
@@ -416,6 +459,20 @@ def _check_classified_plot_request(
             source=output / "bayesian-fixed-ams.csv",
             settings=output / "bayesian-fixed-settings.json",
         )
+        svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+        if any(
+            label not in svg
+            for label in (
+                "Annual exceedance probability (AEP, log scale)",
+                "At expected parameters",
+                "Mean of posterior quantiles",
+                "Median of posterior quantiles",
+                "Posterior predictive quantile",
+                "Pointwise posterior quantile interval (mass=0.8)",
+            )
+        ):
+            msg = "Bayesian walkthrough frequency report lacks its estimand/interval labels"
+            raise RuntimeError(msg)
     elif plotted.exists():
         msg = "censored Bayesian frequency request created an unsupported report bundle"
         raise RuntimeError(msg)
@@ -910,6 +967,28 @@ def _check_selected_h_installed(console: Path, output: Path, env: dict[str, str]
         raise RuntimeError(msg)
 
 
+def _check_exported_examples(console: Path, output: Path, env: dict[str, str], wheel: Path) -> Path:
+    """Exercise the public export command and check every bundled example byte."""
+    listing = _invoke([str(console), "examples"], cwd=output, env=env, expected_code=0)
+    destination = output / "examples"
+    args = [str(console), "examples", "--output", str(destination)]
+    _invoke(args, cwd=output, env=env, expected_code=0)
+    prefix = "ffa_methods/resources/examples/"
+    with ZipFile(wheel) as archive:
+        expected = {
+            name.removeprefix(prefix): archive.read(name)
+            for name in archive.namelist()
+            if name.startswith(prefix) and not name.endswith("/")
+        }
+    listed = {line.strip().split()[0] for line in listing.stdout.splitlines() if line.startswith("  ")}
+    _invoke(args, cwd=output, env=env, expected_code=2)
+    exported = {path.name: path.read_bytes() for path in destination.iterdir()}
+    if not expected or listed != set(expected) or exported != expected:
+        msg = "installed example listing/export differs from bundled wheel resources"
+        raise RuntimeError(msg)
+    return destination
+
+
 def smoke_installed(dist_dir: Path) -> None:
     """Check version/help/rejection, import origin and offline packaged resources."""
     wheels = sorted(dist_dir.glob("ffa_toolkit-*.whl"))
@@ -947,6 +1026,7 @@ def smoke_installed(dist_dir: Path) -> None:
 
         probe = """
 import json
+import platform
 import sys
 from importlib.metadata import version
 from importlib.resources import files
@@ -962,6 +1042,8 @@ assert registry["compatibility_profile"] == "tuflow-bmt-flike-5.0.306.0-file3.10
 assert "LEGACY_SAMPLES" in root.joinpath("resources/references.md").read_text(encoding="utf-8")
 assert "TUFLOW/BMT" in root.joinpath("resources/compatibility-contract.md").read_text(encoding="utf-8")
 print(f"wheel import: {site_path}")
+print(f"environment: {platform.platform()}, Python {platform.python_version()}, "
+      f"NumPy {version('numpy')}, SciPy {version('scipy')}")
 """
         origin = _invoke(
             [str(interpreter), "-c", probe, str(environment), str(repo_root)],
@@ -1019,34 +1101,7 @@ print(f"wheel import: {site_path}")
             msg = "installed guidance output does not match bundled method register"
             raise RuntimeError(msg)
         _check_installed_method_pages(console, output, env)
-        copy_examples = """
-from importlib.resources import files
-from pathlib import Path
-root = files("ffa_methods").joinpath("resources", "examples")
-for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv", "ordinary-settings.json",
-             "bayesian-fixed-ams.csv", "bayesian-fixed-settings.json",
-             "bayesian-censored-ams.csv", "bayesian-censored-settings.json", "bayesian-regional-settings.json",
-             "bayesian-shape-ams.csv", "bayesian-shape-settings.json",
-             "bayesian-additional-ams.csv", "bayesian-gumbel-settings.json", "bayesian-gp-settings.json",
-             "bayesian-fixed-shape-ams.csv", "bayesian-fixed-shape-gev-fixed.json",
-             "bayesian-fixed-shape-gev-estimated.json", "bayesian-fixed-shape-lp3-fixed.json",
-             "bayesian-fixed-shape-lp3-estimated.json",
-             "bayesian-scale-only-gev.json", "bayesian-scale-only-lp3.json",
-             "classified-exposure.json", "classified-exposure-settings.json",
-             "classified-exposure-estimated-settings.json",
-             "classified-multiple-thresholds.json", "classified-multiple-thresholds-settings.json",
-             "bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json",
-             "low-flow-source.json", "low-flow-screen-settings.json",
-             "low-flow-decision-template.json", "low-flow-fit-settings-template.json"):
-    Path(name).write_bytes(root.joinpath(name).read_bytes())
-"""
-        _invoke(
-            [str(interpreter), "-c", copy_examples],
-            cwd=output,
-            env=env,
-            expected_code=0,
-            label="copy installed example resources",
-        )
+        output = _check_exported_examples(console, output, env, wheel)
         destination = output / "fixed-gev-report"
         fit_args = [
             str(console),
@@ -1079,6 +1134,7 @@ for name in ("fixed-gev-ams.csv", "fixed-gev-settings.json", "ordinary-ams.csv",
             source=output / "fixed-gev-ams.csv",
             settings=output / "fixed-gev-settings.json",
         )
+        _check_ordinary_walkthrough(console, output, env)
         _check_ordinary_installed(console, output, env)
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
