@@ -78,7 +78,8 @@ from screening probabilities.
 
 ## Complete synthetic example
 
-From a working directory where `examples` does not already exist, export
+With the wheel installed in a clean environment, use a working directory
+outside the checkout where `examples` does not already exist. Export
 the approved synthetic examples and enter the new directory:
 
 ```console
@@ -95,8 +96,8 @@ ffa screen-low-flow --ams low-flow-source.json --settings low-flow-screen-settin
 
 Inspect screened/screening.json before adoption. The synthetic years 2000
 and 2001 have equal discharges (distinct original decimal tokens), the
-first retained flow is 20, and the proposed illustrative censor threshold
-is 10.00. The prior excluded year 2011 and missing year 2012 remain distinct.
+first retained flow is 20 m³/s, and the illustrative censor threshold is
+10.00 m³/s. The prior excluded year 2011 and missing year 2012 remain distinct.
 The synthetic decision template is *not* valid until its report identity
 is filled in. In a real case the analyst must make the decision and supply
 the reason and evidence; do not automatically copy the template approval.
@@ -112,6 +113,7 @@ from pathlib import Path
 report = Path("screened/screening.json").read_bytes()
 assert json.loads(report)["candidate_years"] == [2000, 2001]
 decision = json.loads(Path("low-flow-decision-template.json").read_bytes())
+assert decision["censor_threshold"] == "10.00"
 decision["screening_sha256"] = sha256(report).hexdigest()
 Path("decision.json").write_text(json.dumps(decision, indent=2), encoding="utf-8")
 ```
@@ -120,34 +122,76 @@ Path("decision.json").write_text(json.dumps(decision, indent=2), encoding="utf-8
 ffa adopt-low-flow --screening screened --decision decision.json --output adopted
 ```
 
-Inspect adopted/adoption.json: 13 declared annual years, 11 informative
-years, two selected real-year left-censors, zero likelihood groups. The
-source snapshots and decision are retained byte-for-byte. Bind the
-synthetic fit settings to the derived bytes:
+Compare the exported annual series in `low-flow-source.json` with
+`adopted/likelihood-source.json` and check the counts in `adopted/adoption.json`.
+Both sources contain 13 declared years and 11 informative years. The original
+has 11 exact observations. The adopted source has nine exact observations and
+two left-censored observations (2000 and 2001), each with an upper bound of
+10.00 m³/s. Year 2011 remains excluded and 2012 remains missing. The adopted
+likelihood has zero groups, and the adoption bundle retains the original
+source, screening and decision snapshots.
+
+Bind a separate copy of the fit template to each source. Both fits use a
+standard Normal prior on the location of ln(Q/100), a reference discharge of
+100 m³/s and `fixed_log_sd: 0` (standard deviation 1 for ln(Q/100)). They
+share the requested outputs, proposal variance 0.09, seed 87, 4,000 draws,
+minimum effective sample size 2,500 and maximum single weight 0.01.
+The template proposal centre of −0.26 fails the weight adequacy check for the
+original source. Use its analytic posterior mean of −0.5870505385 as the
+original proposal centre. This changes the sampling proposal and leaves the
+prior and likelihood for the original observations as specified.
 
 ```python
 import json
 from hashlib import sha256
 from pathlib import Path
 
-derived = Path("adopted/likelihood-source.json").read_bytes()
-settings = json.loads(Path("low-flow-fit-settings-template.json").read_bytes())
-settings["source_sha256"] = sha256(derived).hexdigest()
-Path("fit-settings.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
+for label, source in (
+    ("original", "low-flow-source.json"),
+    ("adopted", "adopted/likelihood-source.json"),
+):
+    settings = json.loads(Path("low-flow-fit-settings-template.json").read_bytes())
+    settings["source_sha256"] = sha256(Path(source).read_bytes()).hexdigest()
+    if label == "original":
+        settings["proposal"]["means"] = [-0.5870505385]
+    Path(f"fit-settings-{label}.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
 ```
 
 ```console
-ffa fit --ams adopted/likelihood-source.json --settings fit-settings.json --output fitted
+ffa fit --ams low-flow-source.json --settings fit-settings-original.json --output fitted-original
+ffa fit --ams adopted/likelihood-source.json --settings fit-settings-adopted.json --output fitted-adopted
 ```
 
-The independent one-dimensional posterior reference for this illustrative
-case is proportional to a standard Normal prior on the mean of ln(Q/100),
-nine exact lognormal densities and two factors of Phi(ln(10/100)-mu).
-The fixed log-SD is 0 (SD = 1), the reference posterior mean is approximately
--0.2651979345, and the SD approximately 0.2914513157. Finite sampled
-estimates are not exact quadrature values or native qualification.
-The candidate selection and posterior reference are for the synthetic
-case only. No release or merge is implied.
+The original fit returned an effective sample size of 3,989.16 and a largest
+weight of 0.000259861. The adopted fit returned 3,992.52 and 0.000258001.
+Both pass the configured checks. In order of original and adopted, the
+sampled log-flow location means and SDs were (−0.585371, 0.289556) and
+(−0.263455, 0.292223). The independent conjugate reference for the original
+is (−0.5870505385, 0.2886751346). The quadrature reference for the adopted fit
+is (−0.2651979345, 0.2914513157), using nine exact densities and two
+left-censor likelihood factors with the same prior.
+
+### Change in design discharge
+
+Read both `results.json` files. The input non-exceedance probabilities 0.90
+and 0.99 correspond to annual exceedance probabilities (AEPs) of 10% and
+1%. For each probability, use `posterior_median_quantile` and the lower
+and upper `quantile_monte_carlo_probability_limit` rows with
+`reported_probability_level` of 0.90. The limits form a central, pointwise
+90% posterior interval for the design quantile, estimated by importance
+sampling. The weight checks above assess the overall sampling weights.
+Calculate the change as 100 × (adopted median / original median − 1) from
+the report values before rounding.
+
+| AEP | Original median [lower, upper] (m³/s) | Adopted median [lower, upper] (m³/s) | Change in median |
+| --- | ---: | ---: | ---: |
+| 10% | 199.3 [124.7, 322.9] | 275.3 [171.9, 447.4] | +38.1% |
+| 1% | 566.6 [354.4, 917.9] | 782.5 [488.8, 1,272.0] | +38.1% |
+
+Allowing the two low peaks to contribute as values below 10 m³/s shifts
+the fitted log-flow location upward in this synthetic record. With the
+lognormal scale held fixed, the location shift multiplies the median
+design discharge by the same factor at both AEPs.
 
 ## Qualification
 
