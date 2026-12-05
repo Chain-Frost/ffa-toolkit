@@ -1,11 +1,8 @@
-name: Python quality
+name: Python quality (isolated full qualification only)
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-  workflow_dispatch:
+    branches: [validation/issue-10-estimated-scale-exposure-rating]
 
 permissions:
   contents: read
@@ -16,12 +13,11 @@ concurrency:
 
 jobs:
   verify:
-    # Skipped drafts and manual runs must not emit the required PR validation name.
-    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft quality (not validation)' || (github.event_name == 'workflow_dispatch' && 'Manual quality (windows-latest, Python 3.11)' || 'Quality (windows-latest, Python 3.11)') }}
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    # Isolated validation branch only; never emits the protected PR status.
+    name: Full two-seed validation (windows-latest, Python 3.11)
     runs-on: windows-latest
     # Routine CI has a 15-minute total job budget; explicit full qualification is separate (#116).
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 15 }}
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -40,7 +36,7 @@ jobs:
       - name: Check patch and classify documentation
         id: scope
         env:
-          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_EVENT_NAME: workflow_dispatch
           CI_BEFORE_SHA: ${{ github.event.before }}
         run: python scripts/ci_changes.py
       - name: Install development requirements
@@ -55,11 +51,8 @@ jobs:
       - name: Strict Pyright
         if: ${{ steps.scope.outputs.full != 'false' }}
         run: python -m pyright
-      - name: Routine pytest (all cases; seed 87 comparators)
-        if: ${{ steps.scope.outputs.full != 'false' && github.event_name != 'workflow_dispatch' }}
-        run: python -m pytest --routine-comparators --durations=25
       - name: Full scientific pytest (manual qualification)
-        if: ${{ steps.scope.outputs.full != 'false' && github.event_name == 'workflow_dispatch' }}
+        if: ${{ steps.scope.outputs.full != 'false' }}
         run: python -m pytest --durations=25
       - name: Build wheel and sdist
         if: ${{ steps.scope.outputs.full != 'false' }}
