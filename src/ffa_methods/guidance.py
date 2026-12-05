@@ -13,6 +13,7 @@ from typing import cast
 
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 
+
 def _resource_path(resource_name: str) -> Traversable | Path:
     """Use bundled wheel data, or the authoritative docs in an editable source checkout."""
     resource = files("ffa_methods").joinpath("resources", resource_name)

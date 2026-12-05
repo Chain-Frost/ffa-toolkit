@@ -133,5 +133,5 @@ def test_verify_example_payloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     if fault == "none":
         verifier.verify_distribution(dist)
     else:
-        with pytest.raises(ValueError, match="example inventory mismatch|guidance differs"):
+        with pytest.raises(ValueError, match=r"example inventory mismatch|guidance differs"):
             verifier.verify_distribution(dist)
