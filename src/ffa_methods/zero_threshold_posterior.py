@@ -112,8 +112,12 @@ class ZeroThresholdKernel:
             return -inf
         if discharge == 0.0:
             return self.log_atom
+        base_log_cdf = self.base.logcdf(discharge)
+        if isnan(base_log_cdf) or base_log_cdf > 0.0:
+            msg = "base kernel returned an invalid log CDF"
+            raise PosteriorBindingError(msg)
         # Normalization is exact mathematically; clamp only rounding above log(1).
-        return min(0.0, float(np.logaddexp(self.log_atom, self.log_positive + self.base.logcdf(discharge))))
+        return min(0.0, float(np.logaddexp(self.log_atom, self.log_positive + base_log_cdf)))
 
     def logsf(self, discharge: float) -> float:
         _check_point(discharge)
