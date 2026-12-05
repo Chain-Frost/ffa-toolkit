@@ -8,7 +8,13 @@ from typing import Literal
 
 import pytest
 
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries, ParameterCoordinate
+from ffa_methods.contracts import (
+    AnnualObservation,
+    ExposureKind,
+    ObservationKind,
+    ObservationSeries,
+    ParameterCoordinate,
+)
 from ffa_methods.distributions import LogCoordinates, Lognormal
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.lognormal_posterior import MEAN_COORDINATE, PosteriorBindingError
