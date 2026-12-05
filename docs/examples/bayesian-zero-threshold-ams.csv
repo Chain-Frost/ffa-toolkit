@@ -1,0 +1,8 @@
+Year,Kind,Value,Lower,Upper
+2000,at_or_below_zero_threshold,0,,
+2001,exact,0.36787944117144233,,
+2002,exact,1,,
+2003,exact,2.718281828459045,,
+2004,at_or_below_zero_threshold,,,
+2005,missing,,,
+2006,excluded,0,,

@@ -22,7 +22,7 @@ from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, read_examples, references
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
-from ffa_methods.report_schema import EXPOSURE_RATING_SCHEMA
+from ffa_methods.report_schema import ARR_THRESHOLD_SCHEMA, EXPOSURE_RATING_SCHEMA
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
 
@@ -40,7 +40,8 @@ def make_parser() -> argparse.ArgumentParser:
             "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
             "or systematic shared rating. Fixed-log-SD lognormal fits also support combined measured exposure and "
             "shared rating with complete epoch membership. Disjoint regional Gaussian priors are supported for estimated-scale "
-            "systematic lognormal fits. Low-flow screening and analyst-approved censor adoption are separate commands."
+            "systematic lognormal fits. Explicit ARR zero-threshold fixed-log-SD LN/LP3 fits are available. "
+            "Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
     )
     parser.add_argument(
@@ -157,6 +158,8 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         result, settings = calculate_from_bytes(raw_ams, raw_settings)
         if args.frequency_report and settings["schema_version"] == GP_SHAPE_SCHEMA:
             parser.error("frequency report is not admitted for estimated-shape GP annual maxima")
+        if args.frequency_report and settings["schema_version"] == ARR_THRESHOLD_SCHEMA:
+            parser.error("frequency report is not admitted for ARR zero-threshold annual maxima")
         source_inputs = (
             (raw_ams, raw_settings)
             if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
@@ -183,6 +186,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return 2
     mode = {
         BAYESIAN_SCHEMA: "lognormal Bayesian",
+        ARR_THRESHOLD_SCHEMA: "ARR zero-threshold LN/LP3 Bayesian",
         SHAPE_SCHEMA: "bounded-shape Bayesian",
         GP_SHAPE_SCHEMA: "bounded-shape GP annual-maximum Bayesian",
         FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",

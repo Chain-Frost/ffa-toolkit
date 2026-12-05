@@ -27,6 +27,9 @@ bayesian-shape-ams.csv
 bayesian-shape-settings.json
 bayesian-shared-rating-ams.csv
 bayesian-shared-rating-settings.json
+bayesian-zero-threshold-ams.csv
+bayesian-zero-threshold-ln-settings.json
+bayesian-zero-threshold-lp3-settings.json
 classified-exposure-estimated-settings.json
 classified-exposure-settings.json
 classified-exposure-shared-rating-settings.json

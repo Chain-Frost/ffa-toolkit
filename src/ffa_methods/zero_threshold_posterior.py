@@ -378,6 +378,7 @@ def execute_zero_threshold_posterior(
     *,
     proposal: ExplicitNormalProposal,
     sampling: ExplicitSamplingControls,
+    settings_sha256: str | None = None,
 ) -> ExecutedZeroThresholdPosterior:
     """Execute the existing explicit importance sampler, never a native fit."""
     result = independent_importance_sample(
@@ -391,6 +392,7 @@ def execute_zero_threshold_posterior(
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=model.source_sha256,
+            settings_sha256=settings_sha256,
         ),
     )
     return ExecutedZeroThresholdPosterior(model, result)

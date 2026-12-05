@@ -1,0 +1,79 @@
+{
+  "schema_version": "ffa-arr-zero-threshold-bayesian/1",
+  "estimator": "arr_zero_threshold_bayesian",
+  "family": "lognormal",
+  "source_format": "classified_systematic_csv",
+  "source": "Synthetic threshold example; not a gauge record",
+  "source_classification": "caller_asserted_zero_threshold_systematic_annual_maxima",
+  "source_sha256": "2aebb433898f1962863a8c6bd5f2db7752b7f0a329e792fbc2333894c232fa20",
+  "discharge_unit": "m3/s",
+  "year_definition": "calendar year",
+  "reference_discharge": 1,
+  "zero_threshold": 0,
+  "fixed_log_sd": 0,
+  "fixed_skew": 0,
+  "fixed_probability": null,
+  "prior": {
+    "mode": "supplied",
+    "source": "Synthetic supplied Gaussian for demonstration only",
+    "coordinates": [
+      "lognormal.mean_loge_flow",
+      "zero_threshold.logit_p_flow_at_or_below_threshold"
+    ],
+    "means": [
+      0,
+      0
+    ],
+    "covariance": [
+      [
+        1,
+        0
+      ],
+      [
+        0,
+        1
+      ]
+    ]
+  },
+  "proposal": {
+    "source": "Explicit synthetic independent Gaussian proposal",
+    "coordinates": [
+      "lognormal.mean_loge_flow",
+      "zero_threshold.logit_p_flow_at_or_below_threshold"
+    ],
+    "means": [
+      0,
+      -0.25
+    ],
+    "covariance": [
+      [
+        0.8,
+        0
+      ],
+      [
+        0,
+        1
+      ]
+    ]
+  },
+  "sampling": {
+    "draw_count": 1600,
+    "random_seed": 87,
+    "minimum_effective_size": 500,
+    "maximum_single_weight": 0.01
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.2,
+      0.9
+    ],
+    "discharges": [
+      0,
+      1
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": {
+    "mode": "not_assessed"
+  }
+}

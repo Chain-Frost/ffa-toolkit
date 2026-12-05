@@ -7,7 +7,7 @@ from io import StringIO
 from itertools import pairwise
 from math import isfinite
 from re import fullmatch
-from typing import cast
+from typing import Literal, cast
 
 from ffa_methods import __version__, report_schema
 from ffa_methods.additional_posterior import (
@@ -24,6 +24,7 @@ from ffa_methods.bayesian_outputs import (
     ProbabilityOutputs,
     probability_outputs,
     quantile_outputs,
+    weighted_quantile,
 )
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
@@ -88,6 +89,7 @@ from ffa_methods.rating_posterior import (
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
+    ARR_THRESHOLD_SCHEMA,
     BAYESIAN_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
     FIXED_SHAPE_SCHEMA,
@@ -107,6 +109,12 @@ from ffa_methods.shape_posterior import (
     execute_shape_posterior,
 )
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
+from ffa_methods.zero_threshold_posterior import (
+    LOGIT_COORDINATE,
+    THRESHOLD_CLASSIFICATION,
+    ClassifiedZeroThresholdPosterior,
+    execute_zero_threshold_posterior,
+)
 
 BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
@@ -184,10 +192,13 @@ def _level(value: object, *, name: str) -> float:
     return result
 
 
-def _ordered(value: object, *, name: str, probability: bool) -> tuple[float, ...]:
+def _ordered(value: object, *, name: str, probability: bool, allow_zero: bool = False) -> tuple[float, ...]:
     numbers = _vector(value, name=name, maximum=200)
-    if any(n <= 0 or (probability and n >= 1) for n in numbers) or any(b <= a for a, b in pairwise(numbers)):
-        msg = f"{name} must be strictly increasing, positive and within the requested domain"
+    if any(
+        n < 0 or (n == 0 and not allow_zero) or (probability and n >= 1) for n in numbers
+    ) or any(b <= a for a, b in pairwise(numbers)):
+        domain = "nonnegative" if allow_zero else "positive"
+        msg = f"{name} must be strictly increasing, {domain} and within the requested domain"
         raise ValueError(msg)
     return numbers
 
@@ -199,10 +210,12 @@ class OutputSettings:
     interval_mass: float
 
 
-def _outputs(raw: object) -> OutputSettings:
+def _outputs(raw: object, *, allow_zero_discharge: bool = False) -> OutputSettings:
     values = _object(raw, frozenset({"non_exceedance_probabilities", "discharges", "interval_mass"}), name="outputs")
     probs = _ordered(values["non_exceedance_probabilities"], name="non_exceedance_probabilities", probability=True)
-    flows = _ordered(values["discharges"], name="discharges", probability=False)
+    flows = _ordered(
+        values["discharges"], name="discharges", probability=False, allow_zero=allow_zero_discharge
+    )
     mass = _level(values["interval_mass"], name="interval_mass")
     if not 0 < len(probs) + len(flows) <= 200 or not 0 < (1 - mass) / 2 < 1 - (1 - mass) / 2 < 1:
         msg = "one to 200 output levels/flows and representable central interval endpoints are required"
@@ -441,23 +454,27 @@ def _precision(
     return AuditSettings(plan, requests, report_reservation)
 
 
-def _csv_flow(token: str, *, retained_excluded: bool = False) -> float | None:
+def _csv_flow(token: str, *, retained_excluded: bool = False, allow_zero: bool = False) -> float | None:
     if token == "":
         return None
     if fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", token) is None:
         msg = "classified CSV flow must be a decimal number or an explicitly empty cell"
         raise ValueError(msg)
     value = float(token)
-    if retained_excluded and value == 0 and any(c in "123456789" for c in token.lower().partition("e")[0]):
-        msg = "nonzero retained excluded flow underflows binary64"
+    if (retained_excluded or allow_zero) and value == 0 and any(
+        c in "123456789" for c in token.lower().partition("e")[0]
+    ):
+        msg = "nonzero retained excluded flow underflows binary64" if retained_excluded else "threshold flow underflows binary64"
         raise ValueError(msg)
-    if not isfinite(value) or (value <= 0 and not retained_excluded):
+    if not isfinite(value) or (not retained_excluded and (value < 0 or (value == 0 and not allow_zero))):
         msg = "classified CSV nonempty flow and bound cells must be strictly positive finite binary64 values"
         raise ValueError(msg)
     return value
 
 
-def _classified_rows(data: bytes, *, retain_excluded_value: bool = False) -> tuple[AnnualObservation, ...]:
+def _classified_rows(
+    data: bytes, *, retain_excluded_value: bool = False, allow_threshold_zero: bool = False
+) -> tuple[AnnualObservation, ...]:
     """Strict explicit per-year classifications; never interpret native flags."""
     if b"\x00" in data:
         msg = "classified CSV contains NUL bytes"
@@ -479,7 +496,9 @@ def _classified_rows(data: bytes, *, retain_excluded_value: bool = False) -> tup
                     kind=ObservationKind(kind),
                     exposure=ExposureKind.SYSTEMATIC,
                     value=_csv_flow(
-                        value, retained_excluded=retain_excluded_value and kind == ObservationKind.EXCLUDED
+                        value,
+                        retained_excluded=retain_excluded_value and kind == ObservationKind.EXCLUDED,
+                        allow_zero=allow_threshold_zero and kind == ObservationKind.AT_OR_BELOW_ZERO_THRESHOLD,
                     ),
                     lower_bound=_csv_flow(lower),
                     upper_bound=_csv_flow(upper),
@@ -580,6 +599,8 @@ def calculate_bayesian(
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
+    if values.get("schema_version") == ARR_THRESHOLD_SCHEMA:
+        return _calculate_arr_threshold(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
         return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == SHARED_RATING_SCHEMA:
@@ -1365,11 +1386,13 @@ def _calculate_fixed_shape(
     )
 
 
-def _exposure_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
-    v = _object(raw, frozenset({"source", "coordinates", "means", "covariance"}), name="exposure proposal")
+def _exposure_proposal(
+    raw: object, coordinates: tuple[str, ...], *, name: str = "exposure proposal", family_label: str = "lognormal"
+) -> ExplicitNormalProposal:
+    v = _object(raw, frozenset({"source", "coordinates", "means", "covariance"}), name=name)
     names = tuple(_text(item, name="proposal coordinate") for item in _items(v["coordinates"], name="coordinates"))
     if names != coordinates:
-        msg = "exposure proposal must use the exact ordered free lognormal coordinates"
+        msg = f"{name} must use the exact ordered free {family_label} coordinates"
         raise ValueError(msg)
     return ExplicitNormalProposal(
         coordinates=names,
@@ -1841,5 +1864,143 @@ def _calculate_exposure_rating(
         replace(result, diagnostics=diagnostics),
         settings,
         exact_annual_discharges(row.annual() for row in source.observations),
+        threshold=warning_threshold,
+    )
+
+
+def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> ClassifiedZeroThresholdPosterior:
+    v = _object(
+        values,
+        _FIELDS | {"source_sha256", "family", "zero_threshold", "fixed_skew", "fixed_probability"},
+        name="ARR zero-threshold settings",
+    )
+    if (
+        v["schema_version"] != ARR_THRESHOLD_SCHEMA
+        or v["estimator"] != "arr_zero_threshold_bayesian"
+        or v["source_format"] != "classified_systematic_csv"
+        or v["source_classification"] != THRESHOLD_CLASSIFICATION
+        or v["source_sha256"] != sha256(raw_ams).hexdigest()
+        or v["precision"] != {"mode": "not_assessed"}
+    ):
+        msg = "explicit ARR zero-threshold settings, classification, exact source hash and unassessed precision required"
+        raise ValueError(msg)
+    family = _text(v["family"], name="family")
+    if family not in ("lognormal", "lp3"):
+        msg = "ARR zero-threshold family must be lognormal or lp3"
+        raise ValueError(msg)
+    unit = _text(v["discharge_unit"], name="discharge_unit")
+    if unit in {"years", "probability"}:
+        msg = "discharge_unit must name a physical flow unit"
+        raise ValueError(msg)
+    fixed = _optional_number(v["fixed_probability"], name="fixed_probability")
+    mean = MEAN_COORDINATE if family == "lognormal" else LP3_MEAN
+    coordinates = (mean, LOGIT_COORDINATE) if fixed is None else (mean,)
+    return ClassifiedZeroThresholdPosterior(
+        family=cast(Literal["lognormal", "lp3"], family),
+        series=ObservationSeries(
+            discharge_unit=unit,
+            annual=_classified_rows(raw_ams, retain_excluded_value=True, allow_threshold_zero=True),
+            zero_threshold=_number(v["zero_threshold"], name="zero_threshold"),
+            year_definition=_text(v["year_definition"], name="year_definition"),
+            source_file_version="ffa-classified-threshold-annual/1",
+        ),
+        source=_text(v["source"], name="source"),
+        source_sha256=sha256(raw_ams).hexdigest(),
+        source_classification=THRESHOLD_CLASSIFICATION,
+        reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
+        fixed_log_sd=_number(v["fixed_log_sd"], name="fixed_log_sd"),
+        fixed_skew=_number(v["fixed_skew"], name="fixed_skew"),
+        fixed_probability=fixed,
+        prior=_prior(v["prior"], coordinates, family_label="threshold-family"),
+    )
+
+
+def _calculate_arr_threshold(
+    raw_ams: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
+    model = _arr_threshold_model(raw_ams, values)
+    proposal = _exposure_proposal(
+        values["proposal"], model.coordinates, name="zero-threshold proposal", family_label="threshold-family"
+    )
+    sampling = _sampling(values["sampling"])
+    outputs = _outputs(values["outputs"], allow_zero_discharge=True)
+    executed = execute_zero_threshold_posterior(
+        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    run = executed.sampling
+    result = wp06_output_analysis_result(
+        provenance=replace(run.particles.provenance, method_id="quantile-estimands"),
+        parameters=run.moments.parameters,
+        discharge_unit=model.series.discharge_unit,
+        quantiles=tuple(executed.design(p, interval_mass=outputs.interval_mass) for p in outputs.probabilities),
+        probabilities=tuple(executed.probability(q, interval_mass=outputs.interval_mass) for q in outputs.discharges),
+        warnings=(
+            "Independent ARR q0=0 threshold-represented annual maxima; not native Flike-qualified.",
+            "Declared threshold membership, classification, units and prior provenance are caller assertions.",
+            "Threshold years contribute probability mass; missing and excluded years contribute no likelihood.",
+            "Strict AEP at zero is the positive-flow probability; generalized quantiles may equal zero.",
+            "Monte Carlo precision: not_assessed; weight health gates do not establish output-specific precision.",
+        ),
+    )
+    mean = tuple(parameter.mean for parameter in run.moments.parameters)
+    fitted = model.kernel(mean)
+    probabilities = tuple(model.kernel(draw).atom_probability for draw in run.particles.draws)
+    tail = (1 - outputs.interval_mass) / 2
+    probability_limits = (
+        (model.fixed_probability, model.fixed_probability)
+        if model.fixed_probability is not None
+        else tuple(weighted_quantile(probabilities, run.particles.weights, p) for p in (tail, 1 - tail))
+    )
+    settings: dict[str, object] = {
+        "schema_version": ARR_THRESHOLD_SCHEMA,
+        "estimator": "arr_zero_threshold_bayesian",
+        "family": model.family,
+        "source": model.source,
+        "source_format": "classified_systematic_csv",
+        "source_classification": model.source_classification,
+        "source_sha256": model.source_sha256,
+        "year_definition": model.series.year_definition,
+        "discharge_unit": model.series.discharge_unit,
+        "reference_discharge": model.reference_discharge,
+        "zero_threshold": 0.0,
+        "fixed_log_sd": model.fixed_log_sd,
+        "fixed_skew": model.fixed_skew,
+        "fixed_probability": model.fixed_probability,
+        "threshold_year_count": model.threshold_count,
+        "positive_year_count": model.positive_count,
+        "declared_year_count": len(model.series.annual),
+        "informative_year_count": model.threshold_count + model.positive_count,
+        "missing_year_count": sum(row.kind == ObservationKind.MISSING for row in model.series.annual),
+        "excluded_year_count": sum(row.kind == ObservationKind.EXCLUDED for row in model.series.annual),
+        "expected_threshold_probability": executed.expected_threshold_probability,
+        "threshold_probability_at_expected_parameters": fitted.atom_probability,
+        "threshold_probability_interval_mass": outputs.interval_mass,
+        "threshold_probability_posterior_limits": _json(probability_limits),
+        "threshold_probability_limit_construction": "weighted empirical generalized inverse CDF",
+        "prior_source": model.prior.source,
+        "prior_coordinates": _json(model.coordinates),
+        "prior_means": _json(model.prior.means),
+        "prior_covariance": _json(model.prior.covariance),
+        "proposal_source": proposal.source,
+        "proposal_means": _json(proposal.means),
+        "proposal_covariance": _json(proposal.covariance),
+        "posterior_coordinate_covariance": _json(run.moments.covariance),
+        "sampling_draw_count": sampling.draw_count,
+        "sampling_seed": sampling.random_seed,
+        "minimum_effective_size": sampling.minimum_effective_size,
+        "maximum_single_weight": sampling.maximum_single_weight,
+        "outputs": _normalized_report_outputs(outputs),
+        "precision_status": "not_assessed",
+        "replay_command": "ffa fit --ams source-ams.csv --settings source-settings.json --output replay-report",
+        **_replay_settings(run.particles),
+    }
+    return apply_discharge_advisories(
+        replace(result, diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count)),
+        settings,
+        exact_annual_discharges(model.series.annual),
         threshold=warning_threshold,
     )
