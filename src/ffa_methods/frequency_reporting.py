@@ -29,6 +29,7 @@ from ffa_methods.frequency_quantiles import (
 )
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
+from ffa_methods.report_schema import REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA
 from ffa_methods.threshold_positions import ThresholdPosition
 
 # Deliberately version-gated here: future fitter schemas do not automatically gain plotting admission.
@@ -190,11 +191,22 @@ def _additional_fit_label(settings: Mapping[str, object]) -> str:
     )
 
 
-def _fit_label(settings: Mapping[str, object]) -> str:
+def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
         return f"Classified exposure lognormal Bayesian fit, {scale}"
+    if settings["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA:
+        return "Lognormal Bayesian fit, supplied regional prior, estimated log SD"
+    if settings["schema_version"] == SCALE_ONLY_SCHEMA:
+        gev = settings["estimator"] == "gev_bayesian"
+        family = "GEV" if gev else "Log-Pearson III"
+        location = "location" if gev else "log-flow mean"
+        shape = "EVT xi" if gev else "log-flow skew"
+        return (
+            f"{family} Bayesian fit, fixed {location}={settings['fixed_location']}, "
+            f"fixed {shape}={settings['fixed_shape']}, estimated log-scale"
+        )
     if settings["schema_version"] == BAYESIAN_PLOT_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
@@ -214,6 +226,13 @@ def _fit_label(settings: Mapping[str, object]) -> str:
         return f"{family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, {scale}"
     if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
         return _additional_fit_label(settings)
+    msg = "unsupported Bayesian frequency fit label"
+    raise ValueError(msg)
+
+
+def _fit_label(settings: Mapping[str, object]) -> str:
+    if settings["schema_version"] in BAYESIAN_PLOT_SCHEMAS:
+        return _bayesian_fit_label(settings)
     if settings["schema_version"] == SELECTED_SCHEMA:
         return f"GEV, selected H={settings['lh_shift']} (provisional)"
     if settings["schema_version"] == "ffa-gev-fixed-h/1":
@@ -346,6 +365,11 @@ _QUANTILE_STYLES: dict[ResultMeaning, tuple[str, str, str, float]] = {
     ResultMeaning.POSTERIOR_MEAN_QUANTILE: ("Mean of posterior quantiles", "#a34f05", "7 4", 7.5),
     ResultMeaning.POSTERIOR_MEDIAN_QUANTILE: ("Median of posterior quantiles", "#7552a0", "2 3", 9.0),
     ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE: ("Posterior predictive quantile", "#16725f", "9 3 2 3", 11.0),
+}
+_QUANTILE_TABLE_LABELS = {
+    **{meaning: style[0] for meaning, style in _QUANTILE_STYLES.items()},
+    POSTERIOR_LIMIT: "Pointwise posterior quantile limit",
+    BOOTSTRAP_LIMIT: "Parametric bootstrap sampling limit",
 }
 _BAYESIAN_LIMITS = (
     "Posterior quantile probability intervals are pointwise in F and describe parameter-induced uncertainty. "
@@ -668,7 +692,7 @@ def _quantile_html(
             cell(v)
             for v in (
                 row.index,
-                row.point.meaning.value,
+                _QUANTILE_TABLE_LABELS[row.point.meaning],
                 row.f,
                 row.aep,
                 row.point.value,
@@ -687,15 +711,19 @@ def _quantile_html(
         "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:1150px;margin:2rem auto;padding:0 1rem}"
         "svg{width:100%;height:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:.3rem}"
         "td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}"
-        "h2{break-after:avoid-page}@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}}</style>"
+        ".quantile-table{overflow-x:auto}.quantile-table th{overflow-wrap:normal}"
+        ".quantile-table td:is(:nth-child(3),:nth-child(4),:nth-child(5),"
+        ":nth-child(6),:nth-child(7),:last-child){white-space:nowrap}"
+        "h2{break-after:avoid-page}@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}"
+        ".quantile-table{overflow:visible;font-size:11px}}</style>"
         f"<main><h1>{escape(description.heading)}</h1><p><strong>Not an adopted engineering estimate.</strong> "
         f"{escape(description.summary)}</p><h2>Frequency plot</h2>{svg}"
         f"<p>{escape(description.explanation)}</p>"
         "<h2>Requested quantiles and pointwise limits</h2><p>Result row is the one-based data row of results.csv "
         "(excluding its header), or the corresponding results.json entry. F and AEP are fractions.</p>"
-        "<table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>"
+        '<div class="quantile-table"><table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>'
         f"<th>Q ({escape(unit)})</th><th>Interval mass</th><th>Side</th><th>Construction</th>"
-        f"<th>Numerical precision</th></tr></thead><tbody>{model_rows}</tbody></table>"
+        f"<th>Numerical precision</th></tr></thead><tbody>{model_rows}</tbody></table></div>"
         f"{exposure_section}"
         "<h2>Calculated results, diagnostics and warnings</h2>"
         f"<pre>{escape(report_text)}</pre><h2>Replay and references</h2>"

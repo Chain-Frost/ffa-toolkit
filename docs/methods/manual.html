@@ -366,12 +366,20 @@ The exact Year,AMS Bayesian plot displays the separate central estimands and req
 pointwise posterior quantile limits. Completed parametric-bootstrap plots use distinct sampling
 intervals conditional on successful refits. The classified fixed- or estimated-log-SD exposure workflow
 supports explicitly declared single- and multiple-threshold historical/systematic positions; general
-censored ranks remain unavailable. Shared-rating, regional-prior and scale-only plots are refused.</li>
+censored ranks remain unavailable. Regional-prior lognormal and scale-only GEV/LP3 plots require
+complete consecutive positive exact annual maxima; shared-rating plots remain refused.</li>
 <li>Retain <code>results.json</code>, <code>results.csv</code>, <code>report.txt</code>,
 <code>frequency-coordinates.csv</code> and both source snapshots. Source and settings hashes
 identify the analysed bytes. Replay with the same package and dependency versions using the
 command in the report. Consult the SVG or printable HTML without a network connection.</li>
 </ul>
+<h2>Combined classified exposure and shared rating</h2>
+<p>Use the exported synthetic JSON source and settings with explicit fixed log-SD,
+measured thresholds and complete period membership. Reports refer to true discharge.
+The distinct combined schema supports numerical reports only, not frequency plots.</p>
+<pre><code>ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-settings.json --output combined-report</code></pre>
+<p>Replay from the report directory using a new output directory:</p>
+<pre><code>ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report</code></pre>
 <h2 id="references">References and further guidance</h2>
 <p>Use <code>ffa references ARR3</code> for ARR 2019 Book 3 v4.2, sections 2.6.2 and 2.6.4,
 and <code>ffa references CUNNANE1978</code> for the plotting-position reference.

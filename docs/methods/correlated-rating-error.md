@@ -138,8 +138,9 @@ KUCZERA1996` and the source repository WP05 specification. The finite
 joint epoch log-offset law here is a declared independent mathematical
 model, not an identification of the native anchored discharge-zone
 multiplier. Native grouping/anchors/defaults, settings-matched validation,
-other families, historical/grouped rating and precision acceptance remain
-outstanding under #10, #9, #5 and native qualification.
+other families, broader historical/grouped rating laws and precision acceptance remain
+outstanding under #10, #9, #5 and native qualification. The bounded combined fixed-scale
+case is described below.
 
 
 ## Estimated-scale mathematical admission
@@ -199,13 +200,13 @@ source/settings byte identities, both coordinates, omitted divergent mean,
 and independent predictive/AEP references.
 
 
-## Bounded classified exposure and shared rating (internal candidate)
+## Bounded classified exposure and shared rating
 
 A separate internal binding admits fixed log-SD with systematic rows,
 complete grouped counts and historical perception periods, **only if every
 whole period has a single declared rating epoch** and all thresholds and
-known flood magnitudes are in the measured-discharge frame. No installed
-combined schema, parser, plots or native mapping are asserted. The existing
+known flood magnitudes are in the measured-discharge frame. A separate explicit installed
+binding is provided below; plots and native mapping are not admitted. The existing
 classified exposure evidence validates integer counts, disjoint periods,
 known years and record identities. Epoch membership assigns annual years
 (including skipped rows) and complete period source identities exactly once.
@@ -240,14 +241,83 @@ mean mu 0.24614045587506636, SNIS mean variance coefficient
 The actual sampler is checked at 4,000 draws and six independent reference
 SEs; the numerical reference is not a precision qualification.
 
+## Combined exposure and rating: explicit installed workflow
+
+The distinct settings schema `ffa-classified-exposure-shared-rating-lognormal/1`
+uses estimator `classified_exposure_shared_rating_lognormal_bayesian`, source format
+`classified_exposure_json`, and SHA-256 of the exact source bytes. The existing
+[classified exposure source contract](../work/installed-classified-exposure.md) supplies
+source identity, discharge units, year definition, original decimal values, complete
+historical/grouped periods, classification and counts. All measured magnitudes and
+thresholds have the same physical units and are in the measured-discharge frame.
+
+Supply a positive reference discharge, non-null fixed_log_sd, a supplied one-coordinate
+Gaussian prior, explicit Normal proposal, sampling and output settings, and
+`precision: {"mode":"not_assessed"}`. In `rating`, supply the existing
+`shared-log-multiplicative-epoch/1` law, `threshold_frame: "measured_discharge"`, scenario
+source and explicit epoch and joint scenario arrays. An epoch has `identifier`,
+`source_record`, `annual_years` (every standalone annual year, including missing and
+excluded rows) and `period_source_records` (the exact IDs of the complete historical
+or grouped periods). Both membership arrays are required; either may be empty but not
+both. A historical known peak stays with its complete period, never as a separate annual
+assignment. No splitting of unmeasured counts or inference of missing chronology is allowed.
+Each scenario supplies a unique identifier, positive normalized weight and the complete
+vector of named epoch/log_error offsets. The existing limits of 200 epochs, scenarios,
+and offsets per vector apply; up to 10,000 source years or period IDs per epoch are accepted.
+
+Copy the two packaged original synthetic resources into a new working directory:
+
+```python
+from importlib.resources import files
+from pathlib import Path
+
+root = files("ffa_methods").joinpath("resources", "examples")
+for name in ("classified-exposure-shared-rating.json", "classified-exposure-shared-rating-settings.json"):
+    Path(name).write_bytes(root.joinpath(name).read_bytes())
+```
+
+```console
+ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-settings.json --output combined-report
+```
+
+The example above represents eight declared years, seven informative years, two exact
+measured peaks (one historical), one right-censored annual row, one missing annual year,
+and four counted years (two at-or-below and two above their measured thresholds).
+The 4,000-draw seed-87 sampler uses the unchanged independent mean and normalizer targets
+and six-SE tolerances given above. The installed report gives true-discharge estimands,
+source/settings snapshots and byte hashes, the canonical embedded rating-object SHA-256,
+scenario source/IDs/vectors/weights, exposure counts and the **joint marginal log likelihood
+at the posterior mean coordinate** (not a per-source unrated ledger or an expected log
+likelihood). Global importance diagnostics and approximate parameter mean MCSE are not
+output-specific numerical precision guarantees. The existing physical low-discharge
+advisory uses only measured exact annual and known historical peaks; thresholds, unmeasured
+counts, missing/excluded rows and retained censor values are not exact observed peaks.
+The advisory does not alter source classification or apply a censor decision.
+
+To reproduce the original numerical report and immutable input snapshots, run from the
+report directory (use a new output directory):
+
+```console
+ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report
+```
+
+The source and settings are byte-identical to the original input. The rating-object hash
+is a canonical JSON identity for the embedded declarations, not independent survey custody.
+The installed binding reuses the accepted internal mathematics from #88. The
+[original installed and focused acceptance receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7397013478)
+records the 71 scoped tests, including both applicable comparator seeds, clean-wheel numerical fit
+and byte-identical replay. See tracker #1 for current composed-tree acceptance.
+No new native qualification, precision engine or graphical admission is implied.
+
 ## Remaining measurement-law and graphical admissions
 
 - LN systematic exact and positive censor rows: fixed/estimated scale with
   supplied Gaussian prior, explicit finite joint epoch scenarios. No automatic
   regional-prior, zero-mass or native anchored-law admission.
-- LN combined exposure: only the fixed-scale internal measured-frame,
-  whole-period case above; byte-verified installed schema, estimated scale,
-  cross-epoch pooled counts and true-frame detection remain separate work.
+- LN combined exposure: only the explicit fixed-scale measured-frame whole-period case
+  above is admitted by the explicit installed schema; estimated combined scale,
+  regional priors, cross-epoch pooled counts, unknown-year magnitudes, true-frame
+  detection and zero-threshold laws remain unsupported.
 - LP3, Gumbel, GEV and GP annual maxima: the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is
   established, but family-specific priors, moving endpoints, nonpositive

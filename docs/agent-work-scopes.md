@@ -75,8 +75,10 @@ composed candidate. Internal-only bindings are not installed features.
 ## FFA4 continuation
 
 The functional #152 composition is merged, with passing routine and installed-wheel acceptance.
-FFA4-A continues integration and applicable full scientific acceptance on #1, #92 and #109.
-B/C/E may develop independently on accepted main; D follows the synchronized #92 tree.
+FFA4-A retains final integration on #1. The bounded #109 performance and #92/#156 GP
+scientific and installed acceptance receipts are complete; those PRs have been merged.
+#153 installed examples are merged. #154/#155 retain separate reporting and rating ownership
+and their final grouped acceptance is tracked in #1.
 
 | Assignment | Owning issue | Bounded addition |
 | --- | --- | --- |

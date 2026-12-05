@@ -570,7 +570,8 @@
         "Stacked installed candidate: ffa-shared-rating-lognormal-bayesian/1 with byte-pinned annual CSV, explicit joint scenario settings, true-discharge output and not_assessed precision",
         "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only",
         "Issue #10 installed estimated-log-SD: full joint Gaussian prior/proposal, exact and mixed-censor posterior references, true-flow report with divergent upper raw mean omitted",
-        "Issue #10 integrated internal-only fixed-scale combined exposure: explicit measured-frame threshold, complete group/historical identities assigned to one epoch, whole-scenario count law and independent mixed reference"
+        "Issue #10 integrated internal-only fixed-scale combined exposure: explicit measured-frame threshold, complete group/historical identities assigned to one epoch, whole-scenario count law and independent mixed reference",
+        "Issue #10/#9 installed combined workflow: ffa-classified-exposure-shared-rating-lognormal/1, exact source JSON and settings hashes, original whole-period membership, true-discharge numerical outputs, joint marginal likelihood and count diagnostics, replay from source-exposure.json; original installed and focused acceptance passed at 35e077f6, see #1 for composed-tree acceptance; estimated combined scale, plots and other measurement laws refused"
       ],
       "evidence_gaps": [
         "Actual legacy error law, epoch controls, covariance and default behaviour not established",
@@ -705,7 +706,7 @@
         "BULLETIN17C"
       ],
       "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36. Historical thresholds use Hirsch and Stedinger Appendix C, pp. 725–726, and Bulletin 17C Appendix 5, equations 5-2 to 5-5.",
-      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal, fixed- and bounded-shape GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
+      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional prior), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
       "key_assumptions": [
         "Consecutive exact positive annual maxima or explicitly accounted single-threshold or complete multiple-threshold historical exposure; unmeasured years are not discharge markers",
         "Descending ranks, Cunnane AEP; ascending year breaks ties as an explicit presentation rule",

@@ -326,6 +326,51 @@ def _check_regional_installed(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_issue63_plot_content(plotted: Path, *, label: str, divergent: bool) -> None:
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    doc = json.loads((plotted / "results.json").read_bytes())
+    if (
+        label not in svg
+        or svg.strip() not in html
+        or "All plotted numerical precision states are unassessed" not in svg
+        or svg.count('data-interval="posterior_quantile"') != 2
+        or ("Undefined posterior means are omitted" in svg) != divergent
+    ):
+        msg = "installed Issue 63 plot labels or posterior limits differ"
+        raise RuntimeError(msg)
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != (14 if divergent else 15):
+        msg = "installed Issue 63 plot row count differs"
+        raise RuntimeError(msg)
+    for row in rows[3:]:
+        point = doc["results"][int(row["result_row"]) - 1]
+        if (
+            row["meaning"] != point["meaning"]
+            or float(row["discharge"]) != point["value"]
+            or float(row["F"]) != point["input_non_exceedance_probability"]
+            or float(row["AEP"]) != point["input_annual_exceedance_probability"]
+            or row["precision_state"] != point["precision_state"]
+            or f'data-result-row="{row["result_row"]}"' not in svg
+        ):
+            msg = "installed Issue 63 plotted quantile differs from its numerical row"
+            raise RuntimeError(msg)
+    print(f"smoke verified {plotted.name}: {len(rows)} coordinates, 2 posterior intervals, {label}", flush=True)
+
+
+def _check_regional_plot_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the separate exact regional example, retaining prior and source custody."""
+    ams = output / "bayesian-regional-exact-ams.csv"
+    settings = output / "bayesian-regional-exact-settings.json"
+    plain, plotted = output / "regional-exact", output / "regional-exact-plot"
+    args = [str(console), "fit", "--ams", str(ams), "--settings", str(settings), "--output"]
+    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    _check_frequency_files(plotted, plain, source=ams, settings=settings)
+    _check_issue63_plot_content(plotted, label="supplied regional prior, estimated log SD", divergent=True)
+
+
 def _check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Check real console execution from admitted synthetic bytes outside checkout."""
     for kind in ("fixed", "censored", "shape"):
@@ -714,7 +759,7 @@ def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str
 
 
 def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]) -> None:
-    """Check both installed scale-only examples against the retained independent references."""
+    """Check both installed scale-only examples and paired static reports."""
     ams = output / "bayesian-fixed-shape-ams.csv"
     cases = (
         ("gev", -0.07289117345123168, 0.2564915610616419, 4.706103517538547, 0.25),
@@ -757,6 +802,15 @@ def _check_scale_only_installed(console: Path, output: Path, env: dict[str, str]
         ):
             msg = "installed scale-only posterior reference or source identity differs"
             raise RuntimeError(msg)
+        plotted = output / f"scale-only-{family}-plot"
+        _invoke([*args[:-1], str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+        _check_frequency_files(plotted, target, source=ams, settings=settings)
+        label = (
+            "fixed location=3.0, fixed EVT xi=-0.2, estimated log-scale"
+            if family == "gev"
+            else "fixed log-flow mean=0.5, fixed log-flow skew=1.0, estimated log-scale"
+        )
+        _check_issue63_plot_content(plotted, label=label, divergent=family == "lp3")
 
 
 def _check_numerical_failure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -951,6 +1005,83 @@ def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, s
         and 2.471304938019021 <= points["posterior_predictive_quantile"] <= 2.7600209866982035
     ):
         msg = "estimated shared-rating installed posterior output disagrees with independent reference"
+        raise RuntimeError(msg)
+
+
+def _check_combined_exposure_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the combined fixed-scale reference and its immutable JSON replay."""
+    source = output / "classified-exposure-shared-rating.json"
+    settings = output / "classified-exposure-shared-rating-settings.json"
+    target = output / "combined-exposure-rating-report"
+    args = [str(console), "fit", "--ams", str(source), "--settings", str(settings)]
+    _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+    doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+    config = json.loads(settings.read_text(encoding="utf-8"))
+    rating = json.dumps(config["rating"], allow_nan=False, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    reported = doc["settings"]
+    if (
+        doc["provenance"]["method_version"] != "explicit-classified-exposure-shared-rating-lognormal-posterior/1"
+        or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+        or reported["rating_settings_sha256"] != sha256(rating.encode()).hexdigest()
+        or reported["rating"] != rating
+        or reported["observation_frame"] != "measured_discharge"
+        or reported["threshold_frame"] != "measured_discharge"
+        or reported["prediction_quantity"] != "true_discharge"
+        or (target / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+        or (target / "source-ams.csv").exists()
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+    ):
+        msg = "installed combined exposure-rating report identity, frames or source snapshots differ"
+        raise RuntimeError(msg)
+    counts = json.loads(reported["source_observation_counts"])
+    if (
+        reported["declared_year_count"] != 8
+        or reported["informative_year_count"] != 7
+        or counts["exact"] != 2
+        or counts["right_censored"] != 1
+        or counts["missing"] != 1
+        or reported["counted_years_at_or_below"] != 2
+        or reported["counted_years_above"] != 2
+        or reported["epoch_count"] != 2
+        or reported["scenario_count"] != 2
+        or "likelihood_ledger_at_posterior_mean_coordinate" in reported
+    ):
+        msg = "installed combined exposure-rating report does not conserve source counts or scenario identity"
+        raise RuntimeError(msg)
+    mean = doc["parameters"][0]["mean"]
+    points = {row["meaning"]: row["value"] for row in doc["results"]}
+    if abs(mean - 0.24614045587506636) > 6 * sqrt(0.09191224988889826 / 4000) or not isclose(
+        points["quantile_at_expected_parameters"],
+        exp(mean + 0.6 * NormalDist().inv_cdf(0.9)),
+        rel_tol=1e-12,
+    ):
+        msg = "installed combined exposure-rating fit disagrees with frozen posterior or true-flow reference"
+        raise RuntimeError(msg)
+    replay = output / "combined-exposure-rating-replay"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(target / "source-exposure.json"),
+            "--settings",
+            str(target / "source-settings.json"),
+            "--output",
+            str(replay),
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    if any(item.read_bytes() != (replay / item.name).read_bytes() for item in target.iterdir()):
+        msg = "installed combined exposure-rating replay differs from original bundle"
+        raise RuntimeError(msg)
+    refused = output / "combined-exposure-rating-plot-refused"
+    _invoke([*args, "--output", str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
+    if refused.exists():
+        msg = "unsupported combined exposure-rating plot published an output bundle"
         raise RuntimeError(msg)
 
 
@@ -1285,6 +1416,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_gev_support_report(console, output, env)
         _check_bayesian_installed(console, output, env)
         _check_regional_installed(console, output, env)
+        _check_regional_plot_installed(console, output, env)
         _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
         _check_additional_installed(console, output, env)
         _check_gp_free_location_installed(console, output, env)
@@ -1295,6 +1427,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_exposure_installed(console, output, env)
         _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
+        _check_combined_exposure_rating_installed(console, output, env)
         _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
