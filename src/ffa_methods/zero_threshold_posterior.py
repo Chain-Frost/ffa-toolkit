@@ -5,7 +5,7 @@ continuous-only classified likelihood. No Flike default or native flag is
 interpreted. Positive-threshold fitting is a separate admission.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import exp, fsum, inf, isfinite, isnan, log, log1p
 from re import fullmatch
 from typing import Literal
@@ -315,6 +315,8 @@ class ExecutedZeroThresholdPosterior:
 
     @property
     def expected_threshold_probability(self) -> float:
+        if self.model.fixed_probability is not None:
+            return self.model.fixed_probability
         particles = self.sampling.particles
         probabilities = tuple(self.model.kernel(draw).atom_probability for draw in particles.draws)
         return weighted_probability_mean(particles.weights, probabilities)
@@ -328,7 +330,30 @@ class ExecutedZeroThresholdPosterior:
             if fixed is None or non_exceedance <= fixed
             else None
         )
-        return quantile_outputs(
+        if not 0.0 < non_exceedance < 1.0 or not 0.0 < interval_mass < 1.0:
+            msg = "design and interval probabilities must be strictly interior"
+            raise PosteriorBindingError(msg)
+        if fixed is not None and non_exceedance <= fixed:
+            # Every conditional quantile and the predictive inverse are exactly
+            # zero. Do not let accumulated weight roundoff shift the crossing
+            # away from the atom at F=p0.
+            ess = self.sampling.moments.effective_sample_size
+            return QuantileOutputs(
+                non_exceedance=non_exceedance,
+                at_expected_parameters=0.0,
+                mean_of_quantiles=0.0,
+                median_of_quantiles=0.0,
+                predictive_quantile=0.0,
+                probability_limits=(0.0, 0.0),
+                mean_log10_quantile=None,
+                standard_deviation_log10_quantile=None,
+                nonpositive_quantile_weight=1.0,
+                interval_mass=interval_mass,
+                lower_limit_effective_size=ess,
+                upper_limit_effective_size=ess,
+                log_undefined_reason=reason,
+            )
+        output = quantile_outputs(
             self.sampling.particles,
             non_exceedance,
             self.model.kernel,
@@ -336,6 +361,11 @@ class ExecutedZeroThresholdPosterior:
             log_undefined_reason=reason,
             direct_upper_tail=True,
         )
+        # The predictive jump is known from the expected mass independently
+        # of any continuous inverse. Retain the exact boundary result.
+        if non_exceedance <= self.expected_threshold_probability:
+            return replace(output, predictive_quantile=0.0)
+        return output
 
     def probability(self, discharge: float, *, interval_mass: float) -> ProbabilityOutputs:
         return probability_outputs(self.sampling.particles, discharge, self.model.kernel, interval_mass=interval_mass)
