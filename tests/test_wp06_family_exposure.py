@@ -270,7 +270,7 @@ def test_units_reference_and_joint_prior(case: Case) -> None:
 
 
 @pytest.mark.parametrize("case", CASES)
-@pytest.mark.parametrize("seed", (51, 87))
+@pytest.mark.parametrize("seed", [51, 87])
 def test_actual_mixed_posterior(case: Case, seed: int) -> None:
     model = _model(case)
     controls = ExplicitSamplingControls(
@@ -280,10 +280,13 @@ def test_actual_mixed_posterior(case: Case, seed: int) -> None:
         model, proposal=_proposal(model), sampling=controls, settings_sha256="b" * 64
     )
     particles = result.particles
-    z = fsum(
-        exp(a + b - c)
-        for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
-    ) / COUNT
+    z = (
+        fsum(
+            exp(a + b - c)
+            for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / COUNT
+    )
     assert isclose(z, case.reference[0], rel_tol=6 * sqrt(case.coefficients[0] / COUNT))
     raw_moments = tuple(
         fsum(w * x[i] * x[j] for w, x in zip(particles.weights, particles.draws, strict=True))
@@ -352,8 +355,8 @@ def test_independent_reference_reconstruction(case: Case) -> None:
             assert isclose(value, ref, abs_tol=1e-6, rel_tol=0)
 
 
-@pytest.mark.parametrize("family", ("gev", "lp3"))
-@pytest.mark.parametrize("defect", ("overlap", "incomplete", "unknown-year", "shape", "prior", "rating", "precision"))
+@pytest.mark.parametrize("family", ["gev", "lp3"])
+@pytest.mark.parametrize("defect", ["overlap", "incomplete", "unknown-year", "shape", "prior", "rating", "precision"])
 def test_installed_family_exposure_refusals(tmp_path: Path, family: str, defect: str) -> None:
     document = cast(dict[str, object], json.loads((EXAMPLES / f"classified-exposure-{family}.json").read_bytes()))
     settings = cast(
