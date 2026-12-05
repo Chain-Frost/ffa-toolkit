@@ -162,9 +162,12 @@ class CensorRankBounds:
 def _systematic_bounds(row: Observation) -> tuple[Decimal, Decimal | None]:
     if row.kind == ObservationKind.EXACT and row.value is not None and row.value > 0:
         return row.value, row.value
-    if row.kind in (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED):
-        if row.lower is not None and row.lower > 0:
-            return row.lower, row.upper
+    if (
+        row.kind in (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+        and row.lower is not None
+        and row.lower > 0
+    ):
+        return row.lower, row.upper
     msg = "systematic censor rank bounds require positive exact, right-censored or interval-censored observations"
     raise ValueError(msg)
 

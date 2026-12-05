@@ -337,7 +337,10 @@ def bayesian_quantile_rows(
         )
     )
     if not (systematic or exposure) or result.provenance.method_id != "quantile-estimands":
-        msg = "Bayesian frequency plotting requires the admitted exact systematic or classified threshold workflow, or an explicit systematic censor rank declaration"
+        msg = (
+            "Bayesian frequency plotting requires the admitted exact systematic or classified threshold workflow, "
+            "or an explicit systematic censor rank declaration"
+        )
         raise ValueError(msg)
     if exposure and (settings.get("fixed_log_sd") is None) != (
         result.provenance.method_version == ESTIMATED_METHOD_VERSION

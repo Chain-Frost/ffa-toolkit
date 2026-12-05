@@ -66,7 +66,10 @@ def test_overlapping_bounds_against_independent_enumeration() -> None:
     assert source.positions is None and not source.risk_sets
     assert source.declared_year_count == source.informative_year_count == 6
     choices = ((6,), (8,), (8,), (10, 11, 12, 13), (7, 8, 10, 11, 12), (8, 10, 11))
-    orders = [sorted(range(6), key=lambda i: (-values[i], i)) for values in product(*choices)]
+    orders = [
+        [index for index, _ in sorted(enumerate(values), key=lambda pair: (-pair[1], pair[0]))]
+        for values in product(*choices)
+    ]
     assert len(orders) == 60
     ranks = [[order.index(i) + 1 for order in orders] for i in range(6)]
     assert tuple((min(r), max(r)) for r in ranks) == EXPECTED
