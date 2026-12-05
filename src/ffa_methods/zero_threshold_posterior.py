@@ -206,8 +206,10 @@ class ClassifiedZeroThresholdPosterior:
             if self.fixed_skew != 0.0:
                 msg = "lognormal skew must be zero in log-flow coordinates"
                 raise PosteriorBindingError(msg)
-        elif self.family != "lp3" or not isfinite(self.fixed_skew) or (
-            abs(self.fixed_skew) >= 2.0 or 0.0 < abs(self.fixed_skew) < 1.6e-5
+        elif (
+            self.family != "lp3"
+            or not isfinite(self.fixed_skew)
+            or (abs(self.fixed_skew) >= 2.0 or 0.0 < abs(self.fixed_skew) < 1.6e-5)
         ):
             msg = "LP3 requires fixed |log-flow skew| < 2 outside the nonzero near-normal band"
             raise PosteriorBindingError(msg)

@@ -108,6 +108,7 @@ def test_lognormal_threshold_probability_and_generalized_inverse() -> None:
 def test_lp3_threshold_support_and_erlang_reference(skew: float) -> None:
     model = _model("lp3", skew, fixed_probability=0.25)
     k = model.kernel((0.0,))
+
     # At |g|=1 the standardized log flow is +/- (Gamma(4, 0.5)-2).
     def base_sf(q: float) -> float:
         x = 2.0 * (skew * log(q) + 2.0)
@@ -163,9 +164,7 @@ def test_likelihood_exposure_and_correlated_prior() -> None:
 def test_unit_reference_rescaling_preserves_probability_and_density_measure() -> None:
     model = _model("lp3", -1.0)
     factor = 1000.0
-    rows = tuple(
-        replace(row, value=None if row.value is None else row.value * factor) for row in model.series.annual
-    )
+    rows = tuple(replace(row, value=None if row.value is None else row.value * factor) for row in model.series.annual)
     scaled = replace(model, reference_discharge=factor, series=replace(model.series, annual=rows, discharge_unit="L/s"))
     values = (0.0, -0.5)
     _assert_close(scaled.log_likelihood(values), model.log_likelihood(values) - 3 * log(factor))
