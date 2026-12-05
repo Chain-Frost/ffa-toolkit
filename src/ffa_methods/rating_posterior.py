@@ -337,7 +337,9 @@ class SharedRatingExposureLognormalPosterior:
 
     @property
     def method_version(self) -> str:
-        return ESTIMATED_EXPOSURE_METHOD_VERSION if self.exposure_model.fixed_log_sd is None else EXPOSURE_METHOD_VERSION
+        if self.exposure_model.fixed_log_sd is None:
+            return ESTIMATED_EXPOSURE_METHOD_VERSION
+        return EXPOSURE_METHOD_VERSION
 
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
         """Return the unshifted true-flow distribution, not a measured-flow prediction."""

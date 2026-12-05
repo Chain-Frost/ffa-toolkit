@@ -273,12 +273,17 @@ def test_estimated_combined_posterior_reference(seed: int) -> None:
     controls = ExplicitSamplingControls(
         draw_count=4000, random_seed=seed, minimum_effective_size=1000, maximum_single_weight=0.002
     )
-    run = execute_shared_rating_exposure_lognormal_posterior(model, proposal=_estimated_proposal(model), sampling=controls)
+    run = execute_shared_rating_exposure_lognormal_posterior(
+        model, proposal=_estimated_proposal(model), sampling=controls
+    )
     particles = run.particles
-    normalizer = fsum(
-        exp(a + b - c)
-        for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
-    ) / controls.draw_count
+    normalizer = (
+        fsum(
+            exp(a + b - c)
+            for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+        )
+        / controls.draw_count
+    )
     # Independent tensor Gauss-Legendre quadrature; six reference SNIS SEs.
     assert abs(normalizer - 0.0020190839590615356) <= 6 * sqrt(4.48392911018823e-6 / 4000)
     means = (0.2615201191458079, -0.4434661012795895)
@@ -677,7 +682,26 @@ def test_estimated_combined_report_coordinates_and_moments() -> None:
     )
     assert result.undefined_quantile_means_at == (0.9,)
     assert result.precision_audit is None
-    assert any(point.meaning.value == "posterior_mean_quantile" and point.input_probability == 0.2 for point in result.values)
-    assert not any(point.meaning.value == "posterior_mean_quantile" and point.input_probability == 0.9 for point in result.values)
-    aep = next(point.value for point in result.values if point.meaning.value == "expected_annual_exceedance_probability")
+    mean_levels = tuple(
+        point.input_probability for point in result.values if point.meaning.value == "posterior_mean_quantile"
+    )
+    assert mean_levels == (0.2, 0.5)
+    aep = next(
+        point.value for point in result.values if point.meaning.value == "expected_annual_exceedance_probability"
+    )
     assert abs(aep - 0.2630742651750567) <= 6 * sqrt(0.03696216741801216 / 4000)
+
+
+@pytest.mark.parametrize("field", ["prior", "proposal", "rating"])
+def test_estimated_combined_incomplete_settings_refused(tmp_path: Path, field: str) -> None:
+    raw, config = _combined_example(estimated=True)
+    settings = _json_object(config)
+    if field == "rating":
+        rating = cast(dict[str, object], settings["rating"])
+        epochs = cast(list[dict[str, object]], rating["epochs"])
+        epochs[0]["period_source_records"] = []
+    else:
+        value = cast(dict[str, object], settings[field])
+        value["coordinates"] = [MEAN_COORDINATE, LOG_SD_COORDINATE]
+        value["covariance"] = [[0.64, 0.5], [0.5, 0.1225]]
+    _refuse_combined(tmp_path, raw, _encode(settings))

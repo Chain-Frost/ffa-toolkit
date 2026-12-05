@@ -1085,6 +1085,82 @@ def _check_combined_exposure_rating_installed(console: Path, output: Path, env: 
         raise RuntimeError(msg)
 
 
+def _check_estimated_combined_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Check estimated-scale example, independent true-discharge reference and replay."""
+    source = output / "classified-exposure-shared-rating.json"
+    settings = output / "classified-exposure-shared-rating-estimated-settings.json"
+    target = output / "estimated-combined-rating-report"
+    args = [str(console), "fit", "--ams", str(source), "--settings", str(settings)]
+    _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+    doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+    config = json.loads(settings.read_text(encoding="utf-8"))
+    rating = json.dumps(config["rating"], allow_nan=False, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    reported = doc["settings"]
+    if (
+        doc["provenance"]["method_version"] != "explicit-classified-exposure-shared-rating-lognormal-posterior/2"
+        or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+        or reported["rating_settings_sha256"] != sha256(rating.encode()).hexdigest()
+        or reported["rating"] != rating
+        or reported["prediction_quantity"] != "true_discharge"
+        or reported["declared_year_count"] != 8
+        or reported["informative_year_count"] != 7
+        or reported["counted_years_at_or_below"] != 2
+        or reported["counted_years_above"] != 2
+        or reported["epoch_count"] != 2
+        or reported["scenario_count"] != 2
+        or (target / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+        or (target / "source-ams.csv").exists()
+        or len(doc["parameters"]) != 2
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+    ):
+        msg = "installed estimated combined rating identity, coordinates or source custody differs"
+        raise RuntimeError(msg)
+    mean_levels = [row["input_probability"] for row in doc["results"] if row["meaning"] == "posterior_mean_quantile"]
+    upper = {row["meaning"]: row["value"] for row in doc["results"] if row["input_probability"] == 0.9}
+    aep = next(
+        row["value"] for row in doc["results"] if row["meaning"] == "expected_annual_exceedance_probability"
+    )
+    mu, eta = (parameter["mean"] for parameter in doc["parameters"])
+    if (
+        mean_levels != [0.2, 0.5]
+        or abs(aep - 0.2630742651750567) > 6 * sqrt(0.03696216741801216 / 4000)
+        or not 3.191921183544964 <= upper["posterior_predictive_quantile"] <= 3.591009636825832
+        or not isclose(
+            upper["quantile_at_expected_parameters"],
+            exp(mu + exp(eta) * NormalDist().inv_cdf(0.9)),
+            rel_tol=1e-12,
+        )
+    ):
+        msg = "installed estimated combined rating posterior or divergent-moment disposition differs"
+        raise RuntimeError(msg)
+    replay = output / "estimated-combined-rating-replay"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(target / "source-exposure.json"),
+            "--settings",
+            str(target / "source-settings.json"),
+            "--output",
+            str(replay),
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    if any(item.read_bytes() != (replay / item.name).read_bytes() for item in target.iterdir()):
+        msg = "installed estimated combined rating replay differs"
+        raise RuntimeError(msg)
+    refused = output / "estimated-combined-rating-plot-refused"
+    _invoke([*args, "--output", str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
+    if refused.exists():
+        msg = "unsupported estimated combined rating plot produced output"
+        raise RuntimeError(msg)
+
+
 def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     screened, adopted, fitted = (output / name for name in ("low-flow-screened", "low-flow-adopted", "low-flow-fitted"))
     screen_args = [
@@ -1434,6 +1510,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_combined_exposure_rating_installed(console, output, env)
+        _check_estimated_combined_rating_installed(console, output, env)
         _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))

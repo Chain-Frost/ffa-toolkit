@@ -24,7 +24,8 @@ No independent software acceptance establishes native qualification.
   scale-only families were integrated in #152. Post-merge routine and installed-wheel acceptance
   passed in run 47170950885; applicable full scientific acceptance receipts are recorded separately in #1.
   Bounded regional and scale-only exact-record plots and fixed-log-SD combined exposure/rating
-  workflow extend those installed bindings. See tracker #1 for the exact composed-tree disposition.
+  workflow extend those installed bindings. The bounded estimated-scale combined increment uses
+  the same prepared likelihood and sampler; see tracker #1 and #10 for exact-head acceptance.
 - Extend general historical/censored and other supported reports (#7); preserve the explicit
   analyst approval and source/likelihood conservation requirements (#84).
 - Preserve the five accepted independent synthetic comparators and publication-data lineage;
