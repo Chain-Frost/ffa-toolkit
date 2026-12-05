@@ -60,7 +60,9 @@ with fixed or estimated log-SD. It also adds supplied disjoint regional Gaussian
 scale systematic lognormal fits and supplied-prior GEV/LP3 fits with fixed location/shape and
 estimated scale. Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
 for complete consecutive positive exact annual maxima only. Shared-rating plots are not admitted. The bounded
-combined historical/grouped and rating model is internal-only. The separate `ffa screen-low-flow`
+fixed-log-SD combined historical/grouped and measured-frame rating workflow has explicit JSON settings,
+whole-period epoch assignments and source replay; broader rating laws and estimated combined scale are
+not admitted. The separate `ffa screen-low-flow`
 and `ffa adopt-low-flow` commands preserve source evidence and require analyst approval before
 preparing a fixed-log-SD censor-fit source. A practical discharge warning does not select or censor
 observations. See the [low-flow workflow](docs/work/installed-low-flow.md) and
@@ -68,7 +70,9 @@ observations. See the [low-flow workflow](docs/work/installed-low-flow.md) and
 The existing opt-in known-scale exact-record lognormal fixed-budget diagnostic remains bounded;
 other models do not inherit its numerical precision claims. Independent synthetic posterior comparisons and
 bounded selected-H/bootstrap operational evidence are integrated through #70; #83 optimises runtime
-without changing the scientific contracts. See the matrix for admissions and limitations.
+without changing the scientific contracts. The #109 selected-H stream cache passed the paired installed
+benchmark (2.0524× median speedup for the retained 24-refit workload, with identical reports and attempts).
+See the matrix for admissions and limitations.
 
 Further GP/free-parameter and family/prior bindings, broader exposure/rating combinations,
 practical numerical accuracy, general censored reports, operational reliability and genuinely

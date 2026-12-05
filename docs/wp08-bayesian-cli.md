@@ -378,7 +378,7 @@ frequency plots and precision-audit requests. See the bundled
 [shared rating method page](methods/correlated-rating-error.md) for the complete
 configuration, synthetic example, independent references and limitations.
 
-The distinct candidate `ffa-classified-exposure-shared-rating-lognormal/1` schema binds
+The distinct `ffa-classified-exposure-shared-rating-lognormal/1` schema binds
 fixed-log-SD classified annual/historical/grouped exposure to the same explicit joint scenario
 law, with measured-discharge thresholds, every standalone annual year and complete period
 ID assigned to exactly one epoch. The [combined installed example and replay](methods/correlated-rating-error.md#combined-exposure-and-rating-explicit-installed-workflow)
@@ -388,9 +388,9 @@ count distinctions, canonical rating hash, and whole-scenario marginal likelihoo
 posterior mean coordinate; all numerical output discharge estimands refer to true flow.
 Estimated combined scale, regional prior, other families, true-frame thresholds, split
 pooled counts, zero-threshold laws, precision audits and frequency reports remain refused.
-Candidate acceptance is separate from the previously merged internal model and native qualification.
+The [original installed and focused acceptance receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7397013478) is distinct from the previously merged internal model and native qualification. See tracker #1 for composed-tree acceptance.
 
-## Supplied regional Gaussian prior (issue #63 candidate)
+## Supplied regional Gaussian prior (issue #63)
 
 The explicit `ffa-regional-lognormal-bayesian/1` settings select the estimated-log-SD
 lognormal model with a complete declared disjoint regional training cohort and full
@@ -401,9 +401,9 @@ information and numerical precision audits remain outside this increment. Option
 are admitted only for complete consecutive positive exact annual maxima; see the
 [regional example](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 
-## Fixed-location and fixed-shape, estimated scale (candidate)
+## Fixed-location and fixed-shape, estimated scale
 
-The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only candidate](work/issue-63-scale-only.md). This does not admit regional priors or output-specific precision. Optional frequency reports are admitted only for complete consecutive positive exact annual maxima; see the [scale-only examples](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
+The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only contract](work/issue-63-scale-only.md). This does not admit regional priors or output-specific precision. Optional frequency reports are admitted only for complete consecutive positive exact annual maxima; see the [scale-only examples](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 
 ## Explicit low-flow screening and censor adoption
 

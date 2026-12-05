@@ -303,8 +303,10 @@ ffa fit --ams source-exposure.json --settings source-settings.json --output repl
 
 The source and settings are byte-identical to the original input. The rating-object hash
 is a canonical JSON identity for the embedded declarations, not independent survey custody.
-The proposed installed binding reuses the accepted internal mathematics from #88; its
-new integration tests and installed-wheel smoke must pass before integration acceptance.
+The installed binding reuses the accepted internal mathematics from #88. The
+[original installed and focused acceptance receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7397013478)
+records the 71 scoped tests, including both applicable comparator seeds, clean-wheel numerical fit
+and byte-identical replay. See tracker #1 for current composed-tree acceptance.
 No new native qualification, precision engine or graphical admission is implied.
 
 ## Remaining measurement-law and graphical admissions
@@ -313,7 +315,7 @@ No new native qualification, precision engine or graphical admission is implied.
   supplied Gaussian prior, explicit finite joint epoch scenarios. No automatic
   regional-prior, zero-mass or native anchored-law admission.
 - LN combined exposure: only the explicit fixed-scale measured-frame whole-period case
-  above is admitted by the candidate installed schema; estimated combined scale,
+  above is admitted by the explicit installed schema; estimated combined scale,
   regional priors, cross-epoch pooled counts, unknown-year magnitudes, true-frame
   detection and zero-threshold laws remain unsupported.
 - LP3, Gumbel, GEV and GP annual maxima: the conditional density/Jacobian
