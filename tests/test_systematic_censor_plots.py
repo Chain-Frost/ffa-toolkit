@@ -6,7 +6,7 @@ from decimal import Decimal
 from fractions import Fraction
 from hashlib import sha256
 from itertools import product
-from math import ceil, log10
+from math import ceil, isclose, log10
 from pathlib import Path
 from typing import cast
 
@@ -127,6 +127,10 @@ def test_systematic_censor_rank_admission_refuses_other_exposure(case: str, mess
         _parse(json.dumps(doc).encode("utf-8"))
 
 
+def _check_coordinate(actual: str, expected: float) -> None:
+    assert isclose(float(actual), expected, rel_tol=1e-6, abs_tol=1e-12)
+
+
 def _check_coordinates(plotted: Path) -> None:
     bounds = _read_csv(plotted / "censor-rank-bounds.csv")
     coordinates = _read_csv(plotted / "frequency-coordinates.csv")
@@ -144,13 +148,13 @@ def _check_coordinates(plotted: Path) -> None:
         assert Fraction(r["F_min"]) == 1 - aep_max
         assert Fraction(r["F_max"]) == 1 - aep_min
         assert r["unit"] == "m3/s"
-        assert float(r["svg_x_at_AEP_min"]) == pytest.approx(110 - 850 * log10(float(aep_min)) / decades)
-        assert float(r["svg_x_at_AEP_max"]) == pytest.approx(110 - 850 * log10(float(aep_max)) / decades)
+        _check_coordinate(r["svg_x_at_AEP_min"], 110 - 850 * log10(float(aep_min)) / decades)
+        _check_coordinate(r["svg_x_at_AEP_max"], 110 - 850 * log10(float(aep_max)) / decades)
         lower = float(r["observed_discharge"] or r["censor_lower"])
-        assert float(r["svg_y_lower"]) == pytest.approx(445 - 390 * lower / (1.1 * magnitude))
+        _check_coordinate(r["svg_y_lower"], 445 - 390 * lower / (1.1 * magnitude))
         if r["svg_y_upper"]:
             upper = float(r["observed_discharge"] or r["censor_upper"])
-            assert float(r["svg_y_upper"]) == pytest.approx(445 - 390 * upper / (1.1 * magnitude))
+            _check_coordinate(r["svg_y_upper"], 445 - 390 * upper / (1.1 * magnitude))
 
 
 def _check_rendered_rows(plotted: Path) -> None:
