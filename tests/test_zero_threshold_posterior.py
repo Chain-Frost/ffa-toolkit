@@ -2,14 +2,14 @@
 
 from dataclasses import replace
 from hashlib import sha256
-from math import exp, inf, isclose, log, log1p, nextafter
+from math import exp, inf, isclose, log, nextafter, pi
 from statistics import NormalDist
 from typing import Literal
 
 import pytest
 
 from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries, ParameterCoordinate
-from ffa_methods.distributions import LogCoordinates, Lognormal, LogPearsonIII
+from ffa_methods.distributions import LogCoordinates, Lognormal
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.lognormal_posterior import MEAN_COORDINATE, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
@@ -148,7 +148,7 @@ def test_likelihood_exposure_and_correlated_prior() -> None:
     # The prior is supplied in free source coordinates. Retain off-diagonal
     # covariance rather than treating the threshold probability independently.
     correlated = replace(model, prior=replace(model.prior, covariance=((1.0, 0.5), (0.5, 1.0))))
-    expected = -log(2.0 * 3.141592653589793) - 0.5 * log(0.75) - (mu**2 - mu * z + z**2) / 1.5
+    expected = -log(2.0 * pi) - 0.5 * log(0.75) - (mu**2 - mu * z + z**2) / 1.5
     _assert_close(correlated.target().log_prior((mu, z)), expected)
     assert correlated.target().log_likelihood((mu, z)) == model.log_likelihood((mu, z))
     assert model.source_sha256 in model.target().source
