@@ -860,8 +860,10 @@ def _shape_warnings(model: ClassifiedShapePosterior) -> list[str]:
                 "GP fitted directly to systematic annual maxima; no POT event selection, event rate or annualization.",
                 "Physical EVT shape xi = -ARR kappa; shape summaries and plug-in quantiles use posterior mean xi.",
                 "Fixed-probability design discharge and log10 design moments exist under the supplied bounded prior.",
-                f"Raw predictive moments of order h>0 exist exactly when h times upper EVT shape bound "
-                f"{model.prior.bounds[1]} is at most one.",
+                (
+                    "Raw predictive moments of order h>0 exist exactly when h times upper EVT shape bound "
+                    f"{model.prior.bounds[1]} is at most one."
+                ),
             )
         )
         if not model.predictive_moment_exists(1):

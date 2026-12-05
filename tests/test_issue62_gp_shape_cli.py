@@ -219,7 +219,7 @@ def test_gp_shape_requires_its_explicit_schema_and_location(free: bool) -> None:
     raw, settings = _example(free)
     config = cast(dict[str, object], json.loads(settings))
     del config["fixed_location"]
-    with pytest.raises(ValueError, match="missing=.*fixed_location"):
+    with pytest.raises(ValueError, match=r"missing=.*fixed_location"):
         calculate_from_bytes(raw, json.dumps(config).encode())
 
     config["schema_version"] = "ffa-bounded-shape-bayesian/1"
@@ -233,7 +233,7 @@ def test_gp_shape_rejects_raw_predictive_moment_requests(free: bool) -> None:
     config = cast(dict[str, object], json.loads(settings))
     outputs = cast(dict[str, object], config["outputs"])
     outputs["predictive_raw_moment_orders"] = [1, 2]
-    with pytest.raises(ValueError, match="unknown=.*predictive_raw_moment_orders"):
+    with pytest.raises(ValueError, match=r"unknown=.*predictive_raw_moment_orders"):
         calculate_from_bytes(raw, json.dumps(config).encode())
 
 
