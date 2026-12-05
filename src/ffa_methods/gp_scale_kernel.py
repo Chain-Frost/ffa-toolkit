@@ -220,3 +220,70 @@ class FixedLocationGPKernel:
 
     def isf(self, survival_probability: float) -> float:
         return self._checked_inverse(self.raw.isf(survival_probability), survival_probability, survival=True)
+
+
+class FreeLocationGPKernel(FixedLocationGPKernel):
+    """GP with positive location exp(log_location) in the declared source coordinates."""
+
+    def __init__(self, log_location: float, log_scale: float, xi: float) -> None:
+        try:
+            location = exp(log_location)
+        except OverflowError as exc:
+            msg = "GP location is not representable"
+            raise PosteriorBindingError(msg) from exc
+        if not isfinite(location) or location < float_info.min:
+            msg = "GP location requires a positive normal binary64 representation"
+            raise PosteriorBindingError(msg)
+        self._log_location = log_location
+        super().__init__(GeneralizedPareto(location, log_scale, xi))
+
+    @cached_property
+    def _location_bounds(self) -> Bounds:
+        bounds = _transform_bounds(self._log_location, logarithm=False)
+        try:
+            low, high = map(float, bounds)
+        except OverflowError as exc:
+            msg = "GP location transform is numerically unresolved"
+            raise PosteriorBindingError(msg) from exc
+        if low != high or not isfinite(low) or low < float_info.min:
+            msg = "GP location transform is numerically unresolved"
+            raise PosteriorBindingError(msg)
+        return bounds
+
+    def _coordinate_bounds(self, discharge: float) -> Bounds | float:
+        if isnan(discharge):
+            msg = "discharge must not be NaN"
+            raise PosteriorBindingError(msg)
+        if discharge <= 0:
+            return -inf
+        if discharge == inf:
+            return inf
+        location = self.raw.location
+        delta = discharge - location
+        # Practical float64 cancellation screen, not an error certificate.
+        # Retain the original log-location near the moving lower endpoint.
+        near_lower = 8 * ulp(location) > 1e-12 * abs(delta)
+        if delta < 0 and not near_lower:
+            return -inf
+        if not near_lower:
+            z = delta / self._float_scale
+            # Use the same exceptional path as the accepted fixed GP, but
+            # form the enclosure from BOTH original exponential coordinates.
+            if not (self.raw.xi * z <= -0.5 or z < float_info.min or self._float_scale < float_info.min):
+                if not isfinite(z):
+                    msg = "unresolved standardized GP coordinate"
+                    raise PosteriorBindingError(msg)
+                return z
+        return self._enclosed_coordinate_bounds(discharge)
+
+    def _enclosed_coordinate_bounds(self, discharge: float) -> Bounds | float:
+        q = Fraction(discharge)
+        a, b = self._location_bounds
+        if q < a:
+            return -inf
+        if q == a == b:
+            return 0.0
+        if q <= b:
+            msg = "unresolved moving lower GP endpoint"
+            raise PosteriorBindingError(msg)
+        return (q - b) / self._scale[1], (q - a) / self._scale[0]

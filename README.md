@@ -45,14 +45,16 @@ criteria are illustrative, not engineering defaults or evidence of native Flike 
 The examples use generated annual maxima. Installed deterministic paths include fixed-H GEV L/LH,
 ordinary Gumbel, LN2, LP3 and fixed/free-location GP L-moment fits for complete positive annual
 maxima, provisional selected-H GEV and explicit parametric bootstrap. The explicit Bayesian workflow
-supports fixed/estimated-scale lognormal, fixed- and bounded estimated-shape GEV/LP3, Gumbel and fixed-location/
-fixed-shape GP annual-maximum models with supplied named Gaussian priors and admitted classified
-systematic records. Optional [static frequency reports](docs/methods/frequency-plots.md) cover admitted
-consecutive exact positive annual maxima for these fits and completed bootstrap intervals.
+supports fixed/estimated-scale lognormal, fixed- and bounded estimated-shape GEV/LP3, Gumbel and
+GP annual-maximum models with fixed or positive estimated location and fixed or bounded estimated
+shape, explicit supplied priors and admitted classified systematic records. Optional
+[static frequency reports](docs/methods/frequency-plots.md) cover admitted consecutive exact positive
+annual maxima, including fixed-shape GP, and completed bootstrap intervals. Estimated-shape GP
+supports numerical reports only.
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 
-The FFA3 candidate adds fixed- or estimated-log-SD classified historical/grouped lognormal fits,
+The integrated FFA3 delivery (#152) adds fixed- or estimated-log-SD classified historical/grouped lognormal fits,
 explicit single- and multiple-threshold historical plots, and systematic shared-rating lognormal fits
 with fixed or estimated log-SD. It also adds supplied disjoint regional Gaussian priors for estimated-
 scale systematic lognormal fits and supplied-prior GEV/LP3 fits with fixed location/shape and
@@ -62,7 +64,7 @@ combined historical/grouped and rating model is internal-only. The separate `ffa
 and `ffa adopt-low-flow` commands preserve source evidence and require analyst approval before
 preparing a fixed-log-SD censor-fit source. A practical discharge warning does not select or censor
 observations. See the [low-flow workflow](docs/work/installed-low-flow.md) and
-[delivery matrix](docs/initial-delivery-matrix.md); current combined acceptance is tracked in #1.
+[delivery matrix](docs/initial-delivery-matrix.md); routine and clean installed-wheel acceptance passed; applicable full scientific acceptance is tracked in #1.
 The existing opt-in known-scale exact-record lognormal fixed-budget diagnostic remains bounded;
 other models do not inherit its numerical precision claims. Independent synthetic posterior comparisons and
 bounded selected-H/bootstrap operational evidence are integrated through #70; #83 optimises runtime
