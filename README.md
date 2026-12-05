@@ -45,10 +45,12 @@ criteria are illustrative, not engineering defaults or evidence of native Flike 
 The examples use generated annual maxima. Installed deterministic paths include fixed-H GEV L/LH,
 ordinary Gumbel, LN2, LP3 and fixed/free-location GP L-moment fits for complete positive annual
 maxima, provisional selected-H GEV and explicit parametric bootstrap. The explicit Bayesian workflow
-supports fixed/estimated-scale lognormal, fixed- and bounded estimated-shape GEV/LP3, Gumbel and fixed-location/
-fixed-shape GP annual-maximum models with supplied named Gaussian priors and admitted classified
-systematic records. Optional [static frequency reports](docs/methods/frequency-plots.md) cover admitted
-consecutive exact positive annual maxima for these fits and completed bootstrap intervals.
+supports fixed/estimated-scale lognormal, fixed- and bounded estimated-shape GEV/LP3, Gumbel and
+GP annual-maximum models with fixed or positive estimated location and fixed or bounded estimated
+shape, explicit supplied priors and admitted classified systematic records. Optional
+[static frequency reports](docs/methods/frequency-plots.md) cover admitted consecutive exact positive
+annual maxima, including fixed-shape GP, and completed bootstrap intervals. Estimated-shape GP
+supports numerical reports only.
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 

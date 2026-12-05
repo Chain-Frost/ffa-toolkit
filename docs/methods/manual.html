@@ -280,6 +280,15 @@ for kind in ("gumbel", "gp"):
         check=True,
     )
 print(root)</code></pre>
+<h2>Additional GP annual-maxima examples</h2>
+<p>Export the packaged examples into a new directory using <code>ffa examples --output inputs</code>,
+then work in that directory. The free-location fixed-shape example supports an exact-record
+frequency report. The two estimated-shape examples use a separate bounded-shape schema and
+numerical reports only; do not add <code>--frequency-report</code> to them. Priors and sampling
+controls are illustrative; output precision is unassessed and none of these fits is POT.</p>
+<pre><code>ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-gp-free-location-settings.json --output gp-free-location --frequency-report
+ffa fit --ams bayesian-gp-fixed-location-estimated-shape-ams.csv --settings bayesian-gp-fixed-location-estimated-shape-settings.json --output gp-fixed-location-estimated-shape
+ffa fit --ams bayesian-gp-free-location-estimated-shape-ams.csv --settings bayesian-gp-free-location-estimated-shape-settings.json --output gp-free-location-estimated-shape</code></pre>
 <h2 id="bootstrap-example">Selected-H and parametric-bootstrap examples</h2>
 <p>Use a fresh working directory. The following synthetic budgets and tolerances are
 validation examples, not engineering defaults. The selected-H calibration is provisional.

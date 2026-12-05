@@ -2,8 +2,15 @@
 
 ## Status and source convention
 
-Candidate, not yet independently reviewed or qualified. Base
-`163ca0604cb1473a5cda13c41b93cb4e52712ab4` includes #83. Existing fixed-location/fixed-shape GP is unchanged.
+The independent fixed-shape and bounded estimated-shape GP laws below have passed the applicable
+[39-test, two-seed scientific acceptance](https://github.com/Chain-Frost/ffa-toolkit/pull/92#issuecomment-7434505124)
+on `4aaabf5d7ae35a1af85b7bb7307f684c1a9c9eae`. The estimated-shape numerical CLI bindings passed
+[installed acceptance](https://github.com/Chain-Frost/ffa-toolkit/pull/156#issuecomment-7433875548)
+on `9ac6fb9c82b465a5589088059324d0a3adaf7017`. See tracker [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1)
+for current composed-tree review and integration. Native qualification and quantity-specific precision
+remain separate. The original proposal base `163ca0604cb1473a5cda13c41b93cb4e52712ab4` includes #83;
+existing fixed-location/fixed-shape GP is unchanged. Historical staging and reference notes below
+retain their original qualification context; the receipts above supersede their pending statuses.
 See [ARR Book 3 v4.2](https://www.arr-software.org/pdfs/ARR_190514_Book3_V4.2.pdf),
 Chapter 2, Table 3.2.1 and Eq. 3.2.18. Use EVT xi = -ARR kappa.
 For location m, scale s > 0, z = (q-m)/s, the survival is

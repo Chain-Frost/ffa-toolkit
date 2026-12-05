@@ -193,7 +193,7 @@ Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32
 
 The same installed `ffa fit` and source-snapshot reporting path also accepts [bounded estimated-shape GEV and LP3 settings](wp06-estimated-shape.md).
 
-The same installed route additionally accepts [Gumbel and fixed-location/fixed-shape GP annual-maximum settings](wp06-additional-family-posterior.md). Both use an explicit supplied Gaussian prior proposal and unassessed output-specific precision; the GP route is not POT.
+The same installed route additionally accepts [Gumbel and fixed-shape GP annual-maximum settings](wp06-additional-family-posterior.md), including positive free-location GP. These use an explicit supplied Gaussian prior proposal and unassessed output-specific precision; the GP route is not POT.
 
 
 

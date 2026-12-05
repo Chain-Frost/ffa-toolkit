@@ -177,7 +177,7 @@ This schema supplies typed numerical reports. Frequency plot admission for
 these fits is a separate reporting increment.
 
 
-## Candidate free-location GP increment (Refs #62)
+## Positive free-location, fixed-shape GP (Refs #62)
 
 The explicit estimator `gp_free_location_annual_maxima_bayesian` uses
 the existing `ffa-gumbel-gp-bayesian/1` schema. Set `fixed_location`
@@ -197,8 +197,9 @@ tied record from the fixed-shape examples:
 ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-gp-free-location-settings.json --output gp-free-location-report --frequency-report
 ```
 
-The independent mathematical specification and pending admissions are
+The independent mathematical specification and acceptance receipts are
 recorded in [issue-62-gp-free-parameters.md](work/issue-62-gp-free-parameters.md).
 Classified systematic censor likelihood is supported for numerical
-reports, not the exact-only frequency plot. Quantity-specific precision,
-estimated shape, joint estimation and native comparison remain separate.
+reports, not the exact-only frequency plot. The distinct bounded
+estimated-shape bindings use [their own settings schema](wp08-bayesian-cli.md#bounded-estimated-shape-gp-annual-maxima-issue-62)
+and numerical reports only. Quantity-specific precision and native comparison remain separate.
