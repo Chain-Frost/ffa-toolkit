@@ -29,6 +29,8 @@ _EXAMPLE_NAMES = (
     "bayesian-gp-settings.json",
     "bayesian-gumbel-settings.json",
     "bayesian-lp3-plot.json",
+    "bayesian-regional-exact-ams.csv",
+    "bayesian-regional-exact-settings.json",
     "bayesian-regional-settings.json",
     "bayesian-scale-only-gev.json",
     "bayesian-scale-only-lp3.json",
