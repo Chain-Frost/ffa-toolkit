@@ -1,0 +1,200 @@
+"""Independent rank witnesses and installed-path censor-report regressions."""
+
+import csv
+import json
+from decimal import Decimal
+from fractions import Fraction
+from hashlib import sha256
+from itertools import product
+from math import ceil, log10
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from ffa_methods.cli import main
+from ffa_methods.exposure_inputs import ExposureSource, parse_exposure_source
+from ffa_methods.legacy.models import Observation, ObservationKind
+from ffa_methods.threshold_positions import systematic_censor_rank_bounds
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
+SOURCE = EXAMPLES / "classified-censor-ranks.json"
+SETTINGS = EXAMPLES / "classified-censor-ranks-settings.json"
+EXPECTED = ((6, 6), (2, 4), (3, 5), (1, 3), (1, 5), (1, 5))
+AEP_BOUNDS = (
+    ("28/31", "28/31"),
+    ("8/31", "18/31"),
+    ("13/31", "23/31"),
+    ("3/31", "13/31"),
+    ("3/31", "23/31"),
+    ("3/31", "23/31"),
+)
+
+
+def _parse(raw: bytes) -> ExposureSource:
+    return parse_exposure_source(raw, sha256(raw).hexdigest())
+
+
+def _document() -> dict[str, object]:
+    return cast(dict[str, object], json.loads(SOURCE.read_bytes()))
+
+
+def _annual(document: dict[str, object]) -> list[dict[str, object]]:
+    return cast(list[dict[str, object]], document["annual"])
+
+
+def _read_csv(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as stream:
+        return list(csv.DictReader(stream))
+
+
+def test_one_right_censored_largest_flood() -> None:
+    records = (
+        Observation(2000, ObservationKind.EXACT, Decimal(6), "six"),
+        Observation(2001, ObservationKind.EXACT, Decimal(8), "eight"),
+        Observation(2002, ObservationKind.RIGHT_CENSORED, None, "right", lower=Decimal(10)),
+    )
+    bounds = systematic_censor_rank_bounds(records)
+    assert [(p.rank_min, p.rank_max) for p in bounds] == [(3, 3), (2, 2), (1, 1)]
+    assert [p.aep_min for p in bounds] == [Fraction(13, 16), Fraction(1, 2), Fraction(3, 16)]
+    assert bounds[-1].observation.value is None
+    assert bounds[-1].discharge_upper is None
+
+
+def test_overlapping_bounds_against_independent_enumeration() -> None:
+    source = _parse(SOURCE.read_bytes())
+    assert source.positions is None and not source.risk_sets
+    assert source.declared_year_count == source.informative_year_count == 6
+    choices = ((6,), (8,), (8,), (10, 11, 12, 13), (7, 8, 10, 11, 12), (8, 10, 11))
+    orders = [sorted(range(6), key=lambda i: (-values[i], i)) for values in product(*choices)]
+    assert len(orders) == 60
+    ranks = [[order.index(i) + 1 for order in orders] for i in range(6)]
+    assert tuple((min(r), max(r)) for r in ranks) == EXPECTED
+    assert tuple((p.rank_min, p.rank_max) for p in source.censor_rank_bounds) == EXPECTED
+    assert tuple((str(p.aep_min), str(p.aep_max)) for p in source.censor_rank_bounds) == AEP_BOUNDS
+    assert all(p.count == 6 for p in source.censor_rank_bounds)
+    reversed_rows = systematic_censor_rank_bounds(tuple(p.observation for p in reversed(source.censor_rank_bounds)))
+    assert reversed_rows == tuple(reversed(source.censor_rank_bounds))
+
+
+def test_decimal_ordering_before_binary_plot_conversion() -> None:
+    records = (
+        Observation(2000, ObservationKind.EXACT, Decimal("8.000000000000000001"), "larger"),
+        Observation(2001, ObservationKind.EXACT, Decimal("8.000000000000000002"), "largest"),
+        Observation(2002, ObservationKind.RIGHT_CENSORED, None, "right", lower=Decimal("10")),
+    )
+    assert float(records[0].value or 0) == float(records[1].value or 0)
+    assert [p.rank_min for p in systematic_censor_rank_bounds(records)] == [3, 2, 1]
+
+
+@pytest.mark.parametrize("case", ("gap", "missing", "excluded", "left", "group", "historical", "retained", "zero"))
+def test_systematic_censor_rank_admission_refuses_other_exposure(case: str) -> None:
+    doc = _document()
+    rows = _annual(doc)
+    if case == "gap":
+        rows.pop(1)
+    elif case == "missing":
+        rows[0].update(kind="missing", value=None)
+    elif case == "excluded":
+        rows[0].update(kind="excluded", reason="synthetic exclusion")
+    elif case == "left":
+        rows[0].update(kind="left_censored", value=None, upper="6")
+    elif case in ("group", "historical"):
+        historical = cast(dict[str, object], json.loads((EXAMPLES / "classified-exposure.json").read_bytes()))
+        key = "groups" if case == "group" else "historical_periods"
+        doc[key] = historical[key]
+    elif case == "retained":
+        rows[3]["value"] = "11"
+    else:
+        rows[0]["value"] = "0"
+    with pytest.raises(ValueError):
+        _parse(json.dumps(doc).encode("utf-8"))
+
+
+def _check_coordinates(plotted: Path) -> None:
+    bounds = _read_csv(plotted / "censor-rank-bounds.csv")
+    coordinates = _read_csv(plotted / "frequency-coordinates.csv")
+    assert tuple((r["AEP_min"], r["AEP_max"]) for r in bounds) == AEP_BOUNDS
+    assert [r["source_id"] for r in bounds] == [f"annual-{year}" for year in range(2000, 2006)]
+    assert [r["observed_discharge"] for r in bounds] == ["6.00", "8.00", "8.00", "", "", ""]
+    assert [r["censor_lower"] for r in bounds] == ["", "", "", "10.00", "7.00", "8.00"]
+    assert [r["censor_upper"] for r in bounds] == ["", "", "", "", "12.00", "11.00"]
+    assert bounds[3]["svg_y_upper"] == ""
+    assert [r["year"] for r in coordinates if r["series"] == "observed"] == ["2000"]
+    magnitude = max(12.0, *(float(r["discharge"]) for r in coordinates))
+    decades = ceil(-log10(min(float(Fraction(3, 31)), *(float(r["AEP"]) for r in coordinates))))
+    for r in bounds:
+        aep_min, aep_max = Fraction(r["AEP_min"]), Fraction(r["AEP_max"])
+        assert Fraction(r["F_min"]) == 1 - aep_max
+        assert Fraction(r["F_max"]) == 1 - aep_min
+        assert r["unit"] == "m3/s"
+        assert float(r["svg_x_at_AEP_min"]) == pytest.approx(110 - 850 * log10(float(aep_min)) / decades)
+        assert float(r["svg_x_at_AEP_max"]) == pytest.approx(110 - 850 * log10(float(aep_max)) / decades)
+        lower = float(r["observed_discharge"] or r["censor_lower"])
+        assert float(r["svg_y_lower"]) == pytest.approx(445 - 390 * lower / (1.1 * magnitude))
+        if r["svg_y_upper"]:
+            upper = float(r["observed_discharge"] or r["censor_upper"])
+            assert float(r["svg_y_upper"]) == pytest.approx(445 - 390 * upper / (1.1 * magnitude))
+
+
+def _check_rendered_rows(plotted: Path) -> None:
+    coordinates = _read_csv(plotted / "frequency-coordinates.csv")
+    result = cast(dict[str, object], json.loads((plotted / "results.json").read_bytes()))
+    canonical = cast(list[dict[str, object]], result["results"])
+    for row in coordinates[1:]:
+        numerical = canonical[int(row["result_row"]) - 1]
+        assert row["meaning"] == numerical["meaning"]
+        assert float(row["discharge"]) == numerical["value"]
+        assert float(row["AEP"]) == numerical["input_annual_exceedance_probability"]
+        assert row["precision_state"] == numerical["precision_state"] == "not_assessed"
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    assert svg.count('data-series="observed"') == 1
+    assert svg.count('data-series="censor-rank-bound"') == 5
+    assert "Pointwise posterior quantile interval (mass=0.9)" in svg
+    assert "Up arrows: no upper discharge bound" in svg
+    assert "6 fully accounted consecutive years" in html
+    assert "not jointly feasible regions" in html
+    for row in _read_csv(plotted / "censor-rank-bounds.csv")[1:]:
+        assert f'data-year="{row["year"]}"' in svg
+        assert f'M{row["svg_x_at_AEP_min"]} {row["svg_y_lower"]} H{row["svg_x_at_AEP_max"]}' in svg
+
+
+@pytest.mark.parametrize("estimated", (False, True))
+def test_systematic_censor_report_keeps_numerical_and_snapshot_identity(tmp_path: Path, estimated: bool) -> None:
+    settings = SETTINGS
+    if estimated:
+        template = EXAMPLES / "classified-exposure-estimated-settings.json"
+        config = cast(dict[str, object], json.loads(template.read_bytes()))
+        config["source_sha256"] = sha256(SOURCE.read_bytes()).hexdigest()
+        cast(dict[str, object], config["sampling"])["draw_count"] = 8000
+        settings = tmp_path / "estimated.json"
+        settings.write_text(json.dumps(config), encoding="utf-8")
+    plain, plotted = tmp_path / "plain", tmp_path / "plotted"
+    args = ["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plotted), "--frequency-report"]) == 0
+    for path in plain.iterdir():
+        assert path.read_bytes() == (plotted / path.name).read_bytes()
+    assert (plotted / "source-exposure.json").read_bytes() == SOURCE.read_bytes()
+    assert (plotted / "source-settings.json").read_bytes() == settings.read_bytes()
+    _check_coordinates(plotted)
+    _check_rendered_rows(plotted)
+
+
+def test_systematic_censor_plot_requires_declaration_and_never_publishes_partial_report(tmp_path: Path) -> None:
+    doc = _document()
+    doc["plotting"] = None
+    source = tmp_path / "source.json"
+    source.write_bytes(json.dumps(doc).encode("utf-8"))
+    config = cast(dict[str, object], json.loads(SETTINGS.read_bytes()))
+    config["source_sha256"] = sha256(source.read_bytes()).hexdigest()
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    plain, refused = tmp_path / "plain", tmp_path / "refused"
+    args = ["fit", "--ams", str(source), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    with pytest.raises(SystemExit) as error:
+        main([*args, str(refused), "--frequency-report"])
+    assert error.value.code == 2
+    assert not refused.exists()

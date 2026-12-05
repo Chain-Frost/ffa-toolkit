@@ -428,7 +428,8 @@ coverage and counted memberships. The ordinary fit CSV has no such declaration; 
 exposure from the earliest reported flood or a gap. For an auditable single-threshold calculation, require
 an exhaustive partition of years and measured, orderable exceedances. Keep upper bounds on left-censored years as exposure
 evidence. Right bounds and intervals can leave magnitude and rank unresolved. Preserve those bounds
-in the numerical report and refuse the frequency plot. Ties within a measured stratum may retain the
+in the numerical report and refuse the threshold-based frequency plot; the separate complete-systematic
+rank-envelope declaration below does not use this historical risk-set law. Ties within a measured stratum may retain the
 documented ascending-year presentation order. An exact value equal to the perception threshold needs an
 explicit detection convention. Multiple thresholds, missing years, counts without measured exceedance
 magnitudes and intervals crossing a threshold require separate admission.
@@ -522,3 +523,105 @@ threshold and advances with **ascending** rank in the band. Taking its complemen
 reversing the rank gives the **descending AEP** used here, including all six exact fractions
 above. The paper writes its bands with an inclusive lower boundary. The toolkit continues
 to refuse measured peaks equal to a threshold. [Hirsch and Stedinger (1987), Appendix C](https://doi.org/10.1029/WR023i004p00715).
+
+
+
+## Systematic right- and interval-censored annual maxima
+
+The explicit classified exposure source accepts `"plotting": {"method": "systematic_censor_rank_bounds"}`
+with the already admitted fixed- or estimated-log-SD lognormal Bayesian inference.
+This is a presentation convention, not a new censoring estimator or an estimate of
+the probability of any individual flood. The entire record must be consecutive and
+fully accounted, with distinct years, at least one positive exact observation and
+at least one positive right- or interval-censored annual maximum. The censor record
+must contain bounds, not a retained or imputed value. Groups, historical surveillance,
+left censoring, missing/excluded years, zero-threshold laws, shared rating and other
+family/prior bindings remain outside this admission. Without the explicit declaration,
+the previous refusal remains. The existing exact and historical routes are unchanged.
+
+ARR Book 3 v4.2 section 2.6.2 and Cunnane (1978) motivate the existing complete-record
+rank convention; Hirsch and Stedinger (1987), DOI 10.1029/WR023i004p00715, caution
+against applying uncensored sample plotting estimators directly to a partially
+observed historical record. The publisher abstracts of both papers were reviewed
+for this increment; the earlier historical reference work remains separate.
+The rule below is an independent **outer bound on possible complete-record
+plotting positions**, not a Hirsch–Stedinger historical estimator, an ARR-prescribed
+general censor plot, or a native Flike convention.
+
+For each year i, write its closed discharge envelope [L_i,U_i]. A measurement
+has L_i=U_i=Q_i; a right-censored row has no finite U_i. Closing the endpoints for
+display is conservative and does not alter the existing likelihood's strict
+lower and inclusive upper censor semantics. Descending discharge, then ascending
+year, determines rank for any completion. Define the ordering key (Q,-year).
+The smallest possible rank is 1 plus the count of other lower-endpoint keys strictly
+greater than i's upper-endpoint key. The largest possible rank is n minus the count
+of other upper-endpoint keys strictly smaller than i's lower-endpoint key.
+These bounds follow by placing i at its upper or lower endpoint and every other
+year at the opposite endpoint, respectively. For an unbounded right-censored
+upper endpoint choose a sufficiently large value; the internal infinity sentinel
+is not a physical discharge. Sorting endpoint keys permits binary-search counts
+without estimating missing magnitudes. Exact decimal comparisons retain ties
+and near ties before conversion to graph coordinates.
+
+Map rank endpoints independently using AEP=(5r-2)/(5n+1), F=1-AEP.
+The F interval reverses the AEP endpoint order. A measured year whose rank is
+determined has its ordinary point; when its rank is uncertain use a horizontal
+dashed segment at the measured discharge. Interval censoring uses a dashed
+rectangle (or vertical segment for determined rank). The Cartesian product
+of marginal rank and discharge bounds is an outer envelope, not a region in
+which every combination is jointly attainable. Right censoring uses the lower-bound
+segment and upward arrows; it has no estimated upper discharge or representative
+midpoint. These shapes have no probability mass or confidence level. The fitted
+distribution quantiles and pointwise posterior quantile intervals are separate
+canonical numerical outputs, unchanged by displaying the source. No bootstrap,
+predictive or numerical integration uncertainty is inferred from the envelopes.
+
+### Independent worked cases
+
+For exact 6 and 8 followed by a right-censor above 10, the only descending
+order is the censored year, 8, 6; the respective AEP positions are 3/16, 1/2,
+13/16. The censored rank is known but its discharge is not.
+
+The six-year overlapping example below retains two tied exact readings
+and two overlapping intervals. Exhaustively sort the 60 completions formed
+from candidate discharges (6), (8), (8), (10,11,12,13), (7,8,10,11,12),
+(8,10,11); ties use earlier year first. These independent finite witnesses
+attain all endpoints of the closed-envelope bounds. They are not imputed observations.
+
+| Year | Evidence (m3/s) | Descending rank bounds | AEP bounds |
+| --- | --- | --- | --- |
+| 2000 | 6 exact | 6–6 | 28/31–28/31 |
+| 2001 | 8 exact | 2–4 | 8/31–18/31 |
+| 2002 | 8 exact | 3–5 | 13/31–23/31 |
+| 2003 | Q > 10 | 1–3 | 3/31–13/31 |
+| 2004 | 7 < Q <= 12 | 1–5 | 3/31–23/31 |
+| 2005 | 8 < Q <= 11 | 1–5 | 3/31–23/31 |
+
+The final rank maximum in 2005 includes a closed-endpoint tie at 8,
+which is a conservative envelope rather than a claim that the strict lower
+endpoint is attainable in the inference model. Rank uncertainty is not flood
+frequency uncertainty. The plot does not claim new native qualification.
+
+Copy the two synthetic resources from the installed example inventory, or export them
+with the existing `ffa examples` command. Run in a new directory:
+
+~~~console
+ffa fit --ams classified-censor-ranks.json --settings classified-censor-ranks-settings.json --output censor-report --frequency-report
+~~~
+
+The fixed-log-SD settings have log SD 0 (SD=1), a supplied Gaussian prior and
+explicit proposal, seed 87, and unassessed precision. An estimated-scale replay
+can use a separate copy of `classified-exposure-estimated-settings.json`,
+with the source SHA-256 replaced by the actual censor-rank source hash and
+draw_count set to 8000; retain the other prior/proposal and weight-gate controls.
+These illustrative settings do not establish engineering precision.
+
+The additional `censor-rank-bounds.csv` contains source ID, original decimal
+observed value or separate censor bounds, exact rank/F/AEP fractions and both
+horizontal and vertical SVG endpoint coordinates in the declared unit. A blank
+upper discharge or SVG y endpoint means unbounded for a right-censor.
+`frequency-coordinates.csv` retains its point-row format: only determined exact
+observations and actual fitted/pointwise-limit rows appear there. The HTML
+displays both tables' meanings and the complete numerical report.
+Compare plain and plotted runs of the same source and settings: all canonical
+numerical files and both source snapshots must be byte-identical.

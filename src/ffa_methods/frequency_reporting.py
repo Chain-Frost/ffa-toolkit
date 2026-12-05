@@ -878,7 +878,6 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
     )
 
 
-
 def _rank_point(discharge: Decimal, aep: float) -> PlotPoint:
     return PlotPoint("rank_bound", float(discharge), aep, 1 - aep)
 
@@ -1106,7 +1105,11 @@ def _render_extended_frequency(
         description = _deterministic_description(result, settings, rows)
     if exposure is not None and exposure.censor_rank_bounds:
         return _render_censor_frequency(
-            exposure, rows, unit=unit, year_definition=year_definition, report_text=report_text,
+            exposure,
+            rows,
+            unit=unit,
+            year_definition=year_definition,
+            report_text=report_text,
             fit_label=_fit_label(settings),
         )
     observed = _observed_points(raw_ams) if exposure is None else _exposure_points(exposure)

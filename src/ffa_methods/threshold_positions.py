@@ -139,7 +139,6 @@ def _rank_band(
     return tuple(positions)
 
 
-
 @dataclass(frozen=True, slots=True)
 class CensorRankBounds:
     """Closed-envelope rank bounds, not estimated exceedance probabilities."""
@@ -193,8 +192,7 @@ def systematic_censor_rank_bounds(observations: tuple[Observation, ...]) -> tupl
     # Lexicographically larger keys precede smaller keys in the descending order.
     lowers = sorted((lower, -row.year) for row, (lower, _) in zip(observations, bounds, strict=True))
     uppers = sorted(
-        (infinity if upper is None else upper, -row.year)
-        for row, (_, upper) in zip(observations, bounds, strict=True)
+        (infinity if upper is None else upper, -row.year) for row, (_, upper) in zip(observations, bounds, strict=True)
     )
     return tuple(
         CensorRankBounds(
