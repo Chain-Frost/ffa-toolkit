@@ -11,6 +11,7 @@ from ffa_methods.bayesian_workflow import (
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
     FIXED_SHAPE_SCHEMA,
+    GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SHAPE_SCHEMA,
@@ -34,7 +35,7 @@ def make_parser() -> argparse.ArgumentParser:
             "Explicit settings for complete positive annual maxima support fixed-H GEV and ordinary L-moment fits, "
             "selected-H GEV and parametric bootstrap. Explicit lognormal and fixed- or bounded-shape GEV/LP3 "
             "Bayesian fits are available, including fixed-location/fixed-shape GEV/LP3 scale-only fits. "
-            "Gumbel and fixed-location/fixed-shape GP annual-maximum Bayesian fits are also supported. "
+            "Gumbel and GP annual-maximum Bayesian fits include explicitly fixed or estimated location and shape. "
             "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
             "or systematic shared rating. Disjoint regional Gaussian priors are supported for estimated-scale "
             "systematic lognormal fits. Low-flow screening and analyst-approved censor adoption are separate commands."
@@ -152,6 +153,8 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         raw_settings = args.settings.read_bytes()
         validate_output_path(args.output)
         result, settings = calculate_from_bytes(raw_ams, raw_settings)
+        if args.frequency_report and settings["schema_version"] == GP_SHAPE_SCHEMA:
+            parser.error("frequency report is not admitted for estimated-shape GP annual maxima")
         source_inputs = (
             (raw_ams, raw_settings)
             if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
@@ -179,6 +182,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     mode = {
         BAYESIAN_SCHEMA: "lognormal Bayesian",
         SHAPE_SCHEMA: "bounded-shape Bayesian",
+        GP_SHAPE_SCHEMA: "bounded-shape GP annual-maximum Bayesian",
         FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
         SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",

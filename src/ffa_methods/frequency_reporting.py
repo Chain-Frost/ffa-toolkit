@@ -177,6 +177,20 @@ def _support_notice(result: AnalysisResult) -> str:
     return details
 
 
+def _additional_fit_label(settings: Mapping[str, object]) -> str:
+    if settings["estimator"] == "gumbel_bayesian":
+        return "Gumbel Bayesian fit, estimated location and log-scale"
+    if settings["estimator"] == "gp_free_location_annual_maxima_bayesian":
+        return (
+            "GP Bayesian annual maxima (not POT), estimated log-location and log-scale, "
+            f"fixed EVT xi={settings['fixed_shape']}"
+        )
+    return (
+        f"GP Bayesian annual maxima (not POT), fixed location={settings['fixed_location']}, "
+        f"EVT xi={settings['fixed_shape']}"
+    )
+
+
 def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
         fixed = settings["fixed_log_sd"]
@@ -211,12 +225,7 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
         scale = "estimated log-scale" if fixed is None else f"fixed log-scale={fixed}"
         return f"{family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, {scale}"
     if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
-        if settings["estimator"] == "gumbel_bayesian":
-            return "Gumbel Bayesian fit, estimated location and log-scale"
-        return (
-            f"GP Bayesian annual maxima (not POT), fixed location={settings['fixed_location']}, "
-            f"EVT xi={settings['fixed_shape']}"
-        )
+        return _additional_fit_label(settings)
     msg = "unsupported Bayesian frequency fit label"
     raise ValueError(msg)
 

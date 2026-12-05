@@ -18,9 +18,10 @@ No independent software acceptance establishes native qualification.
 - Simplify numerical components using maintained statistical libraries, verify practical output-specific
   accuracy and representative end-to-end engineering runtime (#5); see [library-first numerical policy](work/library-first-numerics.md).
 - Admit free GP location/shape (#62) and remaining family/parameter, supplied-prior, exposure and
-  rating combinations (#63/#8/#9/#10). The bounded FFA3 candidates for historical exposure/plots,
+  rating combinations (#63/#8/#9/#10). The bounded FFA3 workflows for historical exposure/plots,
   low-flow screening and explicit adoption, estimated systematic rating, regional priors and
-  scale-only families are composed in #152; current combined acceptance remains required.
+  scale-only families were integrated in #152. Post-merge routine and installed-wheel acceptance
+  passed in run 47170950885; applicable full scientific qualification remains separately tracked in #1.
 - Extend general historical/censored and other supported reports (#7); preserve the explicit
   analyst approval and source/likelihood conservation requirements (#84).
 - Preserve the five accepted independent synthetic comparators and publication-data lineage;

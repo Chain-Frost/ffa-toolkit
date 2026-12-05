@@ -1,7 +1,9 @@
-"""Three-coordinate GEV and LP3 posteriors under a supplied bounded logit-Normal shape law."""
+"""Explicit GEV, LP3 and GP posteriors under a supplied bounded logit-Normal shape law."""
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from fractions import Fraction
 from functools import lru_cache
 from math import exp, fsum, hypot, inf, isclose, isfinite, log, log1p, nextafter, pi, sqrt, tanh, ulp
 from random import Random
@@ -16,8 +18,14 @@ from scipy.special import gammainc, gammaincc
 from ffa_methods import __version__
 from ffa_methods.bayesian_outputs import ImportanceParticles, PosteriorMoments
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
-from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ParameterCoordinate, RunProvenance
-from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII
+from ffa_methods.contracts import (
+    DistributionKernel,
+    EvidenceStatus,
+    ObservationKind,
+    ParameterCoordinate,
+    RunProvenance,
+)
+from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
 from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
 from ffa_methods.family_posterior import (
     GEV_LOCATION,
@@ -27,6 +35,7 @@ from ffa_methods.family_posterior import (
     ClassifiedFamilySource,
     PosteriorFamily,
 )
+from ffa_methods.gp_scale_kernel import FixedLocationGPKernel, FreeLocationGPKernel
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -40,6 +49,10 @@ GEV_COORDINATES = (GEV_LOCATION, GEV_LOG_SCALE, "gev.shape_xi")
 LP3_COORDINATES = (LP3_MEAN, LP3_LOG_SD, ParameterCoordinate.LP3_SKEW_LOGE_FLOW.value)
 GEV_LATENT = (GEV_LOCATION, GEV_LOG_SCALE, "gev.logit_shape_fraction")
 LP3_LATENT = (LP3_MEAN, LP3_LOG_SD, "lp3.logit_skew_fraction")
+GP_FIXED_LOCATION_LATENT = ("gp.log_scale", "gp.logit_shape_fraction")
+GP_FIXED_LOCATION_COORDINATES = ("gp.log_scale", "gp.shape_xi")
+GP_FREE_LOCATION_LATENT = ("gp.log_location", "gp.log_scale", "gp.logit_shape_fraction")
+GP_FREE_LOCATION_COORDINATES = ("gp.log_location", "gp.log_scale", "gp.shape_xi")
 METHOD_VERSION = "bounded-shape-posterior/1"
 
 
@@ -48,7 +61,7 @@ _InnovationEvaluator = Callable[[tuple[float, ...]], tuple[float, ...]]
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BoundedShapePrior:
-    """Push forward three independent standard Normals using a named lower factor and a scaled logit."""
+    """Push forward independent standard Normals using a named lower factor and a scaled logit."""
 
     coordinates: tuple[str, ...]
     means: tuple[float, ...]
@@ -60,14 +73,20 @@ class BoundedShapePrior:
     _row_scales: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if self.coordinates not in (GEV_LATENT, LP3_LATENT) or not self.source.strip():
+        families = (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT, GP_FREE_LOCATION_LATENT)
+        if self.coordinates not in families or not self.source.strip():
             msg = "supply the ordered latent family coordinates and prior source"
             raise PosteriorBindingError(msg)
-        if len(self.means) != 3 or not all(isfinite(v) for v in self.means) or len(self.lower_factor) != 3:
-            msg = "supply three finite prior means and the full 3 by 3 lower factor"
+        dimension = len(self.coordinates)
+        if (
+            len(self.means) != dimension
+            or not all(isfinite(v) for v in self.means)
+            or len(self.lower_factor) != dimension
+        ):
+            msg = "supply finite prior means and the full square lower factor matching the latent coordinates"
             raise PosteriorBindingError(msg)
         for i, row in enumerate(self.lower_factor):
-            if len(row) != 3 or not all(isfinite(x) for x in row) or row[i] <= 0 or any(row[i + 1 :]):
+            if len(row) != dimension or not all(isfinite(x) for x in row) or row[i] <= 0 or any(row[i + 1 :]):
                 msg = "prior factor must be finite, lower triangular and have strictly positive diagonal"
                 raise PosteriorBindingError(msg)
         a, b = self.bounds
@@ -97,13 +116,14 @@ class BoundedShapePrior:
         object.__setattr__(self, "_log_det", fsum(log(row[i]) for i, row in enumerate(self.lower_factor)))
 
     def physical(self, u: tuple[float, ...]) -> tuple[float, ...]:
-        if len(u) != 3 or not all(isfinite(x) for x in u):
-            msg = "three finite Gaussian innovations are required"
+        if len(u) != len(self.coordinates) or not all(isfinite(x) for x in u):
+            msg = "finite Gaussian innovations matching the declared coordinates are required"
             raise PosteriorBindingError(msg)
-        mu, eta, z = (
+        latent = tuple(
             fsum((mean, *(v * x for v, x in zip(row, u, strict=True))))
             for mean, row in zip(self.means, self.lower_factor, strict=True)
         )
+        z = latent[-1]
         a, b = self.bounds
         if abs(z) < 1:
             shape = fsum((a, (b - a) / 2, ((b - a) / 2) * tanh(z / 2)))
@@ -111,17 +131,17 @@ class BoundedShapePrior:
             tail = exp(-abs(z))
             distance = (b - a) * (tail / (1 + tail))
             shape = b - distance if z > 0 else a + distance
-        if not a < shape < b or not all(isfinite(v) for v in (mu, eta, z)):
+        if not a < shape < b or not all(isfinite(v) for v in latent):
             msg = "bounded shape or location/scale transform is unresolved in binary64"
             raise PosteriorBindingError(msg)
-        return mu, eta, shape
+        return (*latent[:-1], shape)
 
     def innovations(self, physical: tuple[float, ...]) -> tuple[float, ...]:
         """Invert the stored physical coordinates with a scaled triangular solve."""
-        if len(physical) != 3 or not all(isfinite(v) for v in physical):
-            msg = "three finite physical coordinates are required"
+        if len(physical) != len(self.coordinates) or not all(isfinite(v) for v in physical):
+            msg = "finite physical coordinates matching the declared dimension are required"
             raise PosteriorBindingError(msg)
-        mu, eta, s = physical
+        s = physical[-1]
         a, b = self.bounds
         left, right = s - a, b - s
         if min(left, right) <= 0:
@@ -129,7 +149,7 @@ class BoundedShapePrior:
             raise PosteriorBindingError(msg)
         z = log_ratio(left, right)
         residuals: list[float] = []
-        for value, mean, scale in zip((mu, eta, z), self.means, self._row_scales, strict=True):
+        for value, mean, scale in zip((*physical[:-1], z), self.means, self._row_scales, strict=True):
             delta = value - mean
             residuals.append(delta / scale if isfinite(delta) else value / scale - mean / scale)
         if not all(isfinite(v) for v in residuals):
@@ -140,7 +160,7 @@ class BoundedShapePrior:
         if not all(isfinite(v) for v in u):
             msg = "shape innovations are numerically unresolved"
             raise PosteriorBindingError(msg)
-        row = self.lower_factor[2]
+        row = self.lower_factor[-1]
         # Estimate whether float64 log-odds/conditional-center spacing is
         # material in units of the conditional SD. This is a practical
         # admission check, not a certified error bound.
@@ -148,11 +168,10 @@ class BoundedShapePrior:
             ulp(left) / left,
             ulp(right) / right,
             ulp(z),
-            ulp(self.means[2]),
-            ulp(row[0] * u[0]),
-            ulp(row[1] * u[1]),
+            ulp(self.means[-1]),
+            *(ulp(coefficient * innovation) for coefficient, innovation in zip(row[:-1], u[:-1], strict=True)),
         )
-        if spacing > 1e-6 * row[2]:
+        if spacing > 1e-6 * row[-1]:
             msg = "conditional shape logit is ill-conditioned at float64 precision"
             raise PosteriorBindingError(msg)
         return u
@@ -164,17 +183,18 @@ class BoundedShapePrior:
         gamma: float = 1.0,
         _recover: _InnovationEvaluator | None = None,
     ) -> float:
-        if len(values) != 3 or not all(isfinite(v) for v in values) or not isfinite(gamma) or gamma <= 0:
+        dimension = len(self.coordinates)
+        if len(values) != dimension or not all(isfinite(v) for v in values) or not isfinite(gamma) or gamma <= 0:
             msg = "density requires finite physical coordinates and a positive finite innovation scale"
             raise PosteriorBindingError(msg)
         a, b = self.bounds
-        shape = values[2]
+        shape = values[-1]
         if not a < shape < b:
             return -inf
         u = self.innovations(values) if _recover is None else _recover(values)
         log_jacobian = self._log_det + log(shape - a) + log(b - shape) - log(b - a)
         radius = hypot(*(x / gamma for x in u))
-        value = -1.5 * log(2 * pi) - 3 * log(gamma) - (0.5 * radius) * radius - log_jacobian
+        value = -(dimension / 2) * log(2 * pi) - dimension * log(gamma) - (0.5 * radius) * radius - log_jacobian
         if not isfinite(value):
             msg = "interior shape prior/proposal density is unresolved"
             raise PosteriorBindingError(msg)
@@ -208,6 +228,7 @@ class _ShapeKernel(EstimatedScaleKernel):
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClassifiedShapePosterior(ClassifiedFamilySource):
     prior: BoundedShapePrior
+    method_version: ClassVar[str] = METHOD_VERSION
 
     def __post_init__(self) -> None:
         self.validate_source()
@@ -278,6 +299,96 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
         )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _ClassifiedGPShapePosterior(ClassifiedShapePosterior, ABC):
+    """Shared conditions for separately admitted bounded-shape GP models."""
+
+    latent_coordinates: ClassVar[tuple[str, ...]]
+
+    def __post_init__(self) -> None:
+        self.validate_source()
+        if self.family != PosteriorFamily.GP or self.reference_discharge is not None:
+            msg = "GP annual maxima require the GP family and no log-flow reference"
+            raise PosteriorBindingError(msg)
+        if self.prior.coordinates != self.latent_coordinates or self.prior.bounds[0] <= -1:
+            msg = "GP needs ordered latent coordinates and EVT shape bounds strictly above -1"
+            raise PosteriorBindingError(msg)
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return (*self.latent_coordinates[:-1], "gp.shape_xi")
+
+    def _validate_gp_values(self, values: tuple[float, ...]) -> None:
+        if (
+            len(values) != len(self.coordinates)
+            or not all(isfinite(v) for v in values)
+            or not self.prior.bounds[0] < values[-1] < self.prior.bounds[1]
+        ):
+            msg = "finite declared GP coordinates and a strictly interior EVT shape are required"
+            raise PosteriorBindingError(msg)
+        if 0 < abs(values[-1]) < float_info.min:
+            msg = "nonzero subnormal GP shape is unresolved"
+            raise PosteriorBindingError(msg)
+
+    @abstractmethod
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel: ...
+
+    def raw_mean_undefined_reason(self, p: float) -> str | None:
+        if not 0 < p < 1:
+            msg = "design probability must be interior"
+            raise PosteriorBindingError(msg)
+        return None
+
+    def predictive_moment_exists(self, order: float) -> bool:
+        """Classify raw predictive moments under the full bounded logit-Normal prior."""
+        if not isfinite(order) or order <= 0:
+            msg = "predictive moment order must be positive and finite"
+            raise PosteriorBindingError(msg)
+        # At equality the beta moment's reciprocal distance to the upper
+        # shape bound has finite expectation under a Gaussian logit tilt.
+        return Fraction(order) * Fraction(self.prior.bounds[1]) <= 1
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFixedLocationGPShapePosterior(_ClassifiedGPShapePosterior):
+    """Estimate log-scale and physical EVT shape at a fixed nonnegative location."""
+
+    fixed_location: float
+    latent_coordinates: ClassVar[tuple[str, ...]] = GP_FIXED_LOCATION_LATENT
+    method_version: ClassVar[str] = "gp-fixed-location-bounded-shape-posterior/1"
+
+    def __post_init__(self) -> None:
+        _ClassifiedGPShapePosterior.__post_init__(self)
+        if not isfinite(self.fixed_location) or self.fixed_location < 0:
+            msg = "GP requires a fixed finite nonnegative location"
+            raise PosteriorBindingError(msg)
+        for row in self.series.annual:
+            if row.kind == ObservationKind.EXACT and row.value is not None and row.value <= self.fixed_location:
+                msg = "GP exact observations must lie strictly above the fixed annual-maximum lower endpoint"
+                raise PosteriorBindingError(msg)
+            if row.upper_bound is not None and row.upper_bound <= self.fixed_location:
+                msg = "GP censor intervals must have positive mass above the fixed annual-maximum lower endpoint"
+                raise PosteriorBindingError(msg)
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        self._validate_gp_values(values)
+        eta, shape = values
+        return FixedLocationGPKernel(GeneralizedPareto(self.fixed_location, eta, shape))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFreeLocationGPShapePosterior(_ClassifiedGPShapePosterior):
+    """Jointly estimate positive location, positive scale and physical EVT shape."""
+
+    latent_coordinates: ClassVar[tuple[str, ...]] = GP_FREE_LOCATION_LATENT
+    method_version: ClassVar[str] = "gp-free-location-bounded-shape-posterior/1"
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        self._validate_gp_values(values)
+        lam, eta, shape = values
+        return FreeLocationGPKernel(lam, eta, shape)
+
+
 @dataclass(frozen=True, slots=True)
 class _ShapeProposal:
     prior: BoundedShapePrior
@@ -323,10 +434,11 @@ def execute_shape_posterior(
         msg = "proposal requires finite innovation variance and 2 gamma squared > 1 for the second-weight-moment bound"
         raise PosteriorBindingError(msg)
     variance = gamma * gamma
+    dimension = len(model.coordinates)
     normal = ExplicitNormalProposal(
-        coordinates=("u0", "u1", "u2"),
-        means=(0.0, 0.0, 0.0),
-        covariance=((variance, 0.0, 0.0), (0.0, variance, 0.0), (0.0, 0.0, variance)),
+        coordinates=tuple(f"u{i}" for i in range(dimension)),
+        means=(0.0,) * dimension,
+        covariance=tuple(tuple(variance if i == j else 0.0 for j in range(dimension)) for i in range(dimension)),
         source=f"N(0, gamma^2 I), gamma={gamma!r}",
     )
     # Share one inversion of the stored physical tuple across the draw
@@ -334,11 +446,17 @@ def execute_shape_posterior(
     # never use the pre-transform random innovation for density evaluation.
     recover = lru_cache(maxsize=1)(model.prior.innovations)
     proposal = _ShapeProposal(model.prior, normal, gamma, model.coordinates, recover)
+    source = (
+        f"{model.source}; {model.series.year_definition}; {model.series.discharge_unit}; "
+        f"reference={model.reference_discharge}; {model.source_classification}; prior={model.prior!r}"
+    )
+    if isinstance(model, ClassifiedFixedLocationGPShapePosterior):
+        source += f"; fixed annual-maximum location={model.fixed_location!r}"
     target = ExplicitPosteriorTarget(
         coordinates=model.coordinates,
         log_likelihood=model.log_likelihood,
         log_prior=lambda values: model.prior.logpdf(values, _recover=recover),
-        source=f"{model.source}; {model.series.year_definition}; {model.series.discharge_unit}; reference={model.reference_discharge}; {model.source_classification}; prior={model.prior!r}",
+        source=source,
     )
     result = independent_importance_sample(
         proposal=proposal,
@@ -347,7 +465,7 @@ def execute_shape_posterior(
         provenance=RunProvenance(
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="quantile-estimands",
-            method_version=METHOD_VERSION,
+            method_version=model.method_version,
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=model.source_sha256,
@@ -355,10 +473,10 @@ def execute_shape_posterior(
         ),
     )
     particles = result.particles
-    # All three coordinates have positive variance under this full-rank prior
+    # All free coordinates have positive variance under this full-rank prior
     # and positive posterior on an open set, even if the particle variance
     # rounds to zero or the effective support collapses to a single point.
-    if any(result.moments.covariance[i][i] == 0 for i in range(3)):
+    if any(result.moments.covariance[i][i] == 0 for i in range(dimension)):
         msg = "posterior coordinate variance is unresolved in the reported covariance"
         raise PosteriorBindingError(msg)
     ratios = tuple(

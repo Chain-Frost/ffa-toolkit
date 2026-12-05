@@ -12,8 +12,10 @@ from typing import cast
 from ffa_methods import __version__, report_schema
 from ffa_methods.additional_posterior import (
     GP_COORDINATES,
+    GP_FREE_LOCATION_COORDINATES,
     GUMBEL_COORDINATES,
     ClassifiedAdditionalPosterior,
+    ClassifiedFreeLocationGPPosterior,
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import (
@@ -83,6 +85,7 @@ from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
     BAYESIAN_SCHEMA,
     FIXED_SHAPE_SCHEMA,
+    GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SHAPE_SCHEMA,
@@ -90,7 +93,13 @@ from ffa_methods.report_schema import (
 )
 from ffa_methods.report_schema import compact_json as _json
 from ffa_methods.report_schema import settings_text as _text
-from ffa_methods.shape_posterior import BoundedShapePrior, ClassifiedShapePosterior, execute_shape_posterior
+from ffa_methods.shape_posterior import (
+    BoundedShapePrior,
+    ClassifiedFixedLocationGPShapePosterior,
+    ClassifiedFreeLocationGPShapePosterior,
+    ClassifiedShapePosterior,
+    execute_shape_posterior,
+)
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
 BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
@@ -568,7 +577,7 @@ def calculate_bayesian(
         return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == SHARED_RATING_SCHEMA:
         return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") == SHAPE_SCHEMA:
+    if values.get("schema_version") in (SHAPE_SCHEMA, GP_SHAPE_SCHEMA):
         return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == ADDITIONAL_SCHEMA:
         return _calculate_additional(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -774,32 +783,112 @@ def _shape_prior(raw: object) -> BoundedShapePrior:
     )
 
 
+def _shape_series(data: bytes, v: dict[str, object]) -> ObservationSeries:
+    unit = _text(v["discharge_unit"], name="discharge unit")
+    year = _text(v["year_definition"], name="year definition")
+    if v["source_format"] == "classified_systematic_csv":
+        return ObservationSeries(
+            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
+        )
+    if v["source_format"] == "year_ams_csv":
+        return exact_family_series(data, unit, year)
+    msg = "unsupported Bayesian source format"
+    raise ValueError(msg)
+
+
+def _gp_shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
+    estimator = _text(v["estimator"], name="estimator")
+    location = _optional_number(v["fixed_location"], name="fixed location")
+    if v["reference_discharge"] is not None:
+        msg = "GP annual maxima require a null log-flow reference"
+        raise ValueError(msg)
+    series = _shape_series(data, v)
+    source = _text(v["source"], name="source")
+    classification = _text(v["source_classification"], name="source classification")
+    prior = _shape_prior(v["prior"])
+    if estimator == "gp_fixed_location_estimated_shape_annual_maxima_bayesian" and location is not None:
+        return ClassifiedFixedLocationGPShapePosterior(
+            family=PosteriorFamily.GP,
+            series=series,
+            source=source,
+            source_classification=classification,
+            source_sha256=sha256(data).hexdigest(),
+            reference_discharge=None,
+            prior=prior,
+            fixed_location=location,
+        )
+    if estimator == "gp_free_location_estimated_shape_annual_maxima_bayesian" and location is None:
+        return ClassifiedFreeLocationGPShapePosterior(
+            family=PosteriorFamily.GP,
+            series=series,
+            source=source,
+            source_classification=classification,
+            source_sha256=sha256(data).hexdigest(),
+            reference_discharge=None,
+            prior=prior,
+        )
+    msg = "GP bounded-shape settings require the matching fixed-location or free-location estimator and location field"
+    raise ValueError(msg)
+
+
 def _shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
+    if v["schema_version"] == GP_SHAPE_SCHEMA:
+        return _gp_shape_model(data, v)
     estimator = _text(v["estimator"], name="estimator")
     families = {"gev_bayesian": PosteriorFamily.GEV, "lp3_bayesian": PosteriorFamily.LP3}
     if estimator not in families:
         msg = "expected gev_bayesian or lp3_bayesian for bounded-shape inference"
         raise ValueError(msg)
-    unit = _text(v["discharge_unit"], name="discharge unit")
-    year = _text(v["year_definition"], name="year definition")
-    if v["source_format"] == "classified_systematic_csv":
-        series = ObservationSeries(
-            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
-        )
-    elif v["source_format"] == "year_ams_csv":
-        series = exact_family_series(data, unit, year)
-    else:
-        msg = "unsupported Bayesian source format"
-        raise ValueError(msg)
     return ClassifiedShapePosterior(
         family=families[estimator],
-        series=series,
+        series=_shape_series(data, v),
         source=_text(v["source"], name="source"),
         source_classification=_text(v["source_classification"], name="source_classification"),
         source_sha256=sha256(data).hexdigest(),
         reference_discharge=_optional_number(v["reference_discharge"], name="reference discharge"),
         prior=_shape_prior(v["prior"]),
     )
+
+
+def _shape_warnings(model: ClassifiedShapePosterior) -> list[str]:
+    warnings = ["Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty."]
+    if model.family == PosteriorFamily.LP3:
+        warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
+    elif isinstance(model, ClassifiedFixedLocationGPShapePosterior | ClassifiedFreeLocationGPShapePosterior):
+        warnings.extend(
+            (
+                "GP fitted directly to systematic annual maxima; no POT event selection, event rate or annualization.",
+                "Physical EVT shape xi = -ARR kappa; shape summaries and plug-in quantiles use posterior mean xi.",
+                "Fixed-probability design discharge and log10 design moments exist under the supplied bounded prior.",
+                (
+                    "Raw predictive moments of order h>0 exist exactly when h times upper EVT shape bound "
+                    f"{model.prior.bounds[1]} is at most one."
+                ),
+            )
+        )
+        if not model.predictive_moment_exists(1):
+            warnings.append("The raw posterior predictive mean and variance diverge; interior quantiles remain finite.")
+        elif not model.predictive_moment_exists(2):
+            warnings.append("The raw posterior predictive variance diverges; interior quantiles remain finite.")
+    else:
+        warnings.append(
+            f"Predictive absolute moments of order h>0 exist exactly when h times upper EVT shape bound {model.prior.bounds[1]} is at most one."
+        )
+    return warnings
+
+
+def _shape_probabilities(
+    model: ClassifiedShapePosterior, outputs: OutputSettings, particles: ImportanceParticles
+) -> tuple[ProbabilityOutputs, ...]:
+    if isinstance(model, ClassifiedFixedLocationGPShapePosterior):
+        return _additional_probabilities(model, outputs, particles)
+    probabilities = tuple(
+        probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass) for q in outputs.discharges
+    )
+    if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
+        msg = "sampled mixture cannot resolve a mathematically positive expected tail"
+        raise ValueError(msg)
+    return probabilities
 
 
 def _calculate_shape(
@@ -809,7 +898,9 @@ def _calculate_shape(
     *,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
-    v = _object(values, _FIELDS - {"fixed_log_sd"}, name="bounded shape settings")
+    gp = values.get("schema_version") == GP_SHAPE_SCHEMA
+    fields = _FIELDS - {"fixed_log_sd"}
+    v = _object(values, fields | {"fixed_location"} if gp else fields, name="bounded shape settings")
     model = _shape_model(data, v)
     prop = _object(v["proposal"], frozenset({"law", "gamma"}), name="shape proposal")
     if (
@@ -825,20 +916,8 @@ def _calculate_shape(
     run = execute_shape_posterior(
         model, gamma=gamma, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
     )
-    warnings = ["Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty."]
-    if model.family == PosteriorFamily.LP3:
-        warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
-    else:
-        warnings.append(
-            f"Predictive absolute moments of order h>0 exist exactly when h times upper EVT shape bound {model.prior.bounds[1]} is at most one."
-        )
-    probabilities = tuple(
-        probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
-        for q in outputs.discharges
-    )
-    if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
-        msg = "sampled mixture cannot resolve a mathematically positive expected tail"
-        raise ValueError(msg)
+    warnings = _shape_warnings(model)
+    probabilities = _shape_probabilities(model, outputs, run.particles)
     result = wp06_output_analysis_result(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,
@@ -868,7 +947,7 @@ def _calculate_shape(
         *_covariance_diagnostics(run.moments, model.coordinates),
     )
     settings: dict[str, object] = {
-        "schema_version": SHAPE_SCHEMA,
+        "schema_version": GP_SHAPE_SCHEMA if gp else SHAPE_SCHEMA,
         "estimator": _text(v["estimator"], name="estimator"),
         "source": model.source,
         "source_format": _text(v["source_format"], name="source_format"),
@@ -883,6 +962,10 @@ def _calculate_shape(
         "precision_status": "not_assessed",
         **_replay_settings(run.particles),
     }
+    if gp:
+        settings["fixed_location"] = (
+            model.fixed_location if isinstance(model, ClassifiedFixedLocationGPShapePosterior) else None
+        )
     return apply_discharge_advisories(
         replace(result, diagnostics=diag),
         settings,
@@ -893,9 +976,13 @@ def _calculate_shape(
 
 def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditionalPosterior:
     estimator = _text(v["estimator"], name="estimator")
-    families = {"gumbel_bayesian": PosteriorFamily.GUMBEL, "gp_annual_maxima_bayesian": PosteriorFamily.GP}
+    families = {
+        "gumbel_bayesian": PosteriorFamily.GUMBEL,
+        "gp_annual_maxima_bayesian": PosteriorFamily.GP,
+        "gp_free_location_annual_maxima_bayesian": PosteriorFamily.GP,
+    }
     if estimator not in families:
-        msg = "expected gumbel_bayesian or gp_annual_maxima_bayesian"
+        msg = "expected an admitted Gumbel or GP annual-maximum estimator"
         raise ValueError(msg)
     family = families[estimator]
     unit = _text(v["discharge_unit"], name="discharge unit")
@@ -912,8 +999,13 @@ def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditional
     else:
         msg = "unsupported annual-maximum Bayesian source format"
         raise ValueError(msg)
-    coordinates = GUMBEL_COORDINATES if family == PosteriorFamily.GUMBEL else GP_COORDINATES
-    return ClassifiedAdditionalPosterior(
+    model_type: type[ClassifiedAdditionalPosterior] = ClassifiedAdditionalPosterior
+    if estimator == "gp_free_location_annual_maxima_bayesian":
+        coordinates = GP_FREE_LOCATION_COORDINATES
+        model_type = ClassifiedFreeLocationGPPosterior
+    else:
+        coordinates = GUMBEL_COORDINATES if family == PosteriorFamily.GUMBEL else GP_COORDINATES
+    return model_type(
         family=family,
         series=series,
         source=_text(v["source"], name="source"),
@@ -927,7 +1019,9 @@ def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditional
 
 
 def _additional_probabilities(
-    model: ClassifiedAdditionalPosterior, outputs: OutputSettings, particles: ImportanceParticles
+    model: ClassifiedAdditionalPosterior | ClassifiedFixedLocationGPShapePosterior,
+    outputs: OutputSettings,
+    particles: ImportanceParticles,
 ) -> tuple[ProbabilityOutputs, ...]:
     result: list[ProbabilityOutputs] = []
     for q in outputs.discharges:
@@ -983,7 +1077,21 @@ def _calculate_additional(
         warnings.append(
             "GP fitted directly to systematic annual maxima; no POT event selection, event rate or annualization."
         )
-        warnings.append(f"GP location {model.fixed_location} and EVT xi {model.fixed_shape} are fixed assumptions.")
+        if isinstance(model, ClassifiedFreeLocationGPPosterior):
+            warnings.append(
+                f"GP EVT xi={model.fixed_shape} is fixed; location and scale are estimated in natural-log coordinates."
+            )
+            warnings.append(
+                "Expected-parameter quantiles exponentiate the posterior mean log-location and mean log-scale."
+            )
+            if not model.predictive_moment_exists(1):
+                warnings.append(
+                    "The raw posterior predictive mean and variance diverge; interior quantiles remain finite."
+                )
+            elif not model.predictive_moment_exists(2):
+                warnings.append("The raw posterior predictive variance diverges; interior quantiles remain finite.")
+        else:
+            warnings.append(f"GP location {model.fixed_location} and EVT xi {model.fixed_shape} are fixed assumptions.")
     result = wp06_output_analysis_result(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,
