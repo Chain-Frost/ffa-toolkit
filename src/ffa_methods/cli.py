@@ -38,8 +38,8 @@ def make_parser() -> argparse.ArgumentParser:
             "Bayesian fits are available, including fixed-location/fixed-shape GEV/LP3 scale-only fits. "
             "Gumbel and GP annual-maximum Bayesian fits include explicitly fixed or estimated location and shape. "
             "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
-            "or systematic shared rating. Fixed-log-SD lognormal fits also support combined measured exposure and "
-            "shared rating with complete epoch membership. Disjoint regional Gaussian priors are supported for estimated-scale "
+            "or systematic shared rating, including combined measured exposure and shared rating with complete epoch "
+            "membership. Disjoint regional Gaussian priors are supported for estimated-scale "
             "systematic lognormal fits. Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
     )
