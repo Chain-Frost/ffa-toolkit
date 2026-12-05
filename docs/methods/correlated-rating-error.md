@@ -1,7 +1,8 @@
 # Shared log-multiplicative rating epochs
 
 **Method ID:** `correlated-rating-error`. Independent explicitly configured
-fixed-log-SD lognormal posterior, version `explicit-shared-rating-lognormal-posterior/1`.
+fixed or estimated-log-SD lognormal posterior, versions `explicit-shared-rating-lognormal-posterior/1`
+and `explicit-shared-rating-lognormal-posterior/2` respectively.
 Native Flike compatibility is not established.
 
 ## Purpose and mathematical model
@@ -34,7 +35,9 @@ All keys are explicit, including `precision: {"mode":"not_assessed"}`.
   source label, physical discharge unit, year convention, classification and
   positive reference discharge. The recorded flows are measured, not corrected.
 - Fixed scale: non-null `fixed_log_sd`; supplied prior in the single
-  `lognormal.mean_loge_flow` coordinate.
+  `lognormal.mean_loge_flow` coordinate. Estimated scale: null `fixed_log_sd`,
+  supplied joint Gaussian prior and Normal proposal in ordered coordinates
+  `lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow`, with full covariance.
 - Rating: literal `shared-log-multiplicative-epoch/1`, source description,
   epoch identifiers, unique source-record labels and an exhaustive partition
   of every CSV year (even missing/excluded); scenario IDs, positive weights and
@@ -53,12 +56,35 @@ All keys are explicit, including `precision: {"mode":"not_assessed"}`.
 The schema refuses unknown or duplicated keys, invalid weights, omitted or
 overlapping membership, nonpositive or unrepresentable transformed flows or
 censor bounds, historical/grouped or zero-threshold pairings, native flags,
-estimated scale and precision-audit requests. Optional frequency plots are
+and precision-audit requests. Optional frequency plots are
 not admitted because observed measured and modelled true discharge require
 distinct graphical semantics. The numerical report still gives distinct
 expected-parameter, posterior-mean/median, predictive, interval and probability
 quantities. Neither intervals nor diagnostic MCSE are an engineering precision
 certificate. All output-specific precision states remain not_assessed.
+
+The fixed epoch evidence and joint scenario weights are prepared once using
+the shared classified-likelihood implementation. Every parameter draw evaluates
+the same epoch terms and combines them in the original scenario order, without
+rebuilding the source validation or reporting ledger. No term or weight is
+dropped; scenario integration and the measured-density Jacobian are unchanged.
+
+## Float64 rating transformation resolution
+
+The existing physical-space transformation may round away a nonzero offset.
+For example, measured Q = reference R = 100, mu = 0, SD = 1e-16 and
+b = 5e-17 give a rounded Q exp(-b) = Q, although b is half a conditional SD.
+For nonzero rating offsets, the binding refuses a conditional SD below
+2 * ulp(1.0) / 1e-6 (approximately 4.44e-10 in natural-log coordinates).
+This conservative admission check relates two ordinary float64 rounding
+operations to the existing central-score resolution criterion; it is not a
+rigorous error bound or a hydrological SD threshold. Fixed scale is checked
+at binding; estimated scale is checked for each actual draw. The no-error
+identity is unaffected. Numerical failures abort rather than dropping draws
+or changing the model. Existing transform-range and interval checks remain.
+No observation, threshold, source setting or discharge is clipped or changed;
+ordinary positive small discharges are still evaluated with their given units.
+The physical low-discharge advisory is independent of numerical resolution.
 
 ## Reproducible synthetic example
 
@@ -112,5 +138,196 @@ KUCZERA1996` and the source repository WP05 specification. The finite
 joint epoch log-offset law here is a declared independent mathematical
 model, not an identification of the native anchored discharge-zone
 multiplier. Native grouping/anchors/defaults, settings-matched validation,
-other families, historical/grouped rating and precision acceptance remain
-outstanding under #10, #9, #5 and native qualification.
+other families, broader historical/grouped rating laws and precision acceptance remain
+outstanding under #10, #9, #5 and native qualification. The bounded combined fixed-scale
+case is described below.
+
+
+## Estimated-scale mathematical admission
+
+Let mu and eta be the free coordinates, with true log-flow SD exp(eta).
+The full Gaussian prior is proper and positive in both coordinates. For a
+finite scenario vector, each exact positive measured-flow density is at
+most 1/(y sqrt(2 pi) exp(eta)); censor probabilities are bounded by one.
+Thus the likelihood is bounded by a finite constant times exp(-k eta)
+where k is the exact count. A Gaussian prior integrates this bound and
+all polynomial/exponential moments in the source coordinates. The posterior
+normalizer is positive: the continuous lognormal admits every positive
+exact measurement and nondegenerate positive censor interval.
+
+The true design quantile is R exp(mu + z exp(eta)), z = Phi^-1(F).
+For z <= 0 its raw mean is finite by the same Gaussian bound. For z > 0
+the posterior raw mean diverges: restrict mu to any bounded nonempty
+interval and let eta tend to infinity. Exact terms decay only as exp(-eta);
+one-sided censor terms tend to 1/2, finite interval terms decay as exp(-eta).
+At least one positive-weight joint scenario provides such a lower bound.
+The Gaussian prior on this strip decays as exp(-O(eta^2)); the quantile grows
+as exp(z exp(eta)). Log10 quantile moments remain finite. Report the undefined
+upper mean explicitly, not a finite sample approximation. True quantiles,
+predictive probabilities, intervals and source-coordinate moments retain their
+existing distinct meanings. Unrepresentable numerical draws fail closed.
+
+For an independent reference use the existing three exact measurements and
+scenario vectors above, mu/eta prior and proposal mean (0.1, log(0.6)),
+covariance ((0.64, 0.04), (0.04, 0.1225)). For the mixed case retain the first
+measurement, right-censor the second at log(y)=0.7 and interval-censor the third
+between -0.2 and 0.5. The independent likelihood uses Normal(mu+b, exp(eta))
+densities in log(y) divided by y, and Normal tail/interval probabilities.
+Numerical integration uses tensor Gauss-Legendre nodes over mu in [-8,8],
+eta in [log(0.6)-4,log(0.6)+4], multiplied by the joint Normal prior.
+The 240/480-node-per-axis exact normalizers were 0.027676319956874085 and
+0.027676319960121203; the mixed 480/720 values were 0.023873311737214967 and
+0.02387331173721428. The domain truncation is a reference calculation, not
+a truncation of the actual prior. Posterior mean (mu,eta) is approximately
+(0.14076754259213914,-0.6347486447335592) and
+(0.3358658441802027,-0.503706007845218), respectively.
+For g equal to either coordinate, the reference SNIS variance coefficient
+is integral prior*(L/Z)^2*(g-E[g])^2. The test uses six reference SEs
+and an independently estimated normalization variance. These are
+synthetic regression criteria, not numerical precision admission.
+For the exact no-error and single-first-scenario limits, 480-node references
+are Z=0.022754733191069396 and 0.009521055126390173; mean coordinates are
+(0.27230939104161694,-0.5712878688556523) and
+(0.43441701061550064,-0.44248106045005026). The actual sampler tests also
+check all distinct covariance entries against independently integrated
+centered-moment influence coefficients. For the correlated exact case,
+F=0.9 predictive q=2.6033493078205097; inverting the population predictive
+CDF at 0.9 plus/minus six reference CDF SEs brackets it at
+[2.471304938019021,2.7600209866982035]. Log10 design mean and SD are
+0.3713396625712507 and 0.18189177950712973. The clean installed-wheel smoke
+derives the estimated settings from the same packaged source and checks the
+source/settings byte identities, both coordinates, omitted divergent mean,
+and independent predictive/AEP references.
+
+
+## Bounded classified exposure and shared rating
+
+A separate internal binding admits fixed log-SD with systematic rows,
+complete grouped counts and historical perception periods, **only if every
+whole period has a single declared rating epoch** and all thresholds and
+known flood magnitudes are in the measured-discharge frame. A separate explicit installed
+binding is provided below; plots and native mapping are not admitted. The existing
+classified exposure evidence validates integer counts, disjoint periods,
+known years and record identities. Epoch membership assigns annual years
+(including skipped rows) and complete period source identities exactly once.
+No count is distributed among unknown years or split across epochs.
+
+Conditional on offset b, the probability below a measured threshold T is
+F_Q(T exp(-b)); above is its survival complement. In a counted group with n
+years and k exceedances, the likelihood is choose(n,k) S^k F^(n-k).
+A historical period with r known-year measured peaks y_i > T and k unknown-year
+exceedances contributes the product of f_Q(y_i exp(-b)) exp(-b) for those
+r labelled years, times choose(n-r,k) S^k F^(n-r-k). Known peaks are not
+counted twice, and the remaining years are exchangeable conditional on b.
+Multiply all epoch likelihoods before summing across complete joint scenario
+vectors. No exact-density Jacobian is applied to a count probability.
+A true-discharge detection threshold would instead use F_Q(T), and an exact
+measured peak would additionally require scenario-specific true-flow support
+above T; that different observation law is not admitted. Unallocated counts
+spanning distinct offsets need a Poisson-binomial/convolution law and an
+identified detection process; neither split counts nor equal probabilities
+may be presumed.
+
+Independent synthetic reference: use the same fixed scale, prior, proposal,
+and scenario vectors as the original example. Annual epoch A has exact
+log(y)=0.2, right-censored log(y)>0.7 and a missing year. A also includes
+a complete historical period of three years with threshold log(T)=0.25,
+one labelled log(y)=0.8 and one unlabelled exceedance; epoch B contains a
+two-year counted group with log(T)=0.1 and one exceedance. Direct Normal
+density and count probabilities, integrated over [-8,8] using 240/480
+Gauss-Legendre nodes, give posterior normalizer 0.0022812559036971556,
+mean mu 0.24614045587506636, SNIS mean variance coefficient
+0.09191224988889826 and normalizer variance coefficient 5.44697876879614e-6.
+The actual sampler is checked at 4,000 draws and six independent reference
+SEs; the numerical reference is not a precision qualification.
+
+## Combined exposure and rating: explicit installed workflow
+
+The distinct settings schema `ffa-classified-exposure-shared-rating-lognormal/1`
+uses estimator `classified_exposure_shared_rating_lognormal_bayesian`, source format
+`classified_exposure_json`, and SHA-256 of the exact source bytes. The existing
+[classified exposure source contract](../work/installed-classified-exposure.md) supplies
+source identity, discharge units, year definition, original decimal values, complete
+historical/grouped periods, classification and counts. All measured magnitudes and
+thresholds have the same physical units and are in the measured-discharge frame.
+
+Supply a positive reference discharge, non-null fixed_log_sd, a supplied one-coordinate
+Gaussian prior, explicit Normal proposal, sampling and output settings, and
+`precision: {"mode":"not_assessed"}`. In `rating`, supply the existing
+`shared-log-multiplicative-epoch/1` law, `threshold_frame: "measured_discharge"`, scenario
+source and explicit epoch and joint scenario arrays. An epoch has `identifier`,
+`source_record`, `annual_years` (every standalone annual year, including missing and
+excluded rows) and `period_source_records` (the exact IDs of the complete historical
+or grouped periods). Both membership arrays are required; either may be empty but not
+both. A historical known peak stays with its complete period, never as a separate annual
+assignment. No splitting of unmeasured counts or inference of missing chronology is allowed.
+Each scenario supplies a unique identifier, positive normalized weight and the complete
+vector of named epoch/log_error offsets. The existing limits of 200 epochs, scenarios,
+and offsets per vector apply; up to 10,000 source years or period IDs per epoch are accepted.
+
+Copy the two packaged original synthetic resources into a new working directory:
+
+```python
+from importlib.resources import files
+from pathlib import Path
+
+root = files("ffa_methods").joinpath("resources", "examples")
+for name in ("classified-exposure-shared-rating.json", "classified-exposure-shared-rating-settings.json"):
+    Path(name).write_bytes(root.joinpath(name).read_bytes())
+```
+
+```console
+ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-settings.json --output combined-report
+```
+
+The example above represents eight declared years, seven informative years, two exact
+measured peaks (one historical), one right-censored annual row, one missing annual year,
+and four counted years (two at-or-below and two above their measured thresholds).
+The 4,000-draw seed-87 sampler uses the unchanged independent mean and normalizer targets
+and six-SE tolerances given above. The installed report gives true-discharge estimands,
+source/settings snapshots and byte hashes, the canonical embedded rating-object SHA-256,
+scenario source/IDs/vectors/weights, exposure counts and the **joint marginal log likelihood
+at the posterior mean coordinate** (not a per-source unrated ledger or an expected log
+likelihood). Global importance diagnostics and approximate parameter mean MCSE are not
+output-specific numerical precision guarantees. The existing physical low-discharge
+advisory uses only measured exact annual and known historical peaks; thresholds, unmeasured
+counts, missing/excluded rows and retained censor values are not exact observed peaks.
+The advisory does not alter source classification or apply a censor decision.
+
+To reproduce the original numerical report and immutable input snapshots, run from the
+report directory (use a new output directory):
+
+```console
+ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report
+```
+
+The source and settings are byte-identical to the original input. The rating-object hash
+is a canonical JSON identity for the embedded declarations, not independent survey custody.
+The installed binding reuses the accepted internal mathematics from #88. The
+[original installed and focused acceptance receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7397013478)
+records the 71 scoped tests, including both applicable comparator seeds, clean-wheel numerical fit
+and byte-identical replay. See tracker #1 for current composed-tree acceptance.
+No new native qualification, precision engine or graphical admission is implied.
+
+## Remaining measurement-law and graphical admissions
+
+- LN systematic exact and positive censor rows: fixed/estimated scale with
+  supplied Gaussian prior, explicit finite joint epoch scenarios. No automatic
+  regional-prior, zero-mass or native anchored-law admission.
+- LN combined exposure: only the explicit fixed-scale measured-frame whole-period case
+  above is admitted by the explicit installed schema; estimated combined scale,
+  regional priors, cross-epoch pooled counts, unknown-year magnitudes, true-frame
+  detection and zero-threshold laws remain unsupported.
+- LP3, Gumbel, GEV and GP annual maxima: the conditional density/Jacobian
+  and CDF transform can be composed when the true-discharge support is
+  established, but family-specific priors, moving endpoints, nonpositive
+  support, exact-density singularities, moment existence and actual posterior
+  references require separate admission with #63/#62. No POT substitution.
+- A true-flow model curve and its posterior limits may be reported as true
+  discharge. Observed measured plotting positions belong to a measured-flow
+  display; they cannot be relabelled as observed true discharge. Unknown-year
+  counts have no measured magnitudes or invented empirical markers. A
+  corrected-flow marker/interval would need an explicit conditional posterior
+  estimand incorporating scenario responsibilities, censoring and membership.
+  Keep optional mixed measured/true frequency plots refused until #7/#9
+  coordinate these semantics. Do not attach native equivalence to any pairing.

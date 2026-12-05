@@ -4,12 +4,15 @@ import csv
 import io
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from typing import cast
 
 import pytest
 
+from ffa_methods import reporting
 from ffa_methods.cli import main
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
@@ -184,6 +187,78 @@ def test_bundle_is_staged_and_existing_directory_never_overwritten(tmp_path: Pat
         write_report_bundle(sample_result(), output, settings={"distribution": "lp3"})
     assert {p.name: p.read_bytes() for p in names} == before
     assert not any(p.name.startswith(".report-") for p in tmp_path.iterdir())
+
+
+def test_frequency_bundle_reuses_canonical_report_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A synthetic formatter-only result isolates the report handoff from fitting and plotting.
+    raw_ams, raw_settings = b"synthetic observations", b"synthetic settings"
+    base = sample_result()
+    result = replace(
+        base,
+        provenance=replace(
+            base.provenance,
+            input_sha256=sha256(raw_ams).hexdigest(),
+            settings_sha256=sha256(raw_settings).hexdigest(),
+        ),
+    )
+    settings = {"schema_version": "ffa-lognormal-bayesian/1"}
+    expected = render_report_files(result, settings=settings)
+    documents: list[dict[str, object]] = []
+
+    def capture_document(result: AnalysisResult, *, settings: Mapping[str, object]) -> dict[str, object]:
+        document = report_document(result, settings=settings)
+        documents.append(document)
+        return document
+
+    def capture_rows(*_args: object, **kwargs: object) -> dict[str, str]:
+        assert len(documents) == 1
+        assert kwargs["numerical_rows"] is documents[0]["results"]
+        return {"frequency.svg": "<svg/>"}
+
+    monkeypatch.setattr(reporting, "report_document", capture_document)
+    monkeypatch.setattr(reporting, "render_frequency_files", capture_rows)
+    destination = tmp_path / "report"
+    write_report_bundle(
+        result, destination, settings=settings, source_inputs=(raw_ams, raw_settings), frequency_report=True
+    )
+    assert len(documents) == 1
+    assert (destination / "frequency.svg").is_file()
+    for filename, content in expected.items():
+        assert (destination / filename).read_bytes() == content.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("schema", "structured", "serialized"),
+    [
+        (
+            "ffa-gev-fixed-h/1",
+            {"non_exceedance_probabilities": (0.5, 0.9)},
+            {"non_exceedance_probabilities": "0.5,0.9"},
+        ),
+        (
+            "ffa-lognormal-bayesian/1",
+            {"outputs": {"non_exceedance_probabilities": (0.9,), "discharges": (2.0,), "interval_mass": 0.8}},
+            {"non_exceedance_probabilities": "[0.9]", "discharges": "[2.0]", "interval_mass": 0.8},
+        ),
+        (
+            "ffa-classified-exposure-lognormal/1",
+            {"outputs": {"non_exceedance_probabilities": (0.9,), "discharges": (2.0,), "interval_mass": 0.8}},
+            {"non_exceedance_probabilities": "[0.9]", "discharges": "[2.0]", "interval_mass": 0.8},
+        ),
+        (
+            "ffa-bounded-shape-bayesian/1",
+            {"outputs": {"non_exceedance_probabilities": [0.9], "discharges": [2], "interval_mass": 0.8}},
+            {"outputs": '{"discharges":[2],"interval_mass":0.8,"non_exceedance_probabilities":[0.9]}'},
+        ),
+    ],
+)
+def test_structured_output_settings_keep_legacy_serialization(
+    schema: str, structured: dict[str, object], serialized: dict[str, object]
+) -> None:
+    result = sample_result()
+    assert render_report_files(result, settings={"schema_version": schema, **structured}) == render_report_files(
+        result, settings={"schema_version": schema, **serialized}
+    )
 
 
 def test_unqualified_warning_when_replay_details_are_absent() -> None:

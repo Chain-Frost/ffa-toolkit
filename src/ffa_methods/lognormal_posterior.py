@@ -4,7 +4,7 @@ No legacy project flags, default priors or unverified zero/rating laws are
 interpreted. The binding is an internal component for later CLI integration.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from math import isfinite
 from re import fullmatch
@@ -30,11 +30,12 @@ from ffa_methods.importance_sampling import (
 )
 from ffa_methods.legacy.models import ObservationKind as LegacyObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
-from ffa_methods.likelihood import exposure_intervals, log_likelihood
+from ffa_methods.likelihood import PreparedLikelihood, prepare_likelihood
 from ffa_methods.likelihood_integration import (
     _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_methods.regional_prior import RegionalPriorEvidence
 
 MEAN_COORDINATE = "lognormal.mean_loge_flow"
 LOG_SD_COORDINATE = "lognormal.loge_sd_loge_flow"
@@ -101,6 +102,8 @@ class ClassifiedLognormalPosterior:
     reference_discharge: float
     fixed_log_sd: float | None
     prior: JointGaussianPrior
+    regional_evidence: RegionalPriorEvidence | None = None
+    prepared_likelihood: PreparedLikelihood = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self._validate_source()
@@ -109,8 +112,16 @@ class ClassifiedLognormalPosterior:
             raise PosteriorBindingError(msg)
         if self.fixed_log_sd is not None:
             LogCoordinates(0.0, self.fixed_log_sd, reference_discharge=self.reference_discharge)
-        if self.prior.mode != LegacyPriorMode.SUPPLIED or self.prior.coordinates != self.coordinates:
-            msg = "a supplied Gaussian prior must use the exact ordered free lognormal coordinates"
+        if self.regional_evidence is None:
+            if self.prior.mode != LegacyPriorMode.SUPPLIED or self.prior.coordinates != self.coordinates:
+                msg = "a supplied Gaussian prior must use the exact ordered free lognormal coordinates"
+                raise PosteriorBindingError(msg)
+        elif self.prior != self.regional_evidence.lognormal_prior(
+            reference_discharge=self.reference_discharge,
+            discharge_unit=self.series.discharge_unit,
+            coordinates=self.coordinates,
+        ):
+            msg = "regional evidence and the effective joint prior must match"
             raise PosteriorBindingError(msg)
 
     def _validate_source(self) -> None:
@@ -129,12 +140,12 @@ class ClassifiedLognormalPosterior:
         if self.series.groups or self.series.zero_threshold is not None:
             msg = "grouped or zero-threshold likelihood is not admitted by this binding"
             raise PosteriorBindingError(msg)
-        exposure_intervals(self.series)
         for row in self.series.annual:
             _check_row(row)
         if not any(row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in self.series.annual):
             msg = "posterior binding requires at least one included observation"
             raise PosteriorBindingError(msg)
+        object.__setattr__(self, "prepared_likelihood", prepare_likelihood(self.series))
 
     @property
     def coordinates(self) -> tuple[str, ...]:
@@ -153,7 +164,7 @@ class ClassifiedLognormalPosterior:
         )
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return log_likelihood(self.kernel(values), self.series).log_value
+        return self.prepared_likelihood.log_value(self.kernel(values))
 
     def target(self) -> ExplicitPosteriorTarget:
         """Return the existing sampler's target; no extra parameter Jacobian."""
@@ -165,7 +176,7 @@ class ClassifiedLognormalPosterior:
                 f"{METHOD_VERSION}; {self.source}; sha256={self.source_sha256}; "
                 f"unit={self.series.discharge_unit}; reference={self.reference_discharge}; "
                 f"year_definition={self.series.year_definition}; {self.source_classification}; "
-                f"fixed_log_sd={self.fixed_log_sd}; supplied prior={self.prior.source}"
+                f"fixed_log_sd={self.fixed_log_sd}; {self.prior.mode.value} prior={self.prior.source}"
             ),
         )
 
@@ -180,6 +191,7 @@ def bind_exact_lognormal_csv(
     reference_discharge: float,
     fixed_log_sd: float | None,
     prior: JointGaussianPrior,
+    regional_evidence: RegionalPriorEvidence | None = None,
 ) -> ClassifiedLognormalPosterior:
     """Read actual Year,AMS bytes with WP02; refuse zero, missing or flagged values."""
     rows: list[AnnualObservation] = []
@@ -209,6 +221,7 @@ def bind_exact_lognormal_csv(
         reference_discharge=reference_discharge,
         fixed_log_sd=fixed_log_sd,
         prior=prior,
+        regional_evidence=regional_evidence,
     )
 
 

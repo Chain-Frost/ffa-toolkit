@@ -2,7 +2,6 @@
 
 import json
 from dataclasses import replace
-from decimal import Context, Decimal, localcontext
 from hashlib import sha256
 from math import exp, fsum, inf, isclose, log, nextafter, pi, sqrt
 from pathlib import Path
@@ -74,6 +73,8 @@ def test_support_rejections_and_tied_years() -> None:
     ):
         with pytest.raises(PosteriorBindingError, match="lower triangular"):
             replace(gev.prior, lower_factor=factor)
+    with pytest.raises(PosteriorBindingError, match="well-conditioned"):
+        replace(gev.prior, lower_factor=((1.0, 0.0, 0.0), (1.0, 1e-8, 0.0), (0.0, 0.0, 1.0)))
     with pytest.raises(PosteriorBindingError, match="representable open"):
         replace(gev.prior, bounds=(0.5, nextafter(0.5, inf)))
     with pytest.raises(PosteriorBindingError, match="unresolved"):
@@ -121,6 +122,7 @@ def test_installed_shape_report_contract(family: PosteriorFamily) -> None:
     raw = (root / "bayesian-shape-ams.csv").read_bytes()
     settings["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
     settings["outputs"]["non_exceedance_probabilities"] = [0.99]
+    settings["low_discharge_warning_threshold"] = 3.0
     if family == PosteriorFamily.GEV:
         settings.update(estimator="gev_bayesian", reference_discharge=None)
         settings["prior"].update(means=[3, 0, 0], coordinates=list(GEV_LATENT), shape_bounds=[-0.35, 0.35])
@@ -129,6 +131,11 @@ def test_installed_shape_report_contract(family: PosteriorFamily) -> None:
     doc = report_document(result, settings=meta)
     assert result.provenance.settings_sha256 == sha256(encoded).hexdigest()
     assert result.provenance.input_sha256 == sha256(raw).hexdigest()
+    assert meta["low_discharge_warning_threshold"] == 3.0
+    observed = [warning for warning in result.warnings if "exact annual observations below" in warning]
+    assert len(observed) == 1
+    assert "2 exact annual observations below 3" in observed[0]
+    assert "year 2000, year 2006." in observed[0]
     rows = cast(list[dict[str, object]], doc["results"])
     assert all(row["precision_state"] == "not_assessed" for row in rows)
     meanings = {row["meaning"] for row in rows}
@@ -151,10 +158,13 @@ def test_nearly_degenerate_logit_density() -> None:
         lower_factor=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1e-16)),
         bounds=(0.0, 1.0),
     )
-    with localcontext(Context(prec=110)):
-        expected = float((Decimal(3).ln() - Decimal(log(3.0))) / Decimal(prior.lower_factor[2][2]))
-    assert prior.innovations((0.0, 0.0, 0.75))[2] == expected
-    assert isclose(prior.logpdf((0.0, 0.0, 0.75)), 35.34708015423365, abs_tol=1e-13, rel_tol=0)
+    # The independent 110-digit density was 35.34708015423365.
+    # The conditional SD is below the spacing of the log odds; float64
+    # must refuse rather than report a zero conditional innovation.
+    with pytest.raises(PosteriorBindingError, match="ill-conditioned"):
+        prior.innovations((0.0, 0.0, 0.75))
+    with pytest.raises(PosteriorBindingError, match="ill-conditioned"):
+        prior.logpdf((0.0, 0.0, 0.75))
 
 
 def test_unrepresentable_likelihood_and_sample_covariance() -> None:
@@ -182,12 +192,14 @@ def test_retained_excluded_underflow(token: bytes) -> None:
 
 
 @pytest.mark.parametrize(("family", "bounds"), CASES[:2])
-def test_rare_predictive_inverse_uses_direct_survival(family: PosteriorFamily, bounds: tuple[float, float]) -> None:
+@pytest.mark.parametrize("p", [0.999, nextafter(1.0, 0.0)])
+def test_rare_predictive_inverse_uses_direct_survival(
+    family: PosteriorFamily, bounds: tuple[float, float], p: float
+) -> None:
     model = synthetic_shape_model(family, bounds)
     run = execute_shape_posterior(
         model, gamma=1.0, sampling=replace(SAMPLES, draw_count=32, minimum_effective_size=1, maximum_single_weight=1)
     )
-    p = nextafter(1.0, 0.0)
     q = predictive_quantile(run.particles, p, model.kernel, direct_upper_tail=True)
 
     def survival(x: float) -> float:
@@ -195,5 +207,10 @@ def test_rare_predictive_inverse_uses_direct_survival(family: PosteriorFamily, b
             w * model.kernel(theta).sf(x) for theta, w in zip(run.particles.draws, run.particles.weights, strict=True)
         )
 
-    assert survival(q) <= 1 - p
-    assert survival(nextafter(q, -inf)) > 1 - p
+    # Independent scalar SF sum: preserve direct-tail accuracy, not a
+    # requirement to locate the first adjacent binary64 discharge.
+    target = 1 - p
+    assert q > 0
+    assert isclose(survival(q), target, rel_tol=2e-11)
+    assert survival(q * (1 - 2e-11)) > target
+    assert survival(q * (1 + 2e-11)) < target

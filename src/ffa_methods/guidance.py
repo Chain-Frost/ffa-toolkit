@@ -5,23 +5,42 @@ This module is internal to the CLI and reporting workflow.
 """
 
 import json
+import re
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import cast
 
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 
 
-def _read_resource(resource_name: str) -> str:
+def _resource_path(resource_name: str) -> Traversable | Path:
     """Use bundled wheel data, or the authoritative docs in an editable source checkout."""
     resource = files("ffa_methods").joinpath("resources", resource_name)
     if resource.is_file():
-        return resource.read_text(encoding="utf-8")
+        return resource
     source_root = Path(__file__).resolve().parents[2]
     if (source_root / "pyproject.toml").is_file() and (source_root / "src/ffa_methods/guidance.py").is_file():
-        return (source_root / "docs" / resource_name).read_text(encoding="utf-8")
+        return source_root / "docs" / resource_name
     msg = f"required packaged reference resource is absent: {resource_name}"
     raise FileNotFoundError(msg)
+
+
+def _read_resource(resource_name: str) -> str:
+    return _resource_path(resource_name).read_text(encoding="utf-8")
+
+
+def read_examples() -> dict[str, bytes]:
+    """Read every supported example before listing or exporting; preserve the original bytes."""
+    names = _read_resource("example-inventory.txt").splitlines()
+    if (
+        not names
+        or names != sorted(set(names))
+        or any(re.fullmatch(r"[a-z0-9-]+\.(?:csv|json)", name) is None for name in names)
+    ):
+        msg = "example inventory must contain sorted, unique, flat CSV/JSON filenames"
+        raise ValueError(msg)
+    return {name: _resource_path(f"examples/{name}").read_bytes() for name in names}
 
 
 def _read_catalogue() -> tuple[dict[str, object], list[dict[str, object]]]:

@@ -1,7 +1,7 @@
 """Classified systematic GEV and LP3 posteriors with explicitly fixed shape."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from hashlib import sha256
 from math import isfinite
@@ -34,7 +34,7 @@ from ffa_methods.importance_sampling import (
 )
 from ffa_methods.legacy.models import ObservationKind as LegacyObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
-from ffa_methods.likelihood import exposure_intervals, log_likelihood
+from ffa_methods.likelihood import PreparedLikelihood, prepare_likelihood
 from ffa_methods.likelihood_integration import (
     _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
 )
@@ -104,6 +104,7 @@ class ClassifiedFamilySource:
     source_sha256: str
     source_classification: str
     reference_discharge: float | None
+    prepared_likelihood: PreparedLikelihood = field(init=False, repr=False, compare=False)
 
     def validate_source(self) -> None:
         if (
@@ -121,12 +122,12 @@ class ClassifiedFamilySource:
         if self.series.groups or self.series.zero_threshold is not None:
             msg = "grouped or zero-threshold likelihood is not admitted by this binding"
             raise PosteriorBindingError(msg)
-        exposure_intervals(self.series)
         for row in self.series.annual:
             _check_row(row)
         if not any(row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in self.series.annual):
             msg = "posterior binding requires at least one included observation"
             raise PosteriorBindingError(msg)
+        object.__setattr__(self, "prepared_likelihood", prepare_likelihood(self.series))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -188,7 +189,7 @@ class _ClassifiedFamilyPosterior(ClassifiedFamilySource, ABC):
         return LogPearsonIII(LogCoordinates(location, log_scale, reference_discharge=reference), self.fixed_shape)
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return log_likelihood(self.kernel(values), self.series).log_value
+        return self.prepared_likelihood.log_value(self.kernel(values))
 
     def target(self) -> ExplicitPosteriorTarget:
         """The supplied density is already in the free coordinate (Jacobian one)."""
@@ -283,6 +284,38 @@ class ClassifiedEstimatedScalePosterior(_ClassifiedFamilyPosterior):
             msg = "estimated scale requires a finite location/mean and log-scale in declared order"
             raise PosteriorBindingError(msg)
         return EstimatedScaleKernel(self._raw_kernel(*values))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFixedLocationPosterior(ClassifiedEstimatedScalePosterior):
+    """Fixed location and shape, with a supplied Gaussian on log-scale only.
+
+    Share the estimated-scale moment classifier and maintained moving-support kernel.
+    The fixed location is a declared assumption, never a zero-variance estimate.
+    """
+
+    fixed_location: float
+    version: ClassVar[str] = "explicit-fixed-location-family-posterior/1"
+
+    def __post_init__(self) -> None:
+        _ClassifiedFamilyPosterior.__post_init__(self)
+        if not isfinite(self.fixed_location):
+            msg = "fixed location/log-flow mean must be finite"
+            raise PosteriorBindingError(msg)
+
+    @property
+    def _scale_description(self) -> str:
+        return f"fixed_location={self.fixed_location}; estimated {self.coordinates}"
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return (GEV_LOG_SCALE,) if self.family == PosteriorFamily.GEV else (LP3_LOG_SD,)
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        if len(values) != 1 or not isfinite(values[0]):
+            msg = "scale-only family parameter vector must contain one finite log-scale"
+            raise PosteriorBindingError(msg)
+        return EstimatedScaleKernel(self._raw_kernel(self.fixed_location, values[0]))
 
 
 def exact_family_series(data: bytes, discharge_unit: str, year_definition: str) -> ObservationSeries:

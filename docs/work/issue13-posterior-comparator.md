@@ -190,11 +190,34 @@ across the seven cases and all reference quantities was 2.96e-12; the
 maximum change in an influence coefficient was 2.28e-12. The largest
 radius-14 omitted-tail bound divided by Z squared was 6.83e-10 (GP).
 These are independent reference-only results, not actual sampled-posterior
-passes. The separate adaptive comparator checks every retained reference
-and coefficient before invoking the sampler. No comparison tolerance,
+passes. The independent adaptive calculation can be explicitly re-run to check every
+retained reference and coefficient without invoking the sampler. No comparison tolerance,
 case or seed was altered in response to these values.
 
 Initial implementation is a bounded incremental #13 candidate, not full
 external validation or native acceptance. Do not mark #13 complete:
 estimated-scale/shape, divergent raw-moment cases, historical/grouped and
 rating-error comparisons and external fitting provenance remain outstanding.
+
+## Routine test runtime reassessment (2 December 2026)
+
+The seven one-coordinate comparator tests no longer reconstruct all scalar and
+inverse targets using two adaptive quadratures before each sampler run. The
+verified independent Legendre fixture is immutable. Use its reference values
+and influence coefficients, retain the independent analytic conjugate checks,
+validate the live refined normalizer against the frozen reference, and retain
+all normalized quadrature-error and omitted-tail checks for the population
+CDF/SF evaluated at each actual sampled inverse. No new acceptance tolerance,
+reference value, case, seed, draw-count or support change. The frozen plugin
+reference and live plugin identity remain separately checked. The test receipt
+identifies the frozen reference provenance and live error indicators and
+measures reference setup and sampling/comparison elapsed seconds.
+
+Use `python -m pytest -q tests/test_issue13_posterior_comparator.py --durations=7`
+for routine regression. Use `python -m tests.test_issue13_posterior_comparator`
+to requalify the original adaptive coarse/refined integration against the
+independent frozen Legendre fixture when the oracle, case or relevant numerical
+library changes, or to investigate a discrepancy. It retains all existing
+reference reconstruction and comparison criteria and never rewrites the
+fixture or invokes the production sampler. Record any such deliberate
+requalification on its owning implementation PR, not a separate PR.

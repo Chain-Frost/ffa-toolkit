@@ -14,6 +14,8 @@ from math import exp, isfinite, sqrt
 from pathlib import Path
 from typing import Literal, cast
 
+import scipy
+
 from ffa_methods import __version__
 from ffa_methods.bayesian_workflow import BAYESIAN_SCHEMAS, calculate_bayesian
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
@@ -27,9 +29,10 @@ from ffa_methods.contracts import (
     RunDiagnostic,
     RunProvenance,
 )
+from ffa_methods.discharge_advisory import apply_discharge_advisories, pop_warning_threshold
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh
-from ffa_methods.estimators.gev_lh_calibration import evaluate_candidate_h
+from ffa_methods.estimators.gev_lh_calibration import LHCalibrationStreams, evaluate_candidate_h
 from ffa_methods.estimators.ordinary_lmoments import (
     OrdinaryLMomentFit,
     fit_gp_lmoments,
@@ -48,11 +51,12 @@ from ffa_methods.estimators.parametric_bootstrap import (
 from ffa_methods.gev_support import GEVFittedSupport, GEVSupportObservation, diagnose_gev_support
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
+from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
+from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA
+from ffa_methods.report_schema import settings_text as _source_text
 
-SETTINGS_SCHEMA = "ffa-gev-fixed-h/1"
-SELECTED_SCHEMA = "ffa-gev-selected-h/1"
 EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
-ALGORITHM_VERSION = "arr-wang-gev-fixed-h/1"
+ALGORITHM_VERSION = "arr-wang-gev-fixed-h/2"
 _FIELDS = frozenset(
     {
         "schema_version",
@@ -90,13 +94,6 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 def _reject_constant(value: str) -> object:
     msg = f"nonstandard numeric constant in settings: {value}"
     raise ValueError(msg)
-
-
-def _source_text(value: object, *, field: str) -> str:
-    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 or ord(c) == 127 for c in value):
-        msg = f"{field} must be a nonempty string without control characters"
-        raise ValueError(msg)
-    return value
 
 
 def _ordered_probabilities(raw: object) -> tuple[float, ...]:
@@ -140,8 +137,10 @@ def _settings_object(data: bytes) -> dict[str, object]:
 
 
 def load_fixed_gev_settings(data: bytes) -> FixedGEVSettings:
-    """Read JSON without accepting unknown switches, aliases or vendor defaults."""
-    return _fixed_gev_settings(_settings_object(data))
+    """Read mathematical settings, validating the optional report-only advisory threshold."""
+    values = _settings_object(data)
+    pop_warning_threshold(values)
+    return _fixed_gev_settings(values)
 
 
 def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
@@ -158,11 +157,11 @@ def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
     if type(shift) is not int or shift not in range(5):
         msg = "lh_shift must be an integer H=0,1,2,3,4 for the fixed-H schema"
         raise ValueError(msg)
-    unit = _source_text(values["discharge_unit"], field="discharge_unit")
+    unit = _source_text(values["discharge_unit"], name="discharge_unit")
     if unit in {"years", "probability"}:
         msg = "discharge_unit must name a physical flow unit"
         raise ValueError(msg)
-    definition = _source_text(values["year_definition"], field="year_definition")
+    definition = _source_text(values["year_definition"], name="year_definition")
     return FixedGEVSettings(
         lh_shift=shift,
         discharge_unit=unit,
@@ -189,11 +188,6 @@ def _positive_exact_ams_records(data: bytes) -> tuple[GEVSupportObservation, ...
             raise ValueError(msg)
         values.append(GEVSupportObservation(record.year, flow))
     return tuple(values)
-
-
-def _positive_exact_ams(data: bytes) -> tuple[float, ...]:
-    """Reuse the source-preserving admission boundary for ordinary-family values."""
-    return tuple(record.discharge for record in _positive_exact_ams_records(data))
 
 
 def _fit_diagnostics(fit: GEVLHFit, n: int, unit: str) -> tuple[RunDiagnostic, ...]:
@@ -230,20 +224,26 @@ def _support_warnings(support: GEVFittedSupport) -> tuple[str, ...]:
     return tuple(warnings)
 
 
-def calculate_fixed_gev_from_files(
-    ams_path: Path, settings_path: Path
-) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+def calculate_fixed_gev_from_files(ams_path: Path, settings_path: Path) -> tuple[AnalysisResult, dict[str, object]]:
     """Fit the admitted independent mathematical model and return typed report inputs."""
     raw_ams = ams_path.read_bytes()
     raw_settings = settings_path.read_bytes()
     values = _settings_object(raw_settings)
+    warning_threshold = pop_warning_threshold(values)
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
-    return _calculate_fixed_gev(raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap)
+    return _calculate_fixed_gev(
+        raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap, warning_threshold=warning_threshold
+    )
 
 
 def _calculate_fixed_gev(
-    raw_ams: bytes, raw_settings: bytes, config: FixedGEVSettings, bootstrap: BootstrapSettings | None = None
-) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    raw_ams: bytes,
+    raw_settings: bytes,
+    config: FixedGEVSettings,
+    bootstrap: BootstrapSettings | None = None,
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
     records = _positive_exact_ams_records(raw_ams)
     values = tuple(record.discharge for record in records)
     fitted = fit_gev_lh(values, shift=config.lh_shift)
@@ -258,7 +258,9 @@ def _calculate_fixed_gev(
             fitted.quantile,
             lambda record: fit_gev_lh(record, shift=config.lh_shift).quantile,
         )
-    return report, settings
+    return apply_discharge_advisories(
+        report, settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
+    )
 
 
 def _report_fixed_gev(
@@ -267,7 +269,7 @@ def _report_fixed_gev(
     config: FixedGEVSettings,
     records: tuple[GEVSupportObservation, ...],
     fitted: GEVLHFit,
-) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+) -> tuple[AnalysisResult, dict[str, object]]:
     support = diagnose_gev_support(
         records, location=fitted.location, scale=fitted.scale, shape=fitted.shape, unit=config.discharge_unit
     )
@@ -310,22 +312,30 @@ def _report_fixed_gev(
             *_support_warnings(support),
         ),
     )
-    settings: dict[str, str | int | float | bool | None] = {
+    settings: dict[str, object] = {
         "schema_version": SETTINGS_SCHEMA,
         "estimator": "gev_lh_fixed_h",
         "lh_shift": config.lh_shift,
+        "sample_lmoment_backend": "scipy.stats.lmoment" if config.lh_shift == 0 else "Wang 1997 shifted LH",
+        "shape_inversion_backend": "scipy.optimize.brentq",
+        "scipy_version": scipy.__version__,
         "year_definition": config.year_definition,
         "discharge_unit": config.discharge_unit,
         "source_classification": EXACT_ASSERTION,
         "probability_count": len(config.probabilities),
-        "non_exceedance_probabilities": ",".join(str(p) for p in config.probabilities),
+        "non_exceedance_probabilities": config.probabilities,
     }
     return result, settings
 
 
 def _calculate_selected_gev(
-    raw_ams: bytes, raw_settings: bytes, settings: dict[str, object], bootstrap: BootstrapSettings | None
-) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+    raw_ams: bytes,
+    raw_settings: bytes,
+    settings: dict[str, object],
+    bootstrap: BootstrapSettings | None,
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
     if (
         frozenset(settings) != (_FIELDS - {"lh_shift"}) | {"critical_z", "calibration_seed"}
         or settings.get("estimator") != "gev_lh_selected_h"
@@ -387,17 +397,18 @@ def _calculate_selected_gev(
         schema_version=SELECTED_SCHEMA,
         estimator="gev_lh_selected_h",
         lh_shift=selected,
+        sample_lmoment_backend="H=0: scipy.stats.lmoment; H>0: Wang 1997 shifted LH",
         critical_z=critical_z,
         calibration_seed=str(seed),
         calibration_rng="NumPy PCG64 (base seed + H)",
-        non_exceedance_probabilities=",".join(str(p) for p in config.probabilities),
+        non_exceedance_probabilities=config.probabilities,
         probability_count=len(config.probabilities),
         selection="lowest_passing_h" if selected is not None else "no_pass",
     )
     selected_support = None if selected is None else support[selected]
     report = replace(
         report,
-        provenance=replace(report.provenance, method_version="wang-direct-lh-selected-h/1"),
+        provenance=replace(report.provenance, method_version="wang-direct-lh-selected-h/2"),
         parameters=() if selected is None else report.parameters,
         values=() if selected is None else report.values,
         diagnostics=tuple(diagnostics),
@@ -427,9 +438,10 @@ def _calculate_selected_gev(
                 warnings=(*report.warnings, "Bootstrap unavailable because the original record has no selected fit."),
             )
         else:
+            streams = LHCalibrationStreams(len(records), seed) if bootstrap.replications > 1 else None
 
             def refit(record: tuple[float, ...]) -> BootstrapRefit:
-                replicate, selected_h = evaluate_candidate_h(record, critical_z=critical_z, seed=seed)
+                replicate, selected_h = evaluate_candidate_h(record, critical_z=critical_z, seed=seed, streams=streams)
                 if selected_h is None:
                     msg = "no bootstrap candidate passed the declared cutoff"
                     raise ValueError(msg)
@@ -438,10 +450,11 @@ def _calculate_selected_gev(
             report = _with_bootstrap(
                 report, report_settings, bootstrap, config.probabilities, len(records), candidate_fit.quantile, refit
             )
-    return report, report_settings
+    return apply_discharge_advisories(
+        report, report_settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
+    )
 
 
-ORDINARY_SCHEMA = "ffa-ordinary-lmoments/1"
 _ORDINARY_FIELDS = _FIELDS - {"lh_shift"}
 _ORDINARY_ESTIMATORS = frozenset({"gumbel_lmoments", "lognormal_lmoments", "lp3_lmoments", "gp_lmoments"})
 
@@ -500,7 +513,7 @@ def _ordinary_settings(values: dict[str, object]) -> OrdinarySettings:
     if values["source_classification"] != EXACT_ASSERTION:
         msg = "caller must explicitly assert complete exact positive annual maxima; no missing/zero/censored admission"
         raise ValueError(msg)
-    unit = _source_text(values["discharge_unit"], field="discharge_unit")
+    unit = _source_text(values["discharge_unit"], name="discharge_unit")
     if unit in {"years", "probability"}:
         msg = "discharge_unit must name a physical flow unit"
         raise ValueError(msg)
@@ -515,7 +528,7 @@ def _ordinary_settings(values: dict[str, object]) -> OrdinarySettings:
     return OrdinarySettings(
         estimator=estimator,
         discharge_unit=unit,
-        year_definition=_source_text(values["year_definition"], field="year_definition"),
+        year_definition=_source_text(values["year_definition"], name="year_definition"),
         probabilities=_ordered_probabilities(values["non_exceedance_probabilities"]),
         reference_discharge=reference,
         gp_location_mode=cast(str | None, values.get("gp_location_mode")),
@@ -573,18 +586,20 @@ def _ordinary_parameters(
     )
 
 
-def _ordinary_report_settings(config: OrdinarySettings, moments: str) -> dict[str, str | int | float | bool | None]:
-    settings: dict[str, str | int | float | bool | None] = {
+def _ordinary_report_settings(config: OrdinarySettings, moments: str) -> dict[str, object]:
+    settings: dict[str, object] = {
         "schema_version": ORDINARY_SCHEMA,
         "estimator": config.estimator,
         "lh_shift": 0,
+        "sample_lmoment_backend": "scipy.stats.lmoment",
+        "scipy_version": scipy.__version__,
         "year_definition": config.year_definition,
         "discharge_unit": config.discharge_unit,
         "source_classification": EXACT_ASSERTION,
         "source_format": "Year,AMS CSV (year_ams_csv)",
         "moment_coordinates": moments,
         "probability_count": len(config.probabilities),
-        "non_exceedance_probabilities": ",".join(str(p) for p in config.probabilities),
+        "non_exceedance_probabilities": config.probabilities,
         "source_ams_file": "source-ams.csv",
         "source_settings_file": "source-settings.json",
     }
@@ -598,9 +613,15 @@ def _ordinary_report_settings(config: OrdinarySettings, moments: str) -> dict[st
 
 
 def _calculate_ordinary(
-    raw_ams: bytes, raw_settings: bytes, config: OrdinarySettings, bootstrap: BootstrapSettings | None = None
-) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
-    values = _positive_exact_ams(raw_ams)
+    raw_ams: bytes,
+    raw_settings: bytes,
+    config: OrdinarySettings,
+    bootstrap: BootstrapSettings | None = None,
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
+    records = _positive_exact_ams_records(raw_ams)
+    values = tuple(record.discharge for record in records)
     fit = _ordinary_fit(values, config)
     points = tuple(
         ResultPoint(
@@ -630,7 +651,7 @@ def _calculate_ordinary(
         provenance=RunProvenance(
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="l-moments",
-            method_version="arr-hosking-ordinary-lmoments/1",
+            method_version="arr-hosking-ordinary-lmoments/2",
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=sha256(raw_ams).hexdigest(),
@@ -652,7 +673,9 @@ def _calculate_ordinary(
             fit.quantile,
             lambda record: _ordinary_fit(record, config).quantile,
         )
-    return result, settings
+    return apply_discharge_advisories(
+        result, settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
+    )
 
 
 def _bootstrap_settings(raw: object) -> BootstrapSettings:
@@ -681,7 +704,7 @@ def _bootstrap_settings(raw: object) -> BootstrapSettings:
 
 def _with_bootstrap(
     report: AnalysisResult,
-    report_settings: dict[str, str | int | float | bool | None],
+    report_settings: dict[str, object],
     settings: BootstrapSettings,
     probabilities: tuple[float, ...],
     count: int,
@@ -745,16 +768,19 @@ def _with_bootstrap(
     )
 
 
-def calculate_from_bytes(
-    raw_ams: bytes, raw_settings: bytes
-) -> tuple[AnalysisResult, dict[str, str | int | float | bool | None]]:
+def calculate_from_bytes(raw_ams: bytes, raw_settings: bytes) -> tuple[AnalysisResult, dict[str, object]]:
     """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
     values = _settings_object(raw_settings)
+    warning_threshold = pop_warning_threshold(values)
     if values.get("schema_version") in BAYESIAN_SCHEMAS:
-        return calculate_bayesian(raw_ams, raw_settings, values)
+        return calculate_bayesian(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
     if values.get("schema_version") == ORDINARY_SCHEMA:
-        return _calculate_ordinary(raw_ams, raw_settings, _ordinary_settings(values), bootstrap)
+        return _calculate_ordinary(
+            raw_ams, raw_settings, _ordinary_settings(values), bootstrap, warning_threshold=warning_threshold
+        )
     if values.get("schema_version") == SELECTED_SCHEMA:
-        return _calculate_selected_gev(raw_ams, raw_settings, values, bootstrap)
-    return _calculate_fixed_gev(raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap)
+        return _calculate_selected_gev(raw_ams, raw_settings, values, bootstrap, warning_threshold=warning_threshold)
+    return _calculate_fixed_gev(
+        raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap, warning_threshold=warning_threshold
+    )
