@@ -16,10 +16,31 @@ ffa --help
 ffa explain lh-moments-gev
 ffa explain l-moments --format markdown
 ffa manual > method-manual.html
-ffa fit --ams docs/examples/fixed-gev-ams.csv --settings docs/examples/fixed-gev-settings.json --output example-result --frequency-report
-ffa fit --ams docs/examples/ordinary-ams.csv --settings docs/examples/ordinary-settings.json --output ordinary-result
-ffa fit --ams docs/examples/bayesian-fixed-ams.csv --settings docs/examples/bayesian-fixed-settings.json --output bayesian-result
+ffa examples
+ffa examples --output examples
+cd examples
+ffa fit --ams ordinary-ams.csv --settings ordinary-settings.json --output ordinary-result --frequency-report
+ffa fit --ams bayesian-fixed-ams.csv --settings bayesian-fixed-settings.json --output bayesian-fixed-report --frequency-report
+ffa fit --ams fixed-gev-ams.csv --settings fixed-gev-settings.json --output example-result --frequency-report
 ```
+
+After installing a wheel, run these same commands (starting at `ffa --help`) from any writable
+working directory outside the checkout. `ffa examples` lists every bundled synthetic input and
+settings file, marking templates that require analyst input. Export requires a new directory
+under an existing parent; existing files/directories are refused. If an I/O failure interrupts
+the export, inspect the partial directory and use a new destination for the retry.
+
+The offline manual (`ffa manual > method-manual.html`) contains two complete getting-started
+walkthroughs: [ordinary L-moments](docs/methods/manual.html#examples) and
+[explicit fixed-log-SD Bayesian lognormal](docs/methods/manual.html#bayesian-example).
+Inspect the exported `Year,AMS` files and settings before fitting. For real work, use admitted
+annual maxima and record the actual year definition, units, source and justified model settings.
+Non-exceedance F=0.9 means AEP=0.1 (10%) and a 10-year return period, not a periodic event.
+Read `results.json`, `results.csv`, `report.txt` and `report.html`; retain the exact
+`source-ams.csv` and `source-settings.json` and their recorded hashes. A point fit does not
+provide uncertainty limits. Bayesian pointwise quantile limits describe parameter uncertainty,
+not Monte Carlo integration error. The synthetic priors, sample budgets and precision
+criteria are illustrative, not engineering defaults or evidence of native Flike compatibility.
 
 The examples use generated annual maxima. Installed deterministic paths include fixed-H GEV L/LH,
 ordinary Gumbel, LN2, LP3 and fixed/free-location GP L-moment fits for complete positive annual
