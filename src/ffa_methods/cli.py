@@ -22,7 +22,7 @@ from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, read_examples, references
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
-from ffa_methods.report_schema import EXPOSURE_RATING_SCHEMA
+from ffa_methods.report_schema import EXPOSURE_FAMILY_SCHEMA, EXPOSURE_RATING_SCHEMA
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
 
@@ -38,7 +38,8 @@ def make_parser() -> argparse.ArgumentParser:
             "Bayesian fits are available, including fixed-location/fixed-shape GEV/LP3 scale-only fits. "
             "Gumbel and GP annual-maximum Bayesian fits include explicitly fixed or estimated location and shape. "
             "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
-            "or systematic shared rating. Fixed-log-SD lognormal fits also support combined measured exposure and "
+            "or systematic shared rating. Fixed-shape estimated-scale GEV/LP3 also support classified exposure. "
+            "Fixed-log-SD lognormal fits also support combined measured exposure and "
             "shared rating with complete epoch membership. Disjoint regional Gaussian priors are supported for estimated-scale "
             "systematic lognormal fits. Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
@@ -189,6 +190,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
         EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
+        EXPOSURE_FAMILY_SCHEMA: "fixed-shape GEV/LP3 classified exposure Bayesian",
         SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
         EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating lognormal Bayesian",
         REGIONAL_LOGNORMAL_SCHEMA: "supplied regional-prior lognormal Bayesian",

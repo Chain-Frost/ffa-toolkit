@@ -222,3 +222,69 @@ the synthetic case, uses explicit null plotting, retains missing/excluded rows,
 and verifies refusal of a requested unsupported frequency plot. The direct
 standard-library midpoint reconstruction in the posterior regression provides
 a rerunnable independent numerical check in addition to the frozen reference.
+
+## Fixed-shape GEV and LP3, estimated log-scale (Refs #8/#9/#63)
+
+The additive settings schema `ffa-classified-exposure-fixed-shape-family/1` consumes the same
+byte-pinned source schema and complete membership validation. Choose estimator
+`classified_exposure_gev_bayesian` or `classified_exposure_lp3_bayesian`. Explicitly supply
+`fixed_shape` (EVT xi for GEV, log-flow skew for LP3), null GEV reference or a positive LP3
+reference, supplied Gaussian prior and explicit Gaussian proposal in the existing ordered
+family location/log-scale coordinates. Estimated location and log-scale are intrinsic to this
+schema; a fixed scale/location, estimated shape, rating or regional prior field is not admitted.
+Precision is null (not assessed). Numerical reports and exact source/settings replay are supported;
+frequency reports are explicitly refused in this increment. No zero-threshold law or unknown-year
+magnitude is admitted.
+
+The [estimated-scale family mathematics](../wp06-estimated-scale.md) uses the same kernels,
+shape restrictions, support checks and moment classification. At threshold T let F=F(T) and
+S=1-F. A complete count of b at/below and a above contributes binom(a+b,a) F^b S^a.
+For a historical span, apply this factor only to the remaining exchangeable years after removing
+all known-year peaks, and multiply by each measured peak's unconditional density once.
+LP3 densities in discharge have the 1/Q Jacobian; probability and count terms do not.
+This is the existing prepared likelihood and ARR Book 3 Chapter 2 sections 2.6.3.1–2.6.3.3,
+not a vendor-default law. The report retains original membership and a term ledger evaluated
+at the posterior mean coordinates (not the mean log likelihood).
+
+The systematic estimated-scale propriety/moment proof extends directly: each finite count
+factor is bounded by its binomial coefficient. At large scale on a compact location strip,
+threshold CDF and survival tend to interior constants, and known peaks add one exp(-eta)
+factor each, just as systematic exact measurements. Thus finite Gaussian moments and the
+existing GEV/LP3 divergent moment conditions are unchanged by these complete count factors.
+GEV predictive absolute moments of order h diverge for h*xi >= 1; positive raw LP3 predictive
+moments diverge for every admitted skew, while raw design-quantile means depend on the sign
+of the standardized quantile. No finite sample is used to label a divergent population mean.
+
+### Original synthetic examples and independent references
+
+Both examples declare 13 years, 11 informative: one exact gauged peak (9), left censor at 8,
+right censor at 11, interval [7,12], one missing and one excluded year; a group of 3 at threshold
+9 (2 below, 1 above); a historical span of 4 with one known peak 14 and 3 remaining years at
+threshold 10 (2 below, 1 above). Physical flows are in m3/s. The direct likelihood is
+`f(9) F(8) S(11) [F(12)-F(7)] 3 F(9)^2 S(9) f(14) 3 F(10)^2 S(10)`.
+For LP3 the density uses scipy.stats.pearson3 on ln(Q/10) divided by Q; for GEV it uses
+scipy.stats.genextreme with c=-xi. Independent Linux CPython 3.13.5/SciPy 1.17.0 quadrature
+used tensor Gauss-Hermite orders 40, 80 and 120 for smooth expectations, and midpoint grids
+401 and 801 on [-8,8]^2 whitened coordinates for weighted design limits. These are reference
+calculations, not a completed Toolkit run or independent reviewer disposition.
+
+| Family shape | Normalizer | Mean location | Mean log-scale | Expected AEP at 10 | 90% design median | 90% predictive quantile |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GEV -0.2 | 1.5470234385e-5 | 9.3968268210 | 1.0724317808 | 0.5510901969 | 14.6793 | 14.8457385158 |
+| GEV +0.2 | 1.2171890434e-5 | 9.3183620977 | 1.0607380899 | 0.5468972453 | 17.5189 | 17.6932834521 |
+| LP3 +1 | 3.0665689881e-5 | -0.0126313764 | -0.9317499338 | 0.4218450001 | 16.7381 | 16.9641780621 |
+| LP3 -1 | 2.4491140e-5 | -0.0468464442 | -0.9397928937 | 0.5130955710 | 14.7624 | 15.0524398263 |
+
+The displayed design median uses p=0.9 and is not a predictive quantile or a confidence limit.
+The 3200-draw original examples use correlated prior/proposal with SDs (0.8,0.15) for GEV,
+(0.1,0.15) for LP3 and correlation 0.3, centered at (10,ln(3)) or (0,ln(0.4)).
+These settings are synthetic, not engineering or native defaults.
+
+```console
+ffa fit --ams classified-exposure-gev.json --settings classified-exposure-gev-settings.json --output gev-exposure-report
+ffa fit --ams classified-exposure-lp3.json --settings classified-exposure-lp3-settings.json --output lp3-exposure-report
+ffa fit --ams gev-exposure-report/source-exposure.json --settings gev-exposure-report/source-settings.json --output gev-exposure-replay
+```
+
+Implementation candidate; execution, pinned checks, independent review and coordinator acceptance
+must be recorded on the owning PR. No native qualification or publication.

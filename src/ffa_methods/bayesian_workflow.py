@@ -22,6 +22,7 @@ from ffa_methods.bayesian_outputs import (
     ImportanceParticles,
     PosteriorMoments,
     ProbabilityOutputs,
+    QuantileOutputs,
     probability_outputs,
     quantile_outputs,
 )
@@ -45,7 +46,12 @@ from ffa_methods.exposure_inputs import (
     ExposureSource,
     parse_exposure_source,
 )
-from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior, execute_exposure_lognormal_posterior
+from ffa_methods.exposure_posterior import (
+    ClassifiedExposureFamilyPosterior,
+    ClassifiedExposureLognormalPosterior,
+    execute_exposure_family_posterior,
+    execute_exposure_lognormal_posterior,
+)
 from ffa_methods.family_posterior import (
     GEV_LOCATION,
     GEV_LOG_SCALE,
@@ -66,6 +72,7 @@ from ffa_methods.importance_sampling import (
     ExplicitSamplingControls,
     independent_importance_sample,
 )
+from ffa_methods.likelihood import LikelihoodResult
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
@@ -89,6 +96,7 @@ from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
     BAYESIAN_SCHEMA,
+    EXPOSURE_FAMILY_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
@@ -580,6 +588,8 @@ def calculate_bayesian(
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
+    if values.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
+        return _calculate_family_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
         return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == SHARED_RATING_SCHEMA:
@@ -1240,6 +1250,45 @@ def _fixed_location_annotations(
     )
 
 
+def _fixed_shape_outputs(
+    model: ClassifiedFixedFamilyPosterior | ClassifiedEstimatedScalePosterior,
+    particles: ImportanceParticles,
+    outputs: OutputSettings,
+    reasons: tuple[str | None, ...],
+) -> tuple[tuple[ProbabilityOutputs, ...], tuple[QuantileOutputs, ...]]:
+    """Use the same family output and representability rules for both source types."""
+    is_gev = model.family == PosteriorFamily.GEV
+    probabilities = tuple(
+        probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass)
+        for q in outputs.discharges
+    )
+    if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
+        msg = "sampled mixture cannot resolve a mathematically positive expected tail"
+        raise ValueError(msg)
+    quantiles = tuple(
+        quantile_outputs(
+            particles,
+            p,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reason=reason,
+            direct_upper_tail=True,
+            log_undefined_reason="population positivity of GEV design quantiles has not been admitted for log10 moments"
+            if is_gev
+            else None,
+        )
+        for p, reason in zip(outputs.probabilities, reasons, strict=True)
+    )
+    if not is_gev and any(
+        q.nonpositive_quantile_weight > 0
+        or min(q.at_expected_parameters, q.predictive_quantile, *q.probability_limits) <= 0
+        for q in quantiles
+    ):
+        msg = "positive LP3 design quantile is not representable in raw discharge"
+        raise ValueError(msg)
+    return probabilities, quantiles
+
+
 def _calculate_fixed_shape(
     data: bytes,
     raw_settings: bytes,
@@ -1287,34 +1336,7 @@ def _calculate_fixed_shape(
         warnings.append(f"Log-scale={fixed_scale} is a fixed assumption, not an estimated parameter.")
     elif not is_gev:
         warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
-    probabilities = tuple(
-        probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
-        for q in outputs.discharges
-    )
-    if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
-        msg = "sampled mixture cannot resolve a mathematically positive expected tail"
-        raise ValueError(msg)
-    quantiles = tuple(
-        quantile_outputs(
-            run.particles,
-            p,
-            model.kernel,
-            interval_mass=outputs.interval_mass,
-            mean_undefined_reason=reason,
-            direct_upper_tail=True,
-            log_undefined_reason="population positivity of GEV design quantiles has not been admitted for log10 moments"
-            if is_gev
-            else None,
-        )
-        for p, reason in zip(outputs.probabilities, reasons, strict=True)
-    )
-    if not is_gev and any(
-        q.nonpositive_quantile_weight > 0
-        or min(q.at_expected_parameters, q.predictive_quantile, *q.probability_limits) <= 0
-        for q in quantiles
-    ):
-        msg = "positive LP3 design quantile is not representable in raw discharge"
-        raise ValueError(msg)
+    probabilities, quantiles = _fixed_shape_outputs(model, run.particles, outputs, reasons)
     result = wp06_output_analysis_result(
         provenance=replace(
             run.particles.provenance, method_id="quantile-estimands", settings_sha256=sha256(raw_settings).hexdigest()
@@ -1365,11 +1387,13 @@ def _calculate_fixed_shape(
     )
 
 
-def _exposure_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
+def _exposure_proposal(
+    raw: object, coordinates: tuple[str, ...], *, family_label: str = "lognormal"
+) -> ExplicitNormalProposal:
     v = _object(raw, frozenset({"source", "coordinates", "means", "covariance"}), name="exposure proposal")
     names = tuple(_text(item, name="proposal coordinate") for item in _items(v["coordinates"], name="coordinates"))
     if names != coordinates:
-        msg = "exposure proposal must use the exact ordered free lognormal coordinates"
+        msg = f"exposure proposal must use the exact ordered free {family_label} coordinates"
         raise ValueError(msg)
     return ExplicitNormalProposal(
         coordinates=names,
@@ -1380,6 +1404,18 @@ def _exposure_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNor
         ),
         source=_text(v["source"], name="proposal source"),
     )
+
+
+def _exposure_ledger(source: ExposureSource, evaluation: LikelihoodResult) -> list[dict[str, object]]:
+    return [
+        {
+            "source_id": identity,
+            "term": term.source,
+            "included": term.included,
+            "log_value": term.log_value if isfinite(term.log_value) else str(term.log_value),
+        }
+        for identity, term in zip(source.term_identities, evaluation.terms, strict=True)
+    ]
 
 
 def _calculate_exposure(
@@ -1469,15 +1505,7 @@ def _calculate_exposure(
     )
     mean = tuple(parameter.mean for parameter in run.moments.parameters)
     evaluation = model.evaluate(mean)
-    ledger = [
-        {
-            "source_id": identity,
-            "term": term.source,
-            "included": term.included,
-            "log_value": term.log_value if isfinite(term.log_value) else str(term.log_value),
-        }
-        for identity, term in zip(source.term_identities, evaluation.terms, strict=True)
-    ]
+    ledger = _exposure_ledger(source, evaluation)
     settings: dict[str, object] = {
         "schema_version": EXPOSURE_SETTINGS_SCHEMA,
         "estimator": EXPOSURE_ESTIMATOR,
@@ -1513,6 +1541,124 @@ def _calculate_exposure(
     if fixed is None:
         settings["likelihood_ledger_coordinate_names"] = _json(model.coordinates)
         settings["posterior_coordinate_covariance"] = _json(run.moments.covariance)
+    return apply_discharge_advisories(
+        replace(result, diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count)),
+        settings,
+        exact_annual_discharges(row.annual() for row in source.observations),
+        threshold=warning_threshold,
+    )
+
+
+def _calculate_family_exposure(
+    raw_source: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
+    v = _object(
+        values,
+        frozenset(
+            {
+                "schema_version",
+                "estimator",
+                "source_format",
+                "source_sha256",
+                "reference_discharge",
+                "fixed_shape",
+                "prior",
+                "proposal",
+                "sampling",
+                "outputs",
+                "precision",
+            }
+        ),
+        name="classified family exposure settings",
+    )
+    families = {
+        "classified_exposure_gev_bayesian": PosteriorFamily.GEV,
+        "classified_exposure_lp3_bayesian": PosteriorFamily.LP3,
+    }
+    estimator = _text(v["estimator"], name="estimator")
+    if estimator not in families or v["source_format"] != EXPOSURE_SOURCE_FORMAT or v["precision"] is not None:
+        msg = "explicit fixed-shape GEV/LP3 classified exposure and null (unassessed) precision are required"
+        raise ValueError(msg)
+    family = families[estimator]
+    is_gev = family == PosteriorFamily.GEV
+    coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if is_gev else (LP3_MEAN, LP3_LOG_SD)
+    source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"))
+    model = ClassifiedExposureFamilyPosterior.from_evidence(
+        source.evidence,
+        family=family,
+        fixed_shape=_number(v["fixed_shape"], name="fixed_shape"),
+        reference_discharge=_optional_number(v["reference_discharge"], name="reference_discharge"),
+        prior=_prior(v["prior"], coordinates, family_label=family.value),
+    )
+    proposal = _exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
+    sampling = _sampling(v["sampling"])
+    outputs = _outputs(v["outputs"])
+    reasons = tuple(model.raw_mean_undefined_reason(p) for p in outputs.probabilities)
+    run = execute_exposure_family_posterior(
+        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    probabilities, quantiles = _fixed_shape_outputs(model, run.particles, outputs, reasons)
+    shape_name = "EVT xi" if is_gev else "log-flow skew"
+    warnings = [
+        f"Independent fixed-shape {family.value.upper()} classified exposure fit; not native Flike-qualified.",
+        "Source bytes and declared hash agree; physical classification, units and year definition remain caller assertions.",
+        f"{shape_name}={model.fixed_shape} is a fixed assumption, not an estimated parameter.",
+        "Missing and excluded observations are retained, not counted as threshold non-events.",
+        "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
+        "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
+    ]
+    if not is_gev:
+        warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
+    elif model.fixed_shape > 0:
+        warnings.append("GEV predictive absolute moments of order h diverge when h * fixed EVT xi >= 1.")
+    result = wp06_output_analysis_result(
+        provenance=replace(run.particles.provenance, method_id="quantile-estimands"),
+        parameters=run.moments.parameters,
+        discharge_unit=model.series.discharge_unit,
+        quantiles=quantiles,
+        probabilities=probabilities,
+        warnings=warnings,
+    )
+    mean = tuple(parameter.mean for parameter in run.moments.parameters)
+    ledger = _exposure_ledger(source, model.evaluate(mean))
+    settings: dict[str, object] = {
+        "schema_version": EXPOSURE_FAMILY_SCHEMA,
+        "estimator": estimator,
+        "source": model.source,
+        "source_format": EXPOSURE_SOURCE_FORMAT,
+        "source_classification": model.source_classification,
+        "source_sha256": model.source_sha256,
+        "year_definition": model.series.year_definition,
+        "discharge_unit": model.series.discharge_unit,
+        "reference_discharge": model.reference_discharge,
+        "fixed_shape": model.fixed_shape,
+        "fixed_log_scale": None,
+        "prior_source": model.prior.source,
+        "prior_coordinates": _json(model.coordinates),
+        "prior_means": _json(model.prior.means),
+        "prior_covariance": _json(model.prior.covariance),
+        "proposal_source": proposal.source,
+        "proposal_means": _json(proposal.means),
+        "proposal_covariance": _json(proposal.covariance),
+        "sampling_draw_count": sampling.draw_count,
+        "sampling_seed": sampling.random_seed,
+        "minimum_effective_size": sampling.minimum_effective_size,
+        "maximum_single_weight": sampling.maximum_single_weight,
+        "outputs": _normalized_report_outputs(outputs),
+        "declared_year_count": source.declared_year_count,
+        "informative_year_count": source.informative_year_count,
+        "likelihood_ledger_coordinate": _json(mean),
+        "likelihood_ledger_coordinate_names": _json(model.coordinates),
+        "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
+        "posterior_coordinate_covariance": _json(run.moments.covariance),
+        "single_threshold_plot_admitted": False,
+        "precision_status": "not_assessed",
+        **_replay_settings(run.particles, source_file="source-exposure.json"),
+    }
     return apply_discharge_advisories(
         replace(result, diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count)),
         settings,

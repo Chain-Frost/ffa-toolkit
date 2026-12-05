@@ -1,0 +1,69 @@
+{
+  "schema_version": "ffa-classified-exposure-fixed-shape-family/1",
+  "estimator": "classified_exposure_gev_bayesian",
+  "source_format": "classified_exposure_json",
+  "source_sha256": "6972e887c971cb280b11c6375ab69d344756baaea810e8028f80d8d4c0df5c92",
+  "reference_discharge": null,
+  "fixed_shape": -0.2,
+  "prior": {
+    "mode": "supplied",
+    "source": "original synthetic correlated Gaussian",
+    "coordinates": [
+      "gev.location",
+      "gev.log_scale"
+    ],
+    "means": [
+      10,
+      1.0986122886681098
+    ],
+    "covariance": [
+      [
+        0.64,
+        0.036
+      ],
+      [
+        0.036,
+        0.0225
+      ]
+    ]
+  },
+  "proposal": {
+    "source": "explicit synthetic prior-matched Normal proposal",
+    "coordinates": [
+      "gev.location",
+      "gev.log_scale"
+    ],
+    "means": [
+      10,
+      1.0986122886681098
+    ],
+    "covariance": [
+      [
+        0.64,
+        0.036
+      ],
+      [
+        0.036,
+        0.0225
+      ]
+    ]
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 3200,
+    "random_seed": 87,
+    "minimum_effective_size": 100,
+    "maximum_single_weight": 0.01
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.5,
+      0.9
+    ],
+    "discharges": [
+      10
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": null
+}

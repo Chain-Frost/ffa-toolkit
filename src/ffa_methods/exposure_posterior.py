@@ -1,12 +1,15 @@
-"""Explicit lognormal posterior for disjoint classified annual-maximum exposure.
+"""Explicit posterior bindings for disjoint classified annual-maximum exposure.
 
 This is an internal binding, not a native project reader or an installed schema.
 All exposure and source classifications are supplied by the caller.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from math import isfinite
 from re import fullmatch
+from typing import ClassVar
 
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
@@ -20,6 +23,7 @@ from ffa_methods.contracts import (
     RunProvenance,
 )
 from ffa_methods.distributions import LogCoordinates, Lognormal
+from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, PosteriorFamily
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -49,7 +53,7 @@ def _validate_group(group: CensorGroup) -> None:
         msg = "counted exposure must be explicitly classified"
         raise PosteriorBindingError(msg)
     if group.threshold <= 0 or not isfinite(group.threshold):
-        msg = "lognormal grouped threshold must be strictly positive and finite"
+        msg = "grouped threshold must be strictly positive and finite"
         raise PosteriorBindingError(msg)
     if any(
         type(value) is not int
@@ -61,7 +65,7 @@ def _validate_group(group: CensorGroup) -> None:
 
 def _validate_period(period: HistoricalPeriod) -> None:
     if period.threshold <= 0 or not isfinite(period.threshold):
-        msg = "lognormal historical perception threshold must be strictly positive and finite"
+        msg = "historical perception threshold must be strictly positive and finite"
         raise PosteriorBindingError(msg)
     if any(type(value) is not int for value in (period.start_year, period.end_year, period.unmeasured_exceedances)):
         msg = "historical exposure requires integer endpoints and unmeasured count"
@@ -73,9 +77,10 @@ def _validate_period(period: HistoricalPeriod) -> None:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClassifiedLognormalExposure:
-    """Typed, caller-asserted evidence with no guessed exposure or native flags.
+    """Typed positive-flow evidence shared by the continuous exposure bindings.
 
-    Each group has a complete count-only period. Each HistoricalPeriod declares
+    Retain the historical class name for existing lognormal callers. No guessed
+    exposure or native flags are admitted. Each group has a complete count-only period. Each HistoricalPeriod declares
     a complete monitored span, known year-labelled peaks and unmeasured counts.
     Unlisted years outside declared spans supply no inferred exposure. A source
     digest identifies caller-supplied evidence, not independently parsed bytes.
@@ -208,6 +213,16 @@ def execute_exposure_lognormal_posterior(
     settings_sha256: str | None = None,
 ) -> IndependentSamplingResult:
     """Run actual importance sampling using the explicitly supplied proposal."""
+    return _execute_exposure_posterior(model, proposal=proposal, sampling=sampling, settings_sha256=settings_sha256)
+
+
+def _execute_exposure_posterior(
+    model: ClassifiedExposureLognormalPosterior | ClassifiedExposureFamilyPosterior,
+    *,
+    proposal: ExplicitNormalProposal,
+    sampling: ExplicitSamplingControls,
+    settings_sha256: str | None,
+) -> IndependentSamplingResult:
     if settings_sha256 is not None and fullmatch(r"[0-9a-f]{64}", settings_sha256) is None:
         msg = "settings SHA-256 must be a lowercase hexadecimal digest"
         raise PosteriorBindingError(msg)
@@ -225,3 +240,72 @@ def execute_exposure_lognormal_posterior(
             settings_sha256=settings_sha256,
         ),
     )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedExposureFamilyPosterior(ClassifiedEstimatedScalePosterior):
+    """Fixed-shape GEV/LP3 using the already validated, prepared exposure evidence.
+
+    Inherit family coordinate, shape/support, prior and quantile-moment admission.
+    Keep the exposure identity consistent with the inherited source contract.
+    """
+
+    evidence: ClassifiedLognormalExposure
+    version: ClassVar[str] = "explicit-classified-exposure-estimated-scale-family-posterior/1"
+
+    @classmethod
+    def from_evidence(
+        cls,
+        evidence: ClassifiedLognormalExposure,
+        *,
+        family: PosteriorFamily,
+        fixed_shape: float,
+        reference_discharge: float | None,
+        prior: JointGaussianPrior,
+    ) -> ClassifiedExposureFamilyPosterior:
+        return cls(
+            evidence=evidence,
+            family=family,
+            series=evidence.series,
+            source=evidence.source,
+            source_sha256=evidence.source_sha256,
+            source_classification=evidence.source_classification,
+            reference_discharge=reference_discharge,
+            fixed_shape=fixed_shape,
+            prior=prior,
+        )
+
+    def validate_source(self) -> None:
+        if (
+            self.series != self.evidence.series
+            or self.source != self.evidence.source
+            or self.source_sha256 != self.evidence.source_sha256
+            or self.source_classification != self.evidence.source_classification
+        ):
+            msg = "family exposure source identity must match the prepared evidence"
+            raise PosteriorBindingError(msg)
+        object.__setattr__(self, "prepared_likelihood", self.evidence.prepared_likelihood)
+
+    @property
+    def method_version(self) -> str:
+        return self.version
+
+    def evaluate(self, values: tuple[float, ...]) -> LikelihoodResult:
+        return self.evidence.evaluate(self.kernel(values))
+
+
+def execute_exposure_family_posterior(
+    model: ClassifiedExposureFamilyPosterior,
+    *,
+    proposal: ExplicitNormalProposal,
+    sampling: ExplicitSamplingControls,
+    settings_sha256: str | None = None,
+) -> IndependentSamplingResult:
+    """Use the existing exposure sampler and retain family weight admission."""
+    result = _execute_exposure_posterior(model, proposal=proposal, sampling=sampling, settings_sha256=settings_sha256)
+    particles = result.particles
+    for weight, likelihood, prior in zip(particles.weights, particles.log_likelihood, particles.log_prior, strict=True):
+        if not isfinite(prior) or (isfinite(likelihood) and weight == 0.0):
+            msg = "a positive Gaussian prior or posterior weight was lost numerically"
+            raise PosteriorBindingError(msg)
+    return result

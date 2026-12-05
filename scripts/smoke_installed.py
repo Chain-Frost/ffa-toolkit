@@ -932,6 +932,55 @@ def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) 
         raise RuntimeError(msg)
 
 
+def _check_family_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    for family, reference, tolerance in (("gev", 0.5510901969, 0.012), ("lp3", 0.4218450001, 0.008)):
+        source = output / f"classified-exposure-{family}.json"
+        settings = output / f"classified-exposure-{family}-settings.json"
+        destination = output / f"{family}-exposure-report"
+        args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+        _invoke([*args, str(destination)], cwd=output, env=env, expected_code=0)
+        doc = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+        aep = next(point for point in doc["results"] if point["meaning"] == "expected_annual_exceedance_probability")
+        if (
+            doc["provenance"]["method_version"] != "explicit-classified-exposure-estimated-scale-family-posterior/1"
+            or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or doc["settings"]["declared_year_count"] != 13
+            or doc["settings"]["informative_year_count"] != 11
+            or len(doc["parameters"]) != 2
+            or not isclose(aep["value"], reference, rel_tol=0, abs_tol=tolerance)
+            or any(point["precision_state"] != "not_assessed" for point in doc["results"])
+            or (destination / "source-exposure.json").read_bytes() != source.read_bytes()
+            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        ):
+            msg = f"installed {family} exposure reference, precision or source custody differs"
+            raise RuntimeError(msg)
+        replay = output / f"{family}-exposure-replay"
+        _invoke(
+            [
+                str(console),
+                "fit",
+                "--ams",
+                str(destination / "source-exposure.json"),
+                "--settings",
+                str(destination / "source-settings.json"),
+                "--output",
+                str(replay),
+            ],
+            cwd=output,
+            env=env,
+            expected_code=0,
+        )
+        if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
+            msg = f"installed {family} classified exposure replay differs"
+            raise RuntimeError(msg)
+        refused = output / f"{family}-exposure-plot-refused"
+        _invoke([*args, str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
+        if refused.exists():
+            msg = "unadmitted family exposure plot created an output directory"
+            raise RuntimeError(msg)
+
+
 def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Exercise the byte-pinned example against independent true-flow references."""
     ams = output / "bayesian-shared-rating-ams.csv"
@@ -1431,6 +1480,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_scale_only_installed(console, output, env)
         _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
+        _check_family_exposure_installed(console, output, env)
         _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_combined_exposure_rating_installed(console, output, env)

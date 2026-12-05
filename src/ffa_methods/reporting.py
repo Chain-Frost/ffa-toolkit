@@ -38,6 +38,7 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
     DETERMINISTIC_SCHEMAS,
+    EXPOSURE_FAMILY_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
@@ -318,7 +319,7 @@ def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
         if set(config) != {"non_exceedance_probabilities", "discharges", "interval_mass"}:
             msg = "structured Bayesian outputs must contain exactly the recorded output fields"
             raise ValueError(msg)
-        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
+        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
             if config.keys() & values.keys():
                 msg = "structured Bayesian outputs conflict with flat report settings"
                 raise ValueError(msg)
@@ -802,7 +803,9 @@ def _write_source_inputs(
         msg = "source snapshot bytes do not match analysis provenance"
         raise ValueError(msg)
     filename = (
-        "source-exposure.json" if schema in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_RATING_SCHEMA) else "source-ams.csv"
+        "source-exposure.json"
+        if schema in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, EXPOSURE_RATING_SCHEMA)
+        else "source-ams.csv"
     )
     (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
@@ -858,6 +861,9 @@ def write_report_bundle(
     document = report_document(result, settings=settings)
     files = _render_report_document(result, document)
     if frequency_report:
+        if settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
+            msg = "frequency reports are not admitted for fixed-shape GEV/LP3 classified exposure fits"
+            raise ValueError(msg)
         if settings.get("schema_version") == EXPOSURE_RATING_SCHEMA:
             msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
             raise ValueError(msg)
