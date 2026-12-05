@@ -18,19 +18,30 @@ from ffa_methods.exposure_posterior import (
     EXPOSURE_CLASSIFICATION,
     ClassifiedExposureLognormalPosterior,
     ClassifiedLognormalExposure,
+    execute_exposure_lognormal_posterior,
 )
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, IndependentSamplingResult
 from ffa_methods.likelihood import HistoricalPeriod
-from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE, PosteriorBindingError
+from ffa_methods.lognormal_posterior import (
+    LOG_SD_COORDINATE,
+    MEAN_COORDINATE,
+    SOURCE_CLASSIFICATION,
+    ClassifiedLognormalPosterior,
+    PosteriorBindingError,
+)
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.rating_errors import JointRatingScenario, RatingEvidenceError
 from ffa_methods.rating_posterior import (
+    ESTIMATED_EXPOSURE_METHOD_VERSION,
     EXPOSURE_METHOD_VERSION,
     MEASURED_THRESHOLD_FRAME,
     MEASUREMENT_LAW,
     ExposureRatingEpochMembership,
+    RatingEpochMembership,
     SharedRatingExposureLognormalPosterior,
+    SharedRatingLognormalPosterior,
     execute_shared_rating_exposure_lognormal_posterior,
+    execute_shared_rating_lognormal_posterior,
 )
 from ffa_methods.reporting import write_report_bundle
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
@@ -122,9 +133,9 @@ def _model(*, scale: float = 1.0) -> SharedRatingExposureLognormalPosterior:
     )
 
 
-def _conditional(mean: float, a: float, b: float) -> tuple[float, float]:
-    na = NormalDist(mean + a, 0.6)
-    nb = NormalDist(mean + b, 0.6)
+def _conditional(mean: float, a: float, b: float, sd: float = 0.6) -> tuple[float, float]:
+    na = NormalDist(mean + a, sd)
+    nb = NormalDist(mean + b, sd)
     fa, fb = na.cdf(0.25), nb.cdf(0.1)
     # Known-year measured density occurs only once. One unknown exceedance
     # and one nonexceedance in the remaining two years have multiplicity two.
@@ -212,8 +223,8 @@ def test_combined_microscopic_rating_scale_refused() -> None:
         replace(model, exposure_model=exposure)
 
 
-def test_estimated_scale_combined_binding_stays_refused() -> None:
-    model = _model()
+def _estimated_model(*, scale: float = 1.0) -> SharedRatingExposureLognormalPosterior:
+    model = _model(scale=scale)
     prior = replace(
         model.exposure_model.prior,
         coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
@@ -221,18 +232,140 @@ def test_estimated_scale_combined_binding_stays_refused() -> None:
         covariance=((0.64, 0.04), (0.04, 0.1225)),
     )
     exposure = replace(model.exposure_model, fixed_log_sd=None, prior=prior)
-    with pytest.raises(PosteriorBindingError, match="requires fixed log-flow SD"):
-        replace(model, exposure_model=exposure)
+    return replace(model, exposure_model=exposure)
+
+
+def test_estimated_combined_conditional_and_transforms() -> None:
+    model = _estimated_model()
+    theta = (0.3, log(0.8))
+    a1, b1 = _conditional(theta[0], -0.35, 0.1, exp(theta[1]))
+    a2, b2 = _conditional(theta[0], 0.45, -0.3, exp(theta[1]))
+    expected = 0.35 * a1 * b1 + 0.65 * a2 * b2
+    assert near(exp(model.log_likelihood(theta)), expected, rel_tol=2e-13, abs_tol=0.0)
+    assert abs(expected - (0.35 * a1 + 0.65 * a2) * (0.35 * b1 + 0.65 * b2)) > 1e-5
+    single = replace(model, scenarios=(replace(SCENARIOS[0], weight=1.0),), scenario_ids=("single",))
+    assert near(exp(single.log_likelihood(theta)), a1 * b1, rel_tol=2e-13, abs_tol=0.0)
+    converted = _estimated_model(scale=1000.0)
+    assert near(converted.log_likelihood(theta), model.log_likelihood(theta) - 2 * log(1000), abs_tol=1e-12)
+    assert near(converted.kernel(theta).isf(0.01), 1000 * model.kernel(theta).isf(0.01), rel_tol=1e-13)
+    exposure = model.exposure_model
+    shift = log(10.0)
+    prior = replace(exposure.prior, means=(exposure.prior.means[0] - shift, exposure.prior.means[1]))
+    shifted = (theta[0] - shift, theta[1])
+    reanchored = replace(model, exposure_model=replace(exposure, reference_discharge=10.0, prior=prior))
+    assert near(reanchored.log_likelihood(shifted), model.log_likelihood(theta), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.target().log_prior(shifted), model.target().log_prior(theta), abs_tol=1e-12, rel_tol=0.0)
+    assert near(reanchored.kernel(shifted).isf(0.01), model.kernel(theta).isf(0.01), rel_tol=1e-13)
+    with pytest.raises(PosteriorBindingError, match="rating transformation is unresolved"):
+        model.log_likelihood((0.3, log(1e-16)))
+
+
+def _estimated_proposal(model: SharedRatingExposureLognormalPosterior) -> ExplicitNormalProposal:
+    prior = model.exposure_model.prior
+    return ExplicitNormalProposal(
+        coordinates=prior.coordinates, means=prior.means, covariance=prior.covariance, source="synthetic:prior proposal"
+    )
+
+
+@pytest.mark.parametrize("seed", [51, 87])
+def test_estimated_combined_posterior_reference(seed: int) -> None:
+    model = _estimated_model()
+    controls = ExplicitSamplingControls(
+        draw_count=4000, random_seed=seed, minimum_effective_size=1000, maximum_single_weight=0.002
+    )
+    run = execute_shared_rating_exposure_lognormal_posterior(model, proposal=_estimated_proposal(model), sampling=controls)
+    particles = run.particles
+    normalizer = fsum(
+        exp(a + b - c)
+        for a, b, c in zip(particles.log_likelihood, particles.log_prior, particles.log_proposal, strict=True)
+    ) / controls.draw_count
+    # Independent tensor Gauss-Legendre quadrature; six reference SNIS SEs.
+    assert abs(normalizer - 0.0020190839590615356) <= 6 * sqrt(4.48392911018823e-6 / 4000)
+    means = (0.2615201191458079, -0.4434661012795895)
+    coefficients = (0.11703784493137864, 0.1611788124966457)
+    for parameter, expected, coefficient in zip(run.moments.parameters, means, coefficients, strict=True):
+        assert abs(parameter.mean - expected) <= 6 * sqrt(coefficient / 4000)
+    actual = (run.moments.covariance[0][0], run.moments.covariance[0][1], run.moments.covariance[1][1])
+    expected_covariance = (0.10604619554181072, 0.016919193652589534, 0.09082561445765441)
+    covariance_coefficients = (0.024192473806496414, 0.010553904352459953, 0.024097577287199363)
+    for value, expected, coefficient in zip(actual, expected_covariance, covariance_coefficients, strict=True):
+        assert abs(value - expected) <= 6 * sqrt(coefficient / 4000)
+    assert particles.coordinates == (MEAN_COORDINATE, LOG_SD_COORDINATE)
+    assert particles.provenance.method_version == ESTIMATED_EXPOSURE_METHOD_VERSION
+    probability = probability_outputs(particles, 2.0, model.kernel, interval_mass=0.8)
+    assert abs(probability.expected_aep - 0.2630742651750567) <= 6 * sqrt(0.03696216741801216 / 4000)
+    upper = quantile_outputs(particles, 0.9, model.kernel, interval_mass=0.8, mean_undefined_reason="divergent")
+    assert 3.191921183544964 <= upper.predictive_quantile <= 3.591009636825832
+
+
+def test_estimated_combined_posterior_limits() -> None:
+    model = _estimated_model()
+    proposal = _estimated_proposal(model)
+    controls = ExplicitSamplingControls(
+        draw_count=400, random_seed=87, minimum_effective_size=20, maximum_single_weight=0.1
+    )
+    zero = JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+    identity = replace(model, scenarios=(zero,), scenario_ids=("identity",))
+    rated = execute_shared_rating_exposure_lognormal_posterior(identity, proposal=proposal, sampling=controls)
+    plain = execute_exposure_lognormal_posterior(model.exposure_model, proposal=proposal, sampling=controls)
+    _assert_same_posterior(rated, plain)
+
+    exposure = model.exposure_model
+    series = replace(exposure.evidence.series, groups=())
+    annual = ClassifiedLognormalPosterior(
+        series=series,
+        source=exposure.evidence.source,
+        source_sha256=exposure.evidence.source_sha256,
+        source_classification=SOURCE_CLASSIFICATION,
+        reference_discharge=exposure.reference_discharge,
+        fixed_log_sd=None,
+        prior=exposure.prior,
+    )
+    combined = replace(
+        model,
+        exposure_model=replace(exposure, evidence=replace(exposure.evidence, series=series, historical_periods=())),
+        membership=(
+            replace(model.membership[0], annual_years=(2001, 2003), period_source_records=()),
+            replace(model.membership[1], annual_years=(2002,), period_source_records=()),
+        ),
+    )
+    systematic = SharedRatingLognormalPosterior(
+        annual_model=annual,
+        measurement_law=combined.measurement_law,
+        membership=tuple(
+            RatingEpochMembership(identifier=item.identifier, source_record=item.source_record, years=item.annual_years)
+            for item in combined.membership
+        ),
+        scenario_source=combined.scenario_source,
+        scenario_sha256=combined.scenario_sha256,
+        scenario_ids=combined.scenario_ids,
+        scenarios=combined.scenarios,
+    )
+    rated = execute_shared_rating_exposure_lognormal_posterior(combined, proposal=proposal, sampling=controls)
+    plain = execute_shared_rating_lognormal_posterior(systematic, proposal=proposal, sampling=controls)
+    _assert_same_posterior(rated, plain)
+
+
+def _assert_same_posterior(a: IndependentSamplingResult, b: IndependentSamplingResult) -> None:
+    assert a.particles.draws == b.particles.draws
+    assert a.particles.log_prior == b.particles.log_prior
+    assert a.particles.log_proposal == b.particles.log_proposal
+    for x, y in zip(a.particles.log_likelihood, b.particles.log_likelihood, strict=True):
+        assert near(x, y, abs_tol=1e-12, rel_tol=1e-12)
+    for x, y in zip(a.particles.weights, b.particles.weights, strict=True):
+        assert near(x, y, abs_tol=1e-14, rel_tol=1e-12)
 
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 
 
-def _combined_example() -> tuple[bytes, bytes]:
-    return (
-        (EXAMPLES / "classified-exposure-shared-rating.json").read_bytes(),
-        (EXAMPLES / "classified-exposure-shared-rating-settings.json").read_bytes(),
+def _combined_example(*, estimated: bool = False) -> tuple[bytes, bytes]:
+    config = (
+        "classified-exposure-shared-rating-estimated-settings.json"
+        if estimated
+        else "classified-exposure-shared-rating-settings.json"
     )
+    return (EXAMPLES / "classified-exposure-shared-rating.json").read_bytes(), (EXAMPLES / config).read_bytes()
 
 
 def _json_object(raw: bytes) -> dict[str, object]:
@@ -325,8 +458,9 @@ def test_combined_cli_binding_matches_internal_reference(monkeypatch: pytest.Mon
     assert not refused.exists()
 
 
-def test_combined_cli_source_snapshots_replay_and_plot_refusal(tmp_path: Path) -> None:
-    raw, config = _combined_example()
+@pytest.mark.parametrize("estimated", [False, True])
+def test_combined_cli_source_snapshots_replay_and_plot_refusal(tmp_path: Path, estimated: bool) -> None:
+    raw, config = _combined_example(estimated=estimated)
     source, settings = tmp_path / "source.json", tmp_path / "settings.json"
     source.write_bytes(raw)
     settings.write_bytes(config)
@@ -359,6 +493,9 @@ def test_combined_cli_source_snapshots_replay_and_plot_refusal(tmp_path: Path) -
     for item in first.iterdir():
         assert item.read_bytes() == (replay / item.name).read_bytes()
     report = (first / "report.txt").read_text(encoding="utf-8")
+    if estimated:
+        assert "UNDEFINED posterior mean quantile" in report
+        assert "All positive raw predictive discharge moments diverge" in report
     assert "true discharge" in report
     assert "measured discharge frame" in report
     assert "ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report" in report
@@ -507,3 +644,40 @@ def test_combined_overlapping_source_period_refused(tmp_path: Path) -> None:
     changed = _encode(source)
     settings["source_sha256"] = sha256(changed).hexdigest()
     _refuse_combined(tmp_path, changed, _encode(settings))
+
+
+
+def test_estimated_combined_report_coordinates_and_moments() -> None:
+    raw, config = _combined_example(estimated=True)
+    result, settings = calculate_from_bytes(raw, config)
+    assert result.provenance.method_version == ESTIMATED_EXPOSURE_METHOD_VERSION
+    assert result.provenance.input_sha256 == sha256(raw).hexdigest()
+    assert result.provenance.settings_sha256 == sha256(config).hexdigest()
+    assert settings["fixed_log_sd"] is None
+    assert settings["declared_year_count"] == 8
+    assert settings["informative_year_count"] == 7
+    assert settings["counted_years_at_or_below"] == 2
+    assert settings["counted_years_above"] == 2
+    assert settings["prediction_quantity"] == "true_discharge"
+    assert settings["precision_status"] == "not_assessed"
+    rating = _json_object(config)["rating"]
+    canonical = json.dumps(rating, allow_nan=False, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    assert settings["rating"] == canonical
+    assert settings["rating_settings_sha256"] == sha256(canonical.encode()).hexdigest()
+    theta = tuple(parameter.mean for parameter in result.parameters)
+    assert json.loads(cast(str, settings["joint_marginal_likelihood_coordinate"])) == list(theta)
+    assert json.loads(cast(str, settings["joint_marginal_likelihood_coordinate_names"])) == [
+        MEAN_COORDINATE,
+        LOG_SD_COORDINATE,
+    ]
+    assert near(
+        cast(float, settings["joint_marginal_log_likelihood_at_posterior_mean"]),
+        _estimated_model().log_likelihood(theta),
+        rel_tol=1e-12,
+    )
+    assert result.undefined_quantile_means_at == (0.9,)
+    assert result.precision_audit is None
+    assert any(point.meaning.value == "posterior_mean_quantile" and point.input_probability == 0.2 for point in result.values)
+    assert not any(point.meaning.value == "posterior_mean_quantile" and point.input_probability == 0.9 for point in result.values)
+    aep = next(point.value for point in result.values if point.meaning.value == "expected_annual_exceedance_probability")
+    assert abs(aep - 0.2630742651750567) <= 6 * sqrt(0.03696216741801216 / 4000)
