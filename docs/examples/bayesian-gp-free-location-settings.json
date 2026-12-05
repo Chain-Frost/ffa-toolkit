@@ -1,0 +1,58 @@
+{
+  "schema_version": "ffa-gumbel-gp-bayesian/1",
+  "source_format": "year_ams_csv",
+  "source": "synthetic exact annual maxima with tied years",
+  "source_classification": "caller_asserted_classified_systematic_annual_maxima",
+  "discharge_unit": "m3/s",
+  "year_definition": "synthetic calendar year",
+  "reference_discharge": null,
+  "proposal": {
+    "law": "supplied_prior",
+    "gamma": 1
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 1600,
+    "random_seed": 87,
+    "minimum_effective_size": 300,
+    "maximum_single_weight": 0.03
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.5,
+      0.9
+    ],
+    "discharges": [
+      4
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": {
+    "mode": "not_assessed"
+  },
+  "estimator": "gp_free_location_annual_maxima_bayesian",
+  "fixed_location": null,
+  "fixed_shape": 0.2,
+  "prior": {
+    "mode": "supplied",
+    "source": "synthetic Gaussian in log-location and log-scale",
+    "coordinates": [
+      "gp.log_location",
+      "gp.log_scale"
+    ],
+    "means": [
+      1.0296194171811581,
+      0.6931471805599453
+    ],
+    "covariance": [
+      [
+        0.0256,
+        0
+      ],
+      [
+        0,
+        0.0256
+      ]
+    ]
+  }
+}

@@ -5,7 +5,7 @@ import json
 from decimal import Decimal
 from fractions import Fraction
 from hashlib import sha256
-from math import isclose, log, sqrt
+from math import exp, isclose, log, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from typing import cast
@@ -19,6 +19,7 @@ from ffa_methods.lognormal_posterior import MEAN_COORDINATE
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
+MULTIPLE = EXAMPLES / "classified-multiple-thresholds.json"
 SOURCE = EXAMPLES / "classified-exposure.json"
 SETTINGS = EXAMPLES / "classified-exposure-settings.json"
 
@@ -34,6 +35,92 @@ def _records(document: dict[str, object], key: str) -> list[dict[str, object]]:
 def _parse(document: dict[str, object]) -> ExposureSource:
     raw = json.dumps(document).encode("utf-8")
     return parse_exposure_source(raw, sha256(raw).hexdigest())
+
+
+def test_multiple_threshold_risk_sets_and_independent_ranks() -> None:
+    settings = json.loads((EXAMPLES / "classified-multiple-thresholds-settings.json").read_bytes())
+    source = parse_exposure_source(MULTIPLE.read_bytes(), settings["source_sha256"])
+    high, low = source.risk_sets
+    all_years = frozenset((*range(1990, 1997), 2000, 2001, 2002))
+    assert high.eligible == all_years
+    assert not high.higher
+    assert high.exceedances == {1991, 1994, 2000}
+    assert high.cumulative_aep == Fraction(3, 10)
+    assert low.eligible == {1994, 1995, 1996, 2000, 2001, 2002}
+    assert low.higher == {1994, 2000}
+    assert low.eligible - low.higher == {1995, 1996, 2001, 2002}
+    assert low.exceedances == {1995, 2001}
+    assert low.cumulative_aep == Fraction(13, 20)
+    assert source.positions is not None
+    assert [(p.observation.source, str(p.observation.value), p.stratum_rank, p.aep) for p in source.positions] == [
+        ("historical-1991", "30.00", 1, Fraction(9, 160)),
+        ("historical-1994", "25.00", 2, Fraction(3, 20)),
+        ("gauged-2000", "22.00", 3, Fraction(39, 160)),
+        ("historical-1995", "15.00", 1, Fraction(87, 220)),
+        ("gauged-2001", "12.00", 2, Fraction(61, 110)),
+        ("gauged-2002", "5.00", 1, Fraction(33, 40)),
+    ]
+
+
+@pytest.mark.parametrize("case", ["missing-period", "missing-year", "unknown-year", "count", "equality", "right"])
+def test_multiple_threshold_refuses_unresolved_membership_or_order(case: str) -> None:
+    document = cast(dict[str, object], json.loads(MULTIPLE.read_bytes()))
+    plot = cast(dict[str, object], document["plotting"])
+    high = _records(document, "historical_periods")[0]
+    gauged = _records(document, "annual")[0]
+    if case == "missing-period":
+        plot["monitored_period_ids"] = ["low"]
+    elif case == "missing-year":
+        plot["gauged_years"] = [2000, 2002]
+    elif case == "unknown-year":
+        _records(high, "known_exceedances")[0]["year"] = None
+    elif case == "count":
+        high.update(count_at_or_below=2, count_above=1)
+    elif case == "equality":
+        gauged["value"] = "10.000"
+    else:
+        gauged.update(kind="right_censored", value=None, lower="15.00")
+    with pytest.raises((TypeError, ValueError)):
+        _parse(document)
+
+
+def test_multiple_threshold_empty_band_and_empty_denominator() -> None:
+    document = cast(dict[str, object], json.loads(MULTIPLE.read_bytes()))
+    high, low = _records(document, "historical_periods")
+    high["threshold"] = "100.00"
+    high.update(known_exceedances=[], remaining_years=[1990, 1991, 1992, 1993], count_at_or_below=4)
+    assert _parse(document).risk_sets[0].cumulative_aep == 0
+    high["threshold"] = "20.00"
+    low.update(
+        end_year=1994, remaining_years=[], known_exceedances=_records(low, "known_exceedances")[:1], count_at_or_below=0
+    )
+    document["annual"] = _records(document, "annual")[:1]
+    cast(dict[str, object], document["plotting"])["gauged_years"] = [2000]
+    with pytest.raises(ValueError, match="empty conditional risk set"):
+        _parse(document)
+
+
+def test_third_threshold_subtracts_eligible_floods_from_both_higher_bands() -> None:
+    document = cast(dict[str, object], json.loads(MULTIPLE.read_bytes()))
+    group = {
+        "id": "lowest",
+        "exposure": "historical",
+        "start_year": 1985,
+        "end_year": 1986,
+        "threshold": "8",
+        "count_at_or_below": 2,
+        "count_above": 0,
+    }
+    document["groups"] = [group]
+    cast(dict[str, object], document["plotting"])["monitored_period_ids"] = ["low", "lowest", "high"]
+    _records(document, "annual")[2]["value"] = "9.00"
+    parsed = _parse(document)
+    assert [risk.cumulative_aep for risk in parsed.risk_sets] == [Fraction(1, 4), Fraction(1, 2), Fraction(2, 3)]
+    last = parsed.risk_sets[-1]
+    assert last.eligible == {1985, 1986, 2000, 2001, 2002}
+    assert last.higher == {2000, 2001}
+    assert parsed.positions is not None
+    assert parsed.positions[-1].aep == Fraction(7, 12)
 
 
 def _model(source: ExposureSource, reference: float = 10.0) -> ClassifiedExposureLognormalPosterior:
@@ -251,6 +338,20 @@ def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:
     document = cast(dict[str, object], json.loads((plain / "results.json").read_text(encoding="utf-8")))
     canonical = _records(document, "results")
     parameters = _records(document, "parameters")
+    recorded = cast(dict[str, object], document["settings"])
+    requested = cast(dict[str, object], json.loads(SETTINGS.read_bytes()))["outputs"]
+    outputs = cast(dict[str, object], requested)
+    assert "outputs" not in recorded
+    for key in ("non_exceedance_probabilities", "discharges"):
+        values = cast(list[float], outputs[key])
+        assert recorded[key] == json.dumps([float(value) for value in values], separators=(",", ":"))
+    assert recorded["interval_mass"] == outputs["interval_mass"]
+    assert [d["name"] for d in _records(document, "diagnostics")] == [
+        "importance_draw_count",
+        "importance_effective_sample_size",
+        "importance_largest_weight",
+        "importance_zero_weight_count",
+    ]
     aep = next(row for row in canonical if row["meaning"] == "expected_annual_exceedance_probability")
     assert isclose(
         cast(float, parameters[0]["mean"]),
@@ -298,3 +399,143 @@ def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:
         assert float(row["discharge"]) == source["value"]
         assert float(row["AEP"]) == source["input_annual_exceedance_probability"]
         assert row["precision_state"] == source["precision_state"] == "not_assessed"
+
+
+def test_estimated_scale_installed_plot_and_numeric_identity(tmp_path: Path) -> None:
+    settings = EXAMPLES / "classified-exposure-estimated-settings.json"
+    plain, plotted = tmp_path / "estimated-plain", tmp_path / "estimated-plot"
+    args = ["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plotted), "--frequency-report"]) == 0
+    for path in plain.iterdir():
+        assert path.read_bytes() == (plotted / path.name).read_bytes()
+    assert (plain / "source-exposure.json").read_bytes() == SOURCE.read_bytes()
+    assert (plain / "source-settings.json").read_bytes() == settings.read_bytes()
+    document = cast(dict[str, object], json.loads((plain / "results.json").read_text(encoding="utf-8")))
+    parameters = _records(document, "parameters")
+    rows = _records(document, "results")
+    aep = next(row for row in rows if row["meaning"] == "expected_annual_exceedance_probability")
+    observed = (cast(float, parameters[0]["mean"]), cast(float, parameters[1]["mean"]), cast(float, aep["value"]))
+    for actual, expected, variance in zip(
+        observed,
+        (-0.5048360632167747, -0.29919208549717746, 0.2587808893583806),
+        (0.15241915901800762, 0.2605825550267011, 0.03143004602824103),
+        strict=True,
+    ):
+        assert isclose(actual, expected, rel_tol=0, abs_tol=6 * sqrt(variance / 3200))
+    assert all(row["precision_state"] == "not_assessed" for row in rows)
+    means = [row for row in rows if row["meaning"] == "posterior_mean_quantile"]
+    assert [row["input_non_exceedance_probability"] for row in means] == [0.2, 0.5]
+    assert (plotted / "exposure-positions.csv").is_file()
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    assert svg.count('data-series="observed"') == 5
+    assert "estimated log SD" in svg
+
+
+@pytest.mark.parametrize("case", ["prior", "proposal", "precision"])
+def test_estimated_scale_installed_refuses_unadmitted_settings(tmp_path: Path, case: str) -> None:
+    template = EXAMPLES / "classified-exposure-estimated-settings.json"
+    document = cast(dict[str, object], json.loads(template.read_bytes()))
+    if case == "precision":
+        document["precision"] = {"mode": "fixed_budget_reference/1"}
+    else:
+        cast(dict[str, object], document[case])["coordinates"] = ["lognormal.mean_loge_flow"]
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(document), encoding="utf-8")
+    output = tmp_path / "refused"
+    with pytest.raises(SystemExit) as error:
+        main(["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output", str(output)])
+    assert error.value.code == 2
+    assert not output.exists()
+
+
+def test_estimated_scale_mixed_source_and_plot_refusal(tmp_path: Path) -> None:
+    def flow(log_flow: float) -> str:
+        return str(2 * exp(log_flow))
+
+    document = _document()
+    document.update(
+        plotting=None,
+        annual=[
+            {
+                "id": identity,
+                "year": year,
+                "kind": kind,
+                "value": value,
+                "lower": lower,
+                "upper": upper,
+                "reason": reason,
+            }
+            for identity, year, kind, value, lower, upper, reason in (
+                ("exact", 2000, "exact", flow(0.2), None, None, None),
+                ("left", 2001, "left_censored", None, None, flow(-0.1), None),
+                ("right", 2002, "right_censored", None, flow(0.4), None, None),
+                ("interval", 2003, "interval_censored", None, flow(-0.6), flow(0.6), None),
+                ("missing", 2004, "missing", None, None, None, None),
+                ("excluded", 2005, "excluded", "0.000", None, None, "synthetic exclusion"),
+            )
+        ],
+        groups=[
+            {
+                "id": "group",
+                "exposure": "systematic",
+                "start_year": 1990,
+                "end_year": 1992,
+                "threshold": flow(0.1),
+                "count_at_or_below": 2,
+                "count_above": 1,
+            }
+        ],
+        historical_periods=[
+            {
+                "id": "historical",
+                "start_year": 1980,
+                "end_year": 1983,
+                "threshold": flow(0.2),
+                "known_exceedances": [{"id": "known", "year": 1981, "value": flow(0.9)}],
+                "remaining_years": [1980, 1982, 1983],
+                "count_at_or_below": 2,
+                "count_above": 1,
+            }
+        ],
+    )
+    raw = json.dumps(document).encode("utf-8")
+    source = tmp_path / "mixed.json"
+    source.write_bytes(raw)
+    parsed = parse_exposure_source(raw, sha256(raw).hexdigest())
+    assert parsed.declared_year_count == 13
+    assert parsed.informative_year_count == 11
+    assert parsed.positions is None
+    assert parsed.term_identities == (
+        "exact",
+        "left",
+        "right",
+        "interval",
+        "missing",
+        "excluded",
+        "group",
+        "historical",
+    )
+    template = EXAMPLES / "classified-exposure-estimated-settings.json"
+    config = cast(dict[str, object], json.loads(template.read_bytes()))
+    config.update(
+        source_sha256=sha256(raw).hexdigest(),
+        reference_discharge=2.0,
+        outputs={"non_exceedance_probabilities": [0.5], "discharges": [float(flow(0.5))], "interval_mass": 0.9},
+    )
+    settings = tmp_path / "mixed-settings.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    plain, refused = tmp_path / "mixed", tmp_path / "refused-plot"
+    args = ["fit", "--ams", str(source), "--settings", str(settings), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert (plain / "source-exposure.json").read_bytes() == raw
+    assert (plain / "source-settings.json").read_bytes() == settings.read_bytes()
+    result = cast(dict[str, object], json.loads((plain / "results.json").read_bytes()))
+    aep = next(row for row in _records(result, "results") if row["meaning"] == "expected_annual_exceedance_probability")
+    assert isclose(
+        cast(float, aep["value"]), 0.3162600861855383, rel_tol=0, abs_tol=6 * sqrt(0.018581515924789318 / 3200)
+    )
+    with pytest.raises(SystemExit) as error:
+        main([*args, str(refused), "--frequency-report"])
+    assert error.value.code == 2
+    assert not refused.exists()

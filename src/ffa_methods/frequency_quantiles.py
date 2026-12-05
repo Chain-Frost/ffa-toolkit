@@ -1,6 +1,5 @@
 """Validate report-backed quantile series and intervals without performing inference."""
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
@@ -9,18 +8,30 @@ from typing import cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning, ResultPoint
 from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_SOURCE_FORMAT
-from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION
+from ffa_methods.exposure_posterior import ESTIMATED_METHOD_VERSION, EXPOSURE_CLASSIFICATION
 from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
+from ffa_methods.report_schema import (
+    ADDITIONAL_SCHEMA,
+    BAYESIAN_SCHEMA,
+    DETERMINISTIC_SCHEMAS,
+    FIXED_SHAPE_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
+    SCALE_ONLY_SCHEMA,
+    SELECTED_SCHEMA,
+    SHAPE_SCHEMA,
+)
 
-BAYESIAN_PLOT_SCHEMA = "ffa-lognormal-bayesian/1"
-BOUNDED_SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
-ADDITIONAL_PLOT_SCHEMA = "ffa-gumbel-gp-bayesian/1"
-FIXED_SHAPE_PLOT_SCHEMA = "ffa-fixed-shape-bayesian/1"
+BAYESIAN_PLOT_SCHEMA = BAYESIAN_SCHEMA
+BOUNDED_SHAPE_SCHEMA = SHAPE_SCHEMA
+ADDITIONAL_PLOT_SCHEMA = ADDITIONAL_SCHEMA
+FIXED_SHAPE_PLOT_SCHEMA = FIXED_SHAPE_SCHEMA
 BAYESIAN_PLOT_SCHEMAS = (
     BAYESIAN_PLOT_SCHEMA,
     BOUNDED_SHAPE_SCHEMA,
     ADDITIONAL_PLOT_SCHEMA,
     FIXED_SHAPE_PLOT_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
+    SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
 )
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
@@ -58,37 +69,24 @@ class QuantilePlotRow:
 
 
 def _posterior_requests(settings: Mapping[str, object]) -> tuple[tuple[float, ...], float]:
-    if settings.get("schema_version") in (BOUNDED_SHAPE_SCHEMA, ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA):
-        raw = settings.get("outputs")
-        if not isinstance(raw, str):
-            msg = "family Bayesian report requires its recorded outputs"
-            raise TypeError(msg)
-        outputs: object = json.loads(raw)
-        if not isinstance(outputs, dict):
-            msg = "family Bayesian output settings must be an object"
-            raise TypeError(msg)
-        config = cast(dict[str, object], outputs)
-        data = config.get("non_exceedance_probabilities")
-        mass = config.get("interval_mass")
-    else:
-        raw = settings.get("non_exceedance_probabilities")
-        if not isinstance(raw, str):
-            msg = "Bayesian frequency reporting requires recorded requested probabilities"
-            raise TypeError(msg)
-        data = cast(object, json.loads(raw))
-        mass = settings.get("interval_mass")
+    raw = settings.get("outputs")
+    if not isinstance(raw, dict):
+        msg = "Bayesian frequency reporting requires recorded output settings"
+        raise TypeError(msg)
+    config = cast(dict[str, object], raw)
+    mass = config.get("interval_mass")
     if isinstance(mass, bool) or not isinstance(mass, int | float) or not 0.0 < mass < 1.0:
         msg = "Bayesian frequency plotting requires the recorded central posterior interval mass"
         raise ValueError(msg)
-    return _ordered_probabilities(data), float(mass)
+    return _ordered_probabilities(config.get("non_exceedance_probabilities")), float(mass)
 
 
 def _ordered_probabilities(data: object) -> tuple[float, ...]:
-    if not isinstance(data, list):
+    if not isinstance(data, list | tuple):
         msg = "Bayesian frequency reporting requires recorded requested probabilities"
         raise TypeError(msg)
     values: list[float] = []
-    for value in cast(list[object], data):
+    for value in cast(Sequence[object], data):
         if isinstance(value, bool) or not isinstance(value, int | float):
             msg = "Bayesian plot probabilities must be numbers"
             raise TypeError(msg)
@@ -201,6 +199,52 @@ def _check_fixed_shape_plot_identity(result: AnalysisResult, settings: Mapping[s
         raise ValueError(msg)
 
 
+def _check_gp_free_location_plot_identity(settings: Mapping[str, object]) -> None:
+    if settings.get("estimator") == "gp_free_location_annual_maxima_bayesian":
+        shape = settings.get("fixed_shape")
+        if (
+            "fixed_location" not in settings
+            or settings["fixed_location"] is not None
+            or type(shape) not in (int, float)
+            or not isfinite(cast(float, shape))
+            or cast(float, shape) <= -1
+        ):
+            msg = "free-location GP plot assumptions do not match the executed binding"
+            raise ValueError(msg)
+
+
+def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    schema = settings.get("schema_version")
+    if schema == BAYESIAN_PLOT_SCHEMA and settings.get("prior_mode") == "regional":
+        msg = "regional plot requires the regional settings schema"
+        raise ValueError(msg)
+    if schema == REGIONAL_LOGNORMAL_SCHEMA:
+        if (
+            settings.get("prior_mode") != "regional"
+            or "regional_prior_source" not in settings
+            or result.provenance.input_sha256 is None
+            or settings.get("source_sha256") != result.provenance.input_sha256
+            or "fixed_log_sd" not in settings
+            or settings["fixed_log_sd"] is not None
+        ):
+            msg = "regional plot requires the executed estimated-log-SD regional prior and source identity"
+            raise ValueError(msg)
+    elif schema == SCALE_ONLY_SCHEMA:
+        location, shape = settings.get("fixed_location"), settings.get("fixed_shape")
+        coordinate = "gev.log_scale" if settings["estimator"] == "gev_bayesian" else "lp3.loge_sd_loge_flow"
+        if (
+            "fixed_log_scale" not in settings
+            or settings["fixed_log_scale"] is not None
+            or type(location) not in (int, float)
+            or not isfinite(cast(float, location))
+            or type(shape) not in (int, float)
+            or not isfinite(cast(float, shape))
+            or tuple(p.coordinate for p in result.parameters) != (coordinate,)
+        ):
+            msg = "scale-only plot assumptions do not match the executed fixed-location binding"
+            raise ValueError(msg)
+
+
 def bayesian_quantile_rows(
     result: AnalysisResult,
     *,
@@ -214,6 +258,9 @@ def bayesian_quantile_rows(
         identity
         in (
             (BAYESIAN_PLOT_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
+            (REGIONAL_LOGNORMAL_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
+            (SCALE_ONLY_SCHEMA, "gev_bayesian", "explicit-fixed-location-family-posterior/1"),
+            (SCALE_ONLY_SCHEMA, "lp3_bayesian", "explicit-fixed-location-family-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gumbel_bayesian", "gumbel-fixed-location-gp-posterior/1"),
@@ -222,22 +269,39 @@ def bayesian_quantile_rows(
             (FIXED_SHAPE_PLOT_SCHEMA, "gev_bayesian", "explicit-estimated-scale-family-posterior/1"),
             (FIXED_SHAPE_PLOT_SCHEMA, "lp3_bayesian", "explicit-estimated-scale-family-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gp_annual_maxima_bayesian", "gumbel-fixed-location-gp-posterior/1"),
+            (
+                ADDITIONAL_PLOT_SCHEMA,
+                "gp_free_location_annual_maxima_bayesian",
+                "gp-positive-free-location-fixed-shape-posterior/1",
+            ),
         )
         and settings.get("source_format") == "year_ams_csv"
         and settings.get("source_classification") == BAYESIAN_PLOT_SOURCE
     )
     exposure = (
-        identity == (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION)
+        identity
+        in (
+            (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION),
+            (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, ESTIMATED_METHOD_VERSION),
+        )
         and settings.get("source_format") == EXPOSURE_SOURCE_FORMAT
         and settings.get("source_classification") == EXPOSURE_CLASSIFICATION
-        and settings.get("single_threshold_plot_admitted") is True
+        and (
+            settings.get("single_threshold_plot_admitted") is True
+            or settings.get("multiple_threshold_plot_admitted") is True
+        )
     )
     if not (systematic or exposure) or result.provenance.method_id != "quantile-estimands":
-        msg = (
-            "Bayesian frequency plotting requires the admitted exact systematic or classified single-threshold workflow"
-        )
+        msg = "Bayesian frequency plotting requires the admitted exact systematic or classified threshold workflow"
+        raise ValueError(msg)
+    if exposure and (settings.get("fixed_log_sd") is None) != (
+        result.provenance.method_version == ESTIMATED_METHOD_VERSION
+    ):
+        msg = "classified exposure plot scale setting and method identity must agree"
         raise ValueError(msg)
     _check_fixed_shape_plot_identity(result, settings)
+    _check_gp_free_location_plot_identity(settings)
+    _check_issue63_plot_identity(result, settings)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
         msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"
@@ -251,10 +315,11 @@ def bayesian_quantile_rows(
             raise ValueError(msg)
         row = _plot_row(point, record, index, unit, requested)
         if (
-            settings.get("schema_version") in (ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA)
+            settings.get("schema_version")
+            in (ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA)
             and row.precision_state != "not_assessed"
         ):
-            msg = "Fixed-shape and Gumbel/GP plot precision must remain unassessed"
+            msg = "Fixed-shape, Gumbel/GP, regional and scale-only plot precision must remain unassessed"
             raise ValueError(msg)
         if exposure and row.precision_state != "not_assessed":
             msg = "classified exposure plot precision must remain unassessed"
@@ -265,8 +330,6 @@ def bayesian_quantile_rows(
     return tuple(row for rows in groups.values() for row in rows)
 
 
-SELECTED_SCHEMA = "ffa-gev-selected-h/1"
-DETERMINISTIC_SCHEMAS = ("ffa-gev-fixed-h/1", "ffa-ordinary-lmoments/1", SELECTED_SCHEMA)
 DETERMINISTIC_SOURCE = "caller_asserted_complete_exact_positive_annual_maxima"
 BOOTSTRAP_LIMIT = ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT
 BOOTSTRAP_CONSTRUCTION = "parametric_percentile_type_7_successful_refits"
@@ -274,10 +337,14 @@ BOOTSTRAP_CONSTRUCTION = "parametric_percentile_type_7_successful_refits"
 
 def _deterministic_probabilities(settings: Mapping[str, object]) -> tuple[float, ...]:
     raw = settings.get("non_exceedance_probabilities")
-    if not isinstance(raw, str) or not raw:
+    if not isinstance(raw, tuple) or not raw:
         msg = "frequency report requires recorded requested deterministic probabilities"
         raise ValueError(msg)
-    values = tuple(float(token) for token in raw.split(","))
+    items = cast(tuple[object, ...], raw)
+    if any(type(value) not in (int, float) for value in items):
+        msg = "deterministic plot probabilities must be numbers"
+        raise TypeError(msg)
+    values = tuple(float(value) for value in cast(tuple[int | float, ...], items))
     if any(not 0.0 < f < 1.0 for f in values) or any(left >= right for left, right in pairwise(values)):
         msg = "deterministic plot probabilities must be ordered and strictly inside (0, 1)"
         raise ValueError(msg)
@@ -351,7 +418,7 @@ def deterministic_quantile_rows(
             settings.get("selection") != "lowest_passing_h"
             or type(shift) is not int
             or shift not in range(5)
-            or result.provenance.method_version != "wang-direct-lh-selected-h/1"
+            or result.provenance.method_version not in ("wang-direct-lh-selected-h/1", "wang-direct-lh-selected-h/2")
         ):
             msg = "selected-H frequency report requires a successfully selected candidate"
             raise ValueError(msg)

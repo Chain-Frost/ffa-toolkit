@@ -1,3 +1,37 @@
+## Practical low-discharge advisories (issue #150)
+
+All installed `ffa fit` settings schemas accept the optional numeric key
+`low_discharge_warning_threshold`, in the declared discharge units.
+The default physical threshold is **0.001 m3/s (1 L/s)**. Recognized
+units are m3/s (including m³/s and m^3/s), cumec(s), L/s, ft3/s
+(including ft³/s and ft^3/s), cfs, and ML/d or ML/day. Unrecognized
+units are not assumed to be SI; supply a positive finite threshold
+explicitly in the declared unit to enable the advisory.
+
+After a fit, one advisory summarizes positive exact observed peaks
+below the threshold (including known historical peaks where admitted),
+and another summarizes positive calculated discharge result rows below
+it. Each gives a count, minimum and affected years or result-row
+identities (first eight, with remaining count). Values equal to the
+threshold do not trigger it. The warnings appear on standard error and
+in the analysis report; the effective threshold and its origin are
+recorded in report settings. The original settings bytes and hashes
+remain the source of replay.
+
+This is a practical measurement-resolution review flag, not a gauge
+accuracy certificate, statistical PILF screen, exclusion, adopted
+censor threshold or new zero-flow model. Observations, censor
+classifications, likelihood, fitted parameters and result values are
+not changed. Censor bounds/counts, missing and excluded records,
+probabilities, log-flow moments and internal Monte Carlo particles
+are not treated as small observed or calculated discharges.
+Existing zero/negative-flow admission and warning rules remain in force.
+
+An unresolved interior numerical likelihood still fails explicitly.
+The checked GEV log-density operation handles SciPy intermediate
+exponential overflow locally and validates the final log result.
+No general warning suppression or arbitrary-precision recovery is used.
+
 ## 24 November 2026 — executable fixed-H GEV mathematical CLI (partial)
 
 **Current stage:** The installed `ffa fit` command implements a **mathematically specified deterministic** GEV calculation from exact source bytes to three report files. This supersedes older statements below that no fitting command is available. This fixed-H schema does **not** enable Bayesian fitting, optimized-H selection, censored/zero/historical analyses or native Flike comparison. The separate [issue #6 Bayesian schema](wp08-bayesian-cli.md) composes explicit lognormal inference and typed reporting. Ordinary family fits are described below.
@@ -7,7 +41,7 @@ ffa fit --ams fixed-gev-ams.csv --settings fixed-gev-settings.json --output fixe
 ffa explain lh-moments-gev --format markdown
 ```
 
-The installed wheel bundles an original `resources/examples/` CSV/settings pair, and the exact source copy remains in `docs/examples/`. The JSON settings format **`ffa-gev-fixed-h/1`** has seven mandatory keys and rejects unknown keys, duplicates, NaN/infinity, implicit choices and unsupported flags. They are `schema_version`, `estimator` (`gev_lh_fixed_h`), `lh_shift` (integer 0–4), `discharge_unit`, `year_definition`, `source_classification` (literal `caller_asserted_complete_exact_positive_annual_maxima`) and an ordered non-empty `non_exceedance_probabilities` list of finite values strictly within (0,1). No method/probability/units/year or vendor defaults exist.
+The installed wheel bundles an original `resources/examples/` CSV/settings pair, and the exact source copy remains in `docs/examples/`. The JSON settings format **`ffa-gev-fixed-h/1`** has seven mandatory keys, the optional advisory setting above, and rejects other unknown keys, duplicates, NaN/infinity, implicit choices and unsupported flags. They are `schema_version`, `estimator` (`gev_lh_fixed_h`), `lh_shift` (integer 0–4), `discharge_unit`, `year_definition`, `source_classification` (literal `caller_asserted_complete_exact_positive_annual_maxima`) and an ordered non-empty `non_exceedance_probabilities` list of finite values strictly within (0,1). No method/probability/units/year or vendor defaults exist.
 
 The input CSV must use WP02's exact `Year,AMS` header and supply **only exact, strictly positive, nonmissing annual maxima**. Missing, zeros, unresolved flags, censored/grouped/historical data, insufficient/constant samples, unsupported files or overflow fail without deleting rows. Existing output directories are refused, so successful outputs never silently overwrite previous results.
 

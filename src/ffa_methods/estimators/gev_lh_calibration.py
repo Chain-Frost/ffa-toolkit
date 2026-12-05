@@ -40,6 +40,56 @@ def _gap_weights(count: int, shift: int) -> NDArray[np.float64]:
     return np.asarray(weights, dtype=np.float64).T
 
 
+class LHCalibrationStreams:
+    """Lazy, workflow-local cache of invariant reduced variates for five candidate seeds."""
+
+    def __init__(self, count: int, base_seed: int) -> None:
+        self._count = count
+        self._base_seed = base_seed
+        self._layout = (_BATCHES, _RECORDS_PER_BATCH, count)
+        self._streams: dict[int, NDArray[np.float64]] = {}
+        self._disabled = False
+
+    @property
+    def cached_bytes(self) -> int:
+        """Resident stream arrays only, excluding temporary calculation buffers."""
+        return sum(stream.nbytes for stream in self._streams.values())
+
+    def disable(self) -> None:
+        """Release all cached data and use direct simulation for the rest of this workflow."""
+        self._streams.clear()
+        self._disabled = True
+
+    def get(self, count: int, seed: int) -> NDArray[np.float64] | None:
+        if (
+            self._disabled
+            or not 20 <= count <= 60
+            or self._layout != (_BATCHES, _RECORDS_PER_BATCH, count)
+            or count != self._count
+            or not self._base_seed <= seed <= self._base_seed + 4
+        ):
+            return None
+        if seed not in self._streams:
+            rng = np.random.Generator(np.random.PCG64(seed))
+            stream = np.empty(self._layout, dtype=np.float64)
+            for batch in stream:
+                uniforms = rng.random((_RECORDS_PER_BATCH, count))
+                reduced = np.log(-np.log(np.maximum(uniforms, 2.0**-53)))
+                reduced.sort(axis=1)
+                batch[:] = reduced[:, ::-1]
+            stream.flags.writeable = False
+            self._streams[seed] = stream
+        return self._streams[seed]
+
+
+def _ratios_from_peaks(peaks: NDArray[np.float64], weights: NDArray[np.float64]) -> NDArray[np.float64]:
+    moments = (peaks[:, 1:] - peaks[:, :-1]) @ weights
+    if not np.isfinite(moments).all() or (moments[:, 0] <= 0).any():
+        msg = "calibration generated nonfinite moments or nonpositive LH scale"
+        raise ValueError(msg)
+    return moments[:, 1:] / moments[:, :1]
+
+
 def _simulate_pairs(
     rng: np.random.Generator, count: int, shape: float, weights: NDArray[np.float64]
 ) -> NDArray[np.float64]:
@@ -47,11 +97,42 @@ def _simulate_pairs(
     reduced = np.log(-np.log(np.maximum(uniforms, 2.0**-53)))
     peaks = -reduced if shape == 0 else -np.expm1(shape * reduced) / shape
     peaks.sort(axis=1)
-    moments = (peaks[:, 1:] - peaks[:, :-1]) @ weights
-    if not np.isfinite(moments).all() or (moments[:, 0] <= 0).any():
-        msg = "calibration generated nonfinite moments or nonpositive LH scale"
-        raise ValueError(msg)
-    return moments[:, 1:] / moments[:, :1]
+    return _ratios_from_peaks(peaks, weights)
+
+
+def _cached_ratios(
+    streams: LHCalibrationStreams, count: int, shape: float, seed: int, weights: NDArray[np.float64]
+) -> NDArray[np.float64] | None:
+    stream = streams.get(count, seed)
+    if stream is None:
+        return None
+    batches = np.empty((_BATCHES, _RECORDS_PER_BATCH, 2), dtype=np.float64)
+    for i, reduced in enumerate(stream):
+        # The quantile is decreasing in reduced variate for every admitted
+        # shape. Check binary64 order; signed-zero ties require the old sort.
+        peaks = -reduced if shape == 0 else -np.expm1(shape * reduced) / shape
+        if (peaks == 0).any() or (peaks[:, 1:] < peaks[:, :-1]).any():
+            return None
+        batches[i] = _ratios_from_peaks(peaks, weights)
+    return batches
+
+
+def _simulation_batches(
+    count: int, shape: float, seed: int, weights: NDArray[np.float64], streams: LHCalibrationStreams | None
+) -> NDArray[np.float64]:
+    if streams is not None:
+        try:
+            cached = _cached_ratios(streams, count, shape, seed, weights)
+        except MemoryError:
+            streams.disable()
+        else:
+            if cached is not None:
+                return cached
+    rng = np.random.Generator(np.random.PCG64(seed))
+    batches = np.empty((_BATCHES, _RECORDS_PER_BATCH, 2), dtype=np.float64)
+    for batch in batches:
+        batch[:] = _simulate_pairs(rng, count, shape, weights)
+    return batches
 
 
 def _covariance(ratios: NDArray[np.float64]) -> LHConditionalVariance:
@@ -81,16 +162,15 @@ class FittedLHCalibration:
     seed: int
 
 
-def calibrate_fitted_lh(count: int, shape: float, shift: int, *, seed: int) -> FittedLHCalibration:
+def calibrate_fitted_lh(
+    count: int, shape: float, shift: int, *, seed: int, streams: LHCalibrationStreams | None = None
+) -> FittedLHCalibration:
     """Calibrate at fitted shape using standardized GEV records and independent batches."""
     if not 20 <= count <= 60 or not -0.8 <= shape <= 0.6 or shift not in range(5):
         msg = "provisional LH calibration requires n=20..60, ARR shape k in [-0.8, 0.6] and H=0..4"
         raise LHDomainError(msg)
-    rng = np.random.Generator(np.random.PCG64(seed))
     weights = _gap_weights(count, shift)
-    batches = np.empty((_BATCHES, _RECORDS_PER_BATCH, 2), dtype=np.float64)
-    for batch in batches:
-        batch[:] = _simulate_pairs(rng, count, shape, weights)
+    batches = _simulation_batches(count, shape, seed, weights, streams)
     variances = [_covariance(batch) for batch in batches]
     covariance = _covariance(batches.reshape(-1, 2))
     mean = fsum(estimate.conditional_variance for estimate in variances) / _BATCHES
@@ -114,7 +194,7 @@ class LHCandidate:
 
 
 def evaluate_candidate_h(
-    values: tuple[float, ...], *, critical_z: float, seed: int
+    values: tuple[float, ...], *, critical_z: float, seed: int, streams: LHCalibrationStreams | None = None
 ) -> tuple[tuple[LHCandidate, ...], int | None]:
     """Evaluate all five fitted nulls and reject a precision-sensitive decision."""
     if not isfinite(critical_z) or critical_z <= 0 or type(seed) is not int or seed < 0:
@@ -137,7 +217,7 @@ def evaluate_candidate_h(
     candidates: list[LHCandidate] = []
     for fit in fits:
         try:
-            calibration = calibrate_fitted_lh(len(values), fit.shape, fit.shift, seed=seed + fit.shift)
+            calibration = calibrate_fitted_lh(len(values), fit.shape, fit.shift, seed=seed + fit.shift, streams=streams)
             sample_kurtosis = fit.sample_moments[3] / fit.sample_moments[1]
             fitted_kurtosis = fit.fitted_moments[3] / fit.fitted_moments[1]
             z = standardized_lh_z(sample_kurtosis, fitted_kurtosis, calibration.covariance)

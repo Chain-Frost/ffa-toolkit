@@ -1,0 +1,19 @@
+{
+  "schema_version": "ffa-low-flow-screen/1",
+  "source_sha256": "ebe86e2efe41299aa44ecf81d30ad51941c6209c872c2f514a8c9e5ad9986a22",
+  "method": "usgs-mgbt-1.0.7-mgbt17c",
+  "screened_years": [
+    2000,
+    2001,
+    2002,
+    2003,
+    2004,
+    2005,
+    2006,
+    2007,
+    2008,
+    2009,
+    2010
+  ],
+  "candidate_count": 5
+}

@@ -12,7 +12,6 @@ import sys
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
-from decimal import Decimal
 from hashlib import sha256
 from io import StringIO
 from math import isfinite
@@ -21,9 +20,9 @@ from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISLNK
 from typing import TypeAlias, cast
 
 from ffa_methods import __version__
-from ffa_methods.bayesian_workflow import BAYESIAN_SCHEMAS
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
+    MODELLED_DISCHARGE_MEANINGS,
     AnalysisResult,
     ParameterSummary,
     ProbabilityKind,
@@ -31,28 +30,24 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
-from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.frequency_reporting import render_frequency_files
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
-from ffa_methods.importance_precision import Attempt, PrecisionPlan
+from ffa_methods.importance_precision import Attempt
+from ffa_methods.report_schema import (
+    BAYESIAN_SCHEMA,
+    BAYESIAN_SCHEMAS,
+    DETERMINISTIC_SCHEMAS,
+    EXPOSURE_RATING_SCHEMA,
+    EXPOSURE_SETTINGS_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
+    compact_json,
+)
 
 ReportScalar: TypeAlias = str | int | float | bool | None
 
 SCHEMA_VERSION = "ffa-analysis-report/1"
 OUTPUT_FILENAMES = ("results.json", "results.csv", "report.txt")
-
-MODELLED_DISCHARGE_MEANINGS: frozenset[ResultMeaning] = frozenset(
-    {
-        ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS,
-        ResultMeaning.DETERMINISTIC_FITTED_QUANTILE,
-        ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT,
-        ResultMeaning.POSTERIOR_MEAN_QUANTILE,
-        ResultMeaning.POSTERIOR_MEDIAN_QUANTILE,
-        ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE,
-        ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
-    }
-)
 
 RESULT_MEANINGS: dict[ResultMeaning, str] = {
     ResultMeaning.DETERMINISTIC_FITTED_QUANTILE: ("Quantile of the reported GEV L/LH point estimate."),
@@ -313,10 +308,38 @@ def _point(point: ResultPoint, *, method_id: str) -> dict[str, object]:
     return record
 
 
+def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
+    """Encode only the known structured output settings in their existing report formats."""
+    values = dict(settings)
+    schema = values.get("schema_version")
+    outputs = values.get("outputs")
+    if schema in BAYESIAN_SCHEMAS and isinstance(outputs, dict):
+        config = cast(dict[str, object], outputs)
+        if set(config) != {"non_exceedance_probabilities", "discharges", "interval_mass"}:
+            msg = "structured Bayesian outputs must contain exactly the recorded output fields"
+            raise ValueError(msg)
+        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
+            if config.keys() & values.keys():
+                msg = "structured Bayesian outputs conflict with flat report settings"
+                raise ValueError(msg)
+            del values["outputs"]
+            values.update(
+                interval_mass=config["interval_mass"],
+                non_exceedance_probabilities=compact_json(config["non_exceedance_probabilities"]),
+                discharges=compact_json(config["discharges"]),
+            )
+        else:
+            values["outputs"] = compact_json(config)
+    probabilities = values.get("non_exceedance_probabilities")
+    if schema in DETERMINISTIC_SCHEMAS and isinstance(probabilities, tuple):
+        values["non_exceedance_probabilities"] = ",".join(str(p) for p in cast(tuple[float, ...], probabilities))
+    return values
+
+
 def _report_settings(settings: Mapping[str, object]) -> dict[str, ReportScalar]:
     """Check and order explicit run settings without inventing target defaults."""
     settings_data: dict[str, ReportScalar] = {}
-    for key, value in sorted(settings.items()):
+    for key, value in sorted(_serialized_settings(settings).items()):
         _text(key, label="setting name")
         if not (value is None or isinstance(value, str | int | float | bool)):
             msg = f"setting {key!r} is not a JSON scalar"
@@ -430,40 +453,11 @@ def _fitted_support_text(support: GEVFittedSupport | None) -> list[str]:
     return lines
 
 
-def _precision_decimal(value: object) -> str:
-    """Preserve exact finite Decimal enclosure endpoints in the versioned ledger."""
-    if isinstance(value, Decimal) and value.is_finite():
-        return str(value)
-    msg = "precision ledger contains an unsupported or nonfinite value"
-    raise TypeError(msg)
-
-
-def _precision_attempt_record(attempt: Attempt, *, inverse: bool, period: bool) -> dict[str, object]:
+def _precision_attempt_record(attempt: Attempt) -> dict[str, object]:
     record = cast(dict[str, object], asdict(attempt))
+    # Keep the null legacy ledger field for the retained conjugate audit.
     for output in cast(tuple[dict[str, object], ...], record["outputs"]):
-        if not inverse:
-            del output["inverse_reference"]
-            del output["inverse_endpoint_checks"]
-        if not period:
-            del output["return_period_reference"]
-            del output["return_period_endpoint_checks"]
-    return record
-
-
-def _precision_plan_record(plan: PrecisionPlan, *, versioned: bool) -> dict[str, object]:
-    record = asdict(plan)
-    if not plan.fixed_scale_inverse:
-        del record["fixed_scale_inverse"]
-    if not plan.estimated_scale_predictive_inverse:
-        del record["estimated_scale_predictive_inverse"]
-    if not plan.estimated_scale_inverse:
-        del record["estimated_scale_inverse"]
-    if not plan.return_period_inverse:
-        del record["return_period_inverse"]
-    if not plan.fixed_scale_moments:
-        del record["fixed_scale_moments"]
-    if not versioned:
-        del record["estimated_scale_reference_controls"]
+        output["reference_interval"] = None
     return record
 
 
@@ -474,29 +468,30 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
     if audit.provenance != result.provenance:
         msg = "precision audit provenance does not identify the analysis result"
         raise ValueError(msg)
-    versioned = (
-        audit.plan.estimated_scale_reference_controls is not None or audit.plan.censored_reference_controls is not None
-    )
-    plan = _precision_plan_record(audit.plan, versioned=versioned)
     ledger: dict[str, object] = {
         "scope": "selected_output_fixed_budget_audit",
         "state_applies_to": "audit primary estimates, not the whole report",
         "state": audit.state.value,
         "states": [state.value for state in audit.states],
         "requests": [asdict(request) for request in audit.requests],
-        "plan": plan,
-        "admission": None if audit.admission is None else asdict(audit.admission),
+        "plan": {**asdict(audit.plan), "censored_reference_controls": None},
+        "admission": (
+            None
+            if audit.admission is None
+            else {
+                "mean": audit.admission.mean,
+                "variance": audit.admission.variance,
+                "log_flow_sd": audit.admission.log_flow_sd,
+                "log_reference": audit.admission.log_reference,
+                "log_ratio_bound": audit.admission.log_ratio_bound,
+            }
+        ),
         "proposal_coordinates": audit.proposal.coordinates,
         "proposal_means": audit.proposal.means,
         "proposal_covariance": audit.proposal.covariance,
         "reserved_evaluations": audit.reserved_evaluations,
         "critical_value": audit.critical_value,
-        "attempts": [
-            _precision_attempt_record(
-                attempt, inverse=audit.plan.inverse_enabled, period=audit.plan.return_period_inverse
-            )
-            for attempt in audit.attempts
-        ],
+        "attempts": [_precision_attempt_record(attempt) for attempt in audit.attempts],
         "replicate_spreads": audit.replicate_spreads,
         "attempted_count": audit.attempted_count,
         "completed_count": audit.completed_count,
@@ -504,73 +499,6 @@ def _precision_fields(result: AnalysisResult) -> dict[str, object]:
         "not_attempted_count": audit.not_attempted_count,
         "indeterminate_count": audit.indeterminate_count,
     }
-    if versioned:
-        fixed = audit.censored_reference
-        estimated = audit.estimated_scale_reference
-        ledger["reference_schema"] = (
-            "ffa-precision-reference/6"
-            if audit.plan.fixed_scale_moments
-            else "ffa-precision-reference/5"
-            if audit.plan.return_period_inverse
-            else "ffa-precision-reference/4"
-            if audit.plan.estimated_scale_inverse
-            else "ffa-precision-reference/3"
-            if audit.plan.estimated_scale_predictive_inverse
-            else "ffa-precision-reference/2"
-            if audit.plan.fixed_scale_inverse
-            else "ffa-precision-reference/1"
-        )
-        reservation = audit.inverse_reference_reservation
-        if reservation is not None:
-            ledger["inverse_reference_reservation"] = asdict(reservation)
-        ledger["parameter_mean_coordinate"] = audit.model.coordinates[0]
-        ledger["deterministic_reference"] = {
-            "route": (
-                "fixed_scale_censored_full"
-                if audit.plan.fixed_scale_moments
-                else (
-                    "estimated_scale_period_inverse"
-                    if audit.plan.estimated_scale_inverse
-                    else "fixed_scale_censored_period_inverse"
-                )
-                if audit.plan.return_period_inverse
-                else "estimated_scale_inverse"
-                if audit.plan.estimated_scale_inverse
-                else "estimated_scale_predictive_inverse"
-                if audit.plan.estimated_scale_predictive_inverse
-                else "estimated_scale"
-                if audit.plan.estimated_scale_reference_controls is not None
-                else "fixed_scale_censored_inverse"
-                if audit.plan.fixed_scale_inverse
-                else "fixed_scale_censored"
-            ),
-            "fixed_scale": None if fixed is None else asdict(fixed.reference),
-            "estimated_scale": None if estimated is None else asdict(estimated.reference),
-            "ratio_eligible": (
-                estimated.ratio_eligible
-                if estimated is not None
-                else fixed.reference.ratio_eligible
-                if fixed is not None
-                else None
-            ),
-            "log_ratio_upper": (
-                estimated.log_ratio_upper
-                if estimated is not None
-                else fixed.reference.log_ratio_upper
-                if fixed is not None
-                else None
-            ),
-            "ratio_reason": (
-                estimated.ratio_reason
-                if estimated is not None
-                else fixed.reference.ratio_reason
-                if fixed is not None
-                else None
-            ),
-        }
-        # Normalize the extended ledger, including all nested Decimal intervals,
-        # without any float conversion. Legacy audit objects retain their shape.
-        ledger = cast(dict[str, object], json.loads(json.dumps(ledger, default=_precision_decimal, allow_nan=False)))
     return {"precision_audit": ledger}
 
 
@@ -611,7 +539,7 @@ def _parameter_precision_labels(result: AnalysisResult, parameters: list[dict[st
     audit = result.precision_audit
     for parameter in parameters:
         parameter["mean_precision_state"] = "not_assessed"
-    if audit is not None and (len(parameters) == 1 or audit.plan.estimated_scale_reference_controls is not None):
+    if audit is not None and len(parameters) == 1:
         for index, request in enumerate(audit.requests):
             if request.meaning == "parameter_mean":
                 for parameter in parameters:
@@ -766,7 +694,11 @@ def _result_text_lines(points: list[dict[str, object]]) -> list[str]:
 
 def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object]) -> dict[str, str]:
     """Return a deterministic JSON, tabular CSV and text presentation of identical values."""
-    doc = report_document(result, settings=settings)
+    return _render_report_document(result, report_document(result, settings=settings))
+
+
+def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> dict[str, str]:
+    settings = cast(dict[str, ReportScalar], doc["settings"])
     typed_points = cast(list[dict[str, object]], doc["results"])
     keys: tuple[str, ...] = (
         "meaning",
@@ -830,7 +762,7 @@ def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object
         "",
         "RUN SETTINGS",
     ]
-    for key, value in cast(dict[str, ReportScalar], doc["settings"]).items():
+    for key, value in settings.items():
         lines.append(f"  {key}: {value!r}")
     lines.extend(("", "PARAMETERS (reported source coordinates)"))
     params = cast(list[dict[str, object]], doc["parameters"])
@@ -869,7 +801,9 @@ def _write_source_inputs(
     ):
         msg = "source snapshot bytes do not match analysis provenance"
         raise ValueError(msg)
-    filename = "source-exposure.json" if schema == EXPOSURE_SETTINGS_SCHEMA else "source-ams.csv"
+    filename = (
+        "source-exposure.json" if schema in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_RATING_SCHEMA) else "source-ams.csv"
+    )
     (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
 
@@ -921,14 +855,17 @@ def write_report_bundle(
     A new directory is required. Files are staged beside the final destination, then
     the directory is renamed so consumers do not observe partially generated files.
     """
-    files = render_report_files(result, settings=settings)
+    document = report_document(result, settings=settings)
+    files = _render_report_document(result, document)
     if frequency_report:
+        if settings.get("schema_version") == EXPOSURE_RATING_SCHEMA:
+            msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
+            raise ValueError(msg)
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.
-        document = cast(dict[str, object], json.loads(files["results.json"]))
         numerical_rows = cast(list[dict[str, object]], document["results"])
         files.update(
             render_frequency_files(

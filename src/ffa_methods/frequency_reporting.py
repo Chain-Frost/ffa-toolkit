@@ -29,6 +29,7 @@ from ffa_methods.frequency_quantiles import (
 )
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
+from ffa_methods.report_schema import REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA
 from ffa_methods.threshold_positions import ThresholdPosition
 
 # Deliberately version-gated here: future fitter schemas do not automatically gain plotting admission.
@@ -176,9 +177,36 @@ def _support_notice(result: AnalysisResult) -> str:
     return details
 
 
-def _fit_label(settings: Mapping[str, object]) -> str:
+def _additional_fit_label(settings: Mapping[str, object]) -> str:
+    if settings["estimator"] == "gumbel_bayesian":
+        return "Gumbel Bayesian fit, estimated location and log-scale"
+    if settings["estimator"] == "gp_free_location_annual_maxima_bayesian":
+        return (
+            "GP Bayesian annual maxima (not POT), estimated log-location and log-scale, "
+            f"fixed EVT xi={settings['fixed_shape']}"
+        )
+    return (
+        f"GP Bayesian annual maxima (not POT), fixed location={settings['fixed_location']}, "
+        f"EVT xi={settings['fixed_shape']}"
+    )
+
+
+def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
-        return f"Classified exposure lognormal Bayesian fit, fixed log SD = {settings['fixed_log_sd']}"
+        fixed = settings["fixed_log_sd"]
+        scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
+        return f"Classified exposure lognormal Bayesian fit, {scale}"
+    if settings["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA:
+        return "Lognormal Bayesian fit, supplied regional prior, estimated log SD"
+    if settings["schema_version"] == SCALE_ONLY_SCHEMA:
+        gev = settings["estimator"] == "gev_bayesian"
+        family = "GEV" if gev else "Log-Pearson III"
+        location = "location" if gev else "log-flow mean"
+        shape = "EVT xi" if gev else "log-flow skew"
+        return (
+            f"{family} Bayesian fit, fixed {location}={settings['fixed_location']}, "
+            f"fixed {shape}={settings['fixed_shape']}, estimated log-scale"
+        )
     if settings["schema_version"] == BAYESIAN_PLOT_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
@@ -197,12 +225,14 @@ def _fit_label(settings: Mapping[str, object]) -> str:
         scale = "estimated log-scale" if fixed is None else f"fixed log-scale={fixed}"
         return f"{family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, {scale}"
     if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
-        if settings["estimator"] == "gumbel_bayesian":
-            return "Gumbel Bayesian fit, estimated location and log-scale"
-        return (
-            f"GP Bayesian annual maxima (not POT), fixed location={settings['fixed_location']}, "
-            f"EVT xi={settings['fixed_shape']}"
-        )
+        return _additional_fit_label(settings)
+    msg = "unsupported Bayesian frequency fit label"
+    raise ValueError(msg)
+
+
+def _fit_label(settings: Mapping[str, object]) -> str:
+    if settings["schema_version"] in BAYESIAN_PLOT_SCHEMAS:
+        return _bayesian_fit_label(settings)
     if settings["schema_version"] == SELECTED_SCHEMA:
         return f"GEV, selected H={settings['lh_shift']} (provisional)"
     if settings["schema_version"] == "ffa-gev-fixed-h/1":
@@ -336,6 +366,11 @@ _QUANTILE_STYLES: dict[ResultMeaning, tuple[str, str, str, float]] = {
     ResultMeaning.POSTERIOR_MEDIAN_QUANTILE: ("Median of posterior quantiles", "#7552a0", "2 3", 9.0),
     ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE: ("Posterior predictive quantile", "#16725f", "9 3 2 3", 11.0),
 }
+_QUANTILE_TABLE_LABELS = {
+    **{meaning: style[0] for meaning, style in _QUANTILE_STYLES.items()},
+    POSTERIOR_LIMIT: "Pointwise posterior quantile limit",
+    BOOTSTRAP_LIMIT: "Parametric bootstrap sampling limit",
+}
 _BAYESIAN_LIMITS = (
     "Posterior quantile probability intervals are pointwise in F and describe parameter-induced uncertainty. "
     "They are not predictive intervals, simultaneous bands or Monte Carlo error bounds. "
@@ -398,9 +433,8 @@ def _interval_bars(rows: tuple[QuantilePlotRow, ...], scale: PlotScale) -> list[
     return lines
 
 
-def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], *, single_threshold: bool = False) -> list[str]:
+def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str) -> list[str]:
     mass = next(row.point.confidence_level for row in rows if row.point.meaning == POSTERIOR_LIMIT)
-    observed_label = "Observed single-threshold positions" if single_threshold else "Observed Cunnane positions"
     lines = [
         '<circle cx="120" cy="522" r="4" fill="#202c39"/>',
         f'<text x="138" y="526">{observed_label}</text>',
@@ -492,9 +526,7 @@ def _deterministic_description(
     return QuantilePlotDescription("Annual maximum flood frequency", summary, explanation, tuple(legend))
 
 
-def _bayesian_description(
-    rows: tuple[QuantilePlotRow, ...], *, single_threshold: bool = False
-) -> QuantilePlotDescription:
+def _bayesian_description(rows: tuple[QuantilePlotRow, ...], observed_label: str) -> QuantilePlotDescription:
     return QuantilePlotDescription(
         "Bayesian annual maximum flood frequency",
         _BAYESIAN_LIMITS,
@@ -504,7 +536,7 @@ def _bayesian_description(
             "return-period rows remain in the numerical report, not the quantile plot. "
             "Missing or undefined outputs are not reconstructed."
         ),
-        tuple(_bayesian_legend(rows, single_threshold=single_threshold)),
+        tuple(_bayesian_legend(rows, observed_label)),
     )
 
 
@@ -516,7 +548,7 @@ def _quantile_svg(
     description: QuantilePlotDescription,
     fit_label: str,
     *,
-    single_threshold: bool = False,
+    stratified: bool = False,
 ) -> str:
     lines = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 705" role="img" aria-labelledby="title desc">',
@@ -532,7 +564,7 @@ def _quantile_svg(
     ]
     for point in observed:
         x, y = scale.xy(point)
-        rank_label = "stratum rank" if single_threshold else "rank"
+        rank_label = "stratum rank" if stratified else "rank"
         title = (
             f"Observed year {point.year}, {rank_label} {point.rank}, "
             f"F={point.non_exceedance!r}, Q={point.discharge!r} {unit}"
@@ -553,7 +585,7 @@ def _quantile_csv(
     scale: PlotScale,
     unit: str,
     *,
-    single_threshold: bool = False,
+    stratified: bool = False,
 ) -> str:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
@@ -562,7 +594,7 @@ def _quantile_csv(
             "series",
             "source_index",
             "year",
-            "stratum_rank" if single_threshold else "descending_rank",
+            "stratum_rank" if stratified else "descending_rank",
             "F",
             "AEP",
             "discharge",
@@ -660,7 +692,7 @@ def _quantile_html(
             cell(v)
             for v in (
                 row.index,
-                row.point.meaning.value,
+                _QUANTILE_TABLE_LABELS[row.point.meaning],
                 row.f,
                 row.aep,
                 row.point.value,
@@ -679,15 +711,19 @@ def _quantile_html(
         "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:1150px;margin:2rem auto;padding:0 1rem}"
         "svg{width:100%;height:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:.3rem}"
         "td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}"
-        "h2{break-after:avoid-page}@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}}</style>"
+        ".quantile-table{overflow-x:auto}.quantile-table th{overflow-wrap:normal}"
+        ".quantile-table td:is(:nth-child(3),:nth-child(4),:nth-child(5),"
+        ":nth-child(6),:nth-child(7),:last-child){white-space:nowrap}"
+        "h2{break-after:avoid-page}@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}"
+        ".quantile-table{overflow:visible;font-size:11px}}</style>"
         f"<main><h1>{escape(description.heading)}</h1><p><strong>Not an adopted engineering estimate.</strong> "
         f"{escape(description.summary)}</p><h2>Frequency plot</h2>{svg}"
         f"<p>{escape(description.explanation)}</p>"
         "<h2>Requested quantiles and pointwise limits</h2><p>Result row is the one-based data row of results.csv "
         "(excluding its header), or the corresponding results.json entry. F and AEP are fractions.</p>"
-        "<table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>"
+        '<div class="quantile-table"><table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>'
         f"<th>Q ({escape(unit)})</th><th>Interval mass</th><th>Side</th><th>Construction</th>"
-        f"<th>Numerical precision</th></tr></thead><tbody>{model_rows}</tbody></table>"
+        f"<th>Numerical precision</th></tr></thead><tbody>{model_rows}</tbody></table></div>"
         f"{exposure_section}"
         "<h2>Calculated results, diagnostics and warnings</h2>"
         f"<pre>{escape(report_text)}</pre><h2>Replay and references</h2>"
@@ -701,7 +737,7 @@ def _quantile_html(
 
 def _admitted_positions(source: ExposureSource) -> tuple[ThresholdPosition, ...]:
     if source.positions is None:
-        msg = "frequency report requires an explicitly admitted single-threshold exposure declaration"
+        msg = "frequency report requires an explicitly admitted threshold exposure declaration"
         raise ValueError(msg)
     return source.positions
 
@@ -716,7 +752,7 @@ def _exposure_points(source: ExposureSource) -> tuple[PlotPoint, ...]:
     for position in _admitted_positions(source):
         observation = position.observation
         if observation.value is None:
-            msg = "single-threshold position must retain a measured source discharge"
+            msg = "threshold position must retain a measured source discharge"
             raise ValueError(msg)
         points.append(
             PlotPoint(
@@ -756,13 +792,31 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
                 observation.source,
                 observation.year,
                 str(observation.value),
-                "above" if position.above_threshold else "below",
+                position.stratum,
                 position.stratum_rank,
                 position.aep.numerator,
                 position.aep.denominator,
             )
         )
     return stream.getvalue()
+
+
+def _risk_table(source: ExposureSource) -> str:
+    def years(items: frozenset[int]) -> str:
+        return ", ".join(map(str, sorted(items))) or "none"
+
+    rows = "".join(
+        f"<tr><td>{risk.threshold}</td><td>{years(risk.eligible)}</td><td>{years(risk.higher)}</td>"
+        f"<td>{len(risk.eligible - risk.higher)}</td><td>{years(risk.exceedances)}</td>"
+        f"<td>{risk.cumulative_aep}</td></tr>"
+        for risk in source.risk_sets
+    )
+    return (
+        '<h3>Historical threshold risk sets</h3><table><thead><tr><th style="white-space:nowrap">Threshold</th>'
+        "<th>Eligible years</th>"
+        "<th>Higher floods in eligible years</th><th>Conditional denominator</th><th>New exceedance years</th>"
+        f"<th>Threshold AEP</th></tr></thead><tbody>{rows}</tbody></table>"
+    )
 
 
 def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> str:
@@ -777,7 +831,7 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
                 p.observation.source,
                 p.observation.year,
                 p.observation.value,
-                "above" if p.above_threshold else "below",
+                p.stratum,
                 p.stratum_rank,
                 p.aep,
             )
@@ -785,16 +839,23 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
         + "</tr>"
         for p in positions
     )
+    variant = "multiple-threshold" if source.risk_sets else "single-threshold"
+    citation = (
+        "Bulletin 17C, Appendix 5, equations 5-2 to 5-5"
+        if source.risk_sets
+        else "Stedinger, Vogel and Foufoula-Georgiou (1993), section 18.6.3, equations 18.6.11-12"
+    )
     return (
-        f"<h2>Classified single-threshold exposure</h2><p>{source.declared_year_count} declared years; "
+        f"<h2>Classified {variant} exposure</h2><p>{source.declared_year_count} declared years; "
         f"{len(positions)} measured peak markers. Year definition: {escape(year_definition)}. "
         "Unmeasured non-exceedance years contribute exposure but no fabricated markers. "
-        "Stedinger, Vogel and Foufoula-Georgiou (1993), section 18.6.3, equations 18.6.11-12; "
+        f"{citation}; "
         "within-stratum Cunnane positions. Source classification is caller-declared. "
         "Ranks use original decimal precision; exact-rational AEP fractions are recorded below "
         "and in exposure-positions.csv. The original period and group membership is in source-exposure.json.</p>"
         f"<table><thead><tr><th>Source index</th><th>Source ID</th><th>Year</th><th>Q ({escape(unit)})</th>"
         f"<th>Stratum</th><th>Stratum rank</th><th>Exact AEP</th></tr></thead><tbody>{rows}</tbody></table>"
+        + (_risk_table(source) if source.risk_sets else "")
     )
 
 
@@ -823,18 +884,21 @@ def _render_extended_frequency(
             raise ValueError(msg)
     if settings.get("schema_version") in BAYESIAN_PLOT_SCHEMAS:
         rows = bayesian_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
-        description = _bayesian_description(rows, single_threshold=exposure is not None)
+        observed_label = "Observed Cunnane positions"
+        if exposure is not None:
+            observed_label = (
+                "Observed multiple-threshold positions" if exposure.risk_sets else "Observed single-threshold positions"
+            )
+        description = _bayesian_description(rows, observed_label)
     else:
         rows = deterministic_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
         description = _deterministic_description(result, settings, rows)
     observed = _observed_points(raw_ams) if exposure is None else _exposure_points(exposure)
     scale = PlotScale.from_points((*observed, *(_model_plot_point(row) for row in rows)))
-    svg = _quantile_svg(
-        observed, rows, scale, unit, description, _fit_label(settings), single_threshold=exposure is not None
-    )
+    svg = _quantile_svg(observed, rows, scale, unit, description, _fit_label(settings), stratified=exposure is not None)
     files = {
         "frequency.svg": svg,
-        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit, single_threshold=exposure is not None),
+        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit, stratified=exposure is not None),
         "report.html": _quantile_html(
             svg, observed, rows, unit, year_definition, report_text, description, exposure=exposure
         ),

@@ -109,6 +109,8 @@ def test_main_whitespace_check_covers_all_pushed_commits(repository: Path) -> No
         "docs/method-registry.json",
         "docs/references.md",
         "docs/examples/input.csv",
+        "docs/example-inventory.txt",
+        "scripts/build_examples.py",
         "reference/fixture.json",
         "qualification/evidence.json",
         ".github/workflows/python-quality.yml",
@@ -173,7 +175,7 @@ def test_uncertain_packaging_layout_runs_full_suite(repository: Path, change: st
     manifest = repository / "pyproject.toml"
     text = manifest.read_text(encoding="utf-8")
     if change == "custom-hook":
-        text += '\n[tool.hatch.build.hooks.custom]\npath = "hooks.py"\n'
+        text = text.replace('path = "scripts/build_examples.py"', 'path = "hooks.py"')
     elif change == "default-wheel":
         text = text.replace('packages = ["src/ffa_methods"]', "packages = []")
     else:

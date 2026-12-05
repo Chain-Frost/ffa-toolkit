@@ -49,8 +49,12 @@ Missing/excluded years remain in the classified input. For the GP kernel,
 enclose exp(eta) as in the existing estimated-scale kernel; compare the
 standardized bounds with the exact upper endpoint before rounding.
 Refuse unresolved interior coordinates and distances within 32 binary64
-spacings of the endpoint. Use the log1p ratio form for the exponential
-limit; forward-check finite conditional quantiles in the smaller log tail.
+spacings of the endpoint. For the cancellation-prone negative-shape tail,
+retain the original rational coordinate enclosure through the endpoint
+residual and certify the rounded log survival and density as described in
+[the #98 correction](work/wp06-gp-endpoint-tail.md). Use the log1p ratio
+form away from cancellation, including the exponential limit; forward-check
+finite conditional quantiles in the smaller log tail.
 These are representability checks, not integration-precision claims.
 
 ## Propriety and proposal
@@ -145,8 +149,13 @@ outputs and supplied Gaussian prior format. `reference_discharge` must
 be null. `fixed_location` and `fixed_shape` must both be null for Gumbel
 and numeric for GP. The proposal must be
 `{"law":"supplied_prior","gamma":1}`; precision must be
-`{"mode":"not_assessed"}`. Output-specific precision is not inherited
-from the lognormal implementation. GP's fixed coordinates are recorded
+`{"mode":"not_assessed"}`. Preserve ordinary GP and Gumbel fitting and
+all defined statistical outputs. The unreleased GP-specific reference
+certificate routes and ledgers /7, /8 and /9 are not supported settings;
+their historical design/qualification is preserved under #104. Use
+existing independent quadrature and sampler checks, not compulsory
+certification of every result. See the [library-first numerical policy](work/library-first-numerics.md).
+GP's fixed coordinates are recorded
 in settings, not in the posterior free-coordinate estimates.
 Predictions at or below the fixed GP lower endpoint have structurally
 zero non-exceedance and AEP one, not underflow or missed posterior mass.
@@ -166,3 +175,31 @@ and direct upper-tail mixture inversion; the code rejects unrepresentable
 components and reports undefined Gumbel log-quantile summaries explicitly.
 This schema supplies typed numerical reports. Frequency plot admission for
 these fits is a separate reporting increment.
+
+
+## Positive free-location, fixed-shape GP (Refs #62)
+
+The explicit estimator `gp_free_location_annual_maxima_bayesian` uses
+the existing `ffa-gumbel-gp-bayesian/1` schema. Set `fixed_location`
+to null, supply finite EVT `fixed_shape > -1` and a full supplied
+Gaussian on the ordered coordinates `gp.log_location`,
+`gp.log_scale`. Reference discharge must be null. Other fields and
+refusal modes are unchanged, including gamma=1 and precision
+not_assessed. The source prior in these two log coordinates induces
+the raw location/scale density with the reciprocal location-scale
+Jacobian. Expected-parameter quantiles use exponentiated posterior
+log-coordinate means. Neither prior nor output claims native parity.
+
+The packaged exact-only example reuses the synthetic consecutive
+tied record from the fixed-shape examples:
+
+```sh
+ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/examples/bayesian-gp-free-location-settings.json --output gp-free-location-report --frequency-report
+```
+
+The independent mathematical specification and acceptance receipts are
+recorded in [issue-62-gp-free-parameters.md](work/issue-62-gp-free-parameters.md).
+Classified systematic censor likelihood is supported for numerical
+reports, not the exact-only frequency plot. The distinct bounded
+estimated-shape bindings use [their own settings schema](wp08-bayesian-cli.md#bounded-estimated-shape-gp-annual-maxima-issue-62)
+and numerical reports only. Quantity-specific precision and native comparison remain separate.
