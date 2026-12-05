@@ -1085,6 +1085,82 @@ def _check_combined_exposure_rating_installed(console: Path, output: Path, env: 
         raise RuntimeError(msg)
 
 
+def _check_arr_threshold_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Verify independent ARR examples, explicit atom and replay."""
+    source = output / "bayesian-zero-threshold-ams.csv"
+    for family, p0, aep, predictive, fitted, boundary in (
+        ("ln", 0.4471257377925272, 0.2764371311037364, 2.772350317919988, 2.5071695361455504, 0.2),
+        ("lp3", 0.25, 0.3258042445256427, 3.153059745364372, 2.901175899674888, 0.25),
+    ):
+        settings = output / f"bayesian-zero-threshold-{family}-settings.json"
+        target = output / f"arr-threshold-{family}"
+        args = [str(console), "fit", "--ams", str(source), "--settings", str(settings)]
+        _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+        doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+        report = doc["settings"]
+        if (
+            doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or (target / "source-ams.csv").read_bytes() != source.read_bytes()
+            or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+            or report["declared_year_count"] != 7
+            or report["informative_year_count"] != 5
+            or report["threshold_year_count"] != 2
+            or report["positive_year_count"] != 3
+            or report["missing_year_count"] != 1
+            or report["excluded_year_count"] != 1
+            or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+        ):
+            msg = "ARR threshold report source, count or precision mismatch"
+            raise RuntimeError(msg)
+        p0_actual = report["expected_threshold_probability"]
+        tail = {
+            row["input_discharge"]: row["value"]
+            for row in doc["results"]
+            if row["meaning"] == "expected_annual_exceedance_probability"
+        }
+        design = {
+            (row["meaning"], row["input_non_exceedance_probability"]): row["value"]
+            for row in doc["results"]
+            if row["meaning"] in ("posterior_predictive_quantile", "quantile_at_expected_parameters")
+        }
+        if (
+            abs(p0_actual - p0) > (0.03 if family == "ln" else 1e-12)
+            or not isclose(tail[0], 1 - p0_actual, abs_tol=1e-12)
+            or abs(tail[1] - aep) > 0.04
+            or design["posterior_predictive_quantile", boundary] != 0
+            or abs(design["posterior_predictive_quantile", 0.9] - predictive) > 0.3
+            or abs(design["quantile_at_expected_parameters", 0.9] - fitted) > 0.3
+        ):
+            msg = "ARR threshold report differs from independent quadrature or exact boundary"
+            raise RuntimeError(msg)
+        replay = output / f"arr-threshold-{family}-replay"
+        _invoke(
+            [
+                str(console),
+                "fit",
+                "--ams",
+                str(target / "source-ams.csv"),
+                "--settings",
+                str(target / "source-settings.json"),
+                "--output",
+                str(replay),
+            ],
+            cwd=output,
+            env=env,
+            expected_code=0,
+        )
+        for filename in ("results.json", "results.csv", "report.txt"):
+            if (target / filename).read_bytes() != (replay / filename).read_bytes():
+                msg = f"ARR threshold replay differs: {filename}"
+                raise RuntimeError(msg)
+        plot = output / f"arr-threshold-{family}-plot"
+        _invoke([*args, "--output", str(plot), "--frequency-report"], cwd=output, env=env, expected_code=2)
+        if plot.exists():
+            msg = "unsupported ARR threshold plot wrote an output directory"
+            raise RuntimeError(msg)
+
+
 def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     screened, adopted, fitted = (output / name for name in ("low-flow-screened", "low-flow-adopted", "low-flow-fitted"))
     screen_args = [
@@ -1434,6 +1510,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_combined_exposure_rating_installed(console, output, env)
+        _check_arr_threshold_installed(console, output, env)
         _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))

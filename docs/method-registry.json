@@ -628,7 +628,7 @@
       "title": "Legacy LN/LP3 zero-threshold treatment",
       "kind": "observation_distribution_treatment",
       "scope": "mvp",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial",
       "qualification_status": "not_started",
       "work_packages": [
         "WP07"
@@ -637,13 +637,12 @@
         "ARR3",
         "LEGACY_SAMPLES"
       ],
-      "source_location": "ARR Book 3 Chapter 2 section 2.4.2.4; LP3 sample report descriptions of logit P(flow <= zero threshold)",
+      "source_location": "ARR Book 3 Chapter 2 section 2.4.2.4 equations 3.2.21–22; LP3 report threshold-logit label",
       "purpose": "Reproduce the target LN/LP3 treatment of flows at or below the declared zero threshold",
       "key_assumptions": [
         "Observed additional LP3 coordinate is logit P(flow <= threshold)",
-        "Threshold, counts, fixed/fitted status, prior contribution and uncertainty need exact legacy definitions",
-        "Do not substitute the earlier independently chosen literal-zero mixture or choose a new empirical/beta prior",
-        "Use atom and interval mathematics only as warranted by the established target model"
+        "Independent ARR q0=0 atom and positive component; explicit systematic threshold membership, fixed log-SD/skew, supplied proper Gaussian and fixed or fitted p0",
+        "No inferred native density, flags, prior or bounds; positive thresholds and broader combinations remain unsupported"
       ],
       "documentation": "methods/legacy-zero-threshold.md",
       "validation_required": [
@@ -654,8 +653,14 @@
         "Behavior at and near threshold boundaries"
       ],
       "evidence_gaps": [
-        "The samples establish an LP3 report coordinate, not the entire LN/LP3 zero-threshold likelihood or default prior",
-        "Only the reported logit/probability coordinate conversion is implemented; target LN/LP3 likelihood, prior, threshold endpoints, posterior uncertainty and native parameter reporting remain unqualified."
+        "Independent explicit ARR zero-threshold calculation implemented in bounded candidate; native LN/LP3 activation, threshold endpoint, likelihood, prior/default, inference and uncertainty conventions remain unqualified",
+        "Native no-prior/default density and parameter measure, positive thresholds, estimated scale/shape and general censor/exposure combinations remain unresolved"
+      ],
+      "implementation_evidence": [
+        "src/ffa_methods/zero_threshold_posterior.py",
+        "tests/test_zero_threshold_posterior.py",
+        "docs/work/issue-63-threshold-flat-prior-spec.md",
+        "docs/work/issue-63-arr-zero-threshold.md"
       ]
     },
     {

@@ -1,4 +1,4 @@
-# T1 internal ARR zero-threshold validation
+# T1 ARR zero-threshold validation
 
 Refs [#63](https://github.com/Chain-Frost/ffa-toolkit/issues/63),
 [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8), [#161](https://github.com/Chain-Frost/ffa-toolkit/pull/161).
@@ -7,7 +7,7 @@ reviewed parent; retain its full mathematical and native-evidence boundaries.
 
 ## Scope
 
-Internal fixed-log-SD LN / fixed-log-SD, fixed-skew LP3 posterior at q0=0.
+Independent fixed-log-SD LN / fixed-log-SD, fixed-skew LP3 posterior at q0=0.
 Use the supplied Gaussian prior in the named location and (if estimated)
 threshold-logit coordinates, or a fixed interior threshold probability.
 The target prepares the exact positive cohort with the existing likelihood
@@ -16,7 +16,7 @@ Do not apply this binding to native flags or ordinary continuous-censor terms.
 Missing/excluded rows remain in the immutable series. The shared base kernel,
 importance sampler and weighted output engine remain unchanged. The
 nonzero near-normal LP3 band remains refused as in the existing fixed-family
-binding. No installed CLI admission, default density, native qualification,
+binding. No default density, native qualification,
 positive-threshold fit, general censoring, grouped exposure, rating, or
 estimated scale/shape is implied.
 
@@ -54,11 +54,23 @@ of unconditional log design moments even when the atom is not represented
 in finite posterior draws. Validate the exact production commit under
 the current hosted Python 3.11 gate and record actual results on the PR.
 
-## Installed admission
+## Installed candidate and independent fixed-probability reference
 
-The isolated numerical candidate is not yet the installed workflow.
-Coordinate versioned source/settings, source snapshots, threshold counts,
-posterior output meanings, example inventory, clean-wheel smoke and
-method registry updates with #1 and the active exposure/report owners.
-Do not change legacy default or no-prior selections. Keep all broader
-requirements open.
+The versioned CLI schema uses the same numerical target. It preserves
+source and settings bytes, reports declared/informative/threshold/positive/
+missing/excluded years and distinct threshold probability summaries, and
+refuses frequency plots. The example inventory includes both fitted LN and
+fixed-p0 LP3 with the same synthetic annual source. Independent fixed LP3
+(g=+1, p0=0.25) quadrature: E[mu]=-0.040456849301122824, expected AEP at
+1 m3/s=0.3258042445256427, predictive 10% AEP=3.153059745364372 m3/s,
+expected-parameter 10% AEP=2.901175899674888 m3/s. Seed 87 reference
+simulation: ESS 989.55, largest weight 0.0013597, E[mu]=-0.0432263,
+expected AEP at 1 m3/s=0.3250994. Smoke comparisons use the independent
+quadrature and the same predeclared absolute tolerances as above.
+
+Clean-wheel checks cover the example fits, exact threshold boundary,
+probability/design references, undefined log moments, source snapshots,
+report replay and unsupported plots. These are committed checks, not a
+claim of their execution or acceptance. The PR records exact-head CI
+and independent review status. Coordinate shared-file integration with #1;
+keep native defaults and broader requirements open.

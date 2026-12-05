@@ -194,9 +194,9 @@ def _level(value: object, *, name: str) -> float:
 
 def _ordered(value: object, *, name: str, probability: bool, allow_zero: bool = False) -> tuple[float, ...]:
     numbers = _vector(value, name=name, maximum=200)
-    if any(
-        n < 0 or (n == 0 and not allow_zero) or (probability and n >= 1) for n in numbers
-    ) or any(b <= a for a, b in pairwise(numbers)):
+    if any(n < 0 or (n == 0 and not allow_zero) or (probability and n >= 1) for n in numbers) or any(
+        b <= a for a, b in pairwise(numbers)
+    ):
         domain = "nonnegative" if allow_zero else "positive"
         msg = f"{name} must be strictly increasing, {domain} and within the requested domain"
         raise ValueError(msg)
@@ -213,9 +213,7 @@ class OutputSettings:
 def _outputs(raw: object, *, allow_zero_discharge: bool = False) -> OutputSettings:
     values = _object(raw, frozenset({"non_exceedance_probabilities", "discharges", "interval_mass"}), name="outputs")
     probs = _ordered(values["non_exceedance_probabilities"], name="non_exceedance_probabilities", probability=True)
-    flows = _ordered(
-        values["discharges"], name="discharges", probability=False, allow_zero=allow_zero_discharge
-    )
+    flows = _ordered(values["discharges"], name="discharges", probability=False, allow_zero=allow_zero_discharge)
     mass = _level(values["interval_mass"], name="interval_mass")
     if not 0 < len(probs) + len(flows) <= 200 or not 0 < (1 - mass) / 2 < 1 - (1 - mass) / 2 < 1:
         msg = "one to 200 output levels/flows and representable central interval endpoints are required"
@@ -461,10 +459,16 @@ def _csv_flow(token: str, *, retained_excluded: bool = False, allow_zero: bool =
         msg = "classified CSV flow must be a decimal number or an explicitly empty cell"
         raise ValueError(msg)
     value = float(token)
-    if (retained_excluded or allow_zero) and value == 0 and any(
-        c in "123456789" for c in token.lower().partition("e")[0]
+    if (
+        (retained_excluded or allow_zero)
+        and value == 0
+        and any(c in "123456789" for c in token.lower().partition("e")[0])
     ):
-        msg = "nonzero retained excluded flow underflows binary64" if retained_excluded else "threshold flow underflows binary64"
+        msg = (
+            "nonzero retained excluded flow underflows binary64"
+            if retained_excluded
+            else "threshold flow underflows binary64"
+        )
         raise ValueError(msg)
     if not isfinite(value) or (not retained_excluded and (value < 0 or (value == 0 and not allow_zero))):
         msg = "classified CSV nonempty flow and bound cells must be strictly positive finite binary64 values"
@@ -1882,7 +1886,9 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
         or v["source_sha256"] != sha256(raw_ams).hexdigest()
         or v["precision"] != {"mode": "not_assessed"}
     ):
-        msg = "explicit ARR zero-threshold settings, classification, exact source hash and unassessed precision required"
+        msg = (
+            "explicit ARR zero-threshold settings, classification, exact source hash and unassessed precision required"
+        )
         raise ValueError(msg)
     family = _text(v["family"], name="family")
     if family not in ("lognormal", "lp3"):
