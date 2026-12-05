@@ -1134,6 +1134,14 @@ def _check_arr_threshold_installed(console: Path, output: Path, env: dict[str, s
         ):
             msg = "ARR threshold report differs from independent quadrature or exact boundary"
             raise RuntimeError(msg)
+        log_moments = {
+            row["input_non_exceedance_probability"]
+            for row in doc["results"]
+            if row["meaning"] == "log10_quantile_posterior_moment"
+        }
+        if log_moments != ({0.9} if family == "lp3" else set()):
+            msg = "ARR threshold report did not omit exactly the undefined log moments"
+            raise RuntimeError(msg)
         replay = output / f"arr-threshold-{family}-replay"
         _invoke(
             [

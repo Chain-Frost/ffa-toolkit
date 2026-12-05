@@ -7,7 +7,7 @@ from io import StringIO
 from itertools import pairwise
 from math import isfinite
 from re import fullmatch
-from typing import Literal, cast
+from typing import cast
 
 from ffa_methods import __version__, report_schema
 from ffa_methods.additional_posterior import (
@@ -1902,7 +1902,7 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
     mean = MEAN_COORDINATE if family == "lognormal" else LP3_MEAN
     coordinates = (mean, LOGIT_COORDINATE) if fixed is None else (mean,)
     return ClassifiedZeroThresholdPosterior(
-        family=cast(Literal["lognormal", "lp3"], family),
+        family=family,
         series=ObservationSeries(
             discharge_unit=unit,
             annual=_classified_rows(raw_ams, retain_excluded_value=True, allow_threshold_zero=True),
