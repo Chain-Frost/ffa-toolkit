@@ -1259,8 +1259,7 @@ def _fixed_shape_outputs(
     """Use the same family output and representability rules for both source types."""
     is_gev = model.family == PosteriorFamily.GEV
     probabilities = tuple(
-        probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass)
-        for q in outputs.discharges
+        probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass) for q in outputs.discharges
     )
     if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
         msg = "sampled mixture cannot resolve a mathematically positive expected tail"
