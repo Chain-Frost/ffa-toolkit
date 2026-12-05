@@ -17,11 +17,14 @@ No independent software acceptance establishes native qualification.
 - Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
 - Simplify numerical components using maintained statistical libraries, verify practical output-specific
   accuracy and representative end-to-end engineering runtime (#5); see [library-first numerical policy](work/library-first-numerics.md).
-- Admit free GP location/shape (#62) and remaining family/parameter, supplied-prior, exposure and
-  rating combinations (#63/#8/#9/#10). The bounded FFA3 workflows for historical exposure/plots,
+- Extend remaining GP/family/parameter, supplied-prior, exposure and rating combinations
+  (#62/#63/#8/#9/#10). Bounded free-location and estimated-shape GP annual maxima were integrated
+  through #92/#156 at 7effc9b8. The bounded FFA3 workflows for historical exposure/plots,
   low-flow screening and explicit adoption, estimated systematic rating, regional priors and
   scale-only families were integrated in #152. Post-merge routine and installed-wheel acceptance
-  passed in run 47170950885; applicable full scientific qualification remains separately tracked in #1.
+  passed in run 47170950885; applicable full scientific acceptance receipts are recorded separately in #1.
+  Bounded regional and scale-only exact-record plots and fixed-log-SD combined exposure/rating
+  workflow extend those installed bindings. See tracker #1 for the exact composed-tree disposition.
 - Extend general historical/censored and other supported reports (#7); preserve the explicit
   analyst approval and source/likelihood conservation requirements (#84).
 - Preserve the five accepted independent synthetic comparators and publication-data lineage;

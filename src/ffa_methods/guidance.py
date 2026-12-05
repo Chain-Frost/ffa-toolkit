@@ -45,6 +45,8 @@ _EXAMPLE_NAMES = (
     "bayesian-shared-rating-settings.json",
     "classified-exposure-estimated-settings.json",
     "classified-exposure-settings.json",
+    "classified-exposure-shared-rating-settings.json",
+    "classified-exposure-shared-rating.json",
     "classified-exposure.json",
     "classified-multiple-thresholds-settings.json",
     "classified-multiple-thresholds.json",

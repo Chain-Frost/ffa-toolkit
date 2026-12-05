@@ -1008,6 +1008,83 @@ def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, s
         raise RuntimeError(msg)
 
 
+def _check_combined_exposure_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise the combined fixed-scale reference and its immutable JSON replay."""
+    source = output / "classified-exposure-shared-rating.json"
+    settings = output / "classified-exposure-shared-rating-settings.json"
+    target = output / "combined-exposure-rating-report"
+    args = [str(console), "fit", "--ams", str(source), "--settings", str(settings)]
+    _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+    doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+    config = json.loads(settings.read_text(encoding="utf-8"))
+    rating = json.dumps(config["rating"], allow_nan=False, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    reported = doc["settings"]
+    if (
+        doc["provenance"]["method_version"] != "explicit-classified-exposure-shared-rating-lognormal-posterior/1"
+        or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+        or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+        or reported["rating_settings_sha256"] != sha256(rating.encode()).hexdigest()
+        or reported["rating"] != rating
+        or reported["observation_frame"] != "measured_discharge"
+        or reported["threshold_frame"] != "measured_discharge"
+        or reported["prediction_quantity"] != "true_discharge"
+        or (target / "source-exposure.json").read_bytes() != source.read_bytes()
+        or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+        or (target / "source-ams.csv").exists()
+        or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+    ):
+        msg = "installed combined exposure-rating report identity, frames or source snapshots differ"
+        raise RuntimeError(msg)
+    counts = json.loads(reported["source_observation_counts"])
+    if (
+        reported["declared_year_count"] != 8
+        or reported["informative_year_count"] != 7
+        or counts["exact"] != 2
+        or counts["right_censored"] != 1
+        or counts["missing"] != 1
+        or reported["counted_years_at_or_below"] != 2
+        or reported["counted_years_above"] != 2
+        or reported["epoch_count"] != 2
+        or reported["scenario_count"] != 2
+        or "likelihood_ledger_at_posterior_mean_coordinate" in reported
+    ):
+        msg = "installed combined exposure-rating report does not conserve source counts or scenario identity"
+        raise RuntimeError(msg)
+    mean = doc["parameters"][0]["mean"]
+    points = {row["meaning"]: row["value"] for row in doc["results"]}
+    if abs(mean - 0.24614045587506636) > 6 * sqrt(0.09191224988889826 / 4000) or not isclose(
+        points["quantile_at_expected_parameters"],
+        exp(mean + 0.6 * NormalDist().inv_cdf(0.9)),
+        rel_tol=1e-12,
+    ):
+        msg = "installed combined exposure-rating fit disagrees with frozen posterior or true-flow reference"
+        raise RuntimeError(msg)
+    replay = output / "combined-exposure-rating-replay"
+    _invoke(
+        [
+            str(console),
+            "fit",
+            "--ams",
+            str(target / "source-exposure.json"),
+            "--settings",
+            str(target / "source-settings.json"),
+            "--output",
+            str(replay),
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    if any(item.read_bytes() != (replay / item.name).read_bytes() for item in target.iterdir()):
+        msg = "installed combined exposure-rating replay differs from original bundle"
+        raise RuntimeError(msg)
+    refused = output / "combined-exposure-rating-plot-refused"
+    _invoke([*args, "--output", str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
+    if refused.exists():
+        msg = "unsupported combined exposure-rating plot published an output bundle"
+        raise RuntimeError(msg)
+
+
 def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     screened, adopted, fitted = (output / name for name in ("low-flow-screened", "low-flow-adopted", "low-flow-fitted"))
     screen_args = [
@@ -1350,6 +1427,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_exposure_installed(console, output, env)
         _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
+        _check_combined_exposure_rating_installed(console, output, env)
         _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))

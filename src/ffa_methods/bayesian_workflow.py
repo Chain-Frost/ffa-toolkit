@@ -42,6 +42,7 @@ from ffa_methods.exposure_inputs import (
     EXPOSURE_ESTIMATOR,
     EXPOSURE_SETTINGS_SCHEMA,
     EXPOSURE_SOURCE_FORMAT,
+    ExposureSource,
     parse_exposure_source,
 )
 from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior, execute_exposure_lognormal_posterior
@@ -75,15 +76,20 @@ from ffa_methods.lognormal_posterior import (
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.rating_errors import JointRatingScenario
 from ffa_methods.rating_posterior import (
+    MEASURED_THRESHOLD_FRAME,
     MEASUREMENT_LAW,
+    ExposureRatingEpochMembership,
     RatingEpochMembership,
+    SharedRatingExposureLognormalPosterior,
     SharedRatingLognormalPosterior,
+    execute_shared_rating_exposure_lognormal_posterior,
     execute_shared_rating_lognormal_posterior,
 )
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
     BAYESIAN_SCHEMA,
+    EXPOSURE_RATING_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
@@ -104,6 +110,7 @@ from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 
 BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
+EXPOSURE_RATING_ESTIMATOR = "classified_exposure_shared_rating_lognormal_bayesian"
 WITHDRAWN_REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
 _FIELDS = frozenset(
     {
@@ -577,6 +584,8 @@ def calculate_bayesian(
         return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == SHARED_RATING_SCHEMA:
         return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
+    if values.get("schema_version") == EXPOSURE_RATING_SCHEMA:
+        return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (SHAPE_SCHEMA, GP_SHAPE_SCHEMA):
         return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == ADDITIONAL_SCHEMA:
@@ -1661,5 +1670,176 @@ def _calculate_shared_rating(
         replace(result, diagnostics=diagnostics),
         settings,
         exact_annual_discharges(annual.series.annual),
+        threshold=warning_threshold,
+    )
+
+
+def _exposure_rating_membership(raw: object) -> ExposureRatingEpochMembership:
+    v = _object(
+        raw,
+        frozenset({"identifier", "source_record", "annual_years", "period_source_records"}),
+        name="exposure rating epoch",
+    )
+    return ExposureRatingEpochMembership(
+        identifier=_text(v["identifier"], name="epoch identifier"),
+        source_record=_text(v["source_record"], name="epoch source record"),
+        annual_years=tuple(
+            _integer(year, name="epoch annual year")
+            for year in _items(v["annual_years"], name="annual years", maximum=10000)
+        ),
+        period_source_records=tuple(
+            _text(label, name="epoch period source record")
+            for label in _items(v["period_source_records"], name="period source records", maximum=10000)
+        ),
+    )
+
+
+def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> SharedRatingExposureLognormalPosterior:
+    if v["fixed_log_sd"] is None:
+        msg = "combined exposure and rating requires fixed log-flow SD"
+        raise ValueError(msg)
+    rating = _object(
+        v["rating"],
+        frozenset({"measurement_law", "threshold_frame", "scenario_source", "epochs", "scenarios"}),
+        name="combined rating settings",
+    )
+    if rating["measurement_law"] != MEASUREMENT_LAW or rating["threshold_frame"] != MEASURED_THRESHOLD_FRAME:
+        msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
+        raise ValueError(msg)
+    named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
+    return SharedRatingExposureLognormalPosterior(
+        exposure_model=ClassifiedExposureLognormalPosterior(
+            evidence=source.evidence,
+            reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
+            fixed_log_sd=_number(v["fixed_log_sd"], name="fixed_log_sd"),
+            prior=_prior(v["prior"], (MEAN_COORDINATE,)),
+        ),
+        measurement_law=MEASUREMENT_LAW,
+        threshold_frame=MEASURED_THRESHOLD_FRAME,
+        membership=tuple(_exposure_rating_membership(item) for item in _items(rating["epochs"], name="rating epochs")),
+        scenario_source=_text(rating["scenario_source"], name="scenario source"),
+        scenario_sha256=sha256(_json(rating).encode("utf-8")).hexdigest(),
+        scenario_ids=tuple(identifier for identifier, _ in named),
+        scenarios=tuple(scenario for _, scenario in named),
+    )
+
+
+def _calculate_exposure_rating(
+    raw_source: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
+    v = _object(
+        values,
+        frozenset(
+            {
+                "schema_version",
+                "estimator",
+                "source_format",
+                "source_sha256",
+                "reference_discharge",
+                "fixed_log_sd",
+                "prior",
+                "proposal",
+                "sampling",
+                "outputs",
+                "precision",
+                "rating",
+            }
+        ),
+        name="combined exposure rating settings",
+    )
+    if v["estimator"] != EXPOSURE_RATING_ESTIMATOR or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
+        msg = "explicit combined exposure rating estimator and classified exposure JSON are required"
+        raise ValueError(msg)
+    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+        msg = "combined exposure rating output precision must be not_assessed"
+        raise ValueError(msg)
+    source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"))
+    model = _exposure_rating_model(source, v)
+    proposal = _rating_proposal(v["proposal"], model.coordinates)
+    sampling = _sampling(v["sampling"])
+    outputs = _outputs(v["outputs"])
+    run = execute_shared_rating_exposure_lognormal_posterior(
+        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    series = source.evidence.series
+    result = wp06_output_analysis_result(
+        provenance=run.particles.provenance,
+        parameters=run.moments.parameters,
+        discharge_unit=series.discharge_unit,
+        quantiles=tuple(
+            quantile_outputs(run.particles, p, model.kernel, interval_mass=outputs.interval_mass)
+            for p in outputs.probabilities
+        ),
+        probabilities=tuple(
+            probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
+            for q in outputs.discharges
+        ),
+        warnings=(
+            "Independent fixed-log-SD combined exposure and shared-rating fit; not native Flike-qualified.",
+            "Source exact discharges and censor thresholds are in the measured discharge frame.",
+            "Source classification, whole-period epoch membership and joint scenario provenance remain caller assertions.",
+            "Missing and excluded observations are retained, not counted as threshold non-events.",
+            "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
+            "All flood-frequency outputs refer to unshifted true discharge, not measured discharge.",
+            "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
+        ),
+    )
+    mean = run.moments.parameters[0].mean
+    joint_log_likelihood = model.log_likelihood((mean,))
+    settings: dict[str, object] = {
+        "schema_version": EXPOSURE_RATING_SCHEMA,
+        "estimator": EXPOSURE_RATING_ESTIMATOR,
+        "source_format": EXPOSURE_SOURCE_FORMAT,
+        "source": source.evidence.source,
+        "source_sha256": source.evidence.source_sha256,
+        "source_classification": source.evidence.source_classification,
+        "discharge_unit": series.discharge_unit,
+        "year_definition": series.year_definition,
+        "reference_discharge": model.exposure_model.reference_discharge,
+        "fixed_log_sd": model.exposure_model.fixed_log_sd,
+        "measurement_law": model.measurement_law,
+        "observation_frame": "measured_discharge",
+        "threshold_frame": model.threshold_frame,
+        "prediction_quantity": "true_discharge",
+        "scenario_source": model.scenario_source,
+        "rating_settings_sha256": model.scenario_sha256,
+        "rating": _json(v["rating"]),
+        "scenario_count": len(model.scenarios),
+        "epoch_count": len(model.membership),
+        "prior": _json(v["prior"]),
+        "proposal": _json(v["proposal"]),
+        "sampling": _json(v["sampling"]),
+        "outputs": _normalized_report_outputs(outputs),
+        "declared_year_count": source.declared_year_count,
+        "informative_year_count": source.informative_year_count,
+        "source_observation_counts": _json(
+            {kind.value: sum(row.kind == kind for row in source.observations) for kind in ObservationKind}
+        ),
+        "counted_years_at_or_below": sum(period.below for period in source.memberships),
+        "counted_years_above": sum(period.above for period in source.memberships),
+        "joint_marginal_likelihood_coordinate": mean,
+        "joint_marginal_log_likelihood_at_posterior_mean": (
+            joint_log_likelihood if isfinite(joint_log_likelihood) else str(joint_log_likelihood)
+        ),
+        "precision_status": "not_assessed",
+        "replay_command": "ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report",
+        **_replay_settings(run.particles, source_file="source-exposure.json"),
+    }
+    diagnostics = (
+        *_sampling_diagnostics(run.moments, sampling.draw_count),
+        RunDiagnostic(
+            name=f"approximate_parameter_mean_mcse_{MEAN_COORDINATE}",
+            value=run.approximate_mean_mcse[0],
+            unit="source coordinate",
+        ),
+    )
+    return apply_discharge_advisories(
+        replace(result, diagnostics=diagnostics),
+        settings,
+        exact_annual_discharges(row.annual() for row in source.observations),
         threshold=warning_threshold,
     )
