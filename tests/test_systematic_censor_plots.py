@@ -173,7 +173,7 @@ def _check_rendered_rows(plotted: Path) -> None:
     assert "not jointly feasible regions" in html
     for row in _read_csv(plotted / "censor-rank-bounds.csv")[1:]:
         assert f'data-year="{row["year"]}"' in svg
-        assert f'M{row["svg_x_at_AEP_min"]} {row["svg_y_lower"]} H{row["svg_x_at_AEP_max"]}' in svg
+        assert f"M{row['svg_x_at_AEP_min']} {row['svg_y_lower']} H{row['svg_x_at_AEP_max']}" in svg
 
 
 @pytest.mark.parametrize("estimated", [False, True])

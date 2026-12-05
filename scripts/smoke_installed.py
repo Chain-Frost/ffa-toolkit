@@ -1002,23 +1002,26 @@ def _check_systematic_censor_installed(console: Path, output: Path, env: dict[st
         if path.read_bytes() != (plotted / path.name).read_bytes():
             msg = f"systematic censor plot changed {path.name}"
             raise RuntimeError(msg)
-    if (
-        (plotted / "source-exposure.json").read_bytes() != source.read_bytes()
-        or (plotted / "source-settings.json").read_bytes() != settings.read_bytes()
-    ):
+    if (plotted / "source-exposure.json").read_bytes() != source.read_bytes() or (
+        plotted / "source-settings.json"
+    ).read_bytes() != settings.read_bytes():
         msg = "systematic censor report changed source snapshots"
         raise RuntimeError(msg)
     with (plotted / "censor-rank-bounds.csv").open(encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle))
     fractions = [(row["AEP_min"], row["AEP_max"]) for row in rows]
-    if fractions != [
-        ("28/31", "28/31"),
-        ("8/31", "18/31"),
-        ("13/31", "23/31"),
-        ("3/31", "13/31"),
-        ("3/31", "23/31"),
-        ("3/31", "23/31"),
-    ] or rows[3]["svg_y_upper"]:
+    if (
+        fractions
+        != [
+            ("28/31", "28/31"),
+            ("8/31", "18/31"),
+            ("13/31", "23/31"),
+            ("3/31", "13/31"),
+            ("3/31", "23/31"),
+            ("3/31", "23/31"),
+        ]
+        or rows[3]["svg_y_upper"]
+    ):
         msg = "installed censor rank bounds differ from the independent six-year reference"
         raise RuntimeError(msg)
     _check_systematic_censor_graphics(plotted)
