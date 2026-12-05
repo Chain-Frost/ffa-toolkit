@@ -72,6 +72,25 @@ treating historical CI as current-tree acceptance. Use CPython 3.11 on any suppo
 the existing required hosted gate, applicable two-seed comparators, clean installed-wheel checks and independent review on the
 composed candidate. Internal-only bindings are not installed features.
 
+## FFA4 continuation
+
+The functional #152 composition is merged, with passing routine and installed-wheel acceptance.
+FFA4-A continues integration and applicable full scientific acceptance on #1, #92 and #109.
+B/C/E may develop independently on accepted main; D follows the synchronized #92 tree.
+
+| Assignment | Owning issue | Bounded addition |
+| --- | --- | --- |
+| FFA4-B | #7 | Installed example export and walkthroughs; no estimator change. |
+| FFA4-C | #7/#63 | Exact-systematic regional and scale-only frequency plots; no broader exposure admission. |
+| FFA4-D (I) | #62 | Installed bounded estimated-shape GP bindings after #92; no POT. |
+| FFA4-E (L) | #10/#9 | Installed fixed-log-SD combined exposure/rating binding; no estimated combined scale. |
+
+A owns final shared-file reconciliation. B owns example export/help and guidance; C owns plot-specific
+identity/labels/coordinates; D owns GP-specific model settings and dispatch; E owns the separate combined
+rating schema and route. D and E use distinct schema-specific helpers and additive dispatch arms,
+not a common dispatch rewrite. All owners provide their unique resource and smoke entries for A to
+compose. Keep scoped PRs and existing validation policy. See #1 for live bases and acceptance.
+
 ## Shared-file ownership and integration
 
 | Shared path | Coordination rule |
