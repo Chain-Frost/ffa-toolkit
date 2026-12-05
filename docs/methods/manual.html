@@ -67,7 +67,59 @@ ARR/Hosking kappa. These settings model the annual maxima supplied. They do not 
 a peaks-over-threshold arrival rate.</td></tr>
 </tbody>
 </table>
-<h2 id="examples">Run all ten synthetic configurations</h2>
+<h2 id="examples">Getting started 1: ordinary L-moment fit</h2>
+<p>Install the wheel in a Python environment and activate that environment. From a writable
+directory outside the checkout, run the following commands in order. The parent directory
+must exist, and <code>examples</code> and all report destinations must be new. Export
+copies the exact bundled bytes; it never replaces existing directories or files. An interrupted
+write may leave a partial export; inspect it and use a new destination on retry. Files
+named <code>*-template.json</code> need analyst input and are not ready-to-run decisions.</p>
+<pre><code>ffa --version
+ffa examples
+ffa manual &gt; method-manual.html
+ffa examples --output examples
+cd examples</code></pre>
+<p>Open <code>ordinary-ams.csv</code> in a text editor: its exact header is <code>Year,AMS</code>,
+with synthetic annual peaks 1, 2 and 4 m3/s for years 2000–2002.
+Open <code>ordinary-settings.json</code>: the explicit schema is
+<code>ffa-ordinary-lmoments/1</code>, estimator <code>gumbel_lmoments</code>,
+discharge unit <code>m3/s</code>, synthetic calendar year and caller-asserted complete
+exact positive annual maxima. For a real study, keep the exported originals; create a
+separate CSV of admitted complete, consecutive annual maxima with the same header,
+one finite positive discharge per year, and a separate settings JSON. Record the actual
+annual-period definition and discharge unit; justify the record completeness, independence,
+stationarity, rating quality and Gumbel model choice. Do not fill missing years with zeros
+or silently delete/censor low flows. Other observation classes require their supported methods.</p>
+<p>Choose increasing non-exceedance probabilities F in (0, 1). The supplied
+<code>non_exceedance_probabilities</code> are [0.5, 0.9]: annual exceedance probabilities
+AEP = 1 - F are 50% and 10%; return periods 1/AEP are 2 and 10 years under the
+stationary annual-maximum model, not recurrence schedules. To request a 1% AEP, use F=0.99.
+For the unchanged synthetic demonstration, run:</p>
+<pre><code>ffa fit --ams ordinary-ams.csv --settings ordinary-settings.json --output ordinary-result --frequency-report</code></pre>
+<p>Read <code>ordinary-result/results.json</code> (method, parameters, provenance, warnings and
+result rows), <code>results.csv</code> (numerical table) and <code>report.txt</code>
+(readable summary). The reported estimator is the Gumbel point fit using raw discharge
+L-moments, not a Bayesian estimate. For these three inputs L1=7/3 and L2=1; the Gumbel
+scale is 1/ln(2), location is L1 minus Euler's constant times scale, and the fitted
+quantile is location minus scale times ln(-ln(F)). No uncertainty interval is requested.
+Open <code>report.html</code> or <code>frequency.svg</code> offline; read the observed
+Cunnane positions and requested fitted quantiles on the log AEP axis (percent), linear
+discharge axis (m3/s). <code>frequency-coordinates.csv</code> preserves the numerical
+F/AEP fractions and plotted discharges. The observed ranks are not fitted probabilities;
+the segments between requested estimates are guides, not an uncertainty band.</p>
+<p>The output includes the exact original <code>source-ams.csv</code> and
+<code>source-settings.json</code>; their SHA-256 values are in
+<code>results.json</code> under <code>provenance.input_sha256</code> and
+<code>provenance.settings_sha256</code>. To replay without the plot, using the same
+package and dependency versions, run from the same directory:</p>
+<pre><code>ffa fit --ams ordinary-result/source-ams.csv --settings ordinary-result/source-settings.json --output ordinary-replay</code></pre>
+<p>Compare the numerical JSON, CSV and text outputs; adding a frequency report must not
+change them. Inspect warnings, including physical support and low-discharge advisories.
+For the mathematical basis, use <code>ffa explain l-moments --format markdown</code>,
+<code>ffa references ARR3</code> (Book 3 Chapter 2 section 2.6.4) and
+<code>ffa references HOSKING1990</code>. This is an independent mathematical fit,
+not native Flike qualification or adoption for design.</p>
+<h3>Run all ten synthetic deterministic configurations</h3>
 <p>Save the following as <code>run_examples.py</code> and run <code>python run_examples.py</code>
 in an environment with the installed wheel. Each run creates a fresh directory with its settings,
 inputs and ten report bundles. The source samples are synthetic.</p>
@@ -75,17 +127,13 @@ inputs and ten report bundles. The source samples are synthetic.</p>
 import subprocess
 import sys
 import tempfile
-from importlib.resources import files
 from pathlib import Path
 
-resources = files("ffa_methods").joinpath("resources", "examples")
-root = Path(tempfile.mkdtemp(prefix="ffa-examples-", dir=Path.cwd()))
-for prefix in ("fixed-gev", "ordinary"):
-    filename = f"{prefix}-ams.csv"
-    (root / filename).write_bytes(resources.joinpath(filename).read_bytes())
+root = Path(tempfile.mkdtemp(prefix="ffa-examples-", dir=Path.cwd())) / "inputs"
+subprocess.run([sys.executable, "-m", "ffa_methods", "examples", "--output", str(root)], check=True)
 
 def run(name, prefix, **changes):
-    settings = json.loads(resources.joinpath(f"{prefix}-settings.json").read_bytes())
+    settings = json.loads((root / f"{prefix}-settings.json").read_bytes())
     settings.update(changes)
     config = root / f"{name}.json"
     config.write_text(json.dumps(settings), encoding="utf-8")
@@ -108,34 +156,77 @@ Descending Cunnane positions are 3/16, 1/2 and 13/16. The free-location GP
 median is 1/3 + 2 ln(2). For each GEV example, check a reported quantile from
 Q(F)=u+alpha/k [1-(-ln F)<sup>k</sup>] or its limit u-alpha ln(-ln F) at k=0.
 Compare each result at the requested probability against its plotted marker and table row.</p>
-<h2 id="bayesian-example">Exact-record Bayesian worked example</h2>
-<p>Use the same installed wheel and a fresh working directory. Copy the original
-synthetic fixed-scale input and settings using the bundled resources. This example's
-quantile precision is unassessed; the separate expected-AEP audit is not a quantile
-uncertainty guarantee.</p>
-<pre><code>import subprocess
-import sys
-import tempfile
-from importlib.resources import files
-from pathlib import Path
 
-root = Path(tempfile.mkdtemp(prefix="ffa-bayesian-", dir=Path.cwd()))
-resources = files("ffa_methods").joinpath("resources", "examples")
-for name in ("bayesian-fixed-ams.csv", "bayesian-fixed-settings.json", "bayesian-estimated-settings.json"):
-    (root / name).write_bytes(resources.joinpath(name).read_bytes())
-for scale in ("fixed", "estimated"):
-    subprocess.run(
-        [sys.executable, "-m", "ffa_methods", "fit", "--ams", "bayesian-fixed-ams.csv",
-         "--settings", f"bayesian-{scale}-settings.json", "--output", scale, "--frequency-report"],
-        cwd=root, check=True,
-    )
-print(root)</code></pre>
-<p>Read the pointwise limits and numerical precision states as separate information.
-With estimated log SD, inspect the three requested F values. The posterior mean design discharge diverges at F=0.9. The other three estimands and both interval endpoints are still reported.
-Probability-at-flow results remain in the numerical report. The exact Year,AMS
-plot does not rank censored, historical or gapped records.</p>
+<h2 id="bayesian-example">Getting started 2: explicit Bayesian lognormal fit</h2>
+<p>Use the same exported directory from the first walkthrough (or run
+<code>ffa examples --output examples</code> and <code>cd examples</code> in a new
+working directory). Inspect <code>bayesian-fixed-ams.csv</code>: three positive synthetic
+annual maxima for 2001–2003, with natural log discharges 1, 2 and 3 relative to 1 m3/s.
+Open <code>bayesian-fixed-settings.json</code>. The explicit schema
+<code>ffa-lognormal-bayesian/1</code> selects <code>lognormal_bayesian</code>, exact
+systematic Year,AMS input, m3/s and a synthetic calendar year. The supplied
+<code>fixed_log_sd=0</code> means natural-log-flow SD is exp(0)=1, not zero
+variability. The only free coordinate is the mean of ln(Q/reference discharge);
+the supplied Gaussian prior has mean 0 and variance 1 in that coordinate. The proposal
+controls, 1,800 draws, random seed 51, ESS and maximum-weight gates are explicit.
+The separate fixed-budget precision diagnostic uses the supplied seeds and criterion
+only for expected AEP at the specified flow, not for every quantile.</p>
+<p>For actual work, keep the original exports; replace the synthetic CSV with a separate
+admitted exact, positive, consecutive annual-maximum source of the same format, and
+prepare a separate settings file. Describe the real source and year definition, units
+and reference discharge. Justify the fixed log-SD, prior in the named coordinate,
+proposal, sample budget, diagnostic tolerances and requested outputs from the study
+evidence. Neither the synthetic Gaussian prior nor the example precision criterion is
+a default or recommendation for real flood studies. Do not use the exact-record schema
+to reinterpret missing, censored or historical years as measured positive peaks.</p>
+<p>Choose the increasing <code>outputs.non_exceedance_probabilities</code> and requested
+<code>outputs.discharges</code> in declared units. The supplied F=0.9 represents 10% AEP
+and a 10-year annual return period; the discharge request 7.38905609893065 m3/s asks
+for expected probability at that flow. The requested interval mass is 0.8. If changing
+outputs, reconcile the explicit precision requests and justify any applicable diagnostic
+criterion; the synthetic audit is not a generic tail-precision criterion.
+Run the original demonstration without changing its settings:</p>
+<pre><code>ffa fit --ams bayesian-fixed-ams.csv --settings bayesian-fixed-settings.json --output bayesian-fixed-report --frequency-report</code></pre>
+<p>Read <code>bayesian-fixed-report/results.json</code>, <code>results.csv</code> and
+<code>report.txt</code>. Inspect the posterior parameter means, importance-sampling
+diagnostics, requested result meanings, warnings and precision states. At a specified F,
+the quantile at expected parameters uses the law evaluated at the mean source parameter;
+the posterior mean and median of conditional quantiles summarize those quantiles over
+parameter uncertainty; the posterior predictive quantile inverts the posterior-averaged
+CDF. These are distinct quantities. At a specified flow the expected AEP is the posterior
+average of its conditional annual exceedance probability. For the unchanged example,
+the conjugate posterior for mean log flow is Normal(1.5, variance 0.25); sampling
+approximates that reference, rather than returning analytic values exactly.</p>
+<p>Open <code>report.html</code> or <code>frequency.svg</code> and
+<code>frequency-coordinates.csv</code>. The observed Cunnane positions, separate
+central estimands and central pointwise posterior quantile interval of mass 0.8 are
+labelled on a log AEP-percent axis with linear discharge in m3/s. The limits are
+parameter-induced uncertainty in the conditional design quantile at that F, not
+a predictive interval for a future flood, a simultaneous band or Monte Carlo error.
+The expected-AEP audit does not qualify the quantile limits; their numerical precision
+is unassessed in this demonstration. Probability-at-flow outputs remain in the
+numerical report. A successful diagnostic does not establish hydrological suitability.</p>
+<p>Retain the exact <code>source-ams.csv</code> and <code>source-settings.json</code>,
+the provenance SHA-256 values in <code>results.json</code>, and the reported sampling
+and diagnostic settings. Replay in the same package/dependency environment using the
+saved seed and source snapshots:</p>
+<pre><code>ffa fit --ams bayesian-fixed-report/source-ams.csv --settings bayesian-fixed-report/source-settings.json --output bayesian-fixed-replay</code></pre>
+<p>Compare the numerical files with the original run; the plot option must not alter
+the numerical results. Consult <code>ffa explain quantile-estimands --format markdown</code>,
+<code>ffa explain importance-sampling-reference --format markdown</code>,
+<code>ffa references ARR3</code> (Book 3 Chapter 2 sections 2.5 and 2.6.3.6–7) and
+<code>ffa references KUCZERA1999</code>. No native Flike equivalence is claimed.</p>
+<h3>Estimated-scale lognormal alternative</h3>
+<p>Use the separately supplied estimated-scale settings for the same synthetic source:</p>
+<pre><code>ffa fit --ams bayesian-fixed-ams.csv --settings bayesian-estimated-settings.json --output estimated --frequency-report</code></pre>
+<p>Read the pointwise limits and numerical precision states separately. With estimated log SD,
+inspect the three requested F values. The posterior mean design discharge diverges at F=0.9.
+The other three estimands and both interval endpoints are still reported.
+Probability-at-flow results remain in the numerical report. The exact Year,AMS plot does
+not rank censored, historical or gapped records.</p>
 <h2>Bounded-shape Bayesian GEV and LP3 examples</h2>
-<p>Copy the bundled ordinary-ams.csv and both settings files to a fresh directory. Both fits request
+<p>Use a fresh directory exported with <code>ffa examples --output examples</code>
+and enter it with <code>cd examples</code>. Both fits request
 F=0.2 and 0.9. The LP3 raw posterior mean diverges at 0.9. The predictive quantile and both posterior
 quantile limits remain available. All plotted numerical precision states are unassessed.</p>
 <pre><code>ffa fit --ams ordinary-ams.csv --settings bayesian-gev-plot.json --output gev-shape --frequency-report
@@ -151,21 +242,21 @@ ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-lp3-f
 ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-lp3-estimated.json --output lp3-estimated --frequency-report</code></pre>
 <h2>Gumbel and fixed-location, fixed-shape GP Bayesian examples</h2>
 <p>These are exact systematic annual maxima, not POT events. The GP location and shape remain fixed.
-The small draw budget is for illustrative report identity, not scientific precision or engineering acceptance.
+The 72-draw budget below is for illustrative report identity only, not a scientific precision
+criterion or engineering default.
 The original classified example resources remain unchanged. All plotted precision states are unassessed.</p>
 <pre><code>import json
 import subprocess
 import sys
 import tempfile
-from importlib.resources import files
 from pathlib import Path
 
-root = Path(tempfile.mkdtemp(prefix="ffa-additional-", dir=Path.cwd()))
-resources = files("ffa_methods").joinpath("resources", "examples")
+root = Path(tempfile.mkdtemp(prefix="ffa-additional-", dir=Path.cwd())) / "inputs"
+subprocess.run([sys.executable, "-m", "ffa_methods", "examples", "--output", str(root)], check=True)
 ams = root / "annual.csv"
 ams.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
 for kind in ("gumbel", "gp"):
-    settings = json.loads(resources.joinpath(f"bayesian-{kind}-settings.json").read_bytes())
+    settings = json.loads((root / f"bayesian-{kind}-settings.json").read_bytes())
     settings.update(source_format="year_ams_csv", source="synthetic exact annual maxima for presentation only")
     settings["sampling"].update(draw_count=72, minimum_effective_size=2, maximum_single_weight=0.7)
     settings["outputs"]["non_exceedance_probabilities"] = [0.2, 0.9]
@@ -198,12 +289,11 @@ posterior uncertainty and endpoint Monte Carlo diagnostics.</p>
 import subprocess
 import sys
 import tempfile
-from importlib.resources import files
 from math import log
 from pathlib import Path
 
-root = Path(tempfile.mkdtemp(prefix="ffa-selected-bootstrap-", dir=Path.cwd()))
-resources = files("ffa_methods").joinpath("resources", "examples")
+root = Path(tempfile.mkdtemp(prefix="ffa-selected-bootstrap-", dir=Path.cwd())) / "inputs"
+subprocess.run([sys.executable, "-m", "ffa_methods", "examples", "--output", str(root)], check=True)
 ams = root / "annual.csv"
 ams.write_text(
     "Year,AMS\n" + "\n".join(
@@ -211,9 +301,9 @@ ams.write_text(
     ),
     encoding="utf-8",
 )
-fixed = json.loads(resources.joinpath("fixed-gev-settings.json").read_bytes())
+fixed = json.loads((root / "fixed-gev-settings.json").read_bytes())
 fixed.update(lh_shift=1, non_exceedance_probabilities=[0.9])
-ordinary = json.loads(resources.joinpath("ordinary-settings.json").read_bytes())
+ordinary = json.loads((root / "ordinary-settings.json").read_bytes())
 ordinary["non_exceedance_probabilities"] = [0.9]
 bootstrap = {
     "replications": 200, "seed": 42, "confidence": 0.8,
@@ -267,7 +357,8 @@ The exact Year,AMS Bayesian plot displays the separate central estimands and req
 pointwise posterior quantile limits. Completed parametric-bootstrap plots use distinct sampling
 intervals conditional on successful refits. The classified fixed- or estimated-log-SD exposure workflow
 supports explicitly declared single- and multiple-threshold historical/systematic positions; general
-censored ranks remain unavailable. Shared-rating, regional-prior and scale-only plots are refused.</li>
+censored ranks remain unavailable. Regional-prior lognormal and scale-only GEV/LP3 plots require
+complete consecutive positive exact annual maxima; shared-rating plots remain refused.</li>
 <li>Retain <code>results.json</code>, <code>results.csv</code>, <code>report.txt</code>,
 <code>frequency-coordinates.csv</code> and both source snapshots. Source and settings hashes
 identify the analysed bytes. Replay with the same package and dependency versions using the

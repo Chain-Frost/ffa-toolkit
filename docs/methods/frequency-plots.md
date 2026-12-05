@@ -138,6 +138,48 @@ Fixed-shape GEV and LP3 use the same exact-record report contract, with the scal
 fixed EVT xi or skew shown explicitly. See the [fixed-shape installed examples](../wp08-bayesian-cli.md).
 Only the actual defined numerical rows are displayed; omitted divergent means are not interpolated.
 
+## Regional-prior lognormal and scale-only GEV/LP3 examples
+
+The regional lognormal schema `ffa-regional-lognormal-bayesian/1` and scale-only
+family schema `ffa-scale-only-family-bayesian/1` admit opt-in frequency reports
+only for complete consecutive positive exact `year_ams_csv` records. Use the
+bundled synthetic examples from the installed resources:
+
+~~~console
+ffa fit --ams bayesian-regional-exact-ams.csv --settings bayesian-regional-exact-settings.json --output regional-plot --frequency-report
+ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-scale-only-gev.json --output gev-scale-plot --frequency-report
+ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-scale-only-lp3.json --output lp3-scale-plot --frequency-report
+~~~
+
+The separate regional exact example has original synthetic flows 0.8, 1.2, 2.0
+in three consecutive years, its own source hash, and the existing illustrative
+regional Gaussian prior; the classified censored example remains unchanged.
+The source prior is recorded alongside the effective prior: translating
+the reference discharge from 2 to 1 shifts the log-flow mean by ln(2),
+leaving log-SD coordinate and covariance unchanged. Training-gauge
+disjointness is the caller's assertion, not independently verified independence.
+Both original and effective prior evidence, reference values, assumptions,
+warnings and immutable input/settings snapshots remain in the numerical report
+and embedded HTML. No regional model is fitted by the plot.
+
+The GEV scale-only example fixes location in the source discharge unit and
+EVT xi, and estimates log-scale. The LP3 example fixes the natural-log
+flow mean relative to its declared reference and log-flow skew, and estimates
+the log of the log-flow SD. Neither fixed coordinate is an estimated parameter.
+For F=0.2 and 0.9, the regional and LP3 examples omit the divergent upper
+posterior mean of quantiles; the GEV example retains both means. Every defined
+estimand and pointwise posterior limit is read from the existing canonical
+rows, including signed mathematical results and any support warnings. Output
+precision remains `not_assessed`; the plotted intervals are not integration
+precision. The scale-only examples retain both tied source years.
+
+Classified systematic (including censored or missing rows), incomplete
+records, historical/grouped exposure, shared rating and other family/prior
+combinations are not newly admitted. Existing separately admitted historical
+lognormal plots are unaffected. For the inference basis and retained independent
+references, see [regional prior](../work/issue-63-regional-prior.md) and
+[scale-only families](../work/issue-63-scale-only.md).
+
 ## Gumbel and fixed-location, fixed-shape GP Bayesian examples
 
 The additional schema `ffa-gumbel-gp-bayesian/1` admits plots for exact positive,

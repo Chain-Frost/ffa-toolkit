@@ -343,11 +343,13 @@ lognormal model with a complete declared disjoint regional training cohort and f
 source-coordinate covariance. See [the regional contract](work/issue-63-regional-prior.md)
 for the source/settings identity, reference translation, example, numerical criteria
 and refusal domain. Other family/exposure/rating combinations, overlapping regional
-information, numerical precision audits and plots are not admitted by this increment.
+information and numerical precision audits remain outside this increment. Optional frequency reports
+are admitted only for complete consecutive positive exact annual maxima; see the
+[regional example](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 
 ## Fixed-location and fixed-shape, estimated scale (candidate)
 
-The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only candidate](work/issue-63-scale-only.md). This does not qualify regional priors, output-specific precision or frequency plots.
+The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only candidate](work/issue-63-scale-only.md). This does not admit regional priors or output-specific precision. Optional frequency reports are admitted only for complete consecutive positive exact annual maxima; see the [scale-only examples](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 
 ## Explicit low-flow screening and censor adoption
 
