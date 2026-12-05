@@ -4,8 +4,12 @@ These tests compare the installed-workflow contract to direct model execution;
 the independent mathematical oracle remains in test_issue62_gp_bounded_shape.
 """
 
+import csv
 import json
+from dataclasses import replace
 from hashlib import sha256
+from html import escape
+from math import ceil, isclose, isfinite, log10
 from pathlib import Path
 from typing import cast
 
@@ -16,6 +20,7 @@ from ffa_methods.cli import main
 from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
+from ffa_methods.frequency_quantiles import BAYESIAN_SERIES, POSTERIOR_LIMIT, bayesian_quantile_rows
 from ffa_methods.importance_sampling import ExplicitSamplingControls
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION
 from ffa_methods.reporting import report_document
@@ -182,11 +187,167 @@ def test_estimated_shape_gp_binding_and_replay(free: bool, tmp_path: Path) -> No
     for path in first.iterdir():
         assert path.read_bytes() == (second / path.name).read_bytes()
 
-    refused = tmp_path / "refused"
+    if free:
+        refused = tmp_path / "refused"
+        with pytest.raises(SystemExit) as exc:
+            main([*args, str(refused), "--frequency-report"])
+        assert exc.value.code == 2
+        assert not refused.exists()
+
+
+@pytest.mark.parametrize("free", [False, True])
+def test_gp_shape_exact_frequency_report(free: bool, tmp_path: Path) -> None:
+    raw, settings = _example(False)
+    if free:
+        _, free_settings = _example(True)
+        config = cast(dict[str, object], json.loads(free_settings))
+        config.update(
+            source_format="year_ams_csv",
+            source="synthetic exact annual maxima for free-location estimated-shape GP",
+        )
+        settings = json.dumps(config).encode()
+    source, config_path = tmp_path / "ams.csv", tmp_path / "settings.json"
+    source.write_bytes(raw)
+    config_path.write_bytes(settings)
+    args = ["fit", "--ams", str(source), "--settings", str(config_path), "--output"]
+    plain, plotted = tmp_path / "plain", tmp_path / "plotted"
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plotted), "--frequency-report"]) == 0
+    assert {p.name for p in plotted.iterdir()} - {p.name for p in plain.iterdir()} == {
+        "frequency.svg",
+        "frequency-coordinates.csv",
+        "report.html",
+    }
+    for path in plain.iterdir():
+        assert path.read_bytes() == (plotted / path.name).read_bytes()
+    assert (plotted / "source-ams.csv").read_bytes() == raw
+    assert (plotted / "source-settings.json").read_bytes() == settings
+
+    result, recorded = calculate_from_bytes(raw, settings)
+    doc = report_document(result, settings=recorded)
+    assert json.loads((plotted / "results.json").read_bytes()) == doc
+    canonical = cast(list[dict[str, object]], doc["results"])
+    assert result.undefined_quantile_means_at == ()
+    assert all(row["precision_state"] == "not_assessed" for row in canonical)
+    if not free:
+        structural = {row["meaning"]: row["value"] for row in canonical if row["input_discharge"] == 2.0}
+        assert structural["expected_non_exceedance_probability"] == 0.0
+        assert structural["expected_annual_exceedance_probability"] == 1.0
+        assert structural["return_period_from_expected_aep"] == 1.0
+
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    observed, model = rows[:4], rows[4:]
+    assert [int(row["year"]) for row in observed] == [2003, 2002, 2000, 2001]
+    assert [int(row["source_index"]) for row in observed] == [4, 3, 1, 2]
+    assert [float(row["discharge"]) for row in observed] == [4.1, 3.8, 3.2, 3.2]
+    assert [int(row["descending_rank"]) for row in observed] == [1, 2, 3, 4]
+    for row, aep in zip(observed, (1 / 7, 8 / 21, 13 / 21, 6 / 7), strict=True):
+        assert isclose(float(row["AEP"]), aep, rel_tol=1e-15)
+        assert isclose(float(row["F"]), 1 - aep, rel_tol=1e-15)
+
+    meanings = {meaning.value for meaning in (*BAYESIAN_SERIES, POSTERIOR_LIMIT)}
+    indices = [i for i, point in enumerate(canonical, start=1) if point["meaning"] in meanings]
+    assert len(model) == len(indices) == 6
+    assert [int(row["result_row"]) for row in model] == indices
+    for row in model:
+        point = canonical[int(row["result_row"]) - 1]
+        assert row["meaning"] == point["meaning"]
+        assert isfinite(float(row["discharge"]))
+        assert float(row["discharge"]) == point["value"]
+        assert float(row["F"]) == point["input_non_exceedance_probability"] == 0.9
+        assert float(row["AEP"]) == point["input_annual_exceedance_probability"]
+        assert row["precision_state"] == point["precision_state"] == "not_assessed"
+        assert f'data-result-row="{row["result_row"]}"' in svg
+        if row["meaning"] == POSTERIOR_LIMIT.value:
+            assert float(row["reported_probability_level"]) == point["reported_probability_level"] == 0.9
+            assert row["probability_limit_side"] == point["probability_limit_side"]
+            assert row["probability_limit_construction"] == point["probability_limit_construction"]
+
+    decades = max(1, ceil(-log10(min(float(row["AEP"]) for row in rows))))
+    high = max(float(row["discharge"]) for row in rows)
+    for row in rows:
+        assert row["unit"] == "m3/s"
+        x = 110 + 850 * (-log10(float(row["AEP"])) / decades)
+        y = 445 - 390 * float(row["discharge"]) / high
+        assert isclose(float(row["svg_x"]), x, rel_tol=0.0, abs_tol=1e-10)
+        assert isclose(float(row["svg_y"]), y, rel_tol=0.0, abs_tol=1e-10)
+        assert f'cx="{row["svg_x"]}" cy="{row["svg_y"]}"' in svg
+
+    location = "estimated log-location" if free else "fixed location=2.0 m3/s"
+    assert f"GP annual maxima (not POT), {location}, estimated log-scale and bounded EVT xi" in svg
+    assert svg.count('data-interval="posterior_quantile"') == 1
+    assert "Pointwise posterior quantile interval (mass=0.9)" in svg
+    assert "Posterior mean quantiles are defined at every requested probability" in svg
+    assert "All plotted numerical precision states are unassessed" in svg
+    assert svg.strip() in html
+    assert escape((plain / "report.txt").read_text(encoding="utf-8")) in html
+    assert "not predictive intervals" in html
+    for label in (
+        "At expected parameters",
+        "Mean of posterior quantiles",
+        "Median of posterior quantiles",
+        "Posterior predictive quantile",
+        "Pointwise posterior quantile limit",
+    ):
+        assert f"<td>{label}</td>" in html
+    warning = (
+        "raw posterior predictive mean and variance diverge" if free else "raw posterior predictive variance diverges"
+    )
+    assert warning in html
+
+    wrong = replace(result, provenance=replace(result.provenance, method_version="wrong/1"))
+    with pytest.raises(ValueError, match="plot"):
+        bayesian_quantile_rows(wrong, settings=recorded, unit="m3/s", numerical_rows=canonical)
+    for change in (
+        {"fixed_location": 2.0 if free else None},
+        {"fixed_location": True},
+        {"source_format": "classified_systematic_csv"},
+        {"estimator": "gp_free_location_annual_maxima_bayesian"},
+    ):
+        with pytest.raises(ValueError, match="plot"):
+            bayesian_quantile_rows(result, settings={**recorded, **change}, unit="m3/s", numerical_rows=canonical)
+
+
+@pytest.mark.parametrize("case", ["classified", "incomplete", "missing", "zero", "no-quantiles", "location"])
+def test_gp_shape_plot_refuses_before_sampling(
+    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raw, settings = _example(case == "classified")
+    config = cast(dict[str, object], json.loads(settings))
+    if case == "incomplete":
+        raw = raw.replace(b"2002,3.8\n", b"")
+    elif case == "missing":
+        raw = raw.replace(b"2002,3.8", b"2002,")
+    elif case == "zero":
+        raw = raw.replace(b"2002,3.8", b"2002,0")
+    elif case == "no-quantiles":
+        cast(dict[str, object], config["outputs"])["non_exceedance_probabilities"] = []
+    elif case == "location":
+        config["fixed_location"] = None
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("unsupported GP plot reached Bayesian dispatch")
+
+    monkeypatch.setattr("ffa_methods.deterministic_workflow.calculate_bayesian", unexpected)
+    source, config_path, target = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "refused"
+    source.write_bytes(raw)
+    config_path.write_text(json.dumps(config), encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
-        main([*args, str(refused), "--frequency-report"])
+        main(["fit", "--ams", str(source), "--settings", str(config_path), "--output", str(target), "--frequency-report"])
     assert exc.value.code == 2
-    assert not refused.exists()
+    assert not target.exists()
+    message = {
+        "classified": "requires exact systematic Year,AMS CSV",
+        "incomplete": "requires consecutive systematic years",
+        "missing": "requires exact positive systematic annual maxima",
+        "zero": "requires exact positive systematic annual maxima",
+        "no-quantiles": "requires requested quantiles",
+        "location": "requires matching estimator",
+    }[case]
+    assert message in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("free", [False, True])

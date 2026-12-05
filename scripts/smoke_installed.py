@@ -7,7 +7,8 @@ import subprocess
 import sys
 import tempfile
 from hashlib import sha256
-from math import exp, expm1, isclose, log, log1p, pi, sqrt
+from html import escape
+from math import exp, expm1, isclose, isfinite, log, log1p, pi, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from time import perf_counter
@@ -597,6 +598,90 @@ def _check_gp_free_location_installed(console: Path, output: Path, env: dict[str
             raise RuntimeError(msg)
 
 
+def _check_gp_shape_plot_content(plotted: Path, *, free: bool) -> None:
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    doc = json.loads((plotted / "results.json").read_bytes())
+    location = "estimated log-location" if free else "fixed location=2.0 m3/s"
+    warning = (
+        "raw posterior predictive mean and variance diverge" if free else "raw posterior predictive variance diverges"
+    )
+    if (
+        f"GP annual maxima (not POT), {location}, estimated log-scale and bounded EVT xi" not in svg
+        or svg.strip() not in html
+        or escape((plotted / "report.txt").read_text(encoding="utf-8")) not in html
+        or "All plotted numerical precision states are unassessed" not in svg
+        or "Posterior mean quantiles are defined at every requested probability" not in svg
+        or "Pointwise posterior quantile interval (mass=0.9)" not in svg
+        or svg.count('data-interval="posterior_quantile"') != 1
+        or "not predictive intervals" not in html
+        or warning not in html
+    ):
+        msg = "installed estimated-shape GP plot labels or posterior limits differ"
+        raise RuntimeError(msg)
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    observed, model = rows[:4], rows[4:]
+    if (
+        len(rows) != 10
+        or [int(row["year"]) for row in observed] != [2003, 2002, 2000, 2001]
+        or [int(row["source_index"]) for row in observed] != [4, 3, 1, 2]
+        or [int(row["descending_rank"]) for row in observed] != [1, 2, 3, 4]
+        or [float(row["discharge"]) for row in observed] != [4.1, 3.8, 3.2, 3.2]
+        or any(row["unit"] != "m3/s" for row in rows)
+    ):
+        msg = "installed estimated-shape GP plot observation identity differs"
+        raise RuntimeError(msg)
+    for row, aep in zip(observed, (1 / 7, 8 / 21, 13 / 21, 6 / 7), strict=True):
+        if not isclose(float(row["AEP"]), aep, rel_tol=1e-15) or not isclose(float(row["F"]), 1 - aep, rel_tol=1e-15):
+            msg = "installed estimated-shape GP Cunnane position differs"
+            raise RuntimeError(msg)
+    meanings = {
+        "quantile_at_expected_parameters",
+        "posterior_mean_quantile",
+        "posterior_median_quantile",
+        "posterior_predictive_quantile",
+        "quantile_monte_carlo_probability_limit",
+    }
+    expected = [i for i, point in enumerate(doc["results"], start=1) if point["meaning"] in meanings]
+    if [int(row["result_row"]) for row in model] != expected:
+        msg = "installed estimated-shape GP plot canonical row membership differs"
+        raise RuntimeError(msg)
+    for row in model:
+        point = doc["results"][int(row["result_row"]) - 1]
+        if (
+            row["meaning"] != point["meaning"]
+            or not isfinite(float(row["discharge"]))
+            or float(row["discharge"]) != point["value"]
+            or float(row["F"]) != point["input_non_exceedance_probability"]
+            or float(row["AEP"]) != point["input_annual_exceedance_probability"]
+            or row["unit"] != point["unit"]
+            or row["precision_state"] != point["precision_state"]
+            or row["precision_state"] != "not_assessed"
+            or f'data-result-row="{row["result_row"]}"' not in svg
+        ):
+            msg = "installed estimated-shape GP plot quantile differs from its numerical row"
+            raise RuntimeError(msg)
+        if point["meaning"] == "quantile_monte_carlo_probability_limit" and (
+            float(row["reported_probability_level"]) != point["reported_probability_level"]
+            or float(row["reported_probability_level"]) != 0.9
+            or row["probability_limit_side"] != point["probability_limit_side"]
+            or row["probability_limit_construction"] != point["probability_limit_construction"]
+        ):
+            msg = "installed estimated-shape GP plot interval metadata differs"
+            raise RuntimeError(msg)
+    if not free:
+        structural = {row["meaning"]: row["value"] for row in doc["results"] if row["input_discharge"] == 2.0}
+        if (
+            structural["expected_non_exceedance_probability"] != 0.0
+            or structural["expected_annual_exceedance_probability"] != 1.0
+            or structural["return_period_from_expected_aep"] != 1.0
+        ):
+            msg = "installed fixed-location GP structural probability result differs"
+            raise RuntimeError(msg)
+    print(f"smoke verified {plotted.name}: 10 coordinates, 1 posterior interval, {location}", flush=True)
+
+
 def _check_gp_shape_installed(console: Path, interpreter: Path, output: Path, env: dict[str, str]) -> None:
     """Compare clean-wheel reports with direct executions of the existing models."""
     direct_probe = """
@@ -685,10 +770,21 @@ else:
     assert model.predictive_moment_exists(1)
     assert any("raw posterior predictive variance diverges" in warning for warning in doc["warnings"])
 """
-    for location in ("fixed", "free"):
+    for location in ("fixed", "free", "free-exact"):
         stem = f"bayesian-gp-{location}-location-estimated-shape"
-        source = output / f"{stem}-ams.csv"
-        settings = output / f"{stem}-settings.json"
+        if location == "free-exact":
+            source = output / "bayesian-gp-fixed-location-estimated-shape-ams.csv"
+            original = output / "bayesian-gp-free-location-estimated-shape-settings.json"
+            config = json.loads(original.read_bytes())
+            config.update(
+                source_format="year_ams_csv",
+                source="synthetic exact annual maxima for free-location estimated-shape GP",
+            )
+            settings = output / f"{stem}-settings.json"
+            settings.write_text(json.dumps(config), encoding="utf-8")
+        else:
+            source = output / f"{stem}-ams.csv"
+            settings = output / f"{stem}-settings.json"
         destination = output / f"{stem}-report"
         args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
         _invoke([*args, str(destination)], cwd=output, env=env, expected_code=0)
@@ -704,11 +800,38 @@ else:
         if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
             msg = "estimated-shape GP installed seeded replay differs"
             raise RuntimeError(msg)
-        refused = output / f"{stem}-plot"
-        refusal = _invoke([*args, str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
-        if refused.exists() or "frequency report is not admitted for estimated-shape GP" not in refusal.stderr:
-            msg = "estimated-shape GP plot request was not explicitly refused"
-            raise RuntimeError(msg)
+        plotted = output / f"{stem}-plot"
+        if location == "free":
+            refusal = _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=2)
+            if plotted.exists() or "requires exact systematic Year,AMS CSV" not in refusal.stderr:
+                msg = "classified estimated-shape GP plot request was not explicitly refused"
+                raise RuntimeError(msg)
+        else:
+            _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+            _check_frequency_files(plotted, destination, source=source, settings=settings)
+            _check_gp_shape_plot_content(plotted, free=location == "free-exact")
+            incomplete = output / f"{stem}-incomplete.csv"
+            incomplete.write_bytes(source.read_bytes().replace(b"2002,3.8\n", b""))
+            refused = output / f"{stem}-incomplete-plot"
+            refusal = _invoke(
+                [
+                    str(console),
+                    "fit",
+                    "--ams",
+                    str(incomplete),
+                    "--settings",
+                    str(settings),
+                    "--output",
+                    str(refused),
+                    "--frequency-report",
+                ],
+                cwd=output,
+                env=env,
+                expected_code=2,
+            )
+            if refused.exists() or "requires consecutive systematic years" not in refusal.stderr:
+                msg = "incomplete estimated-shape GP plot request was not explicitly refused"
+                raise RuntimeError(msg)
 
 
 def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str]) -> None:
