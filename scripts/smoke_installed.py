@@ -1119,9 +1119,7 @@ def _check_estimated_combined_rating_installed(console: Path, output: Path, env:
         raise RuntimeError(msg)
     mean_levels = [row["input_probability"] for row in doc["results"] if row["meaning"] == "posterior_mean_quantile"]
     upper = {row["meaning"]: row["value"] for row in doc["results"] if row["input_probability"] == 0.9}
-    aep = next(
-        row["value"] for row in doc["results"] if row["meaning"] == "expected_annual_exceedance_probability"
-    )
+    aep = next(row["value"] for row in doc["results"] if row["meaning"] == "expected_annual_exceedance_probability")
     mu, eta = (parameter["mean"] for parameter in doc["parameters"])
     if (
         mean_levels != [0.2, 0.5]

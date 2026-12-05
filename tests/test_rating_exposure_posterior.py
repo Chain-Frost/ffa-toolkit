@@ -651,7 +651,6 @@ def test_combined_overlapping_source_period_refused(tmp_path: Path) -> None:
     _refuse_combined(tmp_path, changed, _encode(settings))
 
 
-
 def test_estimated_combined_report_coordinates_and_moments() -> None:
     raw, config = _combined_example(estimated=True)
     result, settings = calculate_from_bytes(raw, config)
