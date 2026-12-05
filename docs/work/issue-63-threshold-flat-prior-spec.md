@@ -337,6 +337,25 @@ native output. The production qualification remains Python 3.11.
   at the same a are 2.5071695361455504, 0.2854270220400183, 0.
   At q0 the expected strict AEP is 1-E[p0]; no log moments of
   predictive flow or unconditional posterior design quantile exist.
+- LP3 fitted reference, same observations, fixed s=1 and independent
+  mu/z Gaussian priors as the LN witness, g=+1 or -1. Integrate the
+  location posterior with gamma density of g*(y_i-mu)+2, shape 4,
+  scale 0.5, times norm.pdf(mu). The support is mu<1 for positive g
+  and mu>-1 for negative g; integrate on [-15,1] or [-1,15].
+  The logit posterior is the same as for LN. Use gamma.sf for g=+1,
+  gamma.cdf for g=-1, adaptive quadrature and scipy.optimize.brentq
+  on the averaged log-discharge survivor, independently of pearson3
+  and the Toolkit kernel. Results:
+
+  | g | E[mu] | SD[mu] | Expected AEP at q=1 | Predictive q at 10% AEP | Expected-parameter q at 10% AEP |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | +1 | -0.0404568493011228 | 0.4172271277566111 | 0.24017170842157046 | 2.4166147018124664 | 2.258257729561356 |
+  | -1 | 0.0404568493011228 | 0.4172271277566110 | 0.31270255378590245 | 2.7174435688276700 | 2.571871284174684 |
+
+  For g=+1 the predictive raw first moment exists but the second
+  diverges, whereas g=-1 has finite positive-order predictive moments.
+  Both have finite raw design moments for fixed interior AEP but
+  undefined unconditional log design moments due to the atom.
 - LP3 analytic base check: R=1, mu=0, s=1, g=-2, so Y=1-E,
   E~Exponential(1), and X is Uniform(0,e). This is a deterministic
   kernel witness (not an admitted fitted g=-2 endpoint case).
@@ -352,8 +371,8 @@ native output. The production qualification remains Python 3.11.
   A tied exact series y=(0,0,0) is improper. A single observation
   with fixed s remains a proper flat-location posterior.
 - Implementation acceptance: independently reproduce these references,
-  add nonzero-skew fixed-s LP3 posterior quadrature and support rejection
-  (both skew signs), atom-side and equality checks, group/censor refusal,
+  include the nonzero-skew fixed-s LP3 posterior quadrature and support
+  rejection (both skew signs), atom-side and equality checks, group/censor refusal,
   unit/reference translation, source exposure/zero/positive distinction,
   extreme but representable logit/AEP, and finite-moment classifications.
   Choose quantity-specific tolerances before actual posterior runs,
