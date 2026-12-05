@@ -1507,6 +1507,7 @@ def _calculate_exposure(
         "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
         "single_threshold_plot_admitted": source.positions is not None and not source.risk_sets,
         **({"multiple_threshold_plot_admitted": True} if source.risk_sets else {}),
+        **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
         "precision_status": "not_assessed",
         **_replay_settings(run.particles, source_file="source-exposure.json"),
     }

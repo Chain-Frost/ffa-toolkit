@@ -1,5 +1,6 @@
 """Threshold plotting positions for explicitly accounted historical and gauged years."""
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -136,3 +137,73 @@ def _rank_band(
         conditional = Fraction(5 * rank - 2, 5 * len(ordered) + 1)
         positions.append(ThresholdPosition(observation, above, rank, offset + mass * conditional, label))
     return tuple(positions)
+
+
+
+@dataclass(frozen=True, slots=True)
+class CensorRankBounds:
+    """Closed-envelope rank bounds, not estimated exceedance probabilities."""
+
+    observation: Observation
+    discharge_lower: Decimal
+    discharge_upper: Decimal | None
+    rank_min: int
+    rank_max: int
+    count: int
+
+    @property
+    def aep_min(self) -> Fraction:
+        return Fraction(5 * self.rank_min - 2, 5 * self.count + 1)
+
+    @property
+    def aep_max(self) -> Fraction:
+        return Fraction(5 * self.rank_max - 2, 5 * self.count + 1)
+
+
+def _systematic_bounds(row: Observation) -> tuple[Decimal, Decimal | None]:
+    if row.kind == ObservationKind.EXACT and row.value is not None and row.value > 0:
+        return row.value, row.value
+    if row.kind in (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED):
+        if row.lower is not None and row.lower > 0:
+            return row.lower, row.upper
+    msg = "systematic censor rank bounds require positive exact, right-censored or interval-censored observations"
+    raise ValueError(msg)
+
+
+def systematic_censor_rank_bounds(observations: tuple[Observation, ...]) -> tuple[CensorRankBounds, ...]:
+    """Bound descending Cunnane ranks over the closed envelopes of all annual records.
+
+    Treat censor endpoints as closed for a conservative graphical envelope. At equal
+    discharge use ascending year, as for complete exact records. No distribution or
+    historical detection threshold is assumed. The true censor likelihood is unchanged.
+    """
+    n = len(observations)
+    years = {row.year for row in observations}
+    kinds = {row.kind for row in observations}
+    if not years or len(years) != n or max(years) - min(years) + 1 != n:
+        msg = "systematic censor rank bounds require complete consecutive distinct annual years"
+        raise ValueError(msg)
+    if ObservationKind.EXACT not in kinds or not kinds.intersection(
+        (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
+    ):
+        msg = "systematic censor rank bounds require both exact and censored observations"
+        raise ValueError(msg)
+    bounds = tuple(_systematic_bounds(row) for row in observations)
+    infinity = Decimal("Infinity")
+    # Lexicographically larger keys precede smaller keys in the descending order.
+    lowers = sorted((lower, -row.year) for row, (lower, _) in zip(observations, bounds, strict=True))
+    uppers = sorted(
+        (infinity if upper is None else upper, -row.year)
+        for row, (_, upper) in zip(observations, bounds, strict=True)
+    )
+    return tuple(
+        CensorRankBounds(
+            row,
+            lower,
+            upper,
+            1 + n - bisect_right(lowers, (infinity if upper is None else upper, -row.year)),
+            n - bisect_left(uppers, (lower, -row.year)),
+            n,
+        )
+        for row, (lower, upper) in zip(observations, bounds, strict=True)
+    )
