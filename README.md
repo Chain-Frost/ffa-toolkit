@@ -49,8 +49,8 @@ supports fixed/estimated-scale lognormal, fixed- and bounded estimated-shape GEV
 GP annual-maximum models with fixed or positive estimated location and fixed or bounded estimated
 shape, explicit supplied priors and admitted classified systematic records. Optional
 [static frequency reports](docs/methods/frequency-plots.md) cover admitted consecutive exact positive
-annual maxima, including fixed-shape GP, and completed bootstrap intervals. Estimated-shape GP
-supports numerical reports only.
+annual maxima, including fixed- or bounded estimated-shape GP with fixed or positive estimated
+location, and completed bootstrap intervals. Classified estimated-shape GP remains numerical-only.
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 

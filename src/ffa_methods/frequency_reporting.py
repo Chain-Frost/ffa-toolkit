@@ -26,10 +26,11 @@ from ffa_methods.frequency_quantiles import (
     QuantilePlotRow,
     bayesian_quantile_rows,
     deterministic_quantile_rows,
+    validate_gp_shape_plot_settings,
 )
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
-from ffa_methods.report_schema import REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA
+from ffa_methods.report_schema import GP_SHAPE_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA
 from ffa_methods.threshold_positions import ThresholdPosition
 
 # Deliberately version-gated here: future fitter schemas do not automatically gain plotting admission.
@@ -77,6 +78,12 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
         aep = (rank - 0.4) / (n + 0.2)
         points.append(PlotPoint("observed", float(discharge), aep, 1.0 - aep, year, rank, index))
     return tuple(points)
+
+
+def validate_gp_shape_plot_request(raw_ams: bytes, settings: Mapping[str, object]) -> None:
+    """Apply the existing exact-record plot admission before GP posterior sampling."""
+    validate_gp_shape_plot_settings(settings)
+    _observed_points(raw_ams)
 
 
 def _fitted_points(result: AnalysisResult, unit: str) -> tuple[PlotPoint, ...]:
@@ -224,6 +231,12 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
         fixed = settings["fixed_log_scale"]
         scale = "estimated log-scale" if fixed is None else f"fixed log-scale={fixed}"
         return f"{family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, {scale}"
+    if settings["schema_version"] == GP_SHAPE_SCHEMA:
+        location = settings["fixed_location"]
+        location_label = (
+            "estimated log-location" if location is None else f"fixed location={location} {settings['discharge_unit']}"
+        )
+        return f"GP annual maxima (not POT), {location_label}, estimated log-scale and bounded EVT xi"
     if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
         return _additional_fit_label(settings)
     msg = "unsupported Bayesian frequency fit label"

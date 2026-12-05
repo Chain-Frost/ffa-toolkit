@@ -346,9 +346,13 @@ No finite surrogate for divergent quantities is supplied. Numerical integration 
 assessed; global weight diagnostics are not precision evidence.
 
 Numerical JSON, CSV and text plus exact source/settings snapshots and SHA-256 support replay.
-The existing low-discharge advisories apply without changing observations or results. Estimated-shape
-GP frequency plots, historical/grouped exposure, rating errors, zero mixtures, inferred/default priors,
-POT, and new precision machinery are not admitted. The existing fixed-shape GP report paths are unchanged.
+The existing low-discharge advisories apply without changing observations or results. Both estimated-shape
+GP estimators admit frequency plots only for complete consecutive strictly positive exact Year,AMS
+records with requested quantiles. The fixed-location example can be run with `--frequency-report`;
+for the free-location exact example, follow the [separate settings walkthrough](methods/frequency-plots.md#estimated-shape-gp-annual-maxima).
+The original classified free-location example remains numerical-only. Historical/grouped exposure,
+rating errors, zero mixtures, inferred/default priors, POT, and new precision machinery are not
+admitted. The existing fixed-shape GP report paths are unchanged.
 See [GP model derivations and independent references](work/issue-62-gp-free-parameters.md) and
 [issue #62](https://github.com/Chain-Frost/ffa-toolkit/issues/62) for separate scientific/installed acceptance.
 Native Flike qualification remains unestablished.

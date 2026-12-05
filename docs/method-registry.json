@@ -465,7 +465,7 @@
       "evidence_gaps": [
         "Weighted estimands use an explicitly defined empirical interpolation; FLIKE reporting rules and the zero-threshold log10 calculation require native evidence.",
         "Practical float64 generalized inverse and discrete steps require independent validation; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified.",
-        "GP (Refs #62): #92 uses exponentiated posterior log-location/log-scale means for plug-in quantiles and exact-only plots; #102 retains physical-shape posterior means and separate fixed/joint bounded models. #156 estimated-shape GP numerical reports preserve physical shape means and predictive moment classification. Bounded scientific and installed acceptance passed on the pinned GP source; see #1 and work/issue-62-gp-free-parameters.md. Estimated-shape plots, quantity-specific precision and native qualification remain unadmitted."
+        "GP (Refs #62): #92 uses exponentiated posterior log-location/log-scale means for plug-in quantiles and exact-only plots; #102 retains physical-shape posterior means and separate fixed/joint bounded models. #156 estimated-shape GP numerical reports preserve physical shape means and predictive moment classification. Bounded scientific and installed acceptance passed on the pinned GP source; see #1 and work/issue-62-gp-free-parameters.md. Estimated-shape GP plots use the same exact-only canonical-row renderer; classified/censored plots, quantity-specific precision and native qualification remain unadmitted."
       ]
     },
     {
@@ -706,7 +706,7 @@
         "BULLETIN17C"
       ],
       "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36. Historical thresholds use Hirsch and Stedinger Appendix C, pp. 725–726, and Bulletin 17C Appendix 5, equations 5-2 to 5-5.",
-      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional prior), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
+      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional prior), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed- or bounded estimated-shape GP Bayesian quantile estimands (fixed or positive estimated location) and pointwise limits without altering the calculation",
       "key_assumptions": [
         "Consecutive exact positive annual maxima or explicitly accounted single-threshold or complete multiple-threshold historical exposure; unmeasured years are not discharge markers",
         "Descending ranks, Cunnane AEP; ascending year breaks ties as an explicit presentation rule",
