@@ -154,9 +154,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         raw_ams = args.ams.read_bytes()
         raw_settings = args.settings.read_bytes()
         validate_output_path(args.output)
-        result, settings = calculate_from_bytes(raw_ams, raw_settings)
-        if args.frequency_report and settings["schema_version"] == GP_SHAPE_SCHEMA:
-            parser.error("frequency report is not admitted for estimated-shape GP annual maxima")
+        result, settings = calculate_from_bytes(raw_ams, raw_settings, frequency_report=args.frequency_report)
         source_inputs = (
             (raw_ams, raw_settings)
             if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
