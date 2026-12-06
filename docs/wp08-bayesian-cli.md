@@ -346,9 +346,13 @@ No finite surrogate for divergent quantities is supplied. Numerical integration 
 assessed; global weight diagnostics are not precision evidence.
 
 Numerical JSON, CSV and text plus exact source/settings snapshots and SHA-256 support replay.
-The existing low-discharge advisories apply without changing observations or results. Estimated-shape
-GP frequency plots, historical/grouped exposure, rating errors, zero mixtures, inferred/default priors,
-POT, and new precision machinery are not admitted. The existing fixed-shape GP report paths are unchanged.
+The existing low-discharge advisories apply without changing observations or results. Both estimated-shape
+GP estimators admit frequency plots only for complete consecutive strictly positive exact Year,AMS
+records with requested quantiles. The fixed-location example can be run with `--frequency-report`;
+for the free-location exact example, follow the [separate settings walkthrough](methods/frequency-plots.md#estimated-shape-gp-annual-maxima).
+The original classified free-location example remains numerical-only. Historical/grouped exposure,
+rating errors, zero mixtures, inferred/default priors, POT, and new precision machinery are not
+admitted. The existing fixed-shape GP report paths are unchanged.
 See [GP model derivations and independent references](work/issue-62-gp-free-parameters.md) and
 [issue #62](https://github.com/Chain-Frost/ffa-toolkit/issues/62) for separate scientific/installed acceptance.
 Native Flike qualification remains unestablished.
@@ -379,14 +383,16 @@ frequency plots and precision-audit requests. See the bundled
 configuration, synthetic example, independent references and limitations.
 
 The distinct `ffa-classified-exposure-shared-rating-lognormal/1` schema binds
-fixed-log-SD classified annual/historical/grouped exposure to the same explicit joint scenario
+fixed- or estimated-log-SD classified annual/historical/grouped exposure to the same explicit joint scenario
 law, with measured-discharge thresholds, every standalone annual year and complete period
 ID assigned to exactly one epoch. The [combined installed example and replay](methods/correlated-rating-error.md#combined-exposure-and-rating-explicit-installed-workflow)
-uses the existing classified source JSON format, supplied one-coordinate Gaussian prior,
+uses the existing classified source JSON format, supplied Gaussian prior (one coordinate for
+fixed scale, both ordered coordinates with full covariance for null fixed_log_sd),
 Normal proposal and unassessed precision. Reports retain the exact source JSON and settings,
 count distinctions, canonical rating hash, and whole-scenario marginal likelihood at the
-posterior mean coordinate; all numerical output discharge estimands refer to true flow.
-Estimated combined scale, regional prior, other families, true-frame thresholds, split
+posterior mean coordinate(s); all numerical output discharge estimands refer to true flow.
+Estimated scale has distinct method version /2; upper raw design means are omitted and raw predictive
+moment divergence is explicit. Regional prior, other families, true-frame thresholds, split
 pooled counts, zero-threshold laws, precision audits and frequency reports remain refused.
 The [original installed and focused acceptance receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7397013478) is distinct from the previously merged internal model and native qualification. See tracker #1 for composed-tree acceptance.
 

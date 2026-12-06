@@ -49,8 +49,8 @@ supports fixed/estimated-scale lognormal, fixed- and bounded estimated-shape GEV
 GP annual-maximum models with fixed or positive estimated location and fixed or bounded estimated
 shape, explicit supplied priors and admitted classified systematic records. Optional
 [static frequency reports](docs/methods/frequency-plots.md) cover admitted consecutive exact positive
-annual maxima, including fixed-shape GP, and completed bootstrap intervals. Estimated-shape GP
-supports numerical reports only.
+annual maxima, including fixed- or bounded estimated-shape GP with fixed or positive estimated
+location, and completed bootstrap intervals. Classified estimated-shape GP remains numerical-only.
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 
@@ -60,9 +60,9 @@ with fixed or estimated log-SD. It also adds supplied disjoint regional Gaussian
 scale systematic lognormal fits and supplied-prior GEV/LP3 fits with fixed location/shape and
 estimated scale. Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
 for complete consecutive positive exact annual maxima only. Shared-rating plots are not admitted. The bounded
-fixed-log-SD combined historical/grouped and measured-frame rating workflow has explicit JSON settings,
-whole-period epoch assignments and source replay; broader rating laws and estimated combined scale are
-not admitted. The separate `ffa screen-low-flow`
+combined historical/grouped and measured-frame rating workflow has explicit JSON settings,
+fixed or estimated log-SD, whole-period epoch assignments and source replay; broader rating laws are
+not admitted. See #1/#10 for estimated-scale acceptance. The separate `ffa screen-low-flow`
 and `ffa adopt-low-flow` commands preserve source evidence and require analyst approval before
 preparing a fixed-log-SD censor-fit source. A practical discharge warning does not select or censor
 observations. See the [low-flow workflow](docs/work/installed-low-flow.md) and

@@ -272,7 +272,7 @@
         "Explicit typed disjoint systematic, counted and historical fixed-log-SD lognormal binding (#56 bounded independent science and historical Ubuntu 3.11/Windows 3.14 receipts; #64 installed source and settings evidence; bounded integration through #70). See work/installed-classified-exposure.md for exact membership, custody and independent ten-year reference.",
         "FFA2-B (#147): classify and prepare fixed evidence, counts and constants once at binding; reuse the same terms for scalar evaluation and explicit reporting ledger. Isolated Windows comparisons on 1,408 workload/vector combinations and ten term-ledger cases showed zero difference; 176 paired/repeated installed fits had identical report bytes. Bounded-shape hookup in #148; see work/issue5-prepared-likelihood.md and the combined acceptance record in issue #1. Rating marginalization and interval quadrature are unchanged by this cleanup.",
         "Assignment K / #89 adds estimated log-SD with an explicit correlated Gaussian prior/proposal, independently checked two-dimensional mixed-exposure normalizer/moments, and preserved prepared likelihood. Original implementation and sources qualified; #152 merged with passing routine and installed acceptance (47170950885); applicable full two-seed acceptance remains separate.",
-        "Fixed-shape GEV/LP3 estimated-scale exposure candidate (#8/#9/#63) reuses the prepared classified likelihood and existing family kernels/coordinates; independent reference and installed numerical example settings in work/installed-classified-exposure.md. Native qualification, executed acceptance and independent review are not claimed."
+        "Fixed-shape GEV/LP3 estimated-scale exposure (#163; #8/#9/#63) reuses the prepared classified likelihood and existing family kernels/coordinates; independent reference and installed numerical example settings in work/installed-classified-exposure.md. Source routine/full science and coordinator independent review passed; composed acceptance tracked in #1. Native qualification remains unestablished."
       ],
       "evidence_gaps": [
         "No verified file3.10 classification, actual target censor/threshold rule or matched native Flike likelihood run",
@@ -466,7 +466,7 @@
       "evidence_gaps": [
         "Weighted estimands use an explicitly defined empirical interpolation; FLIKE reporting rules and the zero-threshold log10 calculation require native evidence.",
         "Practical float64 generalized inverse and discrete steps require independent validation; issue #6 adds explicit lognormal CLI/report composition with selected-output audit labels and omission of divergent estimated-scale upper design-flood means. Installed acceptance and native interpolation, printed tail limits and solver precision remain unqualified.",
-        "GP (Refs #62): #92 uses exponentiated posterior log-location/log-scale means for plug-in quantiles and exact-only plots; #102 retains physical-shape posterior means and separate fixed/joint bounded models. #156 estimated-shape GP numerical reports preserve physical shape means and predictive moment classification. Bounded scientific and installed acceptance passed on the pinned GP source; see #1 and work/issue-62-gp-free-parameters.md. Estimated-shape plots, quantity-specific precision and native qualification remain unadmitted."
+        "GP (Refs #62): #92 uses exponentiated posterior log-location/log-scale means for plug-in quantiles and exact-only plots; #102 retains physical-shape posterior means and separate fixed/joint bounded models. #156 estimated-shape GP numerical reports preserve physical shape means and predictive moment classification. Bounded scientific and installed acceptance passed on the pinned GP source; see #1 and work/issue-62-gp-free-parameters.md. Estimated-shape GP plots use the same exact-only canonical-row renderer; classified/censored plots, quantity-specific precision and native qualification remain unadmitted."
       ]
     },
     {
@@ -572,7 +572,8 @@
         "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only",
         "Issue #10 installed estimated-log-SD: full joint Gaussian prior/proposal, exact and mixed-censor posterior references, true-flow report with divergent upper raw mean omitted",
         "Issue #10 integrated internal-only fixed-scale combined exposure: explicit measured-frame threshold, complete group/historical identities assigned to one epoch, whole-scenario count law and independent mixed reference",
-        "Issue #10/#9 installed combined workflow: ffa-classified-exposure-shared-rating-lognormal/1, exact source JSON and settings hashes, original whole-period membership, true-discharge numerical outputs, joint marginal likelihood and count diagnostics, replay from source-exposure.json; original installed and focused acceptance passed at 35e077f6, see #1 for composed-tree acceptance; estimated combined scale, plots and other measurement laws refused"
+        "Issue #10/#9 installed combined workflow: ffa-classified-exposure-shared-rating-lognormal/1, exact source JSON and settings hashes, original whole-period membership, true-discharge numerical outputs, joint marginal likelihood and count diagnostics, replay from source-exposure.json; original installed and focused acceptance passed at 35e077f6, see #1 for composed-tree acceptance; plots and other measurement laws refused",
+        "Estimated combined log-SD extends the same explicit settings schema with null fixed_log_sd, full ordered supplied Gaussian prior and Normal proposal, distinct method version /2, same prepared whole-record likelihood and per-draw resolution checks. See methods/correlated-rating-error.md for independent two-dimensional reference and candidate validation; exact-head acceptance and review are tracked in #1/#10."
       ],
       "evidence_gaps": [
         "Actual legacy error law, epoch controls, covariance and default behaviour not established",
@@ -629,7 +630,7 @@
       "title": "Legacy LN/LP3 zero-threshold treatment",
       "kind": "observation_distribution_treatment",
       "scope": "mvp",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial",
       "qualification_status": "not_started",
       "work_packages": [
         "WP07"
@@ -638,13 +639,12 @@
         "ARR3",
         "LEGACY_SAMPLES"
       ],
-      "source_location": "ARR Book 3 Chapter 2 section 2.4.2.4; LP3 sample report descriptions of logit P(flow <= zero threshold)",
+      "source_location": "ARR Book 3 Chapter 2 section 2.4.2.4 equations 3.2.21–22; LP3 report threshold-logit label",
       "purpose": "Reproduce the target LN/LP3 treatment of flows at or below the declared zero threshold",
       "key_assumptions": [
         "Observed additional LP3 coordinate is logit P(flow <= threshold)",
-        "Threshold, counts, fixed/fitted status, prior contribution and uncertainty need exact legacy definitions",
-        "Do not substitute the earlier independently chosen literal-zero mixture or choose a new empirical/beta prior",
-        "Use atom and interval mathematics only as warranted by the established target model"
+        "Independent ARR q0=0 atom and positive component; explicit systematic threshold membership, fixed log-SD/skew, supplied proper Gaussian and fixed or fitted p0",
+        "No inferred native density, flags, prior or bounds; positive thresholds and broader combinations remain unsupported"
       ],
       "documentation": "methods/legacy-zero-threshold.md",
       "validation_required": [
@@ -655,8 +655,14 @@
         "Behavior at and near threshold boundaries"
       ],
       "evidence_gaps": [
-        "The samples establish an LP3 report coordinate, not the entire LN/LP3 zero-threshold likelihood or default prior",
-        "Only the reported logit/probability coordinate conversion is implemented; target LN/LP3 likelihood, prior, threshold endpoints, posterior uncertainty and native parameter reporting remain unqualified."
+        "Independent explicit ARR zero-threshold calculation implemented in bounded #164 increment with source routine/full science and coordinator review passed; native LN/LP3 activation, threshold endpoint, likelihood, prior/default, inference and uncertainty conventions remain unqualified",
+        "Native no-prior/default density and parameter measure, positive thresholds, estimated scale/shape and general censor/exposure combinations remain unresolved"
+      ],
+      "implementation_evidence": [
+        "src/ffa_methods/zero_threshold_posterior.py",
+        "tests/test_zero_threshold_posterior.py",
+        "docs/work/issue-63-threshold-flat-prior-spec.md",
+        "docs/work/issue-63-arr-zero-threshold.md"
       ]
     },
     {
@@ -707,10 +713,11 @@
         "BULLETIN17C"
       ],
       "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36. Historical thresholds use Hirsch and Stedinger Appendix C, pp. 725–726, and Bulletin 17C Appendix 5, equations 5-2 to 5-5.",
-      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional prior), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed-location/fixed-shape GP Bayesian quantile estimands and pointwise limits without altering the calculation",
+      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional prior), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed- or bounded estimated-shape GP Bayesian quantile estimands (fixed or positive estimated location) and pointwise limits without altering the calculation",
       "key_assumptions": [
-        "Consecutive exact positive annual maxima or explicitly accounted single-threshold or complete multiple-threshold historical exposure; unmeasured years are not discharge markers",
+        "Consecutive exact positive annual maxima, explicitly accounted single/multiple-threshold historical exposure, or explicitly declared complete systematic exact plus right/interval censor rank envelopes; no imputed discharges or point ranks",
         "Descending ranks, Cunnane AEP; ascending year breaks ties as an explicit presentation rule",
+        "Systematic censor rank bounds are closed outer envelopes of possible complete-record Cunnane positions, not a historical estimator, fitted probability or uncertainty interval",
         "Log AEP axis, linear signed discharge; distinguish pointwise posterior quantile limits from successful-refit-conditional bootstrap sampling intervals and numerical error; preserve precision states; no engineering adoption claim"
       ],
       "documentation": "methods/frequency-plots.md",

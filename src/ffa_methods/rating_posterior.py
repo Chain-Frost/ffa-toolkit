@@ -1,7 +1,7 @@
 """Bounded independent lognormal posterior with explicit shared rating epochs.
 
-The systematic source model is admitted once; epoch membership only partitions
-its existing rows. No historical, counted, native or zero-mass pairing is inferred.
+The admitted source model is prepared once; epoch membership partitions annual
+rows and whole classified periods. No native or zero-mass pairing is inferred.
 """
 
 from dataclasses import dataclass, field, replace
@@ -19,7 +19,7 @@ from ffa_methods.importance_sampling import (
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE, ClassifiedLognormalPosterior, PosteriorBindingError
+from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior, PosteriorBindingError
 from ffa_methods.rating_errors import (
     JointRatingScenario,
     PreparedSharedRatingLikelihood,
@@ -31,6 +31,7 @@ MEASUREMENT_LAW = "shared-log-multiplicative-epoch/1"
 METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/1"
 ESTIMATED_SCALE_METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/2"
 EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/1"
+ESTIMATED_EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/2"
 MEASURED_THRESHOLD_FRAME = "measured_discharge"
 
 
@@ -269,7 +270,7 @@ class ExposureRatingEpochMembership:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SharedRatingExposureLognormalPosterior:
-    """Fixed log-SD, measured-frame threshold detection, complete periods in one epoch.
+    """Fixed or estimated log-SD, measured thresholds, complete periods in one epoch.
 
     All known magnitudes and detection thresholds are expressed in the measured
     discharge frame. Conditional on the scenario, the remaining years of each
@@ -291,15 +292,12 @@ class SharedRatingExposureLognormalPosterior:
         if self.measurement_law != MEASUREMENT_LAW or self.threshold_frame != MEASURED_THRESHOLD_FRAME:
             msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
             raise PosteriorBindingError(msg)
-        fixed_log_sd = self.exposure_model.fixed_log_sd
-        if fixed_log_sd is None or self.exposure_model.coordinates != (MEAN_COORDINATE,):
-            msg = "combined exposure and rating admission requires fixed log-flow SD"
-            raise PosteriorBindingError(msg)
         _validate_scenario_provenance(self.scenario_source, self.scenario_sha256, self.scenario_ids, self.scenarios)
         epochs = self._partition()
         prepared = prepare_shared_rating_likelihood(epochs, self.scenarios)
         _validate_transforms(epochs, self.scenarios)
-        _validate_offset_resolution(fixed_log_sd, self.scenarios)
+        if self.exposure_model.fixed_log_sd is not None:
+            _validate_offset_resolution(self.exposure_model.fixed_log_sd, self.scenarios)
         object.__setattr__(self, "_prepared_likelihood", prepared)
 
     def _partition(self) -> tuple[RatingEpoch, ...]:
@@ -337,12 +335,21 @@ class SharedRatingExposureLognormalPosterior:
     def coordinates(self) -> tuple[str, ...]:
         return self.exposure_model.coordinates
 
+    @property
+    def method_version(self) -> str:
+        if self.exposure_model.fixed_log_sd is None:
+            return ESTIMATED_EXPOSURE_METHOD_VERSION
+        return EXPOSURE_METHOD_VERSION
+
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
         """Return the unshifted true-flow distribution, not a measured-flow prediction."""
         return self.exposure_model.kernel(values)
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
-        return self._prepared_likelihood.log_value(self.kernel(values))
+        kernel = self.kernel(values)
+        if self.exposure_model.fixed_log_sd is None:
+            _validate_offset_resolution(values[1], self.scenarios)
+        return self._prepared_likelihood.log_value(kernel)
 
     def target(self) -> ExplicitPosteriorTarget:
         return ExplicitPosteriorTarget(
@@ -350,7 +357,7 @@ class SharedRatingExposureLognormalPosterior:
             log_likelihood=self.log_likelihood,
             log_prior=self.exposure_model.prior.logpdf,
             source=(
-                f"{EXPOSURE_METHOD_VERSION}; {self.exposure_model.target().source}; "
+                f"{self.method_version}; {self.exposure_model.target().source}; "
                 f"measurement_law={self.measurement_law}; threshold_frame={self.threshold_frame}; "
                 f"membership={self.membership}; scenario_source={self.scenario_source}; "
                 f"scenario_sha256={self.scenario_sha256}; scenario_ids={self.scenario_ids}; "
@@ -377,7 +384,7 @@ def execute_shared_rating_exposure_lognormal_posterior(
         provenance=RunProvenance(
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="correlated-rating-error",
-            method_version=EXPOSURE_METHOD_VERSION,
+            method_version=model.method_version,
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=model.exposure_model.evidence.source_sha256,
