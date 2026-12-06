@@ -31,6 +31,7 @@ classified-censor-ranks-settings.json
 classified-censor-ranks.json
 classified-exposure-estimated-settings.json
 classified-exposure-settings.json
+classified-exposure-shared-rating-estimated-settings.json
 classified-exposure-shared-rating-settings.json
 classified-exposure-shared-rating.json
 classified-exposure.json

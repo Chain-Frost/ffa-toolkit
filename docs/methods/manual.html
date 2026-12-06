@@ -374,10 +374,13 @@ identify the analysed bytes. Replay with the same package and dependency version
 command in the report. Consult the SVG or printable HTML without a network connection.</li>
 </ul>
 <h2>Combined classified exposure and shared rating</h2>
-<p>Use the exported synthetic JSON source and settings with explicit fixed log-SD,
+<p>Use the exported synthetic JSON source and settings with explicit fixed or estimated log-SD,
 measured thresholds and complete period membership. Reports refer to true discharge.
 The distinct combined schema supports numerical reports only, not frequency plots.</p>
 <pre><code>ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-settings.json --output combined-report</code></pre>
+<p>For estimated log-SD, use the second settings example with a full two-coordinate Gaussian prior and proposal.
+The upper raw design means diverge and are explicitly omitted.</p>
+<pre><code>ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-estimated-settings.json --output estimated-combined-report</code></pre>
 <p>Replay from the report directory using a new output directory:</p>
 <pre><code>ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report</code></pre>
 <h2 id="references">References and further guidance</h2>

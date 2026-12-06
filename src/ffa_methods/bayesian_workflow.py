@@ -1696,9 +1696,8 @@ def _exposure_rating_membership(raw: object) -> ExposureRatingEpochMembership:
 
 
 def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> SharedRatingExposureLognormalPosterior:
-    if v["fixed_log_sd"] is None:
-        msg = "combined exposure and rating requires fixed log-flow SD"
-        raise ValueError(msg)
+    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     rating = _object(
         v["rating"],
         frozenset({"measurement_law", "threshold_frame", "scenario_source", "epochs", "scenarios"}),
@@ -1712,8 +1711,8 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> Shar
         exposure_model=ClassifiedExposureLognormalPosterior(
             evidence=source.evidence,
             reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
-            fixed_log_sd=_number(v["fixed_log_sd"], name="fixed_log_sd"),
-            prior=_prior(v["prior"], (MEAN_COORDINATE,)),
+            fixed_log_sd=fixed,
+            prior=_prior(v["prior"], coordinates),
         ),
         measurement_law=MEASUREMENT_LAW,
         threshold_frame=MEASURED_THRESHOLD_FRAME,
@@ -1767,12 +1766,24 @@ def _calculate_exposure_rating(
         model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
     )
     series = source.evidence.series
+    estimated = model.exposure_model.fixed_log_sd is None
+    scale_label = "estimated-log-SD" if estimated else "fixed-log-SD"
     result = wp06_output_analysis_result(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,
         discharge_unit=series.discharge_unit,
         quantiles=tuple(
-            quantile_outputs(run.particles, p, model.kernel, interval_mass=outputs.interval_mass)
+            quantile_outputs(
+                run.particles,
+                p,
+                model.kernel,
+                interval_mass=outputs.interval_mass,
+                mean_undefined_reason=(
+                    "upper design-flood mean diverges for the full Gaussian estimated-log-SD combined rating model"
+                    if estimated and p > 0.5
+                    else None
+                ),
+            )
             for p in outputs.probabilities
         ),
         probabilities=tuple(
@@ -1780,17 +1791,22 @@ def _calculate_exposure_rating(
             for q in outputs.discharges
         ),
         warnings=(
-            "Independent fixed-log-SD combined exposure and shared-rating fit; not native Flike-qualified.",
+            f"Independent {scale_label} combined exposure and shared-rating fit; not native Flike-qualified.",
             "Source exact discharges and censor thresholds are in the measured discharge frame.",
             "Source classification, whole-period epoch membership and joint scenario provenance remain caller assertions.",
             "Missing and excluded observations are retained, not counted as threshold non-events.",
             "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
             "All flood-frequency outputs refer to unshifted true discharge, not measured discharge.",
+            *(
+                ("All positive raw predictive discharge moments diverge under the unbounded Gaussian log-SD prior.",)
+                if estimated
+                else ()
+            ),
             "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
         ),
     )
-    mean = run.moments.parameters[0].mean
-    joint_log_likelihood = model.log_likelihood((mean,))
+    mean = tuple(parameter.mean for parameter in run.moments.parameters)
+    joint_log_likelihood = model.log_likelihood(mean)
     settings: dict[str, object] = {
         "schema_version": EXPOSURE_RATING_SCHEMA,
         "estimator": EXPOSURE_RATING_ESTIMATOR,
@@ -1822,7 +1838,7 @@ def _calculate_exposure_rating(
         ),
         "counted_years_at_or_below": sum(period.below for period in source.memberships),
         "counted_years_above": sum(period.above for period in source.memberships),
-        "joint_marginal_likelihood_coordinate": mean,
+        "joint_marginal_likelihood_coordinate": _json(mean) if estimated else mean[0],
         "joint_marginal_log_likelihood_at_posterior_mean": (
             joint_log_likelihood if isfinite(joint_log_likelihood) else str(joint_log_likelihood)
         ),
@@ -1830,12 +1846,14 @@ def _calculate_exposure_rating(
         "replay_command": "ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report",
         **_replay_settings(run.particles, source_file="source-exposure.json"),
     }
+    if estimated:
+        settings["joint_marginal_likelihood_coordinate_names"] = _json(model.coordinates)
+        settings["posterior_coordinate_covariance"] = _json(run.moments.covariance)
     diagnostics = (
         *_sampling_diagnostics(run.moments, sampling.draw_count),
-        RunDiagnostic(
-            name=f"approximate_parameter_mean_mcse_{MEAN_COORDINATE}",
-            value=run.approximate_mean_mcse[0],
-            unit="source coordinate",
+        *(
+            RunDiagnostic(name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate")
+            for coordinate, mcse in zip(model.coordinates, run.approximate_mean_mcse, strict=True)
         ),
     )
     return apply_discharge_advisories(
