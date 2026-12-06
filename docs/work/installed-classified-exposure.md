@@ -36,6 +36,15 @@ likelihood may admit cases for which that plotting law is not available. The alt
 The [multiple-threshold example and risk-set equations](../methods/frequency-plots.md#historical-surveillance-at-several-thresholds)
 describe its narrower measurement and completeness requirements.
 
+The independent `systematic_censor_rank_bounds` declaration has no threshold or
+period membership fields. It requires complete consecutive systematic positive exact
+and right-/interval-censored annual rows only, at least one of each measured and
+censored category, with no grouped or historical exposure. The source adapter uses
+original decimal endpoint ordering. It neither changes the likelihood's censor
+terms nor invents a source discharge or rank. See the
+[rank-envelope convention and worked example](../methods/frequency-plots.md#systematic-right--and-interval-censored-annual-maxima)
+for the bounds, explicit unsupported cases and companion coordinate CSV.
+
 The accepted fixed-scale settings supply fixed **log SD** (natural logarithm of the SD of
 ln(Q/reference)), explicit positive reference discharge, supplied Gaussian prior and an
 explicit Gaussian proposal in `lognormal.mean_loge_flow`, plus sampler RNG, seed, draw and

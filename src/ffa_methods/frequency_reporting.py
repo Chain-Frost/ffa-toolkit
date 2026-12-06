@@ -31,7 +31,7 @@ from ffa_methods.frequency_quantiles import (
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import GP_SHAPE_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA
-from ffa_methods.threshold_positions import ThresholdPosition
+from ffa_methods.threshold_positions import CensorRankBounds, ThresholdPosition
 
 # Deliberately version-gated here: future fitter schemas do not automatically gain plotting admission.
 _EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
@@ -562,6 +562,7 @@ def _quantile_svg(
     fit_label: str,
     *,
     stratified: bool = False,
+    rank_shapes: tuple[str, ...] = (),
 ) -> str:
     lines = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 705" role="img" aria-labelledby="title desc">',
@@ -572,6 +573,7 @@ def _quantile_svg(
         f'<text x="110" y="28" font-size="18" font-weight="bold">{escape(description.heading)}</text>',
         f'<text x="110" y="47">{escape(fit_label)}</text>',
         *_axis_svg(scale, unit),
+        *rank_shapes,
         *_interval_bars(rows, scale),
         *_quantile_segments(rows, scale),
     ]
@@ -697,7 +699,11 @@ def _quantile_html(
         )
         replay_source = "source-ams.csv"
     else:
-        exposure_section = _exposure_html(exposure, unit, year_definition)
+        exposure_section = (
+            _censor_rank_html(exposure, unit, year_definition)
+            if exposure.censor_rank_bounds
+            else _exposure_html(exposure, unit, year_definition)
+        )
         replay_source = "source-exposure.json"
     model_rows = "".join(
         "<tr>"
@@ -872,6 +878,197 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
     )
 
 
+def _rank_point(discharge: Decimal, aep: float) -> PlotPoint:
+    return PlotPoint("rank_bound", float(discharge), aep, 1 - aep)
+
+
+def _rank_anchors(bounds: CensorRankBounds) -> tuple[PlotPoint, ...]:
+    points = (
+        _rank_point(bounds.discharge_lower, float(bounds.aep_min)),
+        _rank_point(bounds.discharge_lower, float(bounds.aep_max)),
+    )
+    if bounds.discharge_upper is not None:
+        return (*points, _rank_point(bounds.discharge_upper, float(bounds.aep_min)))
+    return points
+
+
+@dataclass(frozen=True, slots=True)
+class RankGeometry:
+    x_at_aep_min: float
+    x_at_aep_max: float
+    y_lower: float
+    y_upper: float | None
+
+    @classmethod
+    def from_bounds(cls, bounds: CensorRankBounds, scale: PlotScale) -> Self:
+        anchors = _rank_anchors(bounds)
+        x_min, y_lower = scale.xy(anchors[0])
+        x_max, _ = scale.xy(anchors[1])
+        y_upper = scale.xy(anchors[2])[1] if len(anchors) == 3 else None
+        return cls(x_min, x_max, y_lower, y_upper)
+
+    def svg(self, bounds: CensorRankBounds) -> str:
+        x0, x1, y0, y1 = self.x_at_aep_min, self.x_at_aep_max, self.y_lower, self.y_upper
+        title = (
+            f"Year {bounds.observation.year}, {bounds.observation.kind.value}: "
+            f"rank {bounds.rank_min} to {bounds.rank_max}; Q lower {bounds.discharge_lower}, "
+            f"upper {bounds.discharge_upper if bounds.discharge_upper is not None else 'unbounded'}"
+        )
+        path = f"M{x0} {y0} H{x1}"
+        if y1 is not None:
+            path += f" V{y1} H{x0} Z"
+        else:
+            tip = y0 - 18
+            for x in dict.fromkeys((x0, x1)):
+                path += f" M{x} {y0} V{tip} M{x - 4} {tip + 5} L{x} {tip} L{x + 4} {tip + 5}"
+        return (
+            f'<path data-series="censor-rank-bound" data-year="{bounds.observation.year}" d="{path}" '
+            'fill="none" stroke="#9a3412" stroke-width="1.8" stroke-dasharray="5 3">'
+            f"<title>{escape(title)}</title></path>"
+        )
+
+
+def _definite_rank(bounds: CensorRankBounds) -> bool:
+    return bounds.observation.kind == ObservationKind.EXACT and bounds.rank_min == bounds.rank_max
+
+
+def _definite_rank_points(source: ExposureSource) -> tuple[PlotPoint, ...]:
+    indices = _source_indices(source)
+    return tuple(
+        PlotPoint(
+            "observed",
+            float(bounds.discharge_lower),
+            float(bounds.aep_min),
+            float(1 - bounds.aep_min),
+            bounds.observation.year,
+            bounds.rank_min,
+            indices[bounds.observation.source],
+        )
+        for bounds in source.censor_rank_bounds
+        if _definite_rank(bounds)
+    )
+
+
+_RANK_COLUMNS = (
+    "source_index",
+    "source_id",
+    "year",
+    "kind",
+    "observed_discharge",
+    "censor_lower",
+    "censor_upper",
+    "rank_min",
+    "rank_max",
+    "AEP_min",
+    "AEP_max",
+    "F_min",
+    "F_max",
+)
+
+
+def _rank_record(bounds: CensorRankBounds, index: int) -> tuple[object, ...]:
+    row = bounds.observation
+    return (
+        index,
+        row.source,
+        row.year,
+        row.kind.value,
+        row.value,
+        row.lower,
+        row.upper,
+        bounds.rank_min,
+        bounds.rank_max,
+        bounds.aep_min,
+        bounds.aep_max,
+        1 - bounds.aep_max,
+        1 - bounds.aep_min,
+    )
+
+
+def _censor_rank_csv(source: ExposureSource, scale: PlotScale, unit: str) -> str:
+    stream = StringIO(newline="")
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow((*_RANK_COLUMNS, "unit", "svg_x_at_AEP_min", "svg_x_at_AEP_max", "svg_y_lower", "svg_y_upper"))
+    for index, bounds in enumerate(source.censor_rank_bounds, start=1):
+        geometry = RankGeometry.from_bounds(bounds, scale)
+        writer.writerow(
+            (
+                *_rank_record(bounds, index),
+                unit,
+                geometry.x_at_aep_min,
+                geometry.x_at_aep_max,
+                geometry.y_lower,
+                geometry.y_upper,
+            )
+        )
+    return stream.getvalue()
+
+
+def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -> str:
+    header = "".join(f"<th>{escape(label)}</th>" for label in _RANK_COLUMNS)
+    rows = "".join(
+        "<tr>"
+        + "".join(f"<td>{escape('' if v is None else str(v))}</td>" for v in _rank_record(bounds, index))
+        + "</tr>"
+        for index, bounds in enumerate(source.censor_rank_bounds, start=1)
+    )
+    return (
+        f"<h2>Systematic censor rank bounds</h2><p>{source.declared_year_count} fully accounted consecutive years; "
+        f"year definition: {escape(year_definition)}; discharge unit: {escape(unit)}. "
+        "The original decimal exact discharges and censor bounds are distinct. Blank upper censor bound "
+        "for a right-censored record means unbounded, not a finite estimate. Ascending year breaks ties. "
+        "Rank endpoints use closed discharge envelopes conservatively; the AEP endpoints are Cunnane positions, "
+        "not estimated flood probabilities. Dashed rectangles are outer envelopes, not jointly feasible regions "
+        "or posterior confidence intervals. Up arrows mean no upper bound. "
+        "Exact observations with uncertain rank have horizontal segments, not artificial point ranks. "
+        "No censor bound is a historical surveillance threshold. Exact fractions, source identity and geometry "
+        "are in censor-rank-bounds.csv; only determined exact positions and model rows are in "
+        "frequency-coordinates.csv. The source classification and units remain caller assertions.</p>"
+        f"<table><thead><tr>{header}</tr></thead><tbody>{rows}</tbody></table>"
+    )
+
+
+def _render_censor_frequency(
+    source: ExposureSource,
+    rows: tuple[QuantilePlotRow, ...],
+    *,
+    unit: str,
+    year_definition: str,
+    report_text: str,
+    fit_label: str,
+) -> dict[str, str]:
+    observed = _definite_rank_points(source)
+    anchors = tuple(point for bounds in source.censor_rank_bounds for point in _rank_anchors(bounds))
+    scale = PlotScale.from_points((*anchors, *(_model_plot_point(row) for row in rows)))
+    # Reserve space above finite discharge bounds for visible unbounded arrows.
+    scale = PlotScale(scale.decades, scale.magnitude, scale.low, scale.high + 0.1 * (scale.high - scale.low))
+    description = _bayesian_description(rows, "Exact observations with determined ranks")
+    description = QuantilePlotDescription(
+        description.heading,
+        description.summary,
+        description.explanation,
+        (
+            *description.legend,
+            '<text x="110" y="570">Dashed: outer rank / discharge envelopes</text>',
+            '<text x="110" y="594">Up arrows: no upper discharge bound</text>',
+        ),
+    )
+    shapes = tuple(
+        RankGeometry.from_bounds(bounds, scale).svg(bounds)
+        for bounds in source.censor_rank_bounds
+        if not _definite_rank(bounds)
+    )
+    svg = _quantile_svg(observed, rows, scale, unit, description, fit_label, rank_shapes=shapes)
+    return {
+        "frequency.svg": svg,
+        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit),
+        "censor-rank-bounds.csv": _censor_rank_csv(source, scale, unit),
+        "report.html": _quantile_html(
+            svg, observed, rows, unit, year_definition, report_text, description, exposure=source
+        ),
+    }
+
+
 def _render_extended_frequency(
     result: AnalysisResult,
     *,
@@ -906,6 +1103,15 @@ def _render_extended_frequency(
     else:
         rows = deterministic_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
         description = _deterministic_description(result, settings, rows)
+    if exposure is not None and exposure.censor_rank_bounds:
+        return _render_censor_frequency(
+            exposure,
+            rows,
+            unit=unit,
+            year_definition=year_definition,
+            report_text=report_text,
+            fit_label=_fit_label(settings),
+        )
     observed = _observed_points(raw_ams) if exposure is None else _exposure_points(exposure)
     scale = PlotScale.from_points((*observed, *(_model_plot_point(row) for row in rows)))
     svg = _quantile_svg(observed, rows, scale, unit, description, _fit_label(settings), stratified=exposure is not None)

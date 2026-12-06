@@ -992,6 +992,58 @@ def _check_multiple_thresholds_installed(console: Path, output: Path, env: dict[
         raise RuntimeError(msg)
 
 
+def _check_systematic_censor_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    source, settings = output / "classified-censor-ranks.json", output / "classified-censor-ranks-settings.json"
+    args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+    plain, plotted = output / "censor-ranks-plain", output / "censor-ranks-plot"
+    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    for path in plain.iterdir():
+        if path.read_bytes() != (plotted / path.name).read_bytes():
+            msg = f"systematic censor plot changed {path.name}"
+            raise RuntimeError(msg)
+    if (plotted / "source-exposure.json").read_bytes() != source.read_bytes() or (
+        plotted / "source-settings.json"
+    ).read_bytes() != settings.read_bytes():
+        msg = "systematic censor report changed source snapshots"
+        raise RuntimeError(msg)
+    with (plotted / "censor-rank-bounds.csv").open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    fractions = [(row["AEP_min"], row["AEP_max"]) for row in rows]
+    if (
+        fractions
+        != [
+            ("28/31", "28/31"),
+            ("8/31", "18/31"),
+            ("13/31", "23/31"),
+            ("3/31", "13/31"),
+            ("3/31", "23/31"),
+            ("3/31", "23/31"),
+        ]
+        or rows[3]["svg_y_upper"]
+    ):
+        msg = "installed censor rank bounds differ from the independent six-year reference"
+        raise RuntimeError(msg)
+    _check_systematic_censor_graphics(plotted)
+
+
+def _check_systematic_censor_graphics(plotted: Path) -> None:
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as handle:
+        years = [row["year"] for row in csv.DictReader(handle) if row["series"] == "observed"]
+    if (
+        years != ["2000"]
+        or svg.count('data-series="observed"') != 1
+        or svg.count('data-series="censor-rank-bound"') != 5
+        or "Up arrows: no upper discharge bound" not in svg
+        or "Pointwise posterior quantile interval (mass=0.9)" not in svg
+        or "not jointly feasible regions" not in html
+    ):
+        msg = "installed censor plot lost distinct empirical bounds or posterior limits"
+        raise RuntimeError(msg)
+
+
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
     plotted = output / "exposure-frequency"
@@ -1553,6 +1605,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_scale_only_installed(console, output, env)
         _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
+        _check_systematic_censor_installed(console, output, env)
         _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_combined_exposure_rating_installed(console, output, env)
