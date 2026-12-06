@@ -15,11 +15,13 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMA,
     DETERMINISTIC_SCHEMAS,
     FIXED_SHAPE_SCHEMA,
+    GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SELECTED_SCHEMA,
     SHAPE_SCHEMA,
 )
+from ffa_methods.shape_posterior import GP_FIXED_LOCATION_COORDINATES, GP_FREE_LOCATION_COORDINATES
 
 BAYESIAN_PLOT_SCHEMA = BAYESIAN_SCHEMA
 BOUNDED_SHAPE_SCHEMA = SHAPE_SCHEMA
@@ -30,6 +32,7 @@ BAYESIAN_PLOT_SCHEMAS = (
     BOUNDED_SHAPE_SCHEMA,
     ADDITIONAL_PLOT_SCHEMA,
     FIXED_SHAPE_PLOT_SCHEMA,
+    GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
@@ -213,6 +216,37 @@ def _check_gp_free_location_plot_identity(settings: Mapping[str, object]) -> Non
             raise ValueError(msg)
 
 
+def validate_gp_shape_plot_settings(settings: Mapping[str, object]) -> None:
+    """Refuse unsupported estimated-shape GP plot requests before sampling."""
+    if settings.get("source_format") != "year_ams_csv" or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE:
+        msg = "estimated-shape GP frequency report requires exact systematic Year,AMS CSV"
+        raise ValueError(msg)
+    estimator = settings.get("estimator")
+    location = settings.get("fixed_location")
+    if "fixed_location" not in settings or not (
+        (
+            estimator == "gp_fixed_location_estimated_shape_annual_maxima_bayesian"
+            and type(location) in (int, float)
+            and isfinite(cast(float, location))
+            and cast(float, location) >= 0.0
+        )
+        or (estimator == "gp_free_location_estimated_shape_annual_maxima_bayesian" and location is None)
+    ):
+        msg = "estimated-shape GP plot requires matching estimator and fixed or estimated location"
+        raise ValueError(msg)
+    _posterior_requests(settings)
+
+
+def _check_gp_shape_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    if settings.get("schema_version") != GP_SHAPE_SCHEMA:
+        return
+    validate_gp_shape_plot_settings(settings)
+    coordinates = GP_FREE_LOCATION_COORDINATES if settings["fixed_location"] is None else GP_FIXED_LOCATION_COORDINATES
+    if tuple(p.coordinate for p in result.parameters) != coordinates:
+        msg = "estimated-shape GP plot coordinates do not match the executed binding"
+        raise ValueError(msg)
+
+
 def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
     schema = settings.get("schema_version")
     if schema == BAYESIAN_PLOT_SCHEMA and settings.get("prior_mode") == "regional":
@@ -261,6 +295,16 @@ def bayesian_quantile_rows(
             (REGIONAL_LOGNORMAL_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
             (SCALE_ONLY_SCHEMA, "gev_bayesian", "explicit-fixed-location-family-posterior/1"),
             (SCALE_ONLY_SCHEMA, "lp3_bayesian", "explicit-fixed-location-family-posterior/1"),
+            (
+                GP_SHAPE_SCHEMA,
+                "gp_fixed_location_estimated_shape_annual_maxima_bayesian",
+                "gp-fixed-location-bounded-shape-posterior/1",
+            ),
+            (
+                GP_SHAPE_SCHEMA,
+                "gp_free_location_estimated_shape_annual_maxima_bayesian",
+                "gp-free-location-bounded-shape-posterior/1",
+            ),
             (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gumbel_bayesian", "gumbel-fixed-location-gp-posterior/1"),
@@ -289,10 +333,14 @@ def bayesian_quantile_rows(
         and (
             settings.get("single_threshold_plot_admitted") is True
             or settings.get("multiple_threshold_plot_admitted") is True
+            or settings.get("systematic_censor_rank_plot_admitted") is True
         )
     )
     if not (systematic or exposure) or result.provenance.method_id != "quantile-estimands":
-        msg = "Bayesian frequency plotting requires the admitted exact systematic or classified threshold workflow"
+        msg = (
+            "Bayesian frequency plotting requires the admitted exact systematic or classified threshold workflow, "
+            "or an explicit systematic censor rank declaration"
+        )
         raise ValueError(msg)
     if exposure and (settings.get("fixed_log_sd") is None) != (
         result.provenance.method_version == ESTIMATED_METHOD_VERSION
@@ -301,6 +349,7 @@ def bayesian_quantile_rows(
         raise ValueError(msg)
     _check_fixed_shape_plot_identity(result, settings)
     _check_gp_free_location_plot_identity(settings)
+    _check_gp_shape_plot_identity(result, settings)
     _check_issue63_plot_identity(result, settings)
     requested, mass = _posterior_requests(settings)
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
@@ -316,7 +365,13 @@ def bayesian_quantile_rows(
         row = _plot_row(point, record, index, unit, requested)
         if (
             settings.get("schema_version")
-            in (ADDITIONAL_PLOT_SCHEMA, FIXED_SHAPE_PLOT_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA)
+            in (
+                ADDITIONAL_PLOT_SCHEMA,
+                FIXED_SHAPE_PLOT_SCHEMA,
+                GP_SHAPE_SCHEMA,
+                REGIONAL_LOGNORMAL_SCHEMA,
+                SCALE_ONLY_SCHEMA,
+            )
             and row.precision_state != "not_assessed"
         ):
             msg = "Fixed-shape, Gumbel/GP, regional and scale-only plot precision must remain unassessed"

@@ -17,10 +17,12 @@ from ffa_methods.legacy.models import ExposurePeriod, Observation
 from ffa_methods.legacy.models import ObservationKind as PlotObservationKind
 from ffa_methods.likelihood import HistoricalPeriod, exposure_intervals
 from ffa_methods.threshold_positions import (
+    CensorRankBounds,
     ThresholdPosition,
     ThresholdRiskSet,
     multiple_threshold_positions,
     single_threshold_positions,
+    systematic_censor_rank_bounds,
 )
 
 EXPOSURE_SOURCE_SCHEMA = "ffa-classified-exposure/1"
@@ -196,6 +198,7 @@ class ExposureSource:
     declared_year_count: int
     informative_year_count: int
     risk_sets: tuple[ThresholdRiskSet, ...] = ()
+    censor_rank_bounds: tuple[CensorRankBounds, ...] = ()
 
 
 def _validate_decimal_bounds(row: SourceObservation) -> None:
@@ -445,7 +448,14 @@ def parse_exposure_source(raw: bytes, expected_sha256: str) -> ExposureSource:
     omitted = sum(row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in annual)
     plotting = v["plotting"]
     risks: tuple[ThresholdRiskSet, ...] = ()
-    if isinstance(plotting, dict) and "method" in plotting:
+    censor_bounds: tuple[CensorRankBounds, ...] = ()
+    if plotting == {"method": "systematic_censor_rank_bounds"}:
+        if memberships:
+            msg = "systematic censor rank bounds do not admit grouped or historical exposure"
+            raise ValueError(msg)
+        censor_bounds = systematic_censor_rank_bounds(tuple(row.plot_observation() for row in annual))
+        positions = None
+    elif isinstance(plotting, dict) and "method" in plotting:
         positions, risks = _multiple_positions(v["plotting"], observations, memberships, evidence.historical_periods)
     else:
         positions = _plot_positions(v["plotting"], observations, memberships)
@@ -458,4 +468,5 @@ def parse_exposure_source(raw: bytes, expected_sha256: str) -> ExposureSource:
         declared,
         declared - omitted,
         risks,
+        censor_bounds,
     )

@@ -7,7 +7,8 @@ import subprocess
 import sys
 import tempfile
 from hashlib import sha256
-from math import exp, expm1, isclose, log, log1p, pi, sqrt
+from html import escape
+from math import exp, expm1, isclose, isfinite, log, log1p, pi, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from time import perf_counter
@@ -597,6 +598,89 @@ def _check_gp_free_location_installed(console: Path, output: Path, env: dict[str
             raise RuntimeError(msg)
 
 
+def _check_gp_shape_plot_content(plotted: Path, *, free: bool) -> None:
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    doc = json.loads((plotted / "results.json").read_bytes())
+    location = "estimated log-location" if free else "fixed location=2.0 m3/s"
+    warning = (
+        "raw posterior predictive mean and variance diverge" if free else "raw posterior predictive variance diverges"
+    )
+    if (
+        f"GP annual maxima (not POT), {location}, estimated log-scale and bounded EVT xi" not in svg
+        or svg.strip() not in html
+        or escape((plotted / "report.txt").read_text(encoding="utf-8")) not in html
+        or "All plotted numerical precision states are unassessed" not in svg
+        or "Posterior mean quantiles are defined at every requested probability" not in svg
+        or "Pointwise posterior quantile interval (mass=0.9)" not in svg
+        or svg.count('data-interval="posterior_quantile"') != 1
+        or "not predictive intervals" not in html
+        or warning not in html
+    ):
+        msg = "installed estimated-shape GP plot labels or posterior limits differ"
+        raise RuntimeError(msg)
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    observed, model = rows[:4], rows[4:]
+    if (
+        len(rows) != 10
+        or [int(row["year"]) for row in observed] != [2003, 2002, 2000, 2001]
+        or [int(row["source_index"]) for row in observed] != [4, 3, 1, 2]
+        or [int(row["descending_rank"]) for row in observed] != [1, 2, 3, 4]
+        or [float(row["discharge"]) for row in observed] != [4.1, 3.8, 3.2, 3.2]
+        or any(row["unit"] != "m3/s" for row in rows)
+    ):
+        msg = "installed estimated-shape GP plot observation identity differs"
+        raise RuntimeError(msg)
+    for row, aep in zip(observed, (1 / 7, 8 / 21, 13 / 21, 6 / 7), strict=True):
+        if not isclose(float(row["AEP"]), aep, rel_tol=1e-15) or not isclose(float(row["F"]), 1 - aep, rel_tol=1e-15):
+            msg = "installed estimated-shape GP Cunnane position differs"
+            raise RuntimeError(msg)
+    meanings = {
+        "quantile_at_expected_parameters",
+        "posterior_mean_quantile",
+        "posterior_median_quantile",
+        "posterior_predictive_quantile",
+        "quantile_monte_carlo_probability_limit",
+    }
+    expected = [i for i, point in enumerate(doc["results"], start=1) if point["meaning"] in meanings]
+    if [int(row["result_row"]) for row in model] != expected:
+        msg = "installed estimated-shape GP plot canonical row membership differs"
+        raise RuntimeError(msg)
+    for row in model:
+        point = doc["results"][int(row["result_row"]) - 1]
+        if (
+            row["meaning"] != point["meaning"]
+            or not isfinite(float(row["discharge"]))
+            or float(row["discharge"]) != point["value"]
+            or float(row["F"]) != point["input_non_exceedance_probability"]
+            or float(row["AEP"]) != point["input_annual_exceedance_probability"]
+            or row["unit"] != point["unit"]
+            or row["precision_state"] != point["precision_state"]
+            or row["precision_state"] != "not_assessed"
+            or f'data-result-row="{row["result_row"]}"' not in svg
+        ):
+            msg = "installed estimated-shape GP plot quantile differs from its numerical row"
+            raise RuntimeError(msg)
+        if point["meaning"] == "quantile_monte_carlo_probability_limit" and (
+            float(row["reported_probability_level"]) != point["reported_probability_level"]
+            or float(row["reported_probability_level"]) != 0.9
+            or row["probability_limit_side"] != point["probability_limit_side"]
+            or row["probability_limit_construction"] != point["probability_limit_construction"]
+        ):
+            msg = "installed estimated-shape GP plot interval metadata differs"
+            raise RuntimeError(msg)
+    structural = {row["meaning"]: row["value"] for row in doc["results"] if row["input_discharge"] == 2.0}
+    if not free and (
+        structural["expected_non_exceedance_probability"] != 0.0
+        or structural["expected_annual_exceedance_probability"] != 1.0
+        or structural["return_period_from_expected_aep"] != 1.0
+    ):
+        msg = "installed fixed-location GP structural probability result differs"
+        raise RuntimeError(msg)
+    print(f"smoke verified {plotted.name}: 10 coordinates, 1 posterior interval, {location}", flush=True)
+
+
 def _check_gp_shape_installed(console: Path, interpreter: Path, output: Path, env: dict[str, str]) -> None:
     """Compare clean-wheel reports with direct executions of the existing models."""
     direct_probe = """
@@ -685,10 +769,21 @@ else:
     assert model.predictive_moment_exists(1)
     assert any("raw posterior predictive variance diverges" in warning for warning in doc["warnings"])
 """
-    for location in ("fixed", "free"):
+    for location in ("fixed", "free", "free-exact"):
         stem = f"bayesian-gp-{location}-location-estimated-shape"
-        source = output / f"{stem}-ams.csv"
-        settings = output / f"{stem}-settings.json"
+        if location == "free-exact":
+            source = output / "bayesian-gp-fixed-location-estimated-shape-ams.csv"
+            original = output / "bayesian-gp-free-location-estimated-shape-settings.json"
+            config = json.loads(original.read_bytes())
+            config.update(
+                source_format="year_ams_csv",
+                source="synthetic exact annual maxima for free-location estimated-shape GP",
+            )
+            settings = output / f"{stem}-settings.json"
+            settings.write_text(json.dumps(config), encoding="utf-8")
+        else:
+            source = output / f"{stem}-ams.csv"
+            settings = output / f"{stem}-settings.json"
         destination = output / f"{stem}-report"
         args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
         _invoke([*args, str(destination)], cwd=output, env=env, expected_code=0)
@@ -704,11 +799,38 @@ else:
         if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
             msg = "estimated-shape GP installed seeded replay differs"
             raise RuntimeError(msg)
-        refused = output / f"{stem}-plot"
-        refusal = _invoke([*args, str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
-        if refused.exists() or "frequency report is not admitted for estimated-shape GP" not in refusal.stderr:
-            msg = "estimated-shape GP plot request was not explicitly refused"
-            raise RuntimeError(msg)
+        plotted = output / f"{stem}-plot"
+        if location == "free":
+            refusal = _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=2)
+            if plotted.exists() or "requires exact systematic Year,AMS CSV" not in refusal.stderr:
+                msg = "classified estimated-shape GP plot request was not explicitly refused"
+                raise RuntimeError(msg)
+        else:
+            _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+            _check_frequency_files(plotted, destination, source=source, settings=settings)
+            _check_gp_shape_plot_content(plotted, free=location == "free-exact")
+            incomplete = output / f"{stem}-incomplete.csv"
+            incomplete.write_bytes(source.read_bytes().replace(b"2002,3.8\n", b""))
+            refused = output / f"{stem}-incomplete-plot"
+            refusal = _invoke(
+                [
+                    str(console),
+                    "fit",
+                    "--ams",
+                    str(incomplete),
+                    "--settings",
+                    str(settings),
+                    "--output",
+                    str(refused),
+                    "--frequency-report",
+                ],
+                cwd=output,
+                env=env,
+                expected_code=2,
+            )
+            if refused.exists() or "requires consecutive systematic years" not in refusal.stderr:
+                msg = "incomplete estimated-shape GP plot request was not explicitly refused"
+                raise RuntimeError(msg)
 
 
 def _check_fixed_shape_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -870,6 +992,58 @@ def _check_multiple_thresholds_installed(console: Path, output: Path, env: dict[
         raise RuntimeError(msg)
 
 
+def _check_systematic_censor_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    source, settings = output / "classified-censor-ranks.json", output / "classified-censor-ranks-settings.json"
+    args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+    plain, plotted = output / "censor-ranks-plain", output / "censor-ranks-plot"
+    _invoke([*args, str(plain)], cwd=output, env=env, expected_code=0)
+    _invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
+    for path in plain.iterdir():
+        if path.read_bytes() != (plotted / path.name).read_bytes():
+            msg = f"systematic censor plot changed {path.name}"
+            raise RuntimeError(msg)
+    if (plotted / "source-exposure.json").read_bytes() != source.read_bytes() or (
+        plotted / "source-settings.json"
+    ).read_bytes() != settings.read_bytes():
+        msg = "systematic censor report changed source snapshots"
+        raise RuntimeError(msg)
+    with (plotted / "censor-rank-bounds.csv").open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    fractions = [(row["AEP_min"], row["AEP_max"]) for row in rows]
+    if (
+        fractions
+        != [
+            ("28/31", "28/31"),
+            ("8/31", "18/31"),
+            ("13/31", "23/31"),
+            ("3/31", "13/31"),
+            ("3/31", "23/31"),
+            ("3/31", "23/31"),
+        ]
+        or rows[3]["svg_y_upper"]
+    ):
+        msg = "installed censor rank bounds differ from the independent six-year reference"
+        raise RuntimeError(msg)
+    _check_systematic_censor_graphics(plotted)
+
+
+def _check_systematic_censor_graphics(plotted: Path) -> None:
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    with (plotted / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as handle:
+        years = [row["year"] for row in csv.DictReader(handle) if row["series"] == "observed"]
+    if (
+        years != ["2000"]
+        or svg.count('data-series="observed"') != 1
+        or svg.count('data-series="censor-rank-bound"') != 5
+        or "Up arrows: no upper discharge bound" not in svg
+        or "Pointwise posterior quantile interval (mass=0.9)" not in svg
+        or "not jointly feasible regions" not in html
+    ):
+        msg = "installed censor plot lost distinct empirical bounds or posterior limits"
+        raise RuntimeError(msg)
+
+
 def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     source, settings = output / "classified-exposure.json", output / "classified-exposure-settings.json"
     plotted = output / "exposure-frequency"
@@ -930,6 +1104,55 @@ def _check_exposure_installed(console: Path, output: Path, env: dict[str, str]) 
     ):
         msg = "installed estimated-scale exposure reference, precision or source custody differs"
         raise RuntimeError(msg)
+
+
+def _check_family_exposure_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    for family, reference, tolerance in (("gev", 0.5510901969, 0.012), ("lp3", 0.4218450001, 0.008)):
+        source = output / f"classified-exposure-{family}.json"
+        settings = output / f"classified-exposure-{family}-settings.json"
+        destination = output / f"{family}-exposure-report"
+        args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+        _invoke([*args, str(destination)], cwd=output, env=env, expected_code=0)
+        doc = json.loads((destination / "results.json").read_text(encoding="utf-8"))
+        aep = next(point for point in doc["results"] if point["meaning"] == "expected_annual_exceedance_probability")
+        if (
+            doc["provenance"]["method_version"] != "explicit-classified-exposure-estimated-scale-family-posterior/1"
+            or doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or doc["settings"]["declared_year_count"] != 13
+            or doc["settings"]["informative_year_count"] != 11
+            or len(doc["parameters"]) != 2
+            or not isclose(aep["value"], reference, rel_tol=0, abs_tol=tolerance)
+            or any(point["precision_state"] != "not_assessed" for point in doc["results"])
+            or (destination / "source-exposure.json").read_bytes() != source.read_bytes()
+            or (destination / "source-settings.json").read_bytes() != settings.read_bytes()
+        ):
+            msg = f"installed {family} exposure reference, precision or source custody differs"
+            raise RuntimeError(msg)
+        replay = output / f"{family}-exposure-replay"
+        _invoke(
+            [
+                str(console),
+                "fit",
+                "--ams",
+                str(destination / "source-exposure.json"),
+                "--settings",
+                str(destination / "source-settings.json"),
+                "--output",
+                str(replay),
+            ],
+            cwd=output,
+            env=env,
+            expected_code=0,
+        )
+        if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
+            msg = f"installed {family} classified exposure replay differs"
+            raise RuntimeError(msg)
+        refused = output / f"{family}-exposure-plot-refused"
+        _invoke([*args, str(refused), "--frequency-report"], cwd=output, env=env, expected_code=2)
+        if refused.exists():
+            msg = "unadmitted family exposure plot created an output directory"
+            raise RuntimeError(msg)
 
 
 def _check_shared_rating_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -1157,6 +1380,90 @@ def _check_estimated_combined_rating_installed(console: Path, output: Path, env:
     if refused.exists():
         msg = "unsupported estimated combined rating plot produced output"
         raise RuntimeError(msg)
+
+
+def _check_arr_threshold_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Verify independent ARR examples, explicit atom and replay."""
+    source = output / "bayesian-zero-threshold-ams.csv"
+    for family, p0, aep, predictive, fitted, boundary in (
+        ("ln", 0.4471257377925272, 0.2764371311037364, 2.772350317919988, 2.5071695361455504, 0.2),
+        ("lp3", 0.25, 0.3258042445256427, 3.153059745364372, 2.901175899674888, 0.25),
+    ):
+        settings = output / f"bayesian-zero-threshold-{family}-settings.json"
+        target = output / f"arr-threshold-{family}"
+        args = [str(console), "fit", "--ams", str(source), "--settings", str(settings)]
+        _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+        doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+        report = doc["settings"]
+        if (
+            doc["provenance"]["input_sha256"] != sha256(source.read_bytes()).hexdigest()
+            or doc["provenance"]["settings_sha256"] != sha256(settings.read_bytes()).hexdigest()
+            or (target / "source-ams.csv").read_bytes() != source.read_bytes()
+            or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+            or report["declared_year_count"] != 7
+            or report["informative_year_count"] != 5
+            or report["threshold_year_count"] != 2
+            or report["positive_year_count"] != 3
+            or report["missing_year_count"] != 1
+            or report["excluded_year_count"] != 1
+            or any(row["precision_state"] != "not_assessed" for row in doc["results"])
+        ):
+            msg = "ARR threshold report source, count or precision mismatch"
+            raise RuntimeError(msg)
+        p0_actual = report["expected_threshold_probability"]
+        tail = {
+            row["input_discharge"]: row["value"]
+            for row in doc["results"]
+            if row["meaning"] == "expected_annual_exceedance_probability"
+        }
+        design = {
+            (row["meaning"], row["input_non_exceedance_probability"]): row["value"]
+            for row in doc["results"]
+            if row["meaning"] in ("posterior_predictive_quantile", "quantile_at_expected_parameters")
+        }
+        if (
+            abs(p0_actual - p0) > (0.03 if family == "ln" else 1e-12)
+            or not isclose(tail[0], 1 - p0_actual, abs_tol=1e-12)
+            or abs(tail[1] - aep) > 0.04
+            or design["posterior_predictive_quantile", boundary] != 0
+            or abs(design["posterior_predictive_quantile", 0.9] - predictive) > 0.3
+            or abs(design["quantile_at_expected_parameters", 0.9] - fitted) > 0.3
+        ):
+            msg = "ARR threshold report differs from independent quadrature or exact boundary"
+            raise RuntimeError(msg)
+        log_moments = {
+            row["input_non_exceedance_probability"]
+            for row in doc["results"]
+            if row["meaning"] == "log10_quantile_posterior_moment"
+        }
+        if log_moments != ({0.9} if family == "lp3" else set()):
+            msg = "ARR threshold report did not omit exactly the undefined log moments"
+            raise RuntimeError(msg)
+        replay = output / f"arr-threshold-{family}-replay"
+        _invoke(
+            [
+                str(console),
+                "fit",
+                "--ams",
+                str(target / "source-ams.csv"),
+                "--settings",
+                str(target / "source-settings.json"),
+                "--output",
+                str(replay),
+            ],
+            cwd=output,
+            env=env,
+            expected_code=0,
+        )
+        for filename in ("results.json", "results.csv", "report.txt"):
+            if (target / filename).read_bytes() != (replay / filename).read_bytes():
+                msg = f"ARR threshold replay differs: {filename}"
+                raise RuntimeError(msg)
+        plot = output / f"arr-threshold-{family}-plot"
+        _invoke([*args, "--output", str(plot), "--frequency-report"], cwd=output, env=env, expected_code=2)
+        if plot.exists():
+            msg = "unsupported ARR threshold plot wrote an output directory"
+            raise RuntimeError(msg)
 
 
 def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
@@ -1505,10 +1812,13 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_scale_only_installed(console, output, env)
         _check_numerical_failure_installed(console, output, env)
         _check_exposure_installed(console, output, env)
+        _check_systematic_censor_installed(console, output, env)
+        _check_family_exposure_installed(console, output, env)
         _check_multiple_thresholds_installed(console, output, env)
         _check_shared_rating_installed(console, output, env)
         _check_combined_exposure_rating_installed(console, output, env)
         _check_estimated_combined_rating_installed(console, output, env)
+        _check_arr_threshold_installed(console, output, env)
         _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(
             console, output, env, json.loads((output / "fixed-gev-settings.json").read_text(encoding="utf-8"))
