@@ -57,6 +57,7 @@
     ]
   },
   "sampling": {
+    "rng": "python_random_gauss",
     "draw_count": 1600,
     "random_seed": 87,
     "minimum_effective_size": 500,
