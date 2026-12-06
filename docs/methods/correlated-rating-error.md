@@ -139,8 +139,8 @@ joint epoch log-offset law here is a declared independent mathematical
 model, not an identification of the native anchored discharge-zone
 multiplier. Native grouping/anchors/defaults, settings-matched validation,
 other families, broader historical/grouped rating laws and precision acceptance remain
-outstanding under #10, #9, #5 and native qualification. The bounded combined fixed-scale
-case is described below.
+outstanding under #10, #9, #5 and native qualification. The bounded combined fixed- and
+estimated-scale cases are described below.
 
 
 ## Estimated-scale mathematical admission
@@ -202,7 +202,7 @@ and independent predictive/AEP references.
 
 ## Bounded classified exposure and shared rating
 
-A separate internal binding admits fixed log-SD with systematic rows,
+A separate internal binding admits fixed or estimated log-SD with systematic rows,
 complete grouped counts and historical perception periods, **only if every
 whole period has a single declared rating epoch** and all thresholds and
 known flood magnitudes are in the measured-discharge frame. A separate explicit installed
@@ -251,8 +251,11 @@ source identity, discharge units, year definition, original decimal values, comp
 historical/grouped periods, classification and counts. All measured magnitudes and
 thresholds have the same physical units and are in the measured-discharge frame.
 
-Supply a positive reference discharge, non-null fixed_log_sd, a supplied one-coordinate
-Gaussian prior, explicit Normal proposal, sampling and output settings, and
+Supply a positive reference discharge and numeric `fixed_log_sd` with a supplied
+one-coordinate Gaussian prior, or null `fixed_log_sd` with the ordered two-coordinate
+Gaussian prior (`lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow`) and full
+covariance. In either case supply an explicit Normal proposal in those same free coordinates,
+sampling and output settings, and
 `precision: {"mode":"not_assessed"}`. In `rating`, supply the existing
 `shared-log-multiplicative-epoch/1` law, `threshold_frame: "measured_discharge"`, scenario
 source and explicit epoch and joint scenario arrays. An epoch has `identifier`,
@@ -309,14 +312,93 @@ records the 71 scoped tests, including both applicable comparator seeds, clean-w
 and byte-identical replay. See tracker #1 for current composed-tree acceptance.
 No new native qualification, precision engine or graphical admission is implied.
 
+## Estimated-scale combined reference and installed example
+
+The estimated route uses method version
+`explicit-classified-exposure-shared-rating-lognormal-posterior/2`;
+the original fixed-scale `/1` method, settings schema, and scalar likelihood-coordinate
+report field remain unchanged. The estimated report stores the ordered two-coordinate
+vector and its names as canonical JSON, the posterior covariance, and both approximate
+parameter-mean MCSEs. The joint marginal log likelihood is evaluated at the vector of
+posterior coordinate means, not at averaged conditional probabilities.
+
+Let mu and eta be the free coordinates and s=exp(eta). For each scenario (a,b),
+write N_a for Normal(mu+a,s) in measured-log coordinates, with CDF F_a, survival S_a
+and density phi_a. The measured-space conditional likelihood for the synthetic
+source is
+
+    [phi_a(0.2)/exp(0.2)] S_a(0.7) [phi_a(0.8)/exp(0.8)]
+    * 2 F_a(0.25) S_a(0.25) * 2 F_b(0.1) S_b(0.1).
+
+The marginal is 0.35 times this expression at (-0.35,0.1) plus 0.65 times
+the expression at (0.45,-0.3). The joint Gaussian prior is outside this sum.
+Both density denominators are measured discharges, equivalent to the original
+density transformation and its Jacobian. No count probability has a Jacobian.
+The per-draw microscopic-offset resolution refusal is identical to the systematic
+estimated-scale binding. The count and membership validations are unchanged.
+
+For this Gaussian prior, exact density factors are bounded by a constant times
+exp(-eta) per exact measurement. Count and censor probabilities are bounded by
+one, with finite combinatorial multiplicities. Thus the Gaussian prior integrates
+the likelihood bound, and the posterior is proper. On a bounded mu strip with
+eta tending to infinity, the one-sided censor and count probabilities tend to
+positive constants while exact and finite positive-interval terms decay only
+exponentially in eta. Consequently the upper raw design quantile mean (F>0.5)
+and all positive raw predictive discharge moments diverge under this full
+Gaussian prior, as for the unrated estimated-scale exposure model. The report
+omits divergent quantities, retains finite lower/median-probability raw design
+means, log10 quantile moments, predictive quantiles and pointwise intervals.
+This is a population moment statement, not a numerical precision guarantee.
+
+The supplied prior and proposal have means (0.1, log(0.6)) and covariance
+((0.64,0.04),(0.04,0.1225)). With independent standard Normal u,v, use
+mu=0.1+0.8u and eta=log(0.6)+0.05u+sqrt(0.12)v. Independent SciPy Normal
+CDF/survival/density arithmetic and tensor Gauss-Legendre quadrature over
+mu in [-8,8], eta in [log(0.6)-4,log(0.6)+4] gave normalizer
+0.0020190839590614484 (320 nodes per axis) and 0.0020190839590615356
+(640). The integration rectangle is solely a numerical reference, not a
+truncation of the actual prior.
+
+| Functional | 640-node reference | SNIS variance coefficient |
+| --- | ---: | ---: |
+| E[mu] | 0.2615201191458079 | 0.11703784493137864 |
+| E[eta] | -0.4434661012795895 | 0.1611788124966457 |
+| Var(mu) | 0.10604619554181072 | 0.024192473806496414 |
+| Cov(mu,eta) | 0.016919193652589534 | 0.010553904352459953 |
+| Var(eta) | 0.09082561445765441 | 0.024097577287199363 |
+| E[AEP(2 m3/s)] | 0.2630742651750567 | 0.03696216741801216 |
+
+The coefficients are integrals of prior * (L/Z)^2 * (g-E[g])^2,
+using centered coordinate products for covariance. The normalizer variance
+coefficient is 4.48392911018823e-6. The predictive F=0.9 inverse is
+3.3752191764234154 m3/s; six reference CDF SEs at 4000 draws give inverse
+brackets [3.191921183544964, 3.591009636825832]. These are independent
+case-specific regression criteria, not certified precision. Quadrature and an
+independent direct prior-proposal simulation for seeds 51/87 were executed on
+Linux CPython 3.13.5, NumPy 2.3.5, SciPy 1.17.0; production-sampler,
+installed and independent review receipts are recorded separately on the
+implementation PR and tracker #1.
+
+Use `ffa examples` to export the same source and the additional packaged
+`classified-exposure-shared-rating-estimated-settings.json` settings.
+
+```console
+ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-estimated-settings.json --output estimated-combined-report
+```
+
+The source membership, scenario declarations and immutable replay are identical
+to the fixed-scale example. The example requests F=0.2, 0.5 and 0.9 to expose
+the finite versus divergent raw design mean distinction. No optional frequency
+plot, regional prior, other family or different detection law is admitted.
+
 ## Remaining measurement-law and graphical admissions
 
 - LN systematic exact and positive censor rows: fixed/estimated scale with
   supplied Gaussian prior, explicit finite joint epoch scenarios. No automatic
   regional-prior, zero-mass or native anchored-law admission.
-- LN combined exposure: only the explicit fixed-scale measured-frame whole-period case
-  above is admitted by the explicit installed schema; estimated combined scale,
-  regional priors, cross-epoch pooled counts, unknown-year magnitudes, true-frame
+- LN combined exposure: fixed or estimated scale in the explicit measured-frame
+  whole-period case above; regional priors, cross-epoch pooled counts, unknown-year
+  magnitudes, true-frame
   detection and zero-threshold laws remain unsupported.
 - LP3, Gumbel, GEV and GP annual maxima: the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is

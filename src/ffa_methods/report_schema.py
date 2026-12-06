@@ -11,6 +11,7 @@ REGIONAL_LOGNORMAL_SCHEMA = "ffa-regional-lognormal-bayesian/1"
 SCALE_ONLY_SCHEMA = "ffa-scale-only-family-bayesian/1"
 EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
 SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
+# Both numeric fixed_log_sd and explicit null (estimated scale) use this settings schema.
 EXPOSURE_RATING_SCHEMA = "ffa-classified-exposure-shared-rating-lognormal/1"
 BAYESIAN_SCHEMAS = (
     BAYESIAN_SCHEMA,
