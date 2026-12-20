@@ -299,8 +299,8 @@ the reporting law, period memberships, counts and exact measured values.
 The likelihood ledger reports one contribution per annual row and monitored
 period at the posterior mean coordinate. The ledger includes the reporting
 and assignment factors. It is not a marginal likelihood. Frequency plots,
-rating error, inferred scale, mixed observation frames, other families and
-native source interpretation remain outside this schema.
+rating error, mixed observation frames, other families and native source
+interpretation remain outside this schema.
 
 The example's five monitored years and two gauged years supply seven annual
 opportunities. In `tests/test_marked_history_workflow.py`, independent quadrature
@@ -311,6 +311,64 @@ The fixed-seed regression allows absolute differences of 0.02 and 0.01 for
 the first two outputs and 2.5% relative difference for the last. These are
 synthetic regression checks. Per-output Monte Carlo precision remains
 `not_assessed`.
+
+### Estimated-scale lognormal fit for measured peaks without dates
+
+The reporting probabilities and the threshold remain fixed when estimating
+the log-flow standard deviation. For each period, the number of possible
+assignments and the product of the reporting probabilities are finite,
+positive constants independent of the two fitted coordinates. In the
+[posterior support argument](#posterior-support-and-moments), count every
+dated and undated measurement as one density. For r exact peaks across the
+record the likelihood is bounded by C exp(-r eta) with a finite constant C.
+Multiplication by the proper bivariate Gaussian prior gives finite evidence
+and finite exponential moments of every linear function of the coordinates.
+All admitted likelihood terms are positive at finite coordinates.
+
+For bounded location and eta tending to positive infinity each measured
+peak density is asymptotic to exp(-eta)/(Q sqrt(2 pi)). Both threshold
+tails approach one half. The period therefore contributes only exponential
+decay in eta, so the same divergence argument applies. Raw posterior
+design-flow means exist at F <= 0.5 and diverge above 0.5. Positive raw
+predictive moments diverge. The fit reports finite predictive quantiles
+and posterior design-flow limits, and omits divergent means. Precision
+remains `not_assessed`.
+
+Set `fixed_log_sd` explicitly to `null` in the same settings schema.
+Supply a proper joint Gaussian prior and explicit Normal proposal, both
+in the order `lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow`.
+These are the mean of ln(Q/reference) and the natural log of its standard
+deviation. A one-coordinate prior or proposal is invalid for this fit.
+The method version is `explicit-marked-history-estimated-scale-lognormal-posterior/1`.
+The ledger is evaluated at both posterior coordinate means. The reporting
+probabilities affect the ledger even though their constant factor cancels
+when the posterior is normalised.
+
+```console
+ffa fit --ams examples/marked-history.json --settings examples/marked-history-estimated-settings.json --output marked-estimated
+ffa fit --ams marked-estimated/source-exposure.json --settings marked-estimated/source-settings.json --output marked-estimated-replay
+```
+
+The supplied prior and proposal both use the correlated Gaussian in the
+[earlier mixed reference](#independent-mixed-reference). For the five exact
+measurements and two count observations, independent integration over
+standard Normal coordinates gave the following results. The midpoint grids
+on [-9, 9] squared at 141 and 201 cells per axis agreed to the precision
+shown. The evidence density was 2.75965851e-10 in the supplied units.
+
+| Quantity | Independent integral | Example with seed 87 and 3,200 draws |
+| --- | ---: | ---: |
+| Mean log-location | 0.280456 | 0.284540 |
+| Mean log-SD coordinate | -0.231362 | -0.225531 |
+| Expected AEP at 10 m³/s | 0.634983 | 0.635419 |
+| Posterior mean design flow at F = 0.5 (m³/s) | 13.8844 | 13.9487 |
+
+For the estimated 90th predictive percentile of 40.7861 m³/s, direct
+integration of the mixture CDF gives 0.902335. The regression checks
+this probability, the reported first and second coordinate moments,
+the expected AEP and the median-probability design mean within six
+asymptotic sampling standard errors calculated by independent integration.
+These tolerances apply to this synthetic example alone.
 
 ## Fixed-shape GEV and LP3, estimated log-scale (Refs #8/#9/#63)
 

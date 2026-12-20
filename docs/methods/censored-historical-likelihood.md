@@ -25,11 +25,28 @@ For a disjoint exchangeable group with `n_low` at/below threshold T and `n_high`
 
 ## Undated historical peaks
 
-The separate `ffa-marked-history-lognormal/1` fit supports exact peaks without years under complete detection and independent reporting probabilities supplied by the analyst. Each peak must belong to one homogeneous period. The fit sums over eligible years without assigning dates. This requires fixed log-SD, an explicit prior, one measured threshold and a known count for each observation category. Incomplete discovery and preferential recording of the largest floods invalidate this law. See the [example and assumptions](../work/installed-classified-exposure.md#fixed-scale-lognormal-fit-for-measured-peaks-without-dates). No plot or native mapping is admitted for this fit.
+Use `ffa-marked-history-lognormal/1` for undated measured peaks only if every
+exceedance above a constant measured threshold was detected. Each peak must
+belong to one homogeneous period. The fit sums over eligible years without
+assigning dates. Supply every category count and an independent reporting
+law with fixed probabilities for retaining the date and magnitude, only
+the magnitude, or only the occurrence. Preferential retention of larger
+floods invalidates this law.
+
+Use a numeric `fixed_log_sd` and one-coordinate Gaussian prior to hold the
+log-flow standard deviation constant. To estimate it, set `fixed_log_sd` to
+`null` and supply a joint Gaussian prior and proposal for the mean of
+ln(Q/reference) and the logarithm of its standard deviation. In this
+second model, posterior mean design flows diverge for AEP below 50%.
+Use the predictive quantile or the posterior median of the design
+quantile according to the analysis objective. See the [fixed-scale
+example](../work/installed-classified-exposure.md#fixed-scale-lognormal-fit-for-measured-peaks-without-dates)
+and [estimated-scale example](../work/installed-classified-exposure.md#estimated-scale-lognormal-fit-for-measured-peaks-without-dates).
+Both fits exclude rating errors, plots and native mapping.
 
 ## Plotting, uncertainty and current status
 
-ARR Book 3 §2.6.2 equations 3.2.35–3.2.36 give the plotting starting point, **not permission to re-rank a reduced uncensored sample**. Historical perception duration, excluded years and distinct count groups change the available ranking evidence. A later report must identify input provenance, accepted count structure, nonoverlap check, likelihood model, posterior or bootstrap uncertainty as applicable, plus integration error separately. The installed classified-exposure lognormal workflow admits explicitly disjoint systematic records, counted groups and declared historical periods with fixed log-SD and a supplied Gaussian prior. The single-threshold frequency report is available for its admitted exposure/rank contract; wider threshold, censor, family and rating combinations remain separately specified. See [installed classified exposure](../work/installed-classified-exposure.md) and the [supported-calculation matrix](../initial-delivery-matrix.md). The prepared likelihood implementation reuses validated evidence and constants during sampling, with the same contributions used for explicit ledger reporting; this changes execution, not the observation law or its native qualification.
+ARR Book 3 §2.6.2 equations 3.2.35–3.2.36 give the plotting starting point, **not permission to re-rank a reduced uncensored sample**. Historical perception duration, excluded years and distinct count groups change the available ranking evidence. A later report must identify input provenance, accepted count structure, nonoverlap check, likelihood model, posterior or bootstrap uncertainty as applicable, plus integration error separately. The installed classified-exposure lognormal workflow admits explicitly disjoint systematic records, counted groups and declared historical periods with fixed or estimated log-SD and a supplied Gaussian prior. The single-threshold frequency report is available for its admitted exposure/rank contract; wider threshold, censor, family and rating combinations remain separately specified. See [installed classified exposure](../work/installed-classified-exposure.md) and the [supported-calculation matrix](../initial-delivery-matrix.md). The prepared likelihood implementation reuses validated evidence and constants during sampling, with the same contributions used for explicit ledger reporting; this changes execution, not the observation law or its native qualification.
 
 **Scientific basis:** ARR 2019 Book 3 Chapter 2 §§2.6.2, 2.6.3.1–2.6.3.4 and equations 3.2.35–3.2.36, 3.2.40–3.2.49 (`ARR3`); Kuczera (1999), DOI 10.1029/1999WR900012 (`KUCZERA1999`).
 

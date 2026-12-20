@@ -49,7 +49,7 @@ def make_parser() -> argparse.ArgumentParser:
             "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
             "or systematic shared rating, including combined measured exposure and shared rating with complete epoch "
             "membership. Fixed-shape estimated-scale GEV/LP3 support shared rating with systematic or classified exposure. "
-            "Undated historical peaks require explicit complete detection and reporting probabilities with fixed log-SD. "
+            "Undated historical peaks require explicit complete detection and reporting probabilities with fixed or estimated log-SD. "
             "Disjoint regional Gaussian priors are supported for estimated-scale "
             "systematic lognormal fits. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
             "Exact positive systematic lognormal records admit explicitly named analytic flat-prior fits. "
@@ -202,7 +202,11 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
         SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
-        MARKED_HISTORY_SCHEMA: "fixed-log-SD marked historical lognormal Bayesian",
+        MARKED_HISTORY_SCHEMA: (
+            "estimated-log-SD marked historical lognormal Bayesian"
+            if settings.get("fixed_log_sd") is None
+            else "fixed-log-SD marked historical lognormal Bayesian"
+        ),
         EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
         EXPOSURE_FAMILY_SCHEMA: "fixed-shape GEV/LP3 classified exposure Bayesian",
         FAMILY_RATING_SCHEMA: "fixed-shape GEV/LP3 shared-rating Bayesian",
