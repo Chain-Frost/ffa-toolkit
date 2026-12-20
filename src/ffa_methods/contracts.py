@@ -17,6 +17,10 @@ if TYPE_CHECKING:
     from ffa_methods.importance_precision import PrecisionAudit
 
 
+class PosteriorBindingError(ValueError):
+    """The declared evidence or settings do not identify a supported target."""
+
+
 class ExposureKind(StrEnum):
     """Observed annual exposure. An absent year is not a zero discharge."""
 

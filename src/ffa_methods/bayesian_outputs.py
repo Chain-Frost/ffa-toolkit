@@ -16,6 +16,7 @@ from scipy.linalg import norm
 from scipy.optimize import brentq
 
 from .contracts import DistributionKernel, ParameterSummary, RunProvenance
+from .estimated_scale_kernel import EstimatedScaleKernel
 
 KernelFactory: TypeAlias = Callable[[tuple[float, ...]], DistributionKernel]
 FloatArray: TypeAlias = NDArray[np.float64]
@@ -344,6 +345,9 @@ def _kernels(particles: ImportanceParticles, factory: KernelFactory) -> tuple[Di
 
 
 def _component_probabilities(discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool) -> FloatArray:
+    batch = EstimatedScaleKernel.fixed_gev_probabilities(discharge, kernels, survival=survival)
+    if batch is not None:
+        return batch
     if survival:
         return np.fromiter((kernel.sf(discharge) for kernel in kernels), dtype=np.float64, count=len(kernels))
     return np.fromiter((kernel.cdf(discharge) for kernel in kernels), dtype=np.float64, count=len(kernels))

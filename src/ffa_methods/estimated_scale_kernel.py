@@ -1,15 +1,19 @@
 """Standardize ordinary family observations in their declared float64 coordinates."""
 
+from collections.abc import Sequence
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from math import exp, inf, isfinite, isnan, log, ulp
 from sys import float_info
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
+from scipy.stats import genextreme
 
-from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII
+from ffa_methods.contracts import DistributionKernel, PosteriorBindingError
+from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII, gev_xi_to_scipy_c
 from ffa_methods.lognormal_coordinates import log_ratio
-from ffa_methods.lognormal_posterior import PosteriorBindingError
 
 Bounds = tuple[Fraction, Fraction]
 
@@ -177,6 +181,39 @@ class EstimatedScaleKernel:
             msg = "unresolved interior family probability"
             raise PosteriorBindingError(msg)
         return value
+
+    @staticmethod
+    def fixed_gev_probabilities(
+        discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool
+    ) -> NDArray[np.float64] | None:
+        """Batch only ordinary fixed-shape GEV draws. None delegates to scalar dispatch."""
+        if not kernels:
+            return None
+        first = kernels[0]
+        # Subclasses can impose different support or probability contracts.
+        if type(first) is not EstimatedScaleKernel or type(first.raw) is not GEV:
+            return None
+        xi = first.raw.xi
+        if not all(type(k) is EstimatedScaleKernel and type(k.raw) is GEV and k.raw.xi == xi for k in kernels):
+            return None
+        draws = cast(Sequence[EstimatedScaleKernel], kernels)
+        try:
+            z = np.fromiter(
+                (EstimatedScaleKernel._standardized(k, discharge) for k in draws), dtype=np.float64, count=len(draws)
+            )
+        except PosteriorBindingError:
+            # An earlier component could already have failed its probability check.
+            # Preserve the original order of reported failures on exceptional inputs.
+            return None
+        interior = np.isfinite(z)
+        result = (z < 0 if survival else z > 0).astype(np.float64)
+        if np.any(interior):
+            law = genextreme.sf if survival else genextreme.cdf
+            values = law(z[interior], gev_xi_to_scipy_c(xi))
+            for value in values:
+                EstimatedScaleKernel._probability_result(float(value))
+            result[interior] = values
+        return result
 
     def cdf(self, discharge: float) -> float:
         z = self._standardized(discharge)

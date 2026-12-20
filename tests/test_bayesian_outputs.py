@@ -3,6 +3,7 @@
 from fractions import Fraction
 from math import exp, expm1, fsum, inf, isclose, log, log1p, log10, nextafter, pi, sqrt
 from statistics import NormalDist
+from unittest.mock import patch
 
 import pytest
 
@@ -19,7 +20,8 @@ from ffa_methods.bayesian_outputs import (
     weighted_quantile,
 )
 from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ResultMeaning, RunProvenance
-from ffa_methods.distributions import GeneralizedPareto, LogCoordinates, Lognormal
+from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, Lognormal, LogPearsonIII
+from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
 from ffa_methods.importance_precision import (
     PrecisionRequest,
     PrecisionUnavailableError,
@@ -27,7 +29,12 @@ from ffa_methods.importance_precision import (
     _weighted_mean,  # pyright: ignore[reportPrivateUsage]
 )
 from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE, SOURCE_CLASSIFICATION, bind_exact_lognormal_csv
+from ffa_methods.lognormal_posterior import (
+    MEAN_COORDINATE,
+    SOURCE_CLASSIFICATION,
+    PosteriorBindingError,
+    bind_exact_lognormal_csv,
+)
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 
@@ -930,3 +937,68 @@ def test_lognormal_mixed_scales_locate_independent_adjacent_boundary(probability
     invalid = particles(draws=((0.0,), (-800.0,)), log_weights=(0.0, -inf))
     with pytest.raises(ValueError, match="scale"):
         predictive_quantile(invalid, probability, kernel)
+
+
+@pytest.mark.parametrize("xi", [-0.25, 0.0, 0.25])
+@pytest.mark.parametrize("survival", [False, True])
+def test_fixed_gev_component_order_and_support(xi: float, survival: bool) -> None:
+    # At q = +/-4 the first draw is on its finite endpoint for one sign
+    # of shape. Other draws can have interior and exterior points at the same q.
+    kernels = tuple(EstimatedScaleKernel(GEV(mu, eta, xi)) for mu, eta in ((0.0, 0.0), (1.0, log(2)), (-1.0, 0.0)))
+    for q in (-inf, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, inf):
+        actual = EstimatedScaleKernel.fixed_gev_probabilities(q, kernels, survival=survival)
+        assert actual is not None
+        assert actual.tolist() == [k.sf(q) if survival else k.cdf(q) for k in kernels]
+
+
+@pytest.mark.parametrize("xi", [-0.2, 0.0, 0.2])
+def test_fixed_gev_mixture_preserves_both_inverse_tails(xi: float) -> None:
+    p = particles(coords=("mu", "eta"), draws=((3.0, -0.31), (3.1, 0.0), (2.9, 0.18)), log_weights=(-0.5, -1.0, -0.25))
+
+    def kernel(draw: tuple[float, ...]) -> EstimatedScaleKernel:
+        return EstimatedScaleKernel(GEV(draw[0], draw[1], xi))
+
+    levels = (0.01, 0.5, 0.99, 0.999)
+    with patch.object(EstimatedScaleKernel, "fixed_gev_probabilities", return_value=None):
+        reference = [predictive_quantile(p, level, kernel, direct_upper_tail=True) for level in levels]
+        expected = probability_outputs(p, 6.0, kernel, interval_mass=0.9)
+    with (
+        patch.object(EstimatedScaleKernel, "cdf", side_effect=AssertionError("unexpected scalar CDF")),
+        patch.object(EstimatedScaleKernel, "sf", side_effect=AssertionError("unexpected scalar survival")),
+    ):
+        assert [predictive_quantile(p, level, kernel, direct_upper_tail=True) for level in levels] == reference
+        assert probability_outputs(p, 6.0, kernel, interval_mass=0.9) == expected
+
+
+def test_batch_excludes_other_laws_mixed_shapes_and_specialised_kernels() -> None:
+    class SpecialisedKernel(EstimatedScaleKernel):
+        def cdf(self, discharge: float) -> float:
+            return super().cdf(discharge)
+
+    first = EstimatedScaleKernel(GEV(0.0, 0.0, 0.2))
+    others = (
+        EstimatedScaleKernel(GEV(1.0, 0.0, -0.2)),
+        SpecialisedKernel(GEV(1.0, 0.0, 0.2)),
+        EstimatedScaleKernel(LogPearsonIII(LogCoordinates(0.0, 0.0), 0.2)),
+        ExponentialKernel(0.0),
+    )
+    for other in others:
+        assert EstimatedScaleKernel.fixed_gev_probabilities(1.0, (first, other), survival=True) is None
+
+
+@pytest.mark.parametrize(("q", "reason"), [(nextafter(-4.0, inf), "moving-endpoint"), (-3.5, "interior family")])
+def test_unresolved_fixed_gev_zero_weight_draw_still_fails(q: float, reason: str) -> None:
+    p = particles(draws=((-4.0,), (0.0,)), log_weights=(0.0, -inf))
+    with pytest.raises(PosteriorBindingError, match=reason):
+        probability_outputs(p, q, lambda d: EstimatedScaleKernel(GEV(d[0], 0, 0.25)), interval_mass=0.9)
+
+
+def test_unresolved_fixed_gev_upper_tail_and_refusal_order() -> None:
+    kernel = EstimatedScaleKernel(GEV(0.0, 0.0, 0.0))
+    with pytest.raises(PosteriorBindingError, match="interior family probability"):
+        EstimatedScaleKernel.fixed_gev_probabilities(1000.0, (kernel,), survival=True)
+    # The first draw has an underflowed interior CDF. It must fail before
+    # the later draw's unresolvable scale, even if standardising in a batch.
+    p = particles(draws=((0.0,), (-710.0,)), log_weights=(0.0, 0.0))
+    with pytest.raises(PosteriorBindingError, match="interior family probability"):
+        probability_outputs(p, -10.0, lambda d: EstimatedScaleKernel(GEV(0.0, d[0], 0.0)), interval_mass=0.9)

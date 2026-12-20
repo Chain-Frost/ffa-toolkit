@@ -182,6 +182,7 @@
       ],
       "documentation": "distribution-kernels.md",
       "validation_required": [
+        "Fixed-shape estimated-scale predictive CDF and survival batches against ordered scalar calls, including moving support, unresolved interior tails and zero-weight draws",
         "Bounded and unbounded tails",
         "Gumbel limit",
         "Impossible observations distinguished from valid predictive points outside a component support",
