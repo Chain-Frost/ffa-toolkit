@@ -2030,8 +2030,8 @@ def _exposure_rating_model(
             **settings,
         )
     fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
-    if pooled and (fixed is None or not any(epoch.pooled_group_years for epoch in settings["membership"])):
-        msg = "pooled rating requires a fixed-log-SD lognormal model and explicit pooled group years"
+    if pooled and not any(epoch.pooled_group_years for epoch in settings["membership"]):
+        msg = "pooled rating requires explicit pooled group years"
         raise ValueError(msg)
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     return SharedRatingExposureLognormalPosterior(

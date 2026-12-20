@@ -43,6 +43,7 @@ ESTIMATED_SCALE_METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/2"
 EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/1"
 ESTIMATED_EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/2"
 POOLED_EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/3"
+ESTIMATED_POOLED_EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/4"
 MEASURED_THRESHOLD_FRAME = "measured_discharge"
 
 
@@ -370,7 +371,7 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
 
     All known magnitudes and detection thresholds are expressed in the measured
     discharge frame. Unallocated grouped counts may span two explicit epochs
-    only for fixed-scale LN. No true-frame threshold or count split is inferred.
+    only for lognormal fits. No true-frame threshold or count split is inferred.
     """
 
     exposure_model: _Exposure
@@ -406,11 +407,8 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
         group_years = [(year, i) for i, epoch in enumerate(self.membership) for year in epoch.pooled_group_years]
         if not group_years:
             return ()
-        if (
-            not isinstance(self.exposure_model, ClassifiedExposureLognormalPosterior)
-            or self.exposure_model.fixed_log_sd is None
-        ):
-            msg = "pooled group years require a fixed-log-SD lognormal model"
+        if not isinstance(self.exposure_model, ClassifiedExposureLognormalPosterior):
+            msg = "pooled group years require a lognormal model"
             raise PosteriorBindingError(msg)
         owners = dict(group_years)
         if len(owners) != len(group_years):
@@ -529,6 +527,8 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
     @property
     def method_version(self) -> str:
         if self._prepared_likelihood.pooled_counts:
+            if self.exposure_model.fixed_log_sd is None:
+                return ESTIMATED_POOLED_EXPOSURE_METHOD_VERSION
             return POOLED_EXPOSURE_METHOD_VERSION
         if self.exposure_model.fixed_log_sd is None:
             return ESTIMATED_EXPOSURE_METHOD_VERSION

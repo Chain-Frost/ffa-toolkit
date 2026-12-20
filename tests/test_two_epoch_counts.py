@@ -9,8 +9,11 @@ from pathlib import Path
 from statistics import NormalDist
 from typing import cast
 
+import numpy as np
 import pytest
-from scipy.special import log_ndtr, roots_hermitenorm
+from numpy.typing import NDArray
+from scipy.special import log_ndtr, roots_hermitenorm, roots_legendre
+from scipy.stats import norm
 
 from ffa_methods.bayesian_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect the actual file binding
@@ -21,18 +24,23 @@ from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.exposure_inputs import parse_exposure_source
 from ffa_methods.likelihood import PreparedPooledCount
 from ffa_methods.rating_errors import JointRatingScenario
-from ffa_methods.rating_posterior import POOLED_EXPOSURE_METHOD_VERSION, SharedRatingExposureLognormalPosterior
+from ffa_methods.rating_posterior import (
+    ESTIMATED_POOLED_EXPOSURE_METHOD_VERSION,
+    POOLED_EXPOSURE_METHOD_VERSION,
+    SharedRatingExposureLognormalPosterior,
+)
 from tests.numeric_assertions import near
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = EXAMPLES / "classified-exposure-shared-rating.json"
 SETTINGS = EXAMPLES / "classified-exposure-shared-rating-pooled.json"
+ESTIMATED = EXAMPLES / "classified-exposure-shared-rating-pooled-estimated.json"
 SCENARIOS = ((0.35, -0.35, 0.1), (0.65, 0.45, -0.3))
 
 
-def _model(raw: bytes, reference: float = 1.0) -> SharedRatingExposureLognormalPosterior:
+def _model(raw: bytes, reference: float = 1.0, *, config: Path = SETTINGS) -> SharedRatingExposureLognormalPosterior:
     digest = sha256(raw).hexdigest()
-    settings = json.loads(SETTINGS.read_bytes())
+    settings = json.loads(config.read_bytes())
     settings.update(source_sha256=digest, reference_discharge=reference)
     model = _exposure_rating_model(parse_exposure_source(raw, digest), settings)
     assert isinstance(model, SharedRatingExposureLognormalPosterior)
@@ -66,10 +74,10 @@ def test_tail_and_zero_counts_keep_log_scale() -> None:
         PreparedPooledCount.prepare(group, 1, 2)
 
 
-def _conditional(mu: float, a: float, b: float) -> float:
+def _conditional(mu: float, a: float, b: float, sd: float) -> float:
     """Sum the two labelled possibilities in each of the two unlabelled pairs."""
-    left = NormalDist(mu + a, 0.6)
-    right = NormalDist(mu + b, 0.6)
+    left = NormalDist(mu + a, sd)
+    right = NormalDist(mu + b, sd)
     annual = left.pdf(0.2) / exp(0.2) * (1 - left.cdf(0.7))
     h = left.cdf(0.25)
     history = left.pdf(0.8) / exp(0.8) * (h * (1 - h) + (1 - h) * h)
@@ -77,29 +85,40 @@ def _conditional(mu: float, a: float, b: float) -> float:
     return annual * history * (fa * (1 - fb) + (1 - fa) * fb)
 
 
-def _likelihood(mu: float) -> float:
-    return fsum(w * _conditional(mu, a, b) for w, a, b in SCENARIOS)
+def _likelihood(mu: float, sd: float = 0.6) -> float:
+    return fsum(w * _conditional(mu, a, b, sd) for w, a, b in SCENARIOS)
 
 
-def test_joint_measurement_law_and_identity() -> None:
-    model = _model(SOURCE.read_bytes())
+@pytest.mark.parametrize("config", [SETTINGS, ESTIMATED])
+def test_joint_measurement_law_and_identity(config: Path) -> None:
+    model = _model(SOURCE.read_bytes(), config=config)
     mu = 0.3
-    expected = _likelihood(mu)
-    assert near(exp(model.log_likelihood((mu,))), expected, rel_tol=1e-13, abs_tol=0)
-    independent = fsum(w * v * _conditional(mu, a, b) for w, a, _ in SCENARIOS for v, _, b in SCENARIOS)
+    sd = 0.6 if config == SETTINGS else 0.85
+    point = (mu,) if config == SETTINGS else (mu, log(sd))
+    expected = _likelihood(mu, sd)
+    assert near(exp(model.log_likelihood(point)), expected, rel_tol=1e-13, abs_tol=0)
+    independent = fsum(w * v * _conditional(mu, a, b, sd) for w, a, _ in SCENARIOS for v, _, b in SCENARIOS)
     assert abs(expected - independent) > 1e-5
     zero = JointRatingScenario(weight=1.0, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
     identity = replace(model, scenarios=(zero,), scenario_ids=("zero",))
-    assert near(identity.log_likelihood((mu,)), model.exposure_model.log_likelihood((mu,)), rel_tol=1e-13)
+    assert near(identity.log_likelihood(point), model.exposure_model.log_likelihood(point), rel_tol=1e-13)
     # B has no other source rows. Its transformed threshold must still be checked.
     underflow = replace(zero, log_error_by_epoch=(("A", 0.0), ("B", 1000.0)))
     with pytest.raises(ValueError, match="floating point range"):
         replace(model, scenarios=(underflow,), scenario_ids=("underflow",))
 
 
-def test_unit_change_only_two_exact_density_factors() -> None:
+def test_unresolved_conditional_scale_refused() -> None:
+    model = _model(SOURCE.read_bytes(), config=ESTIMATED)
+    with pytest.raises(ValueError, match="rating transformation is unresolved"):
+        model.log_likelihood((0.3, -30.0))
+
+
+@pytest.mark.parametrize("config", [SETTINGS, ESTIMATED])
+def test_unit_change_only_two_exact_density_factors(config: Path) -> None:
     raw = SOURCE.read_bytes()
-    model = _model(raw)
+    model = _model(raw, config=config)
+    point = (0.3,) if config == SETTINGS else (0.3, -0.4)
     converted = raw.replace(b'"m3/s"', b'"L/s"')
     for value in (
         b"1.2214027581601699",
@@ -110,9 +129,9 @@ def test_unit_change_only_two_exact_density_factors() -> None:
     ):
         assert converted.count(value) == 1
         converted = converted.replace(value, value + b"e3")
-    litres = _model(converted, 1000)
-    assert near(litres.log_likelihood((0.3,)), model.log_likelihood((0.3,)) - 2 * log(1000), rel_tol=1e-13)
-    assert near(litres.kernel((0.3,)).isf(0.1), model.kernel((0.3,)).isf(0.1) * 1000, rel_tol=1e-13)
+    litres = _model(converted, 1000, config=config)
+    assert near(litres.log_likelihood(point), model.log_likelihood(point) - 2 * log(1000), rel_tol=1e-13)
+    assert near(litres.kernel(point).isf(0.1), model.kernel(point).isf(0.1) * 1000, rel_tol=1e-13)
 
 
 def _reference() -> tuple[float, float, float, float]:
@@ -132,27 +151,88 @@ def _reference() -> tuple[float, float, float, float]:
     return (*summary(mu), *summary([NormalDist().cdf((m - log(2)) / 0.6) for m in mu]))
 
 
-def test_file_result_and_byte_replay(tmp_path: Path) -> None:
+def _estimated_reference(order: int) -> tuple[tuple[float, float], ...]:
+    """Independent bivariate Gaussian integration of the labelled outcomes."""
+    nodes, weights = roots_legendre(order)
+    u, v = np.meshgrid(10 * nodes, 10 * nodes)
+    mass = 10 * weights * norm.pdf(10 * nodes)
+    prior = np.outer(mass, mass)
+    mu = 0.1 + 0.8 * u
+    eta = log(0.6) + 0.05 * u + sqrt(0.12) * v
+    sd = np.exp(eta)
+    likelihood = np.zeros_like(mu)
+    for w, a, b in SCENARIOS:
+        first = norm(loc=mu + a, scale=sd)
+        second = norm(loc=mu + b, scale=sd)
+        annual = first.pdf(0.2) / exp(0.2) * first.sf(0.7)
+        history = first.pdf(0.8) / exp(0.8) * 2 * first.cdf(0.25) * first.sf(0.25)
+        pooled = first.sf(0.1) * second.cdf(0.1) + first.cdf(0.1) * second.sf(0.1)
+        likelihood += w * annual * history * pooled
+    normalizer = float((prior * likelihood).sum())
+    ratio = likelihood / normalizer
+
+    def summary(column: NDArray[np.float64]) -> tuple[float, float]:
+        mean = float((prior * ratio * column).sum())
+        variance = float((prior * (ratio * (column - mean)) ** 2).sum())
+        return mean, sqrt(variance / 4000)
+
+    mean_mu, mean_eta = summary(mu), summary(eta)
+    x, y = mu - mean_mu[0], eta - mean_eta[0]
+    return (
+        mean_mu,
+        mean_eta,
+        summary(x * x),
+        summary(x * y),
+        summary(y * y),
+        summary(np.asarray(norm.sf(log(2), loc=mu, scale=sd))),
+    )
+
+
+@pytest.mark.parametrize("example", [SETTINGS, ESTIMATED])
+def test_file_result_and_byte_replay(tmp_path: Path, example: Path) -> None:
     out = tmp_path / "fit"
     repeat = tmp_path / "replay"
-    args = ["fit", "--ams", str(SOURCE), "--settings", str(SETTINGS), "--output"]
+    args = ["fit", "--ams", str(SOURCE), "--settings", str(example), "--output"]
     assert main([*args, str(out)]) == 0
     source, config = out / "source-exposure.json", out / "source-settings.json"
     assert source.read_bytes() == SOURCE.read_bytes()
-    assert config.read_bytes() == SETTINGS.read_bytes()
+    assert config.read_bytes() == example.read_bytes()
     result = json.loads((out / "results.json").read_bytes())
-    assert result["provenance"]["method_version"] == POOLED_EXPOSURE_METHOD_VERSION
+    version = POOLED_EXPOSURE_METHOD_VERSION if example == SETTINGS else ESTIMATED_POOLED_EXPOSURE_METHOD_VERSION
+    assert result["provenance"]["method_version"] == version
+    assert result["provenance"]["settings_sha256"] == sha256(config.read_bytes()).hexdigest()
     settings = result["settings"]
     assert settings["pooled_group_year_count"] == 2
     assert (settings["declared_year_count"], settings["informative_year_count"]) == (8, 7)
     assert (settings["counted_years_above"], settings["counted_years_at_or_below"]) == (2, 2)
     assert json.loads(settings["rating"]) == json.loads(config.read_bytes())["rating"]
     mean = result["parameters"][0]["mean"]
-    assert near(settings["joint_marginal_log_likelihood_at_posterior_mean"], log(_likelihood(mean)), rel_tol=2e-13)
-    mu, v_mu, p, v_p = _reference()
-    assert abs(mean - mu) <= 6 * sqrt(v_mu / 4000)
     aep = next(x["value"] for x in result["results"] if x["meaning"] == "expected_annual_exceedance_probability")
-    assert abs(aep - p) <= 6 * sqrt(v_p / 4000)
+    assert settings["precision_status"] == "not_assessed"
+    assert settings["prediction_quantity"] == "true_discharge"
+    if example == SETTINGS:
+        assert near(settings["joint_marginal_log_likelihood_at_posterior_mean"], log(_likelihood(mean)), rel_tol=2e-13)
+        mu, v_mu, p, v_p = _reference()
+        assert abs(mean - mu) <= 6 * sqrt(v_mu / 4000)
+        assert abs(aep - p) <= 6 * sqrt(v_p / 4000)
+    else:
+        eta = result["parameters"][1]["mean"]
+        assert settings["fixed_log_sd"] is None
+        assert json.loads(settings["joint_marginal_likelihood_coordinate"]) == [mean, eta]
+        assert near(
+            settings["joint_marginal_log_likelihood_at_posterior_mean"], log(_likelihood(mean, exp(eta))), rel_tol=2e-13
+        )
+        cov = json.loads(settings["posterior_coordinate_covariance"])
+        actual = mean, eta, cov[0][0], cov[0][1], cov[1][1], aep
+        for value, (ref, se), (coarse, _) in zip(
+            actual, _estimated_reference(240), _estimated_reference(160), strict=True
+        ):
+            assert abs(ref - coarse) < 1e-5
+            assert abs(value - ref) <= 6 * se
+        defined = [x["input_probability"] for x in result["results"] if x["meaning"] == "posterior_mean_quantile"]
+        assert defined == [0.2, 0.5]
+        assert any("upper design-flood mean diverges" in w for w in result["warnings"])
+        assert any("raw predictive discharge moments diverge" in w for w in result["warnings"])
     assert main(["fit", "--ams", str(source), "--settings", str(config), "--output", str(repeat)]) == 0
     for file in out.iterdir():
         assert (repeat / file.name).read_bytes() == file.read_bytes()
@@ -161,6 +241,24 @@ def test_file_result_and_byte_replay(tmp_path: Path) -> None:
         main([*args, str(refused), "--frequency-report"])
     assert e.value.code == 2
     assert not refused.exists()
+
+
+@pytest.mark.parametrize(("case", "reason"), [("frame", "threshold frame"), ("proposal", "ordered free")])
+def test_estimated_invalid_config_refuses_before_output(
+    tmp_path: Path, case: str, reason: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = json.loads(ESTIMATED.read_bytes())
+    if case == "frame":
+        config["rating"]["threshold_frame"] = "true_discharge"
+    else:
+        config["proposal"] = json.loads(SETTINGS.read_bytes())["proposal"]
+    settings, output = tmp_path / "invalid.json", tmp_path / "output"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(SystemExit) as error:
+        main(["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output", str(output)])
+    assert error.value.code == 2
+    assert reason in capsys.readouterr().err
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(
@@ -173,7 +271,7 @@ def test_file_result_and_byte_replay(tmp_path: Path) -> None:
         ("wrong_estimator", "keys must match"),
         ("no_history", "complete period"),
         ("frame", "threshold frame"),
-        ("estimated", "fixed-log-SD"),
+        ("incomplete_prior", "ordered free"),
         ("no_pooled", "explicit pooled"),
         ("boolean", "integer"),
     ],
@@ -186,7 +284,7 @@ def test_bad_membership_or_law(case: str, reason: str) -> None:
         settings["estimator"] = "classified_exposure_shared_rating_lognormal_bayesian"
     elif case == "frame":
         rating["threshold_frame"] = "true_discharge"
-    elif case == "estimated":
+    elif case == "incomplete_prior":
         settings["fixed_log_sd"] = None
     elif case == "no_history":
         a["period_source_records"] = []
@@ -201,14 +299,15 @@ def test_bad_membership_or_law(case: str, reason: str) -> None:
         calculate_from_bytes(SOURCE.read_bytes(), json.dumps(settings).encode())
 
 
-def test_pooled_group_must_span_exactly_two_epochs() -> None:
+@pytest.mark.parametrize("config", [SETTINGS, ESTIMATED])
+def test_pooled_group_must_span_exactly_two_epochs(config: Path) -> None:
     raw = (
         SOURCE.read_bytes()
         .replace(b'"end_year":1999', b'"end_year":2000')
         .replace(b'"count_at_or_below":1', b'"count_at_or_below":2', 1)
     )
     # The source period can be pooled with two years in A and one in B.
-    settings = json.loads(SETTINGS.read_bytes())
+    settings = json.loads(config.read_bytes())
     settings["source_sha256"] = sha256(raw).hexdigest()
     a = settings["rating"]["epochs"][0]
     a["pooled_group_years"] = [1998, 2000]
@@ -218,14 +317,16 @@ def test_pooled_group_must_span_exactly_two_epochs() -> None:
     assert "pooled_group_years" in model.target().source
     # Direct three-term enumeration distinguishes 2+1 from 1+2 across epochs.
     mu = 0.3
+    sd = 0.6 if config == SETTINGS else 0.85
+    point = (mu,) if config == SETTINGS else (mu, log(sd))
 
     def conditional(a: float, b: float) -> float:
-        fa, fb = NormalDist(mu + a, 0.6).cdf(0.1), NormalDist(mu + b, 0.6).cdf(0.1)
+        fa, fb = NormalDist(mu + a, sd).cdf(0.1), NormalDist(mu + b, sd).cdf(0.1)
         pair = fa * (1 - fb) + (1 - fa) * fb
         triple = 2 * (1 - fa) * fa * fb + fa**2 * (1 - fb)
-        return _conditional(mu, a, b) / pair * triple
+        return _conditional(mu, a, b, sd) / pair * triple
 
-    assert near(exp(model.log_likelihood((mu,))), fsum(w * conditional(a, b) for w, a, b in SCENARIOS), rel_tol=1e-13)
+    assert near(exp(model.log_likelihood(point)), fsum(w * conditional(a, b) for w, a, b in SCENARIOS), rel_tol=1e-13)
     epoch_a, epoch_b = model.membership
     # Reassign the known year 2000 to C, leaving the count allocation unknown.
     epoch_c = replace(epoch_b, identifier="C", source_record="survey-C", pooled_group_years=(2000,))

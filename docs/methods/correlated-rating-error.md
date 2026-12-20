@@ -284,7 +284,7 @@ measured peak would additionally require scenario-specific true-flow support
 above T; that different observation law is not admitted. Unallocated counts
 spanning distinct offsets need a Poisson-binomial/convolution law and an
 identified detection process. The [two-epoch estimator](#one-grouped-count-across-two-rating-epochs)
-implements this case for a complete measured-frame group with fixed log-SD.
+implements this case for complete measured-frame groups at fixed or estimated log-SD.
 
 Independent synthetic reference: use the same fixed scale, prior, proposal,
 and scenario vectors as the original example. Annual epoch A has exact
@@ -528,10 +528,19 @@ per period.
 ### Configuration and example
 
 Use `ffa-classified-exposure-shared-rating-lognormal/1` with the explicit
-estimator `pooled_group_shared_rating_lognormal_bayesian`, numeric
-`fixed_log_sd`, the supplied one-coordinate Gaussian prior and the existing
-joint scenario vectors. Output method version is
-`explicit-classified-exposure-shared-rating-lognormal-posterior/3`.
+estimator `pooled_group_shared_rating_lognormal_bayesian` and the existing
+joint scenario vectors. Supply a Gaussian prior and Normal proposal in the
+same ordered free coordinates. The value of `fixed_log_sd` selects one of
+two fits.
+
+| `fixed_log_sd` | Coordinates | Reported method version |
+| --- | --- | --- |
+| Numeric | `lognormal.mean_loge_flow` | `explicit-classified-exposure-shared-rating-lognormal-posterior/3` |
+| Null | `lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow` | `explicit-classified-exposure-shared-rating-lognormal-posterior/4` |
+
+For the estimated case use a full positive-definite covariance for each
+distribution. Both coordinates are sampled jointly. Use `not_assessed`
+precision for either fit.
 
 Each epoch must supply three disjoint membership lists.
 
@@ -554,9 +563,10 @@ From a directory exported with `ffa examples --output examples`, run
 
 ```console
 ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-pooled.json --output pooled
+ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-pooled-estimated.json --output pooled-estimated
 ```
 
-In this example 1998 belongs to A, 1999 to B and one of those years exceeded
+In both examples 1998 belongs to A, 1999 to B and one of those years exceeded
 the measured threshold. The 1995-1997 history remains entirely in A. The
 reported AEP and design flows refer to true discharge. Replay uses the same
 `source-exposure.json` and `source-settings.json` command as the whole-period fit.
@@ -592,7 +602,7 @@ The existing fixed-scale lognormal density bound and proper Gaussian prior
 therefore still give a proper posterior and finite design-flow moments.
 
 [Independent tests](../../tests/test_two_epoch_counts.py) enumerate all 32
-labelled patterns in a five-year group split 3+2. For the installed example,
+labelled patterns in a five-year group split 3+2. For the fixed-scale example,
 direct enumeration and Gauss-Hermite integration against the Gaussian prior
 at 320 and 640 nodes give normalizer 0.00322550383627, posterior mean
 0.202867252733 and expected AEP at 2 m3/s of 0.236220481814. At 4,000
@@ -601,13 +611,57 @@ are within six independent reference standard errors. Output precision
 remains `not_assessed`. Neither native defaults nor native equivalence
 follow from this explicit model.
 
+### Estimating log-SD with pooled counts
+
+At each draw set the true log-flow SD to `exp(eta)` and evaluate both
+epoch probabilities at that scale. The measured threshold must transform
+to a finite positive flow in each epoch under every scenario. The existing
+rating resolution check runs at each draw. An unresolved transform stops
+the fit. No rejected draw is dropped or assigned zero weight.
+
+For every finite (mu, eta) the two exceedance probabilities lie strictly
+between zero and one. Every feasible total therefore has positive probability.
+Multiplying by these bounded factors preserves the positive finite normalizer
+proved [above](#estimated-scale-mathematical-admission). On any bounded mu
+interval as eta tends to infinity, both probabilities tend to 1/2. The pooled
+factor tends to `choose(n1+n2,k) / 2^(n1+n2)`, a positive constant even
+for zero or all exceedances. Thus the same divergence argument holds for the
+upper raw quantile mean (F > 0.5) and for every positive raw predictive
+moment of order r, whose conditional value is
+`R^r exp(r mu + r^2 exp(2 eta) / 2)`. The reported true-discharge
+quantiles and pointwise limits remain defined.
+
+The estimated example uses the same correlated prior and prior-matched
+proposal as the estimated whole-period example. Independent Gauss-Legendre
+integration over standard Normal u,v in [-10,10] uses
+`mu=0.1+0.8u` and `eta=log(0.6)+0.05u+sqrt(0.12)v`. The integration
+range applies only to the reference. Enumerating the two possible labelled
+outcomes for the 1998-1999 group gives a normalizer of 0.002931603255 at
+240 nodes per axis. The six summaries below change by less than 0.000001
+between 160 and 240 nodes per axis.
+
+| Quantity | Reference | 4,000 draws, seed 87 |
+| --- | ---: | ---: |
+| Mean mu | 0.206356 | 0.210188 |
+| Mean eta | -0.508997 | -0.504246 |
+| Variance of mu | 0.121844 | 0.124302 |
+| Covariance of mu and eta | 0.019824 | 0.021403 |
+| Variance of eta | 0.097989 | 0.102935 |
+| Expected true-flow AEP at 2 m3/s | 0.232381 | 0.235254 |
+
+Each fit value is within six case-specific reference standard errors.
+For each quantity g, integrate `(L/E[L])^2 (g-E_posterior[g])^2` under
+the prior, divide by 4,000 and take the square root. Use products centered
+at the reference means for covariance and variance. These checks assess
+sampler regression only. They do not measure hydrological uncertainty.
+
 ## Remaining measurement-law and graphical admissions
 
 - LN systematic exact and positive censor rows: fixed/estimated scale with
   supplied Gaussian prior, explicit finite joint epoch scenarios. No automatic
   regional-prior, zero-mass or native anchored-law admission.
 - LN combined exposure: fixed or estimated scale in the explicit measured-frame
-  whole-period case above. Only fixed scale additionally admits complete
+  whole-period case and the pooled estimator for complete count-only
   groups spanning exactly two known epochs. Regional priors, larger pooled
   partitions, undated magnitudes, true-frame detection and zero-threshold
   laws remain unsupported for this rating model.
