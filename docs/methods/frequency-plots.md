@@ -138,6 +138,41 @@ Fixed-shape GEV and LP3 use the same exact-record report contract, with the scal
 fixed EVT xi or skew shown explicitly. See the [fixed-shape installed examples](../wp08-bayesian-cli.md).
 Only the actual defined numerical rows are displayed; omitted divergent means are not interpolated.
 
+## Analytic lognormal frequency reports
+
+For `ffa-lognormal-explicit-flat-prior/1`, supply the exact CSV, its SHA-256
+and the [explicit prior measure](quantile-estimands.md#analytic-lognormal-fits-with-an-explicit-flat-prior).
+At least one design quantile and consecutive positive annual maxima are required.
+Use a new directory for each output.
+
+~~~console
+ffa examples --output inputs
+ffa fit --ams inputs/bayesian-flat-ams.csv --settings inputs/bayesian-flat-fixed.json --frequency-report --output p1
+ffa fit --ams inputs/bayesian-flat-ams.csv --settings inputs/bayesian-flat-estimated.json --frequency-report --output p2
+~~~
+
+The five synthetic annual peaks include two ties at each end. From largest to
+smallest, the years are 2003, 2004, 2002, 2000 and 2001, with Cunnane AEPs
+3/26, 8/26, 13/26, 18/26 and 23/26. Both plots use these same positions.
+
+At 1% AEP the examples give the following discharges in m3/s, rounded for display.
+
+| Prior | At expected parameters | Posterior design median | Posterior design mean | 90% pointwise design interval | Predictive quantile |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| P1, flat location, fixed log-flow SD of 1.2 | 20.939 | 20.939 | 24.182 | 8.662 to 50.620 | 27.332 |
+| P2, flat location and log SD | 18.413 | 16.051 | Undefined | 4.859 to 399.848 | 77.834 |
+
+The bars show equal-tail limits for each design quantile from the posterior
+law of log design flow, Normal for P1 and noncentral Student t for P2. Each
+endpoint links to a `quantile_analytic_probability_limit` result. The
+predictive curve describes a future annual maximum. P1's median and
+expected-parameter markers coincide. All P2 raw mean design discharges
+diverge, so the plot omits the mean series. The very wide P2 upper interval
+compresses the smaller flows on the linear axis. Use the HTML table or
+`frequency-coordinates.csv` to read the individual values.
+These analytic fits require no sampling seed. Numerical precision remains
+`not_assessed` and native prior semantics remain unqualified.
+
 ## Regional-prior lognormal and scale-only GEV/LP3 examples
 
 The regional lognormal schema `ffa-regional-lognormal-bayesian/1` and scale-only

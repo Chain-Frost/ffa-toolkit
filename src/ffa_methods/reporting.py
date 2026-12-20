@@ -27,6 +27,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
+from ffa_methods.discharge_advisory import THRESHOLD_SETTING, pop_warning_threshold
 from ffa_methods.frequency_reporting import render_frequency_files, validate_frequency_schema
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
@@ -40,6 +41,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     MARKED_HISTORY_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
@@ -864,6 +866,17 @@ def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, o
         raise TypeError(msg)
     saved = cast(dict[str, object], original)
     fields = ("schema_version", "estimator", "source_format", "source_sha256", "reference_discharge")
+    if settings.get("schema_version") == FLAT_LOGNORMAL_SCHEMA:
+        # Match the normalized advisory and the two serialized settings from the analytic workflow.
+        if (threshold := pop_warning_threshold(saved)) is not None:
+            saved[THRESHOLD_SETTING] = threshold
+        for key in ("prior", "precision"):
+            saved[key] = compact_json(saved.get(key))
+        recorded = {key: settings[key] for key in saved if key in settings}
+        if compact_json(saved) != compact_json(recorded):
+            msg = "analytic plot assumptions must match the original settings"
+            raise ValueError(msg)
+        return
     if settings.get("schema_version") == REGIONAL_LOGNORMAL_SCHEMA:
         if settings.get("regional_prior_source") != compact_json(saved.get("prior")):
             msg = "regional plot prior must match the original settings"
@@ -899,7 +912,7 @@ def write_report_bundle(
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
-        if settings.get("schema_version") in (EXPOSURE_FAMILY_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
+        if settings.get("schema_version") in (EXPOSURE_FAMILY_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, FLAT_LOGNORMAL_SCHEMA):
             _check_family_plot_snapshot(result, settings, source_inputs[1])
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.

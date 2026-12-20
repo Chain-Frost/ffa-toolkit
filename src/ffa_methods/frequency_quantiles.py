@@ -15,6 +15,7 @@ from ffa_methods.exposure_posterior import (
 )
 from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
 from ffa_methods.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD, LP3_MEAN
+from ffa_methods.flat_lognormal import FLAT_LOCATION, FLAT_LOCATION_LOG_SD, flat_design_construction
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
 from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
@@ -22,6 +23,7 @@ from ffa_methods.report_schema import (
     DETERMINISTIC_SCHEMAS,
     EXPOSURE_FAMILY_SCHEMA,
     FIXED_SHAPE_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
@@ -37,6 +39,7 @@ ADDITIONAL_PLOT_SCHEMA = ADDITIONAL_SCHEMA
 FIXED_SHAPE_PLOT_SCHEMA = FIXED_SHAPE_SCHEMA
 BAYESIAN_PLOT_SCHEMAS = (
     BAYESIAN_PLOT_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     BOUNDED_SHAPE_SCHEMA,
     ADDITIONAL_PLOT_SCHEMA,
     FIXED_SHAPE_PLOT_SCHEMA,
@@ -48,6 +51,7 @@ BAYESIAN_PLOT_SCHEMAS = (
 )
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
 POSTERIOR_LIMIT = ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT
+ANALYTIC_LIMIT = ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT
 POSTERIOR_CONSTRUCTION = "WP06 left-continuous weighted empirical inverse CDF; Flike interpolation unverified"
 BAYESIAN_SERIES = (
     ResultMeaning.QUANTILE_AT_EXPECTED_PARAMETERS,
@@ -60,7 +64,6 @@ _TABLE_ONLY = frozenset(
         ResultMeaning.EXPECTED_NON_EXCEEDANCE_PROBABILITY,
         ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY,
         ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP,
-        ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
         ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
     }
 )
@@ -159,7 +162,9 @@ def _plot_row(
     return QuantilePlotRow(index, point, f, precision)
 
 
-def _check_group(group: tuple[QuantilePlotRow, ...], *, f: float, mass: float, mean_defined: bool) -> None:
+def _check_group(
+    group: tuple[QuantilePlotRow, ...], *, f: float, mass: float, mean_defined: bool, construction: str
+) -> None:
     core = {row.point.meaning for row in group if row.point.meaning in BAYESIAN_SERIES}
     expected = set(BAYESIAN_SERIES)
     if not mean_defined:
@@ -167,19 +172,21 @@ def _check_group(group: tuple[QuantilePlotRow, ...], *, f: float, mass: float, m
     if core != expected or len(group) != len(expected) + 2:
         msg = f"Bayesian plot has incomplete or duplicate quantile estimands at F={f!r}"
         raise ValueError(msg)
-    limits = [row.point for row in group if row.point.meaning == POSTERIOR_LIMIT]
+    limits = [row.point for row in group if row.point.meaning in (POSTERIOR_LIMIT, ANALYTIC_LIMIT)]
     by_side = {point.probability_limit_side: point for point in limits}
     if len(limits) != 2 or set(by_side) != {"lower", "upper"}:
         msg = f"Bayesian plot requires a lower/upper posterior quantile interval pair at F={f!r}"
         raise ValueError(msg)
     if (
-        any(
-            point.confidence_level != mass or point.probability_limit_construction != POSTERIOR_CONSTRUCTION
-            for point in limits
-        )
+        any(point.confidence_level != mass or point.probability_limit_construction != construction for point in limits)
         or by_side["lower"].value > by_side["upper"].value
     ):
         msg = f"Bayesian plot interval level, construction or endpoint ordering is inconsistent at F={f!r}"
+        raise ValueError(msg)
+    if limits[0].meaning == ANALYTIC_LIMIT and (
+        any(row.point.value <= 0 for row in group) or by_side["lower"].value == by_side["upper"].value
+    ):
+        msg = "analytic lognormal plots require positive discharges and distinct design limits"
         raise ValueError(msg)
     if any(
         row.point.confidence_level is not None
@@ -294,6 +301,29 @@ def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, 
             raise ValueError(msg)
 
 
+def _flat_plot_construction(
+    result: AnalysisResult, settings: Mapping[str, object], requested: tuple[float, ...]
+) -> str:
+    fixed = settings.get("fixed_log_sd")
+    estimated = fixed is None
+    mode = FLAT_LOCATION_LOG_SD if estimated else FLAT_LOCATION
+    coordinates = (MEAN_COORDINATE, LOG_SD_COORDINATE) if estimated else (MEAN_COORDINATE,)
+    if (
+        "fixed_log_sd" not in settings
+        or (fixed is not None and (type(fixed) not in (int, float) or not isfinite(cast(float, fixed))))
+        or settings.get("calculation") != "analytic"
+        or settings.get("precision_status") != "not_assessed"
+        or settings.get("source_sha256") != result.provenance.input_sha256
+        or result.provenance.input_sha256 is None
+        or result.provenance.method_version != f"analytic-lognormal-{mode}/1"
+        or tuple(p.coordinate for p in result.parameters) != coordinates
+        or result.undefined_quantile_means_at != (requested if estimated else ())
+    ):
+        msg = "analytic plot requires the executed flat measure, coordinates, source and matching mean omissions"
+        raise ValueError(msg)
+    return flat_design_construction(estimated=estimated)
+
+
 def _check_exposure_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
     if settings.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
         if (settings.get("fixed_log_sd") is None) != (result.provenance.method_version == ESTIMATED_METHOD_VERSION):
@@ -331,6 +361,8 @@ def bayesian_quantile_rows(
         identity
         in (
             (BAYESIAN_PLOT_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
+            (FLAT_LOGNORMAL_SCHEMA, "analytic_flat_lognormal", f"analytic-lognormal-{FLAT_LOCATION}/1"),
+            (FLAT_LOGNORMAL_SCHEMA, "analytic_flat_lognormal", f"analytic-lognormal-{FLAT_LOCATION_LOG_SD}/1"),
             (REGIONAL_LOGNORMAL_SCHEMA, "lognormal_bayesian", "explicit-lognormal-bayesian-cli/1"),
             (SCALE_ONLY_SCHEMA, "gev_bayesian", "explicit-fixed-location-family-posterior/1"),
             (SCALE_ONLY_SCHEMA, "lp3_bayesian", "explicit-fixed-location-family-posterior/1"),
@@ -391,14 +423,22 @@ def bayesian_quantile_rows(
     _check_gp_shape_plot_identity(result, settings)
     _check_issue63_plot_identity(result, settings)
     requested, mass = _posterior_requests(settings)
+    analytic = settings.get("schema_version") == FLAT_LOGNORMAL_SCHEMA
+    construction = _flat_plot_construction(result, settings, requested) if analytic else POSTERIOR_CONSTRUCTION
+    design_limit = ANALYTIC_LIMIT if analytic else POSTERIOR_LIMIT
+    period_limit = (
+        ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT
+        if analytic
+        else ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT
+    )
     if len(numerical_rows) != len(result.values) or not set(result.undefined_quantile_means_at).issubset(requested):
         msg = "Bayesian frequency plotting requires complete canonical rows and matching omitted means"
         raise ValueError(msg)
     groups: dict[float, list[QuantilePlotRow]] = {f: [] for f in requested}
     for index, (point, record) in enumerate(zip(result.values, numerical_rows, strict=True), start=1):
-        if point.meaning in _TABLE_ONLY:
+        if point.meaning in _TABLE_ONLY or point.meaning == period_limit:
             continue
-        if point.meaning not in (*BAYESIAN_SERIES, POSTERIOR_LIMIT):
+        if point.meaning not in (*BAYESIAN_SERIES, design_limit):
             msg = "unsupported Bayesian plot estimand"
             raise ValueError(msg)
         row = _plot_row(point, record, index, unit, requested)
@@ -407,20 +447,27 @@ def bayesian_quantile_rows(
             in (
                 ADDITIONAL_PLOT_SCHEMA,
                 FIXED_SHAPE_PLOT_SCHEMA,
+                FLAT_LOGNORMAL_SCHEMA,
                 GP_SHAPE_SCHEMA,
                 REGIONAL_LOGNORMAL_SCHEMA,
                 SCALE_ONLY_SCHEMA,
             )
             and row.precision_state != "not_assessed"
         ):
-            msg = "Fixed-shape, Gumbel/GP, regional and scale-only plot precision must remain unassessed"
+            msg = "Fixed-shape, Gumbel/GP, regional, analytic and scale-only plot precision must remain unassessed"
             raise ValueError(msg)
         if exposure and row.precision_state != "not_assessed":
             msg = "classified exposure plot precision must remain unassessed"
             raise ValueError(msg)
         groups[row.f].append(row)
     for f, rows in groups.items():
-        _check_group(tuple(rows), f=f, mass=mass, mean_defined=f not in result.undefined_quantile_means_at)
+        _check_group(
+            tuple(rows),
+            f=f,
+            mass=mass,
+            mean_defined=f not in result.undefined_quantile_means_at,
+            construction=construction,
+        )
     return tuple(row for rows in groups.values() for row in rows)
 
 

@@ -726,7 +726,7 @@
         "BULLETIN17C"
       ],
       "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36. Historical thresholds use Hirsch and Stedinger Appendix C, pp. 725–726, and Bulletin 17C Appendix 5, equations 5-2 to 5-5.",
-      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional prior), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed- or bounded estimated-shape GP Bayesian quantile estimands (fixed or positive estimated location) and pointwise limits without altering the calculation",
+      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional and explicit flat priors), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed- or bounded estimated-shape GP Bayesian quantile estimands (fixed or positive estimated location) and pointwise limits without altering the calculation",
       "key_assumptions": [
         "Consecutive exact positive annual maxima, explicitly accounted single/multiple-threshold historical exposure, or declared systematic lognormal or fixed-shape estimated-scale GEV/LP3 ranks with positive exact observations and left/right/interval censor bounds. Missing and excluded rows require explicit informative-year ranking and have no ranks.",
         "Descending ranks, Cunnane AEP; ascending year breaks ties as an explicit presentation rule",
@@ -736,6 +736,7 @@
       "documentation": "methods/frequency-plots.md",
       "validation_required": [
         "Independent rank and plot-coordinate checks",
+        "Issues #7 and #63. Analytic flat-prior lognormal P1 and P2 plots preserve tied Cunnane ranks, row identity, unassessed precision and source snapshots. Check Normal and noncentral t design limits against independent conditional probabilities, P2 divergent mean omissions, stale settings refusals and byte-exact replay in tests/test_flat_lognormal.py.",
         "Verify systematic GEV/LP3 informative-year ranks, empty GEV left-censor lower coordinates, positive-support LP3 display limits and canonical numerical identity in tests/test_family_censor_plots.py.",
         "Fixed-shape estimated-scale GEV/LP3 historical reports use the same exact single and multiple threshold positions. Verify year-labelled peaks, source and settings snapshots, numerical identity, omitted divergent means and refusals in tests/test_family_history_plots.py.",
         "Identical quantile values and source hashes across the numerical and plotted runs, including three probabilities spanning the estimated-scale mean divergence",

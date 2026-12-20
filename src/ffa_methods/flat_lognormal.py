@@ -18,6 +18,11 @@ FLAT_LOCATION_LOG_SD = "flat_location_and_log_sd"
 _SIDES: tuple[Literal["lower", "upper"], ...] = ("lower", "upper")
 
 
+def flat_design_construction(*, estimated: bool) -> str:
+    """Describe the log design quantile law separately from the predictive law."""
+    return "Equal-tail posterior log design flow from " + ("noncentral Student t" if estimated else "Normal")
+
+
 def _positive(value: float, label: str) -> float:
     if not isfinite(value) or value <= 0:
         msg = f"{label} must be representable as a finite positive value"
@@ -152,9 +157,7 @@ class FlatLognormalPosterior:
             )
         )
         tail = (1 - mass) / 2
-        construction = "Equal-tail posterior log design flow from " + (
-            "noncentral Student t" if self.estimated else "Normal"
-        )
+        construction = flat_design_construction(estimated=self.estimated)
         limits = tuple(self._discharge(self._design_offset(z, p)) for p in (tail, 1 - tail))
         if not limits[0] < limits[1]:
             msg = "posterior discharge limits are unresolved"

@@ -1,9 +1,11 @@
 """Independent exact lognormal posterior checks in the advertised prior measures."""
 
+import csv
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from hashlib import sha256
-from math import exp, inf, log, sqrt
+from math import exp, inf, log, log10, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from typing import cast
@@ -15,6 +17,8 @@ from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning, ResultPoint
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.flat_lognormal import FlatLognormalPosterior
+from ffa_methods.frequency_quantiles import bayesian_quantile_rows
+from ffa_methods.reporting import report_document, write_report_bundle
 from tests.numeric_assertions import near
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
@@ -155,7 +159,7 @@ def test_propriety_and_moment_boundaries(samples: tuple[float, ...], reason: str
 
 
 @pytest.mark.parametrize("case", ["fixed", "estimated"])
-def test_cli_replay_and_refused_plots(case: str, tmp_path: Path) -> None:
+def test_cli_replay_and_analytic_plots(case: str, tmp_path: Path) -> None:
     output = tmp_path / "report"
     replay = tmp_path / "replay"
     args = [
@@ -179,10 +183,141 @@ def test_cli_replay_and_refused_plots(case: str, tmp_path: Path) -> None:
     assert "monte_carlo_probability_limit" not in report
     assert "importance_draw_count" not in report
     assert ("posterior_mean_quantile =" in report) == (case == "fixed")
-    with pytest.raises(SystemExit) as exc:
-        main([*args, "--output", str(tmp_path / "plot"), "--frequency-report"])
-    assert exc.value.code == 2
+    plot = tmp_path / "plot"
+    assert main([*args, "--output", str(plot), "--frequency-report"]) == 0
+    for file in output.iterdir():
+        assert (plot / file.name).read_bytes() == file.read_bytes()
+    plotted_replay = tmp_path / "plotted-replay"
+    replay_args = ["fit", "--ams", str(plot / "source-ams.csv"), "--settings", str(plot / "source-settings.json")]
+    assert main([*replay_args, "--output", str(plotted_replay), "--frequency-report"]) == 0
+    assert len(list(plot.iterdir())) == 8
+    for file in plot.iterdir():
+        assert (plotted_replay / file.name).read_bytes() == file.read_bytes()
+    _check_plot(plot, estimated=case == "estimated")
+
+
+def _check_plot(plot: Path, *, estimated: bool) -> None:
+    with (plot / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    with (plot / "results.csv").open(encoding="utf-8", newline="") as stream:
+        canonical = list(csv.DictReader(stream))
+    observed, model = rows[:5], rows[5:]
+    assert [int(row["year"]) for row in observed] == [2003, 2004, 2002, 2000, 2001]
+    for row, numerator in zip(observed, (3, 8, 13, 18, 23), strict=True):
+        assert near(float(row["AEP"]), numerator / 26, rel_tol=1e-14)
+    svg = (plot / "frequency.svg").read_text(encoding="utf-8")
+    html = (plot / "report.html").read_text(encoding="utf-8")
+    assert svg.strip() in html
+    assert "Monte Carlo" not in svg
+    assert "MC error" not in svg
+    assert "seed" not in html.split("Replay and references")[-1]
+    assert svg.count('data-interval="posterior_quantile"') == 3
+    assert ('data-series="posterior_mean_quantile"' in svg) != estimated
+    assert len(model) == (15 if estimated else 18)
+    assert sum(row["meaning"] == "quantile_analytic_probability_limit" for row in model) == 6
+    high = max(float(row["discharge"]) for row in rows)
+    for row in model:
+        point = canonical[int(row["result_row"]) - 1]
+        for key in (
+            "meaning",
+            "unit",
+            "reported_probability_level",
+            "probability_limit_side",
+            "probability_limit_construction",
+            "precision_state",
+        ):
+            assert row[key] == point[key]
+        assert row["precision_state"] == "not_assessed"
+        assert row["discharge"] == point["value"]
+        assert row["F"] == point["input_non_exceedance_probability"]
+        assert row["AEP"] == point["input_annual_exceedance_probability"]
+        assert near(float(row["svg_x"]), 110 - 425 * log10(float(row["AEP"])), rel_tol=1e-12)
+        assert near(float(row["svg_y"]), 445 - 390 * float(row["discharge"]) / high, rel_tol=1e-12)
+        assert f'cx="{row["svg_x"]}" cy="{row["svg_y"]}"' in svg
+        if row["probability_limit_side"]:
+            _check_plot_limit(row, svg, estimated=estimated)
+
+
+def _check_plot_limit(row: dict[str, str], svg: str, *, estimated: bool) -> None:
+    # Verify the design CDF at each plotted endpoint independently of the production inverses.
+    law = "noncentral Student t" if estimated else "Normal"
+    assert row["probability_limit_construction"] == f"Equal-tail posterior log design flow from {law}"
+    assert row["probability_limit_construction"] in svg
+    assert float(row["reported_probability_level"]) == 0.9
+    offset = log(float(row["discharge"])) - 0.25
+    z = NORMAL.inv_cdf(float(row["F"]))
+    if estimated:
+        cdf = _integrate(lambda u: NORMAL.cdf(sqrt(5) * (offset * u - z)))
+    else:
+        cdf = NORMAL.cdf(sqrt(5) * (offset / 1.2 - z))
+    assert near(cdf, 0.05 if row["probability_limit_side"] == "lower" else 0.95, rel_tol=2e-9)
+
+
+@pytest.mark.parametrize("key", ["prior", "fixed_log_sd", "reference_discharge", "discharge_unit", "source_sha256"])
+def test_analytic_plot_requires_original_assumptions(tmp_path: Path, key: str) -> None:
+    raw = _settings("fixed")
+    result, settings = calculate_from_bytes(SOURCE, raw)
+    stale = {**settings, key: 0.0 if key in ("fixed_log_sd", "reference_discharge") else "changed"}
+    with pytest.raises(ValueError, match="original settings"):
+        write_report_bundle(
+            result, tmp_path / "plot", settings=stale, source_inputs=(SOURCE, raw), frequency_report=True
+        )
     assert not (tmp_path / "plot").exists()
+
+
+def test_analytic_plot_refuses_stale_limits_or_wrong_precision() -> None:
+    result, settings = calculate_from_bytes(SOURCE, _settings("estimated"))
+    rows = cast(list[dict[str, object]], report_document(result, settings=settings)["results"])
+    index = next(i for i, p in enumerate(result.values) if p.probability_limit_side == "lower")
+    limit = result.values[index]
+    for bad_limit in (
+        replace(limit, meaning=ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT),
+        replace(limit, probability_limit_construction="Equal-tail posterior log design flow from Normal"),
+        replace(limit, confidence_level=0.8),
+        replace(limit, value=0.0),
+        replace(limit, value=result.values[index + 1].value),
+    ):
+        stale = replace(result, values=(*result.values[:index], bad_limit, *result.values[index + 1 :]))
+        records = cast(list[dict[str, object]], report_document(stale, settings=settings)["results"])
+        with pytest.raises(ValueError, match=r"unsupported Bayesian|interval level|positive discharges"):
+            bayesian_quantile_rows(stale, settings=settings, unit="m3/s", numerical_rows=records)
+    with pytest.raises(ValueError, match="omissions"):
+        bayesian_quantile_rows(
+            replace(result, undefined_quantile_means_at=()), settings=settings, unit="m3/s", numerical_rows=rows
+        )
+    rows[index]["precision_state"] = "approximate_mcse"
+    with pytest.raises(ValueError, match="unassessed"):
+        bayesian_quantile_rows(result, settings=settings, unit="m3/s", numerical_rows=rows)
+
+
+def test_analytic_plot_preserves_integer_advisory_and_custom_mass(tmp_path: Path) -> None:
+    raw = _configured(
+        "estimated",
+        low_discharge_warning_threshold=1,
+        outputs={"non_exceedance_probabilities": [0.9], "interval_mass": 0.8, "discharges": []},
+    )
+    result, settings = calculate_from_bytes(SOURCE, raw, frequency_report=True)
+    plot = tmp_path / "plot"
+    write_report_bundle(result, plot, settings=settings, source_inputs=(SOURCE, raw), frequency_report=True)
+    assert (plot / "source-settings.json").read_bytes() == raw
+    assert "mass=0.8" in (plot / "frequency.svg").read_text(encoding="utf-8")
+    assert "Low-discharge advisory" in (plot / "report.html").read_text(encoding="utf-8")
+    with pytest.raises(TypeError, match="low_discharge_warning_threshold"):
+        calculate_from_bytes(
+            SOURCE, _configured("estimated", low_discharge_warning_threshold=True), frequency_report=True
+        )
+
+
+def test_analytic_plot_rejects_gap_before_writing(tmp_path: Path) -> None:
+    gapped = SOURCE.replace(b"2001,", b"2010,")
+    source, config = tmp_path / "annual.csv", tmp_path / "settings.json"
+    source.write_bytes(gapped)
+    config.write_bytes(_configured("fixed", gapped))
+    plot = tmp_path / "plot"
+    with pytest.raises(SystemExit) as exc:
+        main(["fit", "--ams", str(source), "--settings", str(config), "--output", str(plot), "--frequency-report"])
+    assert exc.value.code == 2
+    assert not plot.exists()
 
 
 @pytest.mark.parametrize(
