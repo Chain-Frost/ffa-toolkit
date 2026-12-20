@@ -459,6 +459,9 @@ def parse_exposure_source(raw: bytes, expected_sha256: str) -> ExposureSource:
         )
         positions = None
     elif isinstance(plotting, dict) and "method" in plotting:
+        if cast(dict[str, object], plotting)["method"] == "systematic_censor_rank_bounds":
+            msg = "systematic_censor_rank_bounds admits only the optional rank_population set to informative_years"
+            raise ValueError(msg)
         positions, risks = _multiple_positions(v["plotting"], observations, memberships, evidence.historical_periods)
     else:
         positions = _plot_positions(v["plotting"], observations, memberships)

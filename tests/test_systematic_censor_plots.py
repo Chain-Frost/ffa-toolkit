@@ -98,6 +98,7 @@ def test_decimal_ordering_before_binary_plot_conversion() -> None:
         ("missing", "explicit informative_years"),
         ("excluded", "explicit informative_years"),
         ("retained_left", "Left-censored observations need only an upper bound"),
+        ("population", "rank_population set to informative_years"),
         ("group", "do not admit grouped or historical exposure"),
         ("historical", "do not admit grouped or historical exposure"),
         ("retained", "Right-censored observations need only a lower bound"),
@@ -113,6 +114,8 @@ def test_systematic_censor_rank_admission_refuses_other_exposure(case: str, mess
         rows[0].update(kind="missing", value=None)
     elif case == "excluded":
         rows[0].update(kind="excluded", reason="synthetic exclusion")
+    elif case == "population":
+        doc["plotting"] = {"method": "systematic_censor_rank_bounds", "rank_population": "all"}
     elif case == "retained_left":
         rows[0].update(kind="left_censored", upper="6")
     elif case in ("group", "historical"):
