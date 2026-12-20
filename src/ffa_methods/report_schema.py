@@ -11,6 +11,7 @@ ARR_THRESHOLD_SCHEMA = "ffa-arr-zero-threshold-bayesian/1"
 FIXED_SHAPE_SCHEMA = "ffa-fixed-shape-bayesian/1"
 REGIONAL_LOGNORMAL_SCHEMA = "ffa-regional-lognormal-bayesian/1"
 SCALE_ONLY_SCHEMA = "ffa-scale-only-family-bayesian/1"
+MARKED_HISTORY_SCHEMA = "ffa-marked-history-lognormal/1"
 EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
 EXPOSURE_FAMILY_SCHEMA = "ffa-classified-exposure-fixed-shape-family/1"
 FAMILY_RATING_SCHEMA = "ffa-shared-rating-fixed-shape-family/1"
@@ -27,6 +28,7 @@ BAYESIAN_SCHEMAS = (
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
+    MARKED_HISTORY_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
     SHARED_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,

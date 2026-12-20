@@ -38,6 +38,7 @@ from ffa_methods.report_schema import (
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
     GP_SHAPE_SCHEMA,
+    MARKED_HISTORY_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SHARED_RATING_SCHEMA,
@@ -93,6 +94,9 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
 
 def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
+    if schema == MARKED_HISTORY_SCHEMA:
+        msg = "frequency reports are not admitted for undated historical peaks"
+        raise ValueError(msg)
     if schema in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
         kind = "zero" if schema == ARR_THRESHOLD_SCHEMA else "positive"
         msg = f"frequency report is not admitted for ARR {kind}-threshold annual maxima"

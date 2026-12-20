@@ -42,6 +42,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
+    MARKED_HISTORY_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
 )
@@ -320,7 +321,13 @@ def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
         if set(config) != {"non_exceedance_probabilities", "discharges", "interval_mass"}:
             msg = "structured Bayesian outputs must contain exactly the recorded output fields"
             raise ValueError(msg)
-        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
+        if schema in (
+            BAYESIAN_SCHEMA,
+            EXPOSURE_SETTINGS_SCHEMA,
+            EXPOSURE_FAMILY_SCHEMA,
+            MARKED_HISTORY_SCHEMA,
+            REGIONAL_LOGNORMAL_SCHEMA,
+        ):
             if config.keys() & values.keys():
                 msg = "structured Bayesian outputs conflict with flat report settings"
                 raise ValueError(msg)
@@ -824,7 +831,13 @@ def _write_source_inputs(
     filename = (
         "source-exposure.json"
         if schema
-        in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA)
+        in (
+            EXPOSURE_SETTINGS_SCHEMA,
+            EXPOSURE_FAMILY_SCHEMA,
+            EXPOSURE_RATING_SCHEMA,
+            FAMILY_EXPOSURE_RATING_SCHEMA,
+            MARKED_HISTORY_SCHEMA,
+        )
         else "source-ams.csv"
     )
     (staging / filename).write_bytes(ams)

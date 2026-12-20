@@ -1,0 +1,26 @@
+{
+  "schema_version": "ffa-marked-history/1",
+  "source": "Synthetic five monitored years and two gauged years",
+  "source_classification": "caller_asserted_disjoint_classified_annual_maximum_exposure",
+  "discharge_unit": "m3/s",
+  "year_definition": "calendar year",
+  "annual": [
+    {"id": "gage-A", "year": 2000, "kind": "exact", "value": "8", "lower": null, "upper": null, "reason": null},
+    {"id": "gage-B", "year": 2001, "kind": "exact", "value": "12", "lower": null, "upper": null, "reason": null}
+  ],
+  "detection": "complete_above_constant_measured_threshold",
+  "threshold": "10.00",
+  "periods": [
+    {
+      "id": "ledger-1",
+      "start_year": 1990,
+      "end_year": 1994,
+      "dated": [{"id": "dated-A", "year": 1991, "value": "20.0"}],
+      "eligible_years": [1990, 1992, 1993, 1994],
+      "undated": [{"id": "peak-B", "value": "15.00"}, {"id": "peak-C", "value": "30.00"}],
+      "count_only": 1,
+      "count_at_or_below": 1
+    }
+  ],
+  "plotting": null
+}

@@ -1,0 +1,65 @@
+{
+  "schema_version": "ffa-marked-history-lognormal/1",
+  "estimator": "marked_history_lognormal_bayesian",
+  "source_format": "marked_history_json",
+  "source_sha256": "5239074366085da2a3076943692c88bcb3725e612e25f0e260e806c9a9935c70",
+  "reference_discharge": 10,
+  "fixed_log_sd": 0,
+  "prior": {
+    "mode": "supplied",
+    "source": "synthetic supplied Gaussian",
+    "coordinates": [
+      "lognormal.mean_loge_flow"
+    ],
+    "means": [
+      0
+    ],
+    "covariance": [
+      [
+        1
+      ]
+    ]
+  },
+  "proposal": {
+    "source": "synthetic explicit Normal proposal",
+    "coordinates": [
+      "lognormal.mean_loge_flow"
+    ],
+    "means": [
+      0.3
+    ],
+    "covariance": [
+      [
+        0.25
+      ]
+    ]
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 4000,
+    "random_seed": 87,
+    "minimum_effective_size": 100,
+    "maximum_single_weight": 0.01
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.5,
+      0.9,
+      0.99
+    ],
+    "discharges": [
+      10
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": null,
+  "reporting": {
+    "law": "independent_of_year_and_magnitude_given_exceedance",
+    "source": "Synthetic prespecified record retention experiment",
+    "discharge_unit": "m3/s",
+    "year_definition": "calendar year",
+    "dated": "0.25",
+    "undated": "0.50",
+    "count_only": "0.25"
+  }
+}
