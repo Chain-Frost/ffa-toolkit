@@ -14,6 +14,7 @@ from ffa_methods.likelihood import (
     HistoricalPeriod,
     LikelihoodEvidenceError,
     PreparedLikelihood,
+    PreparedPooledCount,
     exposure_intervals,
     prepare_likelihood,
 )
@@ -161,6 +162,7 @@ class PreparedSharedRatingLikelihood:
 
     _epochs: tuple[PreparedLikelihood, ...]
     _scenarios: tuple[tuple[float, tuple[float, ...]], ...]
+    pooled_counts: tuple[tuple[int, int, PreparedPooledCount], ...] = ()
 
     def log_value(self, kernel: DistributionKernel) -> float:
         components = tuple(
@@ -168,6 +170,12 @@ class PreparedSharedRatingLikelihood:
             + fsum(
                 epoch.log_value(LogMultiplicativeKernel(kernel, offset))
                 for epoch, offset in zip(self._epochs, offsets, strict=True)
+            )
+            + fsum(
+                count.log_value(
+                    LogMultiplicativeKernel(kernel, offsets[i]), LogMultiplicativeKernel(kernel, offsets[j])
+                )
+                for i, j, count in self.pooled_counts
             )
             for log_weight, offsets in self._scenarios
         )

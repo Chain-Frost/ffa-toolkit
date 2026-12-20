@@ -398,9 +398,10 @@ The [original installed and focused acceptance receipt](https://github.com/Chain
 
 ## Supplied regional Gaussian prior (issue #63)
 
-The explicit `ffa-regional-lognormal-bayesian/1` settings select the estimated-log-SD
-lognormal model with a complete declared disjoint regional training cohort and full
-source-coordinate covariance. See [the regional contract](work/issue-63-regional-prior.md)
+The `ffa-regional-lognormal-bayesian/1` schema requires a complete declared disjoint
+regional training cohort. Numeric `fixed_log_sd` requires a location-only Gaussian with
+one declared variance. Null `fixed_log_sd` requires a full joint Gaussian on location
+and log-SD. The software does not reduce a joint law to one coordinate. See [the regional contract](work/issue-63-regional-prior.md)
 for the source/settings identity, reference translation, example, numerical criteria
 and refusal domain. Other family/exposure/rating combinations, overlapping regional
 information and numerical precision audits remain outside this increment. Optional frequency reports

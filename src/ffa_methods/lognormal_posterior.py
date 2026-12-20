@@ -18,6 +18,7 @@ from ffa_methods.contracts import (
     ExposureKind,
     ObservationKind,
     ObservationSeries,
+    PosteriorBindingError,
     RunProvenance,
 )
 from ffa_methods.distributions import LogCoordinates, Lognormal
@@ -41,10 +42,6 @@ MEAN_COORDINATE = "lognormal.mean_loge_flow"
 LOG_SD_COORDINATE = "lognormal.loge_sd_loge_flow"
 METHOD_VERSION = "explicit-lognormal-posterior/1"
 SOURCE_CLASSIFICATION = "caller_asserted_classified_systematic_annual_maxima"
-
-
-class PosteriorBindingError(ValueError):
-    """The declared evidence or settings do not identify a supported target."""
 
 
 def _check_row(row: AnnualObservation) -> None:

@@ -1,7 +1,8 @@
 # Issue #63: regional prior contract and family-combination inventory
 
-**Candidate**, based on main `163ca0604cb1473a5cda13c41b93cb4e52712ab4`.
-This increment is independently specified, not native Flike qualification. See
+The original joint prior work began at `163ca0604cb1473a5cda13c41b93cb4e52712ab4`.
+The fixed-scale extension starts from `a21e00e2860e15e7491868e3068fe70b3e0271d8`.
+Both laws are independently specified. Native Flike qualification remains separate. See
 [WP05](../wp05-likelihood-priors-rating.md), [lognormal binding](../wp06-lognormal-binding.md),
 [estimated scale](../wp06-estimated-scale.md), [estimated shape](../wp06-estimated-shape.md)
 and [delivery matrix](../initial-delivery-matrix.md).
@@ -24,8 +25,8 @@ The report separately records the original regional prior object. Required prior
 | --- | --- |
 | mode | Exactly regional |
 | source | Identity/description of supplied regional prior law |
-| coordinates | Ordered lognormal.mean_loge_flow, lognormal.loge_sd_loge_flow |
-| means, covariance | Full normalized bivariate Gaussian, in source coordinates; symmetric SPD covariance |
+| coordinates | `lognormal.mean_loge_flow` alone for known log-SD. Append `lognormal.loge_sd_loge_flow` for estimated log-SD. |
+| means, covariance | Full Gaussian in the specified coordinates. Supply one mean and a positive 1 by 1 covariance for fixed scale, or two means and a symmetric positive definite 2 by 2 covariance for estimated scale. |
 | reference_discharge, discharge_unit | Positive physical reference and exact canonical flow unit |
 | analysed_gauge, training_gauges | Canonical case-sensitive local ID and complete unique regional training IDs |
 | gauge_id_namespace, training_source | Declared shared identifier namespace and training data provenance |
@@ -44,7 +45,7 @@ it does not fit a regional model or independently authenticate training evidence
 Overlapping or unknown evidence requires a separately specified joint law or
 a demonstrably leave-one-gauge-out prior and is rejected in this increment.
 
-Write X=ln(Q/r), mu=E[X], eta=ln(SD[X]). The source prior is a full Gaussian
+Write X=ln(Q/r), mu=E[X], eta=ln(SD[X]). With estimated scale the source prior is a full Gaussian
 on (mu_s,eta), including covariance c12. If the model reference is r_t in
 the same units, mu_t=mu_s+ln(r_s/r_t); eta and covariance are invariant.
 The Jacobian determinant of this translation is one. Evaluating density in
@@ -67,16 +68,64 @@ increases; finite samples are not evidence of existence. For p<=0.5, raw
 positive design moments are bounded by Gaussian location tilts. Expected AEP
 and inverse predictive CDF remain defined. Global ESS is not output precision.
 
-The regional schema admits estimated log-SD and classified systematic exact,
+The regional schema admits fixed or estimated log-SD with classified systematic exact,
 left/right/interval censoring with missing/excluded years retained by the
 existing binding. No historical/grouped exposure, rating error, zero-threshold
-law, native default, fixed-scale regional prior, regional model estimation,
+law, native default, regional model estimation,
 or precision audit is admitted here. Exact consecutive positive Year,AMS records admit the optional
 [regional frequency report](../methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 Classified/censored records remain excluded from this plot route. No implicit
 marginalization or conditioning of a larger regional prior.
 
-## Independently calculated reference
+## Fixed scale with a location-only regional prior
+
+Use the same exact peaks as the joint regional example. Supply a separate
+location-only law and identify its training cohort. Choose one regional prior per fit.
+
+```console
+ffa fit --ams docs/examples/bayesian-regional-exact-ams.csv --settings docs/examples/bayesian-regional-fixed-settings.json --output fixed-regional --frequency-report
+```
+
+Here `fixed_log_sd` is eta = ln(s), where s = SD[ln(Q/r)]. The example sets
+s = 0.5, hence eta = ln(0.5). The regional law directly specifies a Normal
+density on mu_s with mean m_s and variance v. It must be appropriate for the
+stated fixed scale. The toolkit never extracts a marginal or conditional law
+from a bivariate regional covariance. The location translation above has unit
+Jacobian, so m = m_s + ln(r_s/r_t) and v stays fixed. There is no prior
+density on scale. This uses the prior and likelihood principles in ARR Book 3,
+sections 2.6.3.5 and 3.9, and the [known-scale model](../wp06-lognormal-binding.md).
+
+For n positive exact peaks let x_i = ln(q_i/r_t). Completing the square gives
+a Normal posterior with variance V = 1/(1/v + n/s²) and mean
+M = V (m/v + sum(x_i)/s²). The predictive log flow has mean M and
+variance s² + V. At F, write z for the standard Normal quantile. The posterior
+mean design flow is r_t exp(M + s z + V/2). The predictive quantile instead
+uses r_t exp(M + sqrt(s² + V) z). For censored records the corresponding
+probability factors lie in [0,1]. The posterior remains proper with positive
+evidence for valid informative data. All positive design-flow moments are
+finite because the known-scale likelihood is bounded in mu and the Gaussian
+prior has finite exponential moments.
+
+The location-only example has r_s = 2, r_t = 1 m³/s, m_s = ln(0.75) and
+v = 0.25. With 0.8, 1.2 and 2.0 m³/s, M = 0.264447574 and V = 0.0625.
+
+| Quantity | Analytic reference | Seed 87, 1,600 draws |
+| --- | ---: | ---: |
+| Location mean | 0.264448 | 0.267892 |
+| Location SD | 0.250000 | 0.244551 |
+| Expected AEP at exp(0.35) m³/s | 0.439183 | 0.441208 |
+| Posterior mean design flow at F = 0.9 (m³/s) | 2.550969 | 2.556467 |
+| Predictive discharge at F = 0.9 (m³/s) | 2.666740 | 2.667992 |
+
+[Regression checks](../../tests/test_regional_fixed_lognormal.py) use five
+nominal standard errors for the Normal parameter moments, 4% relative for
+the design mean and predictive quantile and 0.03 absolute for AEP. These are
+seeded regression criteria only. With a separate censored source the tests
+integrate the two exact densities and both censor probabilities using SciPy
+quadrature. Precision remains `not_assessed`. The exact-source plot reuses all
+canonical numerical rows and preserves both source files.
+
+## Independently calculated joint reference
 
 The example's prior has source r_s=2, model r_t=1, source mean (-ln(2),0)
 and covariance ((0.16,0.024),(0.024,0.0144)); correlation=0.5. Use independent
@@ -105,7 +154,9 @@ These tolerances are synthetic seeded regression criteria, not general
 integration-precision or hydrological-uncertainty guarantees. Independent
 review and pinned Python endpoint validation are required before acceptance.
 
-## Family × free-coordinate × prior × exposure inventory
+## Original family inventory with updated regional lognormal scope
+
+For current admissions across other families, use the [delivery matrix](../initial-delivery-matrix.md).
 
 Location L denotes raw GEV/Gumbel/GP location or log-flow LN/LP3 mean.
 S denotes log-scale or log-SD; H denotes EVT shape (ARR kappa = -xi) or LP3
@@ -116,7 +167,7 @@ evaluation, not parameter inference.
 
 | Family | Supplied independent prior, systematic AMS | Regional systematic AMS | Historical/grouped; shared rating |
 | --- | --- | --- | --- |
-| LN | L, LS accepted; S-only pending | LS candidate; L and S pending | L admitted bounded routes, other combinations pending #9/#10 |
+| LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L admitted bounded routes, other combinations pending #9/#10 |
 | Gumbel | LS accepted; L or S pending | Pending | Pending #9/#10 |
 | GEV | L, LS, LSH accepted (bounded H where estimated); S, H, LH, SH pending | Pending shared contract acceptance | Pending #9/#10 |
 | LP3 | L, LS, LSH accepted (bounded H where estimated); S, H, LH, SH pending | Pending shared contract acceptance | Pending #9/#10 |
@@ -125,9 +176,9 @@ evaluation, not parameter inference.
 For every additional row, explicit prior density, shape bounds, support,
 positive evidence, moment existence, quantity-specific precision and actual
 posterior references are required. All regional + grouped/historical/rating
-combinations remain pending. Zero-threshold, unknown-year historical and
-unmapped native controls are separate unsupported laws. No POT exposure is
-inferred. Precision #5 and graphics #7 are distinct from model admission.
+combinations remain pending. The independently specified threshold and
+undated-history fits are separate workflows. Unmapped native controls remain
+unsupported. No POT exposure is inferred. Precision #5 and graphics #7 are distinct from model admission.
 
 ### Prospective GEV/LP3 admissions
 
@@ -152,16 +203,14 @@ shape interval has positive likelihood. Do not infer positive evidence
 from the three-coordinate proof with an unbounded scale/location.
 These are prospective specifications, not delivered bindings.
 
-## Owner decision requested
+## Native defaults remain unresolved
 
 Existing evidence (WP05, compatibility contract, regional prior and legacy
 no-prior entries in method registry) does not identify the effective
 native no-prior/default density, parameter bounds, reference coordinates
-or treatment of local information. Maintain fail-closed settings. Decide
-whether independent, explicitly named alternative prior laws are needed
-for initial mathematical delivery, or defer those until settings-matched
-native evidence is admitted. No broad Gaussian or implicit flat prior is
-substituted.
+or treatment of local information. The separate exact-record lognormal
+flat measures require explicit settings. An omitted regional prior never
+selects them or an arbitrarily broad Gaussian.
 
 ## FFA3-E reconciliation
 

@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from itertools import pairwise
 from math import exp, expm1, fsum, isfinite, isnan, lgamma, log
 
+import numpy as np
+from scipy.special import logsumexp
+
 from ffa_methods.contracts import (
     AnnualObservation,
     CensorGroup,
@@ -239,6 +242,50 @@ def _log_power(log_probability: float, count: int) -> float:
 
 def _log_choose(n: int, k: int) -> float:
     return lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1)
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedPooledCount:
+    """A complete measured count with known membership of two exposure strata."""
+
+    threshold: float
+    # Above and below counts for stratum 1, then stratum 2, then log multiplicity.
+    allocations: tuple[tuple[int, int, int, int, float], ...]
+
+    @classmethod
+    def prepare(cls, group: CensorGroup, n1: int, n2: int) -> "PreparedPooledCount":
+        k = group.count_above
+        if (
+            type(n1) is not int
+            or type(n2) is not int
+            or min(n1, n2) < 1
+            or type(k) is not int
+            or type(group.count_at_or_below) is not int
+            or k + group.count_at_or_below != n1 + n2
+        ):
+            msg = "two nonempty strata must account for the complete pooled count"
+            raise LikelihoodEvidenceError(msg)
+        return cls(
+            group.threshold,
+            tuple(
+                (j, n1 - j, k - j, n2 - k + j, _log_choose(n1, j) + _log_choose(n2, k - j))
+                for j in range(max(0, k - n2), min(k, n1) + 1)
+            ),
+        )
+
+    def log_value(self, first: DistributionKernel, second: DistributionKernel) -> float:
+        """Marginalize the unknown allocation, including both binomial coefficients."""
+        s1, f1 = first.logsf(self.threshold), first.logcdf(self.threshold)
+        s2, f2 = second.logsf(self.threshold), second.logcdf(self.threshold)
+        terms = np.fromiter(
+            (
+                multiplicity + _log_power(s1, a) + _log_power(f1, b) + _log_power(s2, c) + _log_power(f2, d)
+                for a, b, c, d, multiplicity in self.allocations
+            ),
+            dtype=np.float64,
+            count=len(self.allocations),
+        )
+        return float(logsumexp(terms))
 
 
 def exposure_intervals(

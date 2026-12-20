@@ -182,6 +182,7 @@
       ],
       "documentation": "distribution-kernels.md",
       "validation_required": [
+        "Fixed-shape estimated-scale predictive CDF and survival batches against ordered scalar calls, including moving support, unresolved interior tails and zero-weight draws",
         "Bounded and unbounded tails",
         "Gumbel limit",
         "Impossible observations distinguished from valid predictive points outside a component support",
@@ -272,7 +273,7 @@
         "Explicit typed disjoint systematic, counted and historical fixed-log-SD lognormal binding (#56 bounded independent science and historical Ubuntu 3.11/Windows 3.14 receipts; #64 installed source and settings evidence; bounded integration through #70). See work/installed-classified-exposure.md for exact membership, custody and independent ten-year reference.",
         "FFA2-B (#147): classify and prepare fixed evidence, counts and constants once at binding; reuse the same terms for scalar evaluation and explicit reporting ledger. Isolated Windows comparisons on 1,408 workload/vector combinations and ten term-ledger cases showed zero difference; 176 paired/repeated installed fits had identical report bytes. Bounded-shape hookup in #148; see work/issue5-prepared-likelihood.md and the combined acceptance record in issue #1. Rating marginalization and interval quadrature are unchanged by this cleanup.",
         "Assignment K / #89 adds estimated log-SD with an explicit correlated Gaussian prior/proposal, independently checked two-dimensional mixed-exposure normalizer/moments, and preserved prepared likelihood. Original implementation and sources qualified; #152 merged with passing routine and installed acceptance (47170950885); applicable full two-seed acceptance remains separate.",
-        "Issue #9 fixed-log-SD lognormal CLI with sorted undated exact peaks, complete homogeneous measured detection and independently supplied reporting probabilities. See work/installed-classified-exposure.md, tests/test_marked_history.py and tests/test_marked_history_workflow.py for assignment enumeration, quadrature and source replay. No native mapping, rating or plotting.",
+        "Issue #9 fixed or estimated log-SD lognormal CLI with sorted undated exact peaks, complete homogeneous measured detection and independently supplied reporting probabilities. See work/installed-classified-exposure.md, tests/test_marked_history.py and tests/test_marked_history_workflow.py for assignment enumeration, correlated-prior integration, units, divergent moments and source replay. No native mapping, rating or plotting.",
         "Fixed-shape GEV/LP3 estimated-scale exposure (#163; #8/#9/#63) reuses the prepared classified likelihood and existing family kernels/coordinates; independent reference and installed numerical example settings in work/installed-classified-exposure.md. Source routine/full science and coordinator independent review passed; composed acceptance tracked in #1. Native qualification remains unestablished."
       ],
       "evidence_gaps": [
@@ -328,6 +329,7 @@
       "implementation_evidence": [
         "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py; shared float64 scaled SciPy covariance factorization with explicit symmetry and conditioning admission (#97/#121)",
         "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests",
+        "Issue #63 location-only regional Gaussian with known log-flow SD in ffa-regional-lognormal-bayesian/1. Explicit training provenance and independent conjugate, censor, data-replay and unit checks in tests/test_regional_fixed_lognormal.py.",
         "Issue #63 installed ffa-regional-lognormal-bayesian/1: caller-supplied disjoint training-gauge bivariate Gaussian prior, explicit source identity, reference translation, original/effective custody and independent posterior references (work/issue-63-regional-prior.md); #152 merged with passing routine and installed acceptance; applicable full two-seed checks remain separate."
       ],
       "integration_documentation": "wp05-integration.md",
@@ -530,7 +532,8 @@
         "Full formula review; H=0 SciPy sample L-moments and SciPy brentq LH-skew inversion, unchanged H=1 to 4 Wang moment definitions",
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
-        "Applicable uncertainty and failure behavior"
+        "Applicable uncertainty and failure behavior",
+        "Reconcile selected-H bootstrap failure categories with all attempted refits, preserving publication gates"
       ],
       "scope": "mvp",
       "implementation_status": "partial_independent_core_with_explicit_fixed_h_cli",
@@ -578,6 +581,7 @@
         "Issue #10 installed estimated-log-SD: full joint Gaussian prior/proposal, exact and mixed-censor posterior references, true-flow report with divergent upper raw mean omitted",
         "Issue #10 integrated internal-only fixed-scale combined exposure: explicit measured-frame threshold, complete group/historical identities assigned to one epoch, whole-scenario count law and independent mixed reference",
         "Issue #10/#9 installed combined workflow: ffa-classified-exposure-shared-rating-lognormal/1, exact source JSON and settings hashes, original whole-period membership, true-discharge numerical outputs, joint marginal likelihood and count diagnostics, replay from source-exposure.json; original installed and focused acceptance passed at 35e077f6, see #1 for composed-tree acceptance; plots and other measurement laws refused",
+        "Issue #10 pooled_group_shared_rating_lognormal_bayesian admits complete measured counts across two explicitly assigned epochs per pooled group with fixed log-SD and joint rating scenarios. See methods/correlated-rating-error.md and tests/test_two_epoch_counts.py for conditional enumeration, posterior quadrature, unit conversion, replay and rejection checks. Whole historical periods stay in one epoch.",
         "Estimated combined log-SD extends the same explicit settings schema with null fixed_log_sd, full ordered supplied Gaussian prior and Normal proposal, distinct method version /2, same prepared whole-record likelihood and per-draw resolution checks. See methods/correlated-rating-error.md for independent two-dimensional reference and candidate validation; exact-head acceptance and review are tracked in #1/#10."
       ],
       "evidence_gaps": [

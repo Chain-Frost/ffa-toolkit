@@ -171,9 +171,6 @@ class ClassifiedExposureLognormalPosterior:
     prior: JointGaussianPrior
 
     def __post_init__(self) -> None:
-        if self.evidence.marked_periods and self.fixed_log_sd is None:
-            msg = "marked historical peaks require fixed log-SD"
-            raise PosteriorBindingError(msg)
         LogCoordinates(
             0.0, 0.0 if self.fixed_log_sd is None else self.fixed_log_sd, reference_discharge=self.reference_discharge
         )
@@ -190,6 +187,8 @@ class ClassifiedExposureLognormalPosterior:
     @property
     def method_version(self) -> str:
         if self.evidence.marked_periods:
+            if self.fixed_log_sd is None:
+                return "explicit-marked-history-estimated-scale-lognormal-posterior/1"
             return "explicit-marked-history-lognormal-posterior/1"
         return METHOD_VERSION if self.fixed_log_sd is not None else ESTIMATED_METHOD_VERSION
 
@@ -295,7 +294,7 @@ class ClassifiedExposureFamilyPosterior(ClassifiedEstimatedScalePosterior):
 
     def validate_source(self) -> None:
         if self.evidence.marked_periods:
-            msg = "marked historical evidence is only admitted for fixed-log-SD lognormal fits"
+            msg = "marked historical evidence is only admitted for lognormal fits"
             raise PosteriorBindingError(msg)
         if (
             self.series != self.evidence.series

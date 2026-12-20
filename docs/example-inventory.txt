@@ -27,6 +27,7 @@ bayesian-positive-threshold-ln-settings.json
 bayesian-positive-threshold-lp3-settings.json
 bayesian-regional-exact-ams.csv
 bayesian-regional-exact-settings.json
+bayesian-regional-fixed-settings.json
 bayesian-regional-settings.json
 bayesian-scale-only-gev.json
 bayesian-scale-only-lp3.json
@@ -50,6 +51,7 @@ classified-exposure-settings.json
 classified-exposure-shared-rating-estimated-settings.json
 classified-exposure-shared-rating-gev.json
 classified-exposure-shared-rating-lp3.json
+classified-exposure-shared-rating-pooled.json
 classified-exposure-shared-rating-settings.json
 classified-exposure-shared-rating.json
 classified-exposure.json
@@ -69,6 +71,7 @@ low-flow-decision-template.json
 low-flow-fit-settings-template.json
 low-flow-screen-settings.json
 low-flow-source.json
+marked-history-estimated-settings.json
 marked-history-settings.json
 marked-history.json
 ordinary-ams.csv

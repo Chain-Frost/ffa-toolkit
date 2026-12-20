@@ -138,6 +138,7 @@ from ffa_methods.zero_threshold_posterior import (
 BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
 EXPOSURE_RATING_ESTIMATOR = "classified_exposure_shared_rating_lognormal_bayesian"
+POOLED_RATING_ESTIMATOR = "pooled_group_shared_rating_lognormal_bayesian"
 WITHDRAWN_REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
 _FIELDS = frozenset(
     {
@@ -1956,12 +1957,11 @@ def _calculate_shared_rating(
     )
 
 
-def _exposure_rating_membership(raw: object) -> ExposureRatingEpochMembership:
-    v = _object(
-        raw,
-        frozenset({"identifier", "source_record", "annual_years", "period_source_records"}),
-        name="exposure rating epoch",
-    )
+def _exposure_rating_membership(raw: object, *, pooled: bool) -> ExposureRatingEpochMembership:
+    fields = {"identifier", "source_record", "annual_years", "period_source_records"}
+    if pooled:
+        fields.add("pooled_group_years")
+    v = _object(raw, frozenset(fields), name="exposure rating epoch")
     return ExposureRatingEpochMembership(
         identifier=_text(v["identifier"], name="epoch identifier"),
         source_record=_text(v["source_record"], name="epoch source record"),
@@ -1969,6 +1969,12 @@ def _exposure_rating_membership(raw: object) -> ExposureRatingEpochMembership:
             _integer(year, name="epoch annual year")
             for year in _items(v["annual_years"], name="annual years", maximum=10000)
         ),
+        pooled_group_years=tuple(
+            _integer(year, name="pooled group year")
+            for year in _items(v["pooled_group_years"], name="pooled group years", maximum=10000)
+        )
+        if pooled
+        else (),
         period_source_records=tuple(
             _text(label, name="epoch period source record")
             for label in _items(v["period_source_records"], name="period source records", maximum=10000)
@@ -1998,10 +2004,13 @@ def _exposure_rating_model(
         msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
         raise ValueError(msg)
     named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
+    pooled = v["estimator"] == POOLED_RATING_ESTIMATOR
     settings = _ExposureRatingSettings(
         measurement_law=MEASUREMENT_LAW,
         threshold_frame=MEASURED_THRESHOLD_FRAME,
-        membership=tuple(_exposure_rating_membership(item) for item in _items(rating["epochs"], name="rating epochs")),
+        membership=tuple(
+            _exposure_rating_membership(item, pooled=pooled) for item in _items(rating["epochs"], name="rating epochs")
+        ),
         scenario_source=_text(rating["scenario_source"], name="scenario source"),
         scenario_sha256=sha256(_json(rating).encode("utf-8")).hexdigest(),
         scenario_ids=tuple(identifier for identifier, _ in named),
@@ -2021,6 +2030,9 @@ def _exposure_rating_model(
             **settings,
         )
     fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    if pooled and (fixed is None or not any(epoch.pooled_group_years for epoch in settings["membership"])):
+        msg = "pooled rating requires a fixed-log-SD lognormal model and explicit pooled group years"
+        raise ValueError(msg)
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     return SharedRatingExposureLognormalPosterior(
         exposure_model=ClassifiedExposureLognormalPosterior(
@@ -2061,7 +2073,8 @@ def _calculate_exposure_rating(
         ),
         name="combined exposure rating settings",
     )
-    valid_estimator = rated_family or v["estimator"] == EXPOSURE_RATING_ESTIMATOR
+    pooled = v["estimator"] == POOLED_RATING_ESTIMATOR
+    valid_estimator = rated_family or pooled or v["estimator"] == EXPOSURE_RATING_ESTIMATOR
     if not valid_estimator or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
         msg = "explicit combined exposure rating estimator and classified exposure JSON are required"
         raise ValueError(msg)
@@ -2123,9 +2136,13 @@ def _calculate_exposure_rating(
         warnings=(
             f"Independent {scale_label} combined exposure and shared-rating fit; not native Flike-qualified.",
             "Source exact discharges and censor thresholds are in the measured discharge frame.",
-            "Source classification, whole-period epoch membership and joint scenario provenance remain caller assertions.",
+            "Source classification, year and period membership and joint scenario provenance remain caller assertions."
+            if pooled
+            else "Source classification, whole-period epoch membership and joint scenario provenance remain caller assertions.",
             "Missing and excluded observations are retained, not counted as threshold non-events.",
-            "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
+            "Pooled counts sum over all feasible allocations conditional on each joint scenario. No event dates are inferred."
+            if pooled
+            else "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
             "All flood-frequency outputs refer to unshifted true discharge, not measured discharge.",
             *shape_warnings,
             "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
@@ -2172,6 +2189,9 @@ def _calculate_exposure_rating(
         "replay_command": "ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report",
         **_replay_settings(run.particles, source_file="source-exposure.json"),
     }
+    if pooled:
+        settings["pooled_group_year_count"] = sum(len(item.pooled_group_years) for item in model.membership)
+        settings["pooled_count_law"] = "two_epoch_conditional_binomial_convolution"
     if estimated:
         settings["joint_marginal_likelihood_coordinate_names"] = _json(model.coordinates)
         settings["posterior_coordinate_covariance"] = _json(run.moments.covariance)

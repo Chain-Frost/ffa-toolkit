@@ -1,8 +1,8 @@
-"""Fixed-scale LN binding with explicit independent historical reporting marks."""
+"""Fixed and estimated-scale LN binding with explicit independent historical reporting marks."""
 
 import json
 from hashlib import sha256
-from math import exp, isclose, log, prod
+from math import exp, fsum, isclose, log, prod, sqrt
 from pathlib import Path
 from statistics import NormalDist
 
@@ -10,11 +10,15 @@ import pytest
 from scipy.integrate import quad
 
 from ffa_methods.cli import main
+from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
 from ffa_methods.marked_history import parse_marked_source
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
 _EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 _SOURCE = _EXAMPLES / "marked-history.json"
 _SETTINGS = _EXAMPLES / "marked-history-settings.json"
+_ESTIMATED = _EXAMPLES / "marked-history-estimated-settings.json"
 _NORMAL = NormalDist()
 
 
@@ -124,7 +128,8 @@ def test_source_boundary(old: str, new: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "case", ["sha", "law", "units", "timing", "zero", "sum", "missing", "estimated", "rating", "plot", "legacy"]
+    "case",
+    ["sha", "law", "units", "timing", "zero", "sum", "missing", "null_with_fixed_prior", "rating", "plot", "legacy"],
 )
 def test_cli_refuses_unadmitted_settings(case: str, tmp_path: Path) -> None:
     settings = json.loads(_SETTINGS.read_bytes())
@@ -140,7 +145,7 @@ def test_cli_refuses_unadmitted_settings(case: str, tmp_path: Path) -> None:
         law.update(overrides[case])
     elif case == "missing":
         del settings["reporting"]
-    elif case == "estimated":
+    elif case == "null_with_fixed_prior":
         settings["fixed_log_sd"] = None
     elif case == "sha":
         settings["source_sha256"] = "a" * 64
@@ -156,3 +161,142 @@ def test_cli_refuses_unadmitted_settings(case: str, tmp_path: Path) -> None:
         _fit(_SOURCE, config, output, *(["--frequency-report"] if case == "plot" else []))
     assert exc.value.code == 2
     assert not output.exists()
+
+
+def _marked_reference(predictive: float) -> tuple[float, tuple[float, ...], tuple[float, ...]]:
+    """Direct integration over the prior, independent of the sampler and likelihood code."""
+    cells = 141
+    dx = 18 / cells
+    points = tuple(-9 + (i + 0.5) * dx for i in range(cells))
+    nodes = tuple((x, dx * _NORMAL.pdf(x)) for x in points)
+    rows: list[tuple[float, float, tuple[float, ...]]] = []
+    for u, wu in nodes:
+        for v, wv in nodes:
+            # Whiten the synthetic supplied prior. Its covariance is also the proposal covariance.
+            mu = 0.8 * u
+            eta = 0.12 * u + sqrt(0.16 - 0.12**2) * v
+            sd = exp(eta)
+            density = prod(_NORMAL.pdf((log(q / 10) - mu) / sd) / (q * sd) for q in (8, 12, 15, 20, 30))
+            aep = _NORMAL.cdf(mu / sd)
+            likelihood = (24 / 64) * density * aep * _NORMAL.cdf(-mu / sd)
+            cdf = _NORMAL.cdf((log(predictive / 10) - mu) / sd)
+            rows.append((wu * wv, likelihood, (mu, eta, mu**2, eta**2, mu * eta, aep, 10 * exp(mu), cdf)))
+    z = fsum(w * ll for w, ll, _ in rows)
+    means = tuple(fsum(w * ll * values[i] for w, ll, values in rows) / z for i in range(8))
+    variances = tuple(
+        fsum(w * (ll / z) ** 2 * (values[i] - mean) ** 2 for w, ll, values in rows) for i, mean in enumerate(means)
+    )
+    return z, means, variances
+
+
+def test_estimated_scale_reference_ledger_and_replay(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "estimated"
+    assert _fit(_SOURCE, _ESTIMATED, out) == 0
+    assert "estimated-log-SD" in capsys.readouterr().out
+    report = json.loads((out / "results.json").read_bytes())
+    config = json.loads(_ESTIMATED.read_bytes())
+    provenance = report["provenance"]
+    assert provenance["method_version"] == "explicit-marked-history-estimated-scale-lognormal-posterior/1"
+    assert provenance["input_sha256"] == sha256(_SOURCE.read_bytes()).hexdigest()
+    assert provenance["settings_sha256"] == sha256(_ESTIMATED.read_bytes()).hexdigest()
+    settings = report["settings"]
+    assert settings["fixed_log_sd"] is None
+    assert settings["declared_year_count"] == settings["informative_year_count"] == 7
+    assert settings["precision_status"] == "not_assessed"
+    assert json.loads(settings["marked_periods"]) == json.loads(_SOURCE.read_bytes())["periods"]
+    assert json.loads(settings["reporting"]) == config["reporting"]
+    assert json.loads(settings["likelihood_ledger_coordinate_names"]) == config["prior"]["coordinates"]
+    mu, eta = (param["mean"] for param in report["parameters"])
+    assert json.loads(settings["likelihood_ledger_coordinate"]) == [mu, eta]
+    ledger = json.loads(settings["likelihood_ledger_at_posterior_mean_coordinate"])
+    assert [r["source_id"] for r in ledger] == ["gage-A", "gage-B", "ledger-1"]
+    law = NormalDist(mu, exp(eta))
+    period = (24 / 64) * prod(law.pdf(log(q / 10)) / q for q in (15, 20, 30)) * law.cdf(0) * (1 - law.cdf(0))
+    assert isclose(ledger[-1]["log_value"], log(period), rel_tol=0, abs_tol=1e-12)
+    cov = json.loads(settings["posterior_coordinate_covariance"])
+    points = report["results"]
+    (aep,) = (r["value"] for r in points if r["meaning"] == "expected_annual_exceedance_probability")
+    means = {r["input_probability"]: r["value"] for r in points if r["meaning"] == "posterior_mean_quantile"}
+    assert set(means) == {0.2, 0.5}
+    assert any("upper design-flood mean diverges" in w for w in report["warnings"])
+    assert any("raw predictive discharge moments diverge" in w for w in report["warnings"])
+    (q90,) = (
+        r["value"] for r in points if r["meaning"] == "posterior_predictive_quantile" and r["input_probability"] == 0.9
+    )
+    # Check a predictive quantile on the probability scale by integrating its CDF.
+    z, expected, coefficients = _marked_reference(q90)
+    assert isclose(z, 2.75965851e-10, rel_tol=1e-7)
+    actual = (mu, eta, cov[0][0] + mu * mu, cov[1][1] + eta * eta, cov[0][1] + mu * eta, aep, means[0.5], 0.9)
+    for value, reference, coefficient in zip(actual, expected, coefficients, strict=True):
+        assert isclose(value, reference, rel_tol=0, abs_tol=6 * sqrt(coefficient / settings["sampling_draw_count"]))
+
+    source = out / "source-exposure.json"
+    snapshot = out / "source-settings.json"
+    assert source.read_bytes() == _SOURCE.read_bytes()
+    assert snapshot.read_bytes() == _ESTIMATED.read_bytes()
+    replay = tmp_path / "replay"
+    assert _fit(source, snapshot, replay) == 0
+    assert {f.name: f.read_bytes() for f in out.iterdir()} == {f.name: f.read_bytes() for f in replay.iterdir()}
+
+
+@pytest.mark.parametrize("case", ["prior", "proposal", "singular", "units", "reporting", "rating", "precision", "plot"])
+def test_estimated_scale_rejects_unadmitted_requests(tmp_path: Path, case: str) -> None:
+    config = json.loads(_ESTIMATED.read_bytes())
+    if case in ("prior", "proposal"):
+        config[case]["coordinates"].reverse()
+    elif case == "singular":
+        config["prior"]["covariance"] = [[1, 1], [1, 1]]
+    elif case == "units":
+        config["reporting"]["discharge_unit"] = "L/s"
+    elif case == "reporting":
+        config["reporting"]["undated"] = None
+    elif case == "rating":
+        config["rating"] = {}
+    elif case == "precision":
+        config["precision"] = {"mode": "approximate_mcse"}
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    dest = tmp_path / "out"
+    with pytest.raises(SystemExit) as error:
+        _fit(_SOURCE, path, dest, *(["--frequency-report"] if case == "plot" else []))
+    assert error.value.code == 2
+    assert not dest.exists()
+
+
+def _scaled_model(*, litres: bool, change_reporting: bool) -> ClassifiedExposureLognormalPosterior:
+    source = json.loads(_SOURCE.read_bytes())
+    reporting = json.loads(_ESTIMATED.read_bytes())["reporting"]
+    if change_reporting:
+        reporting.update(dated="0.50", undated="0.25")
+    if litres:
+        source["discharge_unit"] = reporting["discharge_unit"] = "L/s"
+        source["threshold"] = "10000"
+        period = source["periods"][0]
+        for row in (*source["annual"], *period["dated"], *period["undated"]):
+            row["value"] = str(float(row["value"]) * 1000)
+    raw = json.dumps(source).encode()
+    evidence = parse_marked_source(raw, sha256(raw).hexdigest(), reporting).evidence
+    return ClassifiedExposureLognormalPosterior(
+        evidence=evidence,
+        reference_discharge=10000 if litres else 10,
+        fixed_log_sd=None,
+        prior=JointGaussianPrior(
+            coordinates=(MEAN_COORDINATE, LOG_SD_COORDINATE),
+            means=(0.0, 0.0),
+            covariance=((0.64, 0.096), (0.096, 0.16)),
+            source="synthetic correlated supplied prior",
+            mode=LegacyPriorMode.SUPPLIED,
+        ),
+    )
+
+
+def test_marked_unit_jacobian_and_reporting_constant() -> None:
+    model = _scaled_model(litres=False, change_reporting=False)
+    metric = _scaled_model(litres=True, change_reporting=False)
+    changed = _scaled_model(litres=False, change_reporting=True)
+    for values in ((-0.5, -0.3), (0.2, 0.4)):
+        base = model.log_likelihood(values)
+        # Five measured densities transform. The two threshold counts retain their probabilities.
+        assert isclose(metric.log_likelihood(values) - base, -5 * log(1000), abs_tol=1e-12, rel_tol=0)
+        # Twice the dated mark probability and half each of two undated probabilities.
+        assert isclose(changed.log_likelihood(values) - base, log(0.5), abs_tol=1e-12, rel_tol=0)
