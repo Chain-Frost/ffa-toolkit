@@ -260,9 +260,9 @@ mixed measured/true plots and native defaults are outside this binding.
 
 ## Bounded classified exposure and shared rating
 
-A separate internal binding admits fixed or estimated log-SD with systematic rows,
-complete grouped counts and historical perception periods, **only if every
-whole period has a single declared rating epoch** and all thresholds and
+The original combined estimator admits fixed or estimated log-SD with systematic rows,
+complete grouped counts and historical perception periods. It requires each
+whole period to have a single declared rating epoch. All thresholds and
 known flood magnitudes are in the measured-discharge frame. A separate explicit installed
 binding is provided below; plots and native mapping are not admitted. The existing
 classified exposure evidence validates integer counts, disjoint periods,
@@ -283,8 +283,8 @@ A true-discharge detection threshold would instead use F_Q(T), and an exact
 measured peak would additionally require scenario-specific true-flow support
 above T; that different observation law is not admitted. Unallocated counts
 spanning distinct offsets need a Poisson-binomial/convolution law and an
-identified detection process; neither split counts nor equal probabilities
-may be presumed.
+identified detection process. The [two-epoch estimator](#one-grouped-count-across-two-rating-epochs)
+implements this case for a complete measured-frame group with fixed log-SD.
 
 Independent synthetic reference: use the same fixed scale, prior, proposal,
 and scenario vectors as the original example. Annual epoch A has exact
@@ -516,15 +516,101 @@ These tolerances apply to this regression case only. Cross-epoch counts,
 undated magnitudes, true-frame detection, fitted shape and mixed-frame
 frequency plots remain unsupported.
 
+## One grouped count across two rating epochs
+
+A gauge may have changed its rating during a period for which only the total
+number of exceedances survives. Use this option when the measured threshold
+was constant, detection was complete in every year and the rating epoch for
+each monitored year is known. The allocation of exceedances to years remains
+unknown. The original whole-period estimator continues to require one epoch
+per period.
+
+### Configuration and example
+
+Use `ffa-classified-exposure-shared-rating-lognormal/1` with the explicit
+estimator `pooled_group_shared_rating_lognormal_bayesian`, numeric
+`fixed_log_sd`, the supplied one-coordinate Gaussian prior and the existing
+joint scenario vectors. Output method version is
+`explicit-classified-exposure-shared-rating-lognormal-posterior/3`.
+
+Each epoch must supply three disjoint membership lists.
+
+- `annual_years` contains all its standalone annual rows, including any
+  missing or excluded observations.
+- `period_source_records` contains all its unsplit groups and historical
+  periods. Historical periods with known peaks must stay whole.
+- `pooled_group_years` lists the individual years of the remaining complete
+  count-only groups. Each year appears exactly once. A group assigned this
+  way must span exactly two epochs, with at least one year in each. Leave
+  its ID out of `period_source_records`. The disjoint source spans identify
+  the group for every listed year.
+
+At least one pooled group is required. An epoch may have only pooled years.
+Report settings preserve each list, the joint scenario weights and the source
+digest. `pooled_group_year_count` counts exposure years, including those
+below threshold. Total counted years still include the other complete periods.
+
+From a directory exported with `ffa examples --output examples`, run
+
+```console
+ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-pooled.json --output pooled
+```
+
+In this example 1998 belongs to A, 1999 to B and one of those years exceeded
+the measured threshold. The 1995-1997 history remains entirely in A. The
+reported AEP and design flows refer to true discharge. Replay uses the same
+`source-exposure.json` and `source-settings.json` command as the whole-period fit.
+
+### Conditional likelihood
+
+This is an independent extension of the [joint measurement model](#foundations-and-outstanding-qualification).
+Fix the true-flow parameters and one complete scenario vector. For epoch i
+with n_i group years and offset b_i, the exceedance probability is
+`p_i = S_Q(T exp(-b_i))` and the complementary probability is
+`f_i = F_Q(T exp(-b_i))`. Conditional independence of the annual maxima
+makes the two epoch counts independent binomials. Observing only their total
+k requires summing over the mutually exclusive possible counts j in epoch 1.
+
+```text
+L(k) = sum_j choose(n1,j) p1^j f1^(n1-j)
+           * choose(n2,k-j) p2^(k-j) f2^(n2-k+j)
+max(0,k-n2) <= j <= min(k,n1)
+```
+
+The two binomial coefficients already count all labelled patterns. There is
+no extra multiplicity or density Jacobian for the total. With common offsets
+this reduces to the usual binomial count by the binomial theorem. Multiply
+each pooled term by the other terms in the same scenario before mixing across
+joint scenarios. Averaging offsets or marginalizing each year separately
+changes the model.
+
+The implementation prepares at most `1 + min(n1,n2,k,n1+n2-k)` feasible
+allocations per group, then combines their log probabilities with SciPy
+`logsumexp`. A zero exponent contributes zero on the log scale. No yearly
+exceedance pattern is sampled or selected. Each count term lies in [0,1].
+The existing fixed-scale lognormal density bound and proper Gaussian prior
+therefore still give a proper posterior and finite design-flow moments.
+
+[Independent tests](../../tests/test_two_epoch_counts.py) enumerate all 32
+labelled patterns in a five-year group split 3+2. For the installed example,
+direct enumeration and Gauss-Hermite integration against the Gaussian prior
+at 320 and 640 nodes give normalizer 0.00322550383627, posterior mean
+0.202867252733 and expected AEP at 2 m3/s of 0.236220481814. At 4,000
+draws with seed 87 the fit gives 0.203990 and 0.237738 respectively. Both
+are within six independent reference standard errors. Output precision
+remains `not_assessed`. Neither native defaults nor native equivalence
+follow from this explicit model.
+
 ## Remaining measurement-law and graphical admissions
 
 - LN systematic exact and positive censor rows: fixed/estimated scale with
   supplied Gaussian prior, explicit finite joint epoch scenarios. No automatic
   regional-prior, zero-mass or native anchored-law admission.
 - LN combined exposure: fixed or estimated scale in the explicit measured-frame
-  whole-period case above; regional priors, cross-epoch pooled counts, unknown-year
-  magnitudes, true-frame
-  detection and zero-threshold laws remain unsupported.
+  whole-period case above. Only fixed scale additionally admits complete
+  groups spanning exactly two known epochs. Regional priors, larger pooled
+  partitions, undated magnitudes, true-frame detection and zero-threshold
+  laws remain unsupported for this rating model.
 - GEV and LP3 beyond the systematic and whole-period cases above, Gumbel and GP annual maxima: the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is
   established, but family-specific priors, moving endpoints, nonpositive

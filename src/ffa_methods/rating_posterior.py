@@ -1,10 +1,11 @@
 """Bounded independent annual posteriors with explicit shared rating epochs.
 
 The admitted source model is prepared once; epoch membership partitions annual
-rows and whole classified periods. No native or zero-mass pairing is inferred.
+rows, whole periods and explicitly pooled groups. No native or zero-mass pairing is inferred.
 """
 
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from math import exp, isfinite, log, ulp
@@ -27,6 +28,7 @@ from ffa_methods.importance_sampling import (
     IndependentSamplingResult,
     independent_importance_sample,
 )
+from ffa_methods.likelihood import PreparedPooledCount
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior, PosteriorBindingError
 from ffa_methods.rating_errors import (
     JointRatingScenario,
@@ -40,6 +42,7 @@ METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/1"
 ESTIMATED_SCALE_METHOD_VERSION = "explicit-shared-rating-lognormal-posterior/2"
 EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/1"
 ESTIMATED_EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/2"
+POOLED_EXPOSURE_METHOD_VERSION = "explicit-classified-exposure-shared-rating-lognormal-posterior/3"
 MEASURED_THRESHOLD_FRAME = "measured_discharge"
 
 
@@ -333,12 +336,13 @@ execute_shared_rating_lognormal_posterior = execute_shared_rating_posterior
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ExposureRatingEpochMembership:
-    """Assign entire classified periods by their source identities, never split counts."""
+    """Assign annual rows, whole periods and years belonging to pooled counts."""
 
     identifier: str
     source_record: str
     annual_years: tuple[int, ...]
     period_source_records: tuple[str, ...]
+    pooled_group_years: tuple[int, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         if (
@@ -346,13 +350,14 @@ class ExposureRatingEpochMembership:
             or self.identifier != self.identifier.strip()
             or not self.source_record.strip()
             or self.source_record != self.source_record.strip()
-            or not (self.annual_years or self.period_source_records)
+            or not (self.annual_years or self.period_source_records or self.pooled_group_years)
+            or any(type(year) is not int or year <= 0 for year in self.pooled_group_years)
             or any(type(year) is not int or year <= 0 for year in self.annual_years)
             or len(set(self.annual_years)) != len(self.annual_years)
             or any(not label or label != label.strip() for label in self.period_source_records)
             or len(set(self.period_source_records)) != len(self.period_source_records)
         ):
-            msg = "rating exposure epoch requires unique annual years and/or complete period source identities"
+            msg = "rating exposure epoch requires unique, explicit annual, whole-period or pooled membership"
             raise PosteriorBindingError(msg)
 
 
@@ -361,12 +366,11 @@ _Exposure = TypeVar("_Exposure", ClassifiedExposureLognormalPosterior, Classifie
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
-    """Measured thresholds and complete periods in one epoch.
+    """Measured thresholds and explicitly partitioned periods.
 
     All known magnitudes and detection thresholds are expressed in the measured
-    discharge frame. Conditional on the scenario, the remaining years of each
-    count period have identical detection probabilities. No true-frame threshold
-    or count split across epochs is inferred.
+    discharge frame. Unallocated grouped counts may span two explicit epochs
+    only for fixed-scale LN. No true-frame threshold or count split is inferred.
     """
 
     exposure_model: _Exposure
@@ -384,13 +388,61 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
             msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
             raise PosteriorBindingError(msg)
         _validate_scenario_provenance(self.scenario_source, self.scenario_sha256, self.scenario_ids, self.scenarios)
-        epochs = self._partition()
+        epochs, pooled = self._partition()
         prepared = prepare_shared_rating_likelihood(epochs, self.scenarios)
         _validate_transforms(epochs, self.scenarios)
+        if pooled:
+            for scenario in self.scenarios:
+                offsets = dict(scenario.log_error_by_epoch)
+                for i, j, count in pooled:
+                    for index in (i, j):
+                        _validate_positive_transform(count.threshold, exp(-offsets[epochs[index].identifier]))
+            prepared = replace(prepared, pooled_counts=pooled)
         object.__setattr__(self, "_prepared_likelihood", prepared)
         return epochs
 
-    def _partition(self) -> tuple[RatingEpoch, ...]:
+    def _pooled_counts(self, whole: set[str]) -> tuple[tuple[int, int, PreparedPooledCount], ...]:
+        """Check every year once before reducing membership to two stratum sizes."""
+        group_years = [(year, i) for i, epoch in enumerate(self.membership) for year in epoch.pooled_group_years]
+        if not group_years:
+            return ()
+        if (
+            not isinstance(self.exposure_model, ClassifiedExposureLognormalPosterior)
+            or self.exposure_model.fixed_log_sd is None
+        ):
+            msg = "pooled group years require a fixed-log-SD lognormal model"
+            raise PosteriorBindingError(msg)
+        owners = dict(group_years)
+        if len(owners) != len(group_years):
+            msg = "pooled group years must be assigned exactly once"
+            raise PosteriorBindingError(msg)
+        result: list[tuple[int, int, PreparedPooledCount]] = []
+        for group in self.exposure_model.evidence.series.groups:
+            if group.source_record in whole:
+                continue
+            if (
+                group.start_year is None
+                or group.end_year is None
+                or group.end_year - group.start_year + 1 > len(owners)
+            ):
+                msg = "incomplete pooled group years"
+                raise PosteriorBindingError(msg)
+            try:
+                sizes = Counter(owners.pop(y) for y in range(group.start_year, group.end_year + 1))
+            except KeyError as exc:
+                msg = "incomplete pooled group years"
+                raise PosteriorBindingError(msg) from exc
+            if len(sizes) != 2:
+                msg = "each pooled group must span exactly two rating epochs"
+                raise PosteriorBindingError(msg)
+            i, j = sizes
+            result.append((i, j, PreparedPooledCount.prepare(group, sizes[i], sizes[j])))
+        if owners:
+            msg = "pooled group years cannot overlap whole periods or include other years"
+            raise PosteriorBindingError(msg)
+        return tuple(result)
+
+    def _partition(self) -> tuple[tuple[RatingEpoch, ...], tuple[tuple[int, int, PreparedPooledCount], ...]]:
         evidence = self.exposure_model.evidence
         if evidence.marked_periods:
             msg = "shared rating does not admit undated historical peaks"
@@ -408,10 +460,16 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
         if len(set(years)) != len(years) or set(years) != set(rows):
             msg = "rating membership must partition every source year exactly once"
             raise PosteriorBindingError(msg)
-        if len(set(periods)) != len(periods) or set(periods) != set(groups) | set(history):
+        whole = set(periods)
+        pooled = self._pooled_counts(whole)
+        if (
+            len(whole) != len(periods)
+            or not set(history) <= whole <= set(groups) | set(history)
+            or len(whole) + len(pooled) != len(groups) + len(history)
+        ):
             msg = "rating membership must partition every complete period source identity exactly once"
             raise PosteriorBindingError(msg)
-        return tuple(
+        epochs = tuple(
             RatingEpoch(
                 identifier=item.identifier,
                 series=replace(
@@ -423,6 +481,7 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
             )
             for item in self.membership
         )
+        return epochs, pooled
 
     @property
     def coordinates(self) -> tuple[str, ...]:
@@ -440,6 +499,10 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
     def log_likelihood(self, values: tuple[float, ...]) -> float: ...
 
     def target(self) -> ExplicitPosteriorTarget:
+        pooled = tuple(
+            (item.identifier, item.pooled_group_years) for item in self.membership if item.pooled_group_years
+        )
+        partition = f"; pooled_group_years={pooled}" if pooled else ""
         return ExplicitPosteriorTarget(
             coordinates=self.coordinates,
             log_likelihood=self.log_likelihood,
@@ -447,7 +510,7 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
             source=(
                 f"{self.method_version}; {self.exposure_model.target().source}; "
                 f"measurement_law={self.measurement_law}; threshold_frame={self.threshold_frame}; "
-                f"membership={self.membership}; scenario_source={self.scenario_source}; "
+                f"membership={self.membership}{partition}; scenario_source={self.scenario_source}; "
                 f"scenario_sha256={self.scenario_sha256}; scenario_ids={self.scenario_ids}; "
                 f"joint_scenarios={self.scenarios}"
             ),
@@ -465,6 +528,8 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
 
     @property
     def method_version(self) -> str:
+        if self._prepared_likelihood.pooled_counts:
+            return POOLED_EXPOSURE_METHOD_VERSION
         if self.exposure_model.fixed_log_sd is None:
             return ESTIMATED_EXPOSURE_METHOD_VERSION
         return EXPOSURE_METHOD_VERSION
