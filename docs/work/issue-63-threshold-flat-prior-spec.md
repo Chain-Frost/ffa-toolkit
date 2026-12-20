@@ -1,7 +1,8 @@
 # Issue #63: ARR threshold mixture and explicit no-information prior specification
 
-Status: scientific specification and proposed independent admission, not installed or
-native-qualified. Refs [#63](https://github.com/Chain-Frost/ffa-toolkit/issues/63),
+Historical specification. T1 was subsequently [installed](../methods/legacy-zero-threshold.md).
+See the [P1, P2 and T2 findings](issue-63-positive-threshold-propriety.md)
+for the remaining candidates. Native qualification is outstanding. Refs [#63](https://github.com/Chain-Frost/ffa-toolkit/issues/63),
 [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8) and
 [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
 Reviewed software baseline `25dee1a706cc707ffb9f490f5aeb878c35cc0e31`.
