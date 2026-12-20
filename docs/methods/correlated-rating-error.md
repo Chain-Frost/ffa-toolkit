@@ -210,7 +210,7 @@ and a Normal proposal with these ordered free coordinates.
 | Estimator | Coordinates | Assumptions |
 | --- | --- | --- |
 | `shared_rating_gev_bayesian` | `gev.location`, `gev.log_scale` | `fixed_shape` is EVT xi > -1. Use a null `reference_discharge`. |
-| `shared_rating_lp3_bayesian` | `lp3.mean_loge_flow`, `lp3.loge_sd_loge_flow` | `fixed_shape` is log-flow skew, zero or 0.000016 ≤ absolute skew < 2. Use a positive `reference_discharge` in the recorded flow unit. |
+| `shared_rating_lp3_bayesian` | `lp3.mean_loge_flow`, `lp3.loge_sd_loge_flow` | `fixed_shape` is log-flow skew, zero or 0.000016 <= absolute skew < 2. Use a positive `reference_discharge` in the recorded flow unit. |
 
 Run the two synthetic examples in a fresh directory.
 
@@ -223,7 +223,7 @@ ffa fit --ams inputs/bayesian-shared-rating-ams.csv --settings inputs/bayesian-s
 In each of two scenarios with probabilities 0.35 and 0.65 the first two measured
 annual peaks share one rating offset. For GEV evaluate the untruncated density at
 y exp(-b) and multiply by exp(-b). For LP3 evaluate the Pearson III density at
-ln(y/reference) − b and divide by y. Transform censor bounds before evaluating
+ln(y/reference) - b and divide by y. Transform censor bounds before evaluating
 their probabilities. One scenario can lie outside support while another retains
 positive likelihood. For nonzero offsets, two spacings at the transformed GEV flow
 or two spacings at unity in LP3 log coordinates must fit within one millionth
