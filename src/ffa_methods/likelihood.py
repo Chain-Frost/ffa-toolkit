@@ -122,6 +122,9 @@ class MarkedHistoricalPeriod:
 
     def _validate_probabilities(self) -> None:
         probabilities = self.reporting_probabilities
+        if len(probabilities) != 3:
+            msg = "expected three reporting probabilities for dated, undated and count-only observations"
+            raise LikelihoodEvidenceError(msg)
         if any(isinstance(p, bool) or not 0 <= p <= 1 for p in probabilities) or fsum(probabilities) != 1:
             msg = "reporting probabilities must lie in [0, 1] and sum to one"
             raise LikelihoodEvidenceError(msg)

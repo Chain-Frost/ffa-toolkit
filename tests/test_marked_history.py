@@ -3,6 +3,7 @@
 from dataclasses import replace
 from itertools import permutations
 from math import exp, factorial, fsum, inf, log
+from typing import cast
 
 import pytest
 from scipy.integrate import quad
@@ -104,6 +105,13 @@ def test_invalid_peaks(flows: tuple[float, ...]) -> None:
 def test_invalid_or_impossible_marks(probabilities: tuple[float, float, float]) -> None:
     with pytest.raises(LikelihoodEvidenceError, match="reporting"):
         replace(_PERIOD, reporting_probabilities=probabilities)
+
+
+@pytest.mark.parametrize("probabilities", [(0.5, 0.5), (0.25, 0.25, 0.25, 0.25)])
+def test_wrong_number_of_mark_probabilities(probabilities: tuple[float, ...]) -> None:
+    # Simulate a caller crossing the typed boundary with a wrong-length tuple.
+    with pytest.raises(LikelihoodEvidenceError, match="three reporting probabilities"):
+        replace(_PERIOD, reporting_probabilities=cast(tuple[float, float, float], probabilities))
 
 
 def test_invalid_period_or_labels() -> None:
