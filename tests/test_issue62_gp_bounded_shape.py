@@ -1,6 +1,7 @@
 """Independent quadrature and support checks for the two bounded GP shape admissions."""
 
 from dataclasses import replace
+from functools import cache
 from math import exp, isclose, log, nextafter, pi, sqrt
 
 import numpy as np
@@ -67,8 +68,14 @@ def _shape_model(free: bool) -> Model:
     )
 
 
-def _normal_axis(points: Array, order: int) -> tuple[Array, Array]:
+@cache
+def _rule(order: int) -> tuple[Array, Array]:
     nodes, weights = leggauss(order)
+    return np.asarray(nodes, dtype=np.float64), np.asarray(weights, dtype=np.float64)
+
+
+def _normal_axis(points: Array, order: int) -> tuple[Array, Array]:
+    nodes, weights = _rule(order)
     left = points[:-1, None]
     width = (points[1:, None] - left) / 2
     z: Array = np.asarray((left + width * (1 + nodes)).ravel(), dtype=np.float64)
@@ -95,7 +102,7 @@ def _scale_grid(
     if boundaries:
         edges = np.concatenate((base, *(np.clip(x, -radius, radius) for x in boundaries)), axis=1)
         base = np.asarray(np.sort(edges, axis=1), dtype=np.float64)
-    nodes, weights = leggauss(order)
+    nodes, weights = _rule(order)
     left = base[:, :-1, None]
     width = (base[:, 1:, None] - left) / 2
     z: Array = np.asarray((left + width * (1 + nodes)).reshape(mu.shape[0], -1), dtype=np.float64)
@@ -103,6 +110,45 @@ def _scale_grid(
         (width * weights).reshape(mu.shape[0], -1) * np.exp(-0.5 * z * z) / sqrt(2 * pi), dtype=np.float64
     )
     return MEANS[1] + SD * z, mass
+
+
+def _log_survival(shape: float, mu: Array, scale: Array, q: float) -> Array:
+    """GP survival on the shared scale grid, including both moving support limits."""
+    t = np.maximum((q - mu) / scale, 0.0)
+    if not shape:
+        return -t
+    # For negative shape, survival vanishes at and beyond the finite upper endpoint.
+    with np.errstate(divide="ignore"):
+        return -np.log1p(np.maximum(shape * t, -1.0)) / shape
+
+
+def _likelihood(shape: float, mu: Array, eta: Array, scale: Array) -> Array:
+    # Only rows with mu <= the tied exact peak enter here. Preserve the original
+    # CDF/SF subtraction choice for the interval and the log-density scaling.
+    exact = np.exp((1 + shape) * _log_survival(shape, mu, scale, 3.2) - eta)
+    low = _log_survival(shape, mu, scale, 2.7)
+    high = _log_survival(shape, mu, scale, 4.1)
+    low_cdf = -np.expm1(low)
+    high_cdf = -np.expm1(high)
+    interval = np.where(low_cdf + high_cdf < 1, high_cdf - low_cdf, np.exp(low) - np.exp(high))
+    left = -np.expm1(_log_survival(shape, mu, scale, 3.8))
+    right = np.exp(_log_survival(shape, mu, scale, 2.8))
+    return exact**2 * left * right * interval
+
+
+@pytest.mark.parametrize("shape", [-0.25, 0.0, 0.25])
+def test_grid_terms_against_full_gp_law(shape: float) -> None:
+    """Include the tied peak at the lower limit and a finite endpoint at q=4."""
+    mu = np.asarray([[2.0], [2.8], [3.2]], dtype=np.float64)
+    eta = np.log(np.asarray([[0.125, 0.5, 2.0]], dtype=np.float64))
+    scale = np.exp(eta)
+    exact = _law(shape, mu, eta, 3.2)[2]
+    low, high = _law(shape, mu, eta, 2.7), _law(shape, mu, eta, 4.1)
+    interval = np.where(low[0] + high[0] < 1, high[0] - low[0], low[1] - high[1])
+    expected = exact**2 * _law(shape, mu, eta, 3.8)[0] * _law(shape, mu, eta, 2.8)[1] * interval
+    assert np.array_equal(_likelihood(shape, mu, eta, scale), expected)
+    for q in (*FLOWS, 4.0):
+        assert np.array_equal(np.exp(_log_survival(shape, mu, scale, q)), _law(shape, mu, eta, q)[1])
 
 
 def _reference(
@@ -122,35 +168,47 @@ def _reference(
         lam = np.asarray([[log(2.0)]], dtype=np.float64)
         mu = np.asarray([[2.0]], dtype=np.float64)
         location_mass = np.ones_like(mu)
+    # The exact observation at 3.2 makes the posterior weight identically zero for
+    # every larger location, across all scales and shapes. The axis is increasing.
+    full_rows = mu.shape[0]
+    active = int(np.searchsorted(mu[:, 0], 3.2, side="right"))
+    mu, lam, location_mass = mu[:active], lam[:active], location_mass[:active]
     first = np.zeros(11 if free else 10, dtype=np.float64)
     second = np.zeros_like(first)
     second_square = np.zeros_like(first)
+    work: Array = np.empty((0, 0), dtype=np.float64)
     for raw_shape, raw_mass in zip(0.4 * np.tanh(0.4 * shape_axis), shape_mass, strict=True):
         shape, smass = float(raw_shape), float(raw_mass)
         eta, emass = _scale_grid(shape, mu, radius, order, queries, cuts)
-        ex = _law(shape, mu, eta, 3.2)[2]
-        low, high = _law(shape, mu, eta, 2.7), _law(shape, mu, eta, 4.1)
-        interval = np.where(low[0] + high[0] < 1, high[0] - low[0], low[1] - high[1])
-        like = ex**2 * _law(shape, mu, eta, 3.8)[0] * _law(shape, mu, eta, 2.8)[1] * interval
+        scale = np.exp(eta)
+        like = _likelihood(shape, mu, eta, scale)
         mass = smass * location_mass * emass
         weighted = mass * like
         squared = weighted * like
-        design = mu + np.exp(eta) * _score(shape)
+        design = mu + scale * _score(shape)
         features: tuple[Array, ...] = (
             np.ones_like(eta),
             *((np.asarray(np.broadcast_to(lam, eta.shape), dtype=np.float64),) if free else ()),
             eta,
             np.full_like(eta, shape),
-            _law(shape, mu, eta, 4.0)[1],
+            np.exp(_log_survival(shape, mu, scale, 4.0)),
             design,
             np.log10(design),
             *(np.asarray(design <= q, dtype=np.float64) for q in cuts),
-            _law(shape, mu, eta, query)[1],
+            np.exp(_log_survival(shape, mu, scale, query)),
         )
+        # Keep the full zero suffix in each sum so NumPy uses the original
+        # pairwise reduction order. Panel count changes at the shape sign switch.
+        if work.shape[1] != eta.shape[1]:
+            work = np.zeros((full_rows, eta.shape[1]), dtype=np.float64)
+        block = work[:active]
         for i, value in enumerate(features):
-            first[i] += float(np.sum(weighted * value))
-            second[i] += float(np.sum(squared * value))
-            second_square[i] += float(np.sum(squared * value * value))
+            np.multiply(weighted, value, out=block)
+            first[i] += float(np.sum(work))
+            np.multiply(squared, value, out=block)
+            second[i] += float(np.sum(work))
+            np.multiply(block, value, out=block)
+            second_square[i] += float(np.sum(work))
     evidence = float(first[0])
     means = first / evidence
     variance = (second_square - 2 * means * second + means**2 * second[0]) / evidence**2
