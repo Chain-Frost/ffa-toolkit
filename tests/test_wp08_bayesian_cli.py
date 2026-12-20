@@ -13,7 +13,8 @@ from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.importance_precision import PrecisionState
-from ffa_methods.reporting import report_document, validate_output_path
+from ffa_methods.output_path import validate_output_path
+from ffa_methods.reporting import report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 

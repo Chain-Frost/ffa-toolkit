@@ -6,17 +6,14 @@ not be exposed as an independent unverified-input-to-analysis CLI command.
 
 import csv
 import json
-import ntpath
 import shutil
-import sys
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import asdict
 from hashlib import sha256
 from io import StringIO
 from math import isfinite
-from pathlib import Path, PureWindowsPath
-from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISLNK
+from pathlib import Path
 from typing import TypeAlias, cast
 
 from ffa_methods import __version__
@@ -34,6 +31,7 @@ from ffa_methods.frequency_reporting import render_frequency_files, validate_fre
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
+from ffa_methods.output_path import validate_output_path
 from ffa_methods.report_schema import (
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
@@ -853,40 +851,6 @@ def _write_source_inputs(
     )
     (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
-
-
-def _reserved_windows_component(part: str) -> bool:
-    is_reserved = cast(Callable[[str], bool] | None, getattr(ntpath, "isreserved", None))
-    if is_reserved is not None:
-        return is_reserved(part)
-    return PureWindowsPath(part).is_reserved() or ":" in part or part.endswith((".", " "))
-
-
-def validate_output_path(destination: Path) -> Path:
-    """Require a new directory beneath an existing, non-redirected parent."""
-    if ".." in destination.parts:
-        msg = "output directory must not traverse parent components"
-        raise ValueError(msg)
-    target = destination.absolute()
-    if sys.platform == "win32" and any(_reserved_windows_component(part) for part in target.parts[1:]):
-        msg = "output path contains a Windows device, stream or ambiguous component"
-        raise ValueError(msg)
-    for path in reversed(target.parents):
-        info = path.lstat()
-        if S_ISLNK(info.st_mode) or (
-            sys.platform == "win32" and info.st_file_attributes & FILE_ATTRIBUTE_REPARSE_POINT
-        ):
-            msg = f"output directory must not traverse symbolic links or reparse points: {path}"
-            raise ValueError(msg)
-        if not S_ISDIR(info.st_mode):
-            msg = f"output parent is not a directory: {path}"
-            raise NotADirectoryError(msg)
-    try:
-        target.lstat()
-    except FileNotFoundError:
-        return target
-    msg = f"output directory already exists: {destination}"
-    raise FileExistsError(msg)
 
 
 def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, object], raw: bytes) -> None:
