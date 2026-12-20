@@ -775,8 +775,9 @@ def _quantile_html(
             f"year definition: {escape(year_definition)}. {escape(_SOURCE)}. "
             "Cunnane AEP=(rank-0.4)/(n+0.2); rank at original decimal precision, ascending year for ties. "
             "Units and classification are caller assertions. No censored or historical exposure is inferred.</p>"
+            '<div class="quantile-table">'
             f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>"
-            f"<th>F</th><th>AEP</th></tr></thead><tbody>{source_rows}</tbody></table>"
+            f"<th>F</th><th>AEP</th></tr></thead><tbody>{source_rows}</tbody></table></div>"
         )
         replay_source = "source-ams.csv"
     else:
