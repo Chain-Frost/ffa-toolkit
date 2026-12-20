@@ -68,14 +68,22 @@ with the filenames in that row. Use a fresh output directory each time.
 | LP3 with measured-frame historical exposure and shared rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-lp3.json` |
 | Censored LP3 with explicit informative-year ranks | `classified-informative-ranks.json` | `classified-informative-ranks-lp3.json` |
 | Lognormal with a flat prior on location and log-SD | `bayesian-flat-ams.csv` | `bayesian-flat-estimated.json` |
-| Lognormal with undated historical peaks | `marked-history.json` | `marked-history-settings.json` |
+| Undated historical peaks, fixed log-SD | `marked-history.json` | `marked-history-settings.json` |
+| Undated historical peaks, estimated log-SD | `marked-history.json` | `marked-history-estimated-settings.json` |
+| Fixed log-SD with a regional location prior | `bayesian-regional-exact-ams.csv` | `bayesian-regional-fixed-settings.json` |
+| Fixed log-SD with a count spanning two rating epochs | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-pooled.json` |
 
 Add `--frequency-report` to the historical GEV example for positions of measured peaks.
 For the censored LP3 example the same option plots rank bounds for four informative years.
 The two omitted years stay in the source ledger. Neither is assigned a rank.
 Known-year historical plots also support lognormal and fixed-skew LP3 fits with an explicit
-plotting declaration. Shared-rating fits assign each complete period to one epoch and report
-true discharge. They refuse plots mixing measured observations with true-discharge predictions.
+plotting declaration.
+
+Shared-rating fits report true discharge. They refuse plots that mix measured observations
+with true-discharge predictions. Normally each period belongs to one rating epoch. The
+[pooled count example](docs/methods/correlated-rating-error.md) lists the years belonging
+to each of two epochs. It sums over the possible allocations of the exceedance count.
+The user does not need to guess when each exceedance occurred.
 
 The [positive-threshold model](docs/methods/legacy-zero-threshold.md) requires an explicit
 decision to group observations at or below the threshold. It retains the original measurements.
@@ -86,11 +94,18 @@ lognormal fits. They do not measure hydrological uncertainty.
 The [analytic lognormal fits](docs/methods/quantile-estimands.md#analytic-lognormal-fits-with-an-explicit-flat-prior)
 require an explicit prior measure. For estimated scale, use the predictive quantile or the
 posterior median of the design flow. The posterior mean design flow diverges.
-The undated example requires complete detection and a declared reporting process.
-It counts the monitored years without assigning dates to individual peaks.
+
+Both undated examples require complete detection and a declared reporting process.
+They count the monitored years without assigning dates to individual peaks.
+When estimating scale, supply a joint prior for location and log-SD. For a regional
+prior with fixed scale, supply the location prior directly and identify the training gauges.
 
 Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
 for complete consecutive positive exact annual maxima only.
+
+When selected-H bootstrap refits fail, the CLI reports counts by reason and retains the
+ordered attempts. See [selected-H guidance](docs/methods/lh-moments-gev.md) before
+interpreting an interval or changing the settings.
 
 The separate `ffa screen-low-flow`
 and `ffa adopt-low-flow` commands preserve source evidence and require analyst approval before
