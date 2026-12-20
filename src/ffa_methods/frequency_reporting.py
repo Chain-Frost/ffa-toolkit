@@ -30,7 +30,12 @@ from ffa_methods.frequency_quantiles import (
 )
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
-from ffa_methods.report_schema import GP_SHAPE_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, SCALE_ONLY_SCHEMA
+from ffa_methods.report_schema import (
+    EXPOSURE_FAMILY_SCHEMA,
+    GP_SHAPE_SCHEMA,
+    REGIONAL_LOGNORMAL_SCHEMA,
+    SCALE_ONLY_SCHEMA,
+)
 from ffa_methods.threshold_positions import CensorRankBounds, ThresholdPosition
 
 # Deliberately version-gated here: future fitter schemas do not automatically gain plotting admission.
@@ -199,6 +204,10 @@ def _additional_fit_label(settings: Mapping[str, object]) -> str:
 
 
 def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
+    if settings["schema_version"] == EXPOSURE_FAMILY_SCHEMA:
+        gev = settings["estimator"] == "classified_exposure_gev_bayesian"
+        family, shape = ("GEV", "EVT xi") if gev else ("Log-Pearson III", "log-flow skew")
+        return f"Historical {family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, estimated log-scale"
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
@@ -1099,12 +1108,19 @@ def _render_extended_frequency(
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> dict[str, str]:
     exposure = None
-    if settings.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
+    if settings.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA):
         digest = result.provenance.input_sha256
         if digest is None:
             msg = "classified exposure plotting requires source-byte provenance"
             raise ValueError(msg)
         exposure = parse_exposure_source(raw_ams, digest)
+        if settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA and (
+            not exposure.has_historical_positions
+            or settings.get("single_threshold_plot_admitted") is not (not exposure.risk_sets)
+            or settings.get("multiple_threshold_plot_admitted", False) is not bool(exposure.risk_sets)
+        ):
+            msg = "GEV/LP3 exposure plots require a matching known-year historical threshold declaration"
+            raise ValueError(msg)
         if (
             exposure.evidence.series.discharge_unit != unit
             or exposure.evidence.series.year_definition != year_definition

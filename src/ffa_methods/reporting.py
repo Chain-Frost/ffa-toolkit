@@ -41,6 +41,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_FAMILY_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
+    FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
@@ -520,6 +521,20 @@ def _precision_labels(
     audit = result.precision_audit
     for point, record in zip(result.values, points, strict=True):
         record["precision_state"] = "not_assessed"
+        if point.approximate_mcse is not None:
+            if (
+                audit is not None
+                or point.approximate_mcse <= 0
+                or point.meaning
+                not in (
+                    ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE,
+                    ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY,
+                )
+            ):
+                msg = "approximate MCSE requires a positive error for an unaudited predictive discharge or expected AEP"
+                raise ValueError(msg)
+            record["precision_state"] = "approximate_mcse"
+            record["approximate_mcse"] = _number(point.approximate_mcse, label="approximate MCSE")
         if audit is None:
             continue
         for index, request in enumerate(audit.requests):
@@ -688,6 +703,8 @@ def _result_text_lines(points: list[dict[str, object]]) -> list[str]:
             )
         if point["log10_moment_kind"] is not None:
             components.append(f"log10 moment={point['log10_moment_kind']}")
+        if "approximate_mcse" in point:
+            components.append(f"approximate numerical MCSE={point['approximate_mcse']} {point['unit']}")
         if "precision_state" in point:
             components.append(f"numerical precision={point['precision_state']}")
         lines.append("  " + " | ".join(components))
@@ -719,6 +736,8 @@ def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> d
     )
     if settings.get("schema_version") in BAYESIAN_SCHEMAS:
         keys = (*keys, "precision_state")
+        if any("approximate_mcse" in row for row in typed_points):
+            keys = (*keys, "approximate_mcse")
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
     support_keys = tuple(key for key in ("gev_fitted_support", "candidate_gev_support") if key in doc)
@@ -805,7 +824,8 @@ def _write_source_inputs(
         raise ValueError(msg)
     filename = (
         "source-exposure.json"
-        if schema in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, EXPOSURE_RATING_SCHEMA)
+        if schema
+        in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA)
         else "source-ams.csv"
     )
     (staging / filename).write_bytes(ams)
@@ -865,10 +885,7 @@ def write_report_bundle(
         if settings.get("schema_version") == FAMILY_RATING_SCHEMA:
             msg = "frequency reports cannot mix measured observations and true-discharge family fits"
             raise ValueError(msg)
-        if settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
-            msg = "frequency reports are not admitted for fixed-shape GEV/LP3 classified exposure fits"
-            raise ValueError(msg)
-        if settings.get("schema_version") == EXPOSURE_RATING_SCHEMA:
+        if settings.get("schema_version") in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
             msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
             raise ValueError(msg)
         if source_inputs is None:

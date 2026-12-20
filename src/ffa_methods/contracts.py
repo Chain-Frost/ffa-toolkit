@@ -237,6 +237,7 @@ class ResultPoint:
     probability_limit_side: Literal["lower", "upper"] | None = None
     probability_limit_construction: str | None = None
     log10_moment_kind: Literal["mean", "standard_deviation", "variance"] | None = None
+    approximate_mcse: float | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -74,6 +74,7 @@ from ffa_methods.importance_sampling import (
     independent_importance_sample,
 )
 from ffa_methods.likelihood import LikelihoodResult
+from ffa_methods.lognormal_mcse import MCSE_MODE, check_mcse_proposal, with_lognormal_mcse
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
@@ -88,19 +89,22 @@ from ffa_methods.rating_posterior import (
     MEASUREMENT_LAW,
     ExposureRatingEpochMembership,
     RatingEpochMembership,
+    SharedRatingExposureFamilyPosterior,
     SharedRatingExposureLognormalPosterior,
     SharedRatingFamilyPosterior,
     SharedRatingLognormalPosterior,
-    execute_shared_rating_exposure_lognormal_posterior,
+    execute_shared_rating_exposure_posterior,
     execute_shared_rating_posterior,
 )
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
+    ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
     BAYESIAN_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
+    FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
@@ -121,6 +125,7 @@ from ffa_methods.shape_posterior import (
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 from ffa_methods.zero_threshold_posterior import (
     LOGIT_COORDINATE,
+    POSITIVE_CLASSIFICATION,
     THRESHOLD_CLASSIFICATION,
     ClassifiedZeroThresholdPosterior,
     execute_zero_threshold_posterior,
@@ -411,7 +416,7 @@ class AuditSettings:
 def _precision(
     raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool
 ) -> AuditSettings | None:
-    if raw == {"mode": "not_assessed"}:
+    if raw in ({"mode": "not_assessed"}, {"mode": MCSE_MODE}):
         return None
     if isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == WITHDRAWN_REFERENCE_PRECISION_MODE:
         msg = "fixed_budget_reference/1 precision mode has been withdrawn; choose an explicit supported precision mode"
@@ -432,7 +437,7 @@ def _precision(
     )
     v = _object(cast(object, raw), keys, name="precision")
     if v["mode"] != "fixed_budget":
-        msg = "precision mode must explicitly be not_assessed or fixed_budget"
+        msg = "precision mode must explicitly be not_assessed, approximate_mcse or fixed_budget"
         raise ValueError(msg)
     maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
     requests = tuple(
@@ -615,13 +620,13 @@ def calculate_bayesian(
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
     if values.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
         return _calculate_family_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") == ARR_THRESHOLD_SCHEMA:
+    if values.get("schema_version") in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
         return _calculate_arr_threshold(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
         return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA):
         return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") == EXPOSURE_RATING_SCHEMA:
+    if values.get("schema_version") in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
         return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (SHAPE_SCHEMA, GP_SHAPE_SCHEMA):
         return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -686,6 +691,9 @@ def _calculate_lognormal(
         controls=proposal_settings.controls,
         gamma=proposal_settings.gamma,
     )
+    mcse_requested = v["precision"] == {"mode": MCSE_MODE}
+    if mcse_requested:
+        check_mcse_proposal(model, construction.proposal)
     run = independent_importance_sample(
         proposal=construction.proposal,
         target=target,
@@ -736,6 +744,19 @@ def _calculate_lognormal(
             requests=audit_settings.requests,
         )
     precision_status = "not_assessed" if audit is None else f"selected_audit_estimates_{audit.state.value}"
+    precision_note = (
+        f"Monte Carlo precision: {precision_status}; unaudited outputs remain unassessed. "
+        "Conditional audit acceptance is not posterior uncertainty or native qualification."
+    )
+    if mcse_requested:
+        result = with_lognormal_mcse(result, model, run.particles)
+        precision_status = MCSE_MODE
+        precision_note = (
+            "Approximate Monte Carlo standard errors measure numerical sampling variability for expected AEP "
+            "and posterior predictive discharge in each result's units. Other outputs remain unassessed. "
+            "These single-run estimates can miss rare contributions. They provide no accuracy guarantee, "
+            "hydrological uncertainty interval or native qualification."
+        )
     result = replace(
         result,
         diagnostics=(
@@ -752,13 +773,7 @@ def _calculate_lognormal(
             ),
         ),
         precision_audit=audit,
-        warnings=(
-            *result.warnings,
-            (
-                f"Monte Carlo precision: {precision_status}; unaudited outputs remain unassessed. "
-                "Conditional audit acceptance is not posterior uncertainty or native qualification."
-            ),
-        ),
+        warnings=(*result.warnings, precision_note),
     )
     settings: dict[str, object] = {
         "schema_version": REGIONAL_LOGNORMAL_SCHEMA if regional else BAYESIAN_SCHEMA,
@@ -1576,6 +1591,19 @@ def _calculate_exposure(
     )
 
 
+def _family_exposure_model(
+    source: ExposureSource, v: dict[str, object], family: PosteriorFamily
+) -> ClassifiedExposureFamilyPosterior:
+    coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if family == PosteriorFamily.GEV else (LP3_MEAN, LP3_LOG_SD)
+    return ClassifiedExposureFamilyPosterior.from_evidence(
+        source.evidence,
+        family=family,
+        fixed_shape=_number(v["fixed_shape"], name="fixed_shape"),
+        reference_discharge=_optional_number(v["reference_discharge"], name="reference_discharge"),
+        prior=_prior(v["prior"], coordinates, family_label=family.value),
+    )
+
+
 def _calculate_family_exposure(
     raw_source: bytes,
     raw_settings: bytes,
@@ -1612,15 +1640,8 @@ def _calculate_family_exposure(
         raise ValueError(msg)
     family = families[estimator]
     is_gev = family == PosteriorFamily.GEV
-    coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if is_gev else (LP3_MEAN, LP3_LOG_SD)
     source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"))
-    model = ClassifiedExposureFamilyPosterior.from_evidence(
-        source.evidence,
-        family=family,
-        fixed_shape=_number(v["fixed_shape"], name="fixed_shape"),
-        reference_discharge=_optional_number(v["reference_discharge"], name="reference_discharge"),
-        prior=_prior(v["prior"], coordinates, family_label=family.value),
-    )
+    model = _family_exposure_model(source, v, family)
     proposal = _exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
     sampling = _sampling(v["sampling"])
     outputs = _outputs(v["outputs"])
@@ -1682,7 +1703,8 @@ def _calculate_family_exposure(
         "likelihood_ledger_coordinate_names": _json(model.coordinates),
         "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
         "posterior_coordinate_covariance": _json(run.moments.covariance),
-        "single_threshold_plot_admitted": False,
+        "single_threshold_plot_admitted": source.has_historical_positions and not source.risk_sets,
+        **({"multiple_threshold_plot_admitted": True} if source.has_historical_positions and source.risk_sets else {}),
         "precision_status": "not_assessed",
         **_replay_settings(run.particles, source_file="source-exposure.json"),
     }
@@ -1783,6 +1805,17 @@ def _rating_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNorma
     )
 
 
+def _family_rating_warnings(family: ClassifiedEstimatedScalePosterior) -> list[str]:
+    warnings: list[str] = []
+    if family.family == PosteriorFamily.GEV:
+        warnings.append(f"EVT xi={family.fixed_shape} is fixed. GEV discharge can be nonpositive.")
+        warnings.append("GEV predictive absolute moments of order h diverge when h * fixed EVT xi >= 1.")
+    else:
+        warnings.append(f"Log-flow skew={family.fixed_shape} is fixed.")
+        warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
+    return warnings
+
+
 def _calculate_shared_rating(
     data: bytes,
     raw_settings: bytes,
@@ -1812,14 +1845,7 @@ def _calculate_shared_rating(
         reasons = tuple(family.raw_mean_undefined_reason(p) for p in outputs.probabilities)
         probabilities, quantiles = _fixed_shape_outputs(family, run.particles, outputs, reasons)
         assumptions = {"fixed_shape": family.fixed_shape, "fixed_log_scale": None}
-        if family.family == PosteriorFamily.GEV:
-            warnings.append(f"EVT xi={family.fixed_shape} is fixed. GEV discharge can be nonpositive.")
-            warnings.append("GEV predictive absolute moments of order h diverge when h * fixed EVT xi >= 1.")
-        else:
-            warnings.append(f"Log-flow skew={family.fixed_shape} is fixed.")
-            warnings.append(
-                "All positive raw predictive discharge moments diverge under this unbounded log-scale prior."
-            )
+        warnings.extend(_family_rating_warnings(family))
     else:
         assumptions = {"fixed_log_sd": model.annual_model.fixed_log_sd}
         quantiles = tuple(
@@ -1913,9 +1939,19 @@ def _exposure_rating_membership(raw: object) -> ExposureRatingEpochMembership:
     )
 
 
-def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> SharedRatingExposureLognormalPosterior:
-    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
-    coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
+class _ExposureRatingSettings(TypedDict):
+    measurement_law: str
+    threshold_frame: str
+    membership: tuple[ExposureRatingEpochMembership, ...]
+    scenario_source: str
+    scenario_sha256: str
+    scenario_ids: tuple[str, ...]
+    scenarios: tuple[JointRatingScenario, ...]
+
+
+def _exposure_rating_model(
+    source: ExposureSource, v: dict[str, object]
+) -> SharedRatingExposureLognormalPosterior | SharedRatingExposureFamilyPosterior:
     rating = _object(
         v["rating"],
         frozenset({"measurement_law", "threshold_frame", "scenario_source", "epochs", "scenarios"}),
@@ -1925,13 +1961,7 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> Shar
         msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
         raise ValueError(msg)
     named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
-    return SharedRatingExposureLognormalPosterior(
-        exposure_model=ClassifiedExposureLognormalPosterior(
-            evidence=source.evidence,
-            reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
-            fixed_log_sd=fixed,
-            prior=_prior(v["prior"], coordinates),
-        ),
+    settings = _ExposureRatingSettings(
         measurement_law=MEASUREMENT_LAW,
         threshold_frame=MEASURED_THRESHOLD_FRAME,
         membership=tuple(_exposure_rating_membership(item) for item in _items(rating["epochs"], name="rating epochs")),
@@ -1939,6 +1969,30 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> Shar
         scenario_sha256=sha256(_json(rating).encode("utf-8")).hexdigest(),
         scenario_ids=tuple(identifier for identifier, _ in named),
         scenarios=tuple(scenario for _, scenario in named),
+    )
+    if v["schema_version"] == FAMILY_EXPOSURE_RATING_SCHEMA:
+        families = {
+            "classified_exposure_shared_rating_gev_bayesian": PosteriorFamily.GEV,
+            "classified_exposure_shared_rating_lp3_bayesian": PosteriorFamily.LP3,
+        }
+        estimator = _text(v["estimator"], name="estimator")
+        if estimator not in families:
+            msg = "combined family rating requires an explicit fixed-shape GEV or LP3 estimator"
+            raise ValueError(msg)
+        return SharedRatingExposureFamilyPosterior(
+            exposure_model=_family_exposure_model(source, v, families[estimator]),
+            **settings,
+        )
+    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
+    return SharedRatingExposureLognormalPosterior(
+        exposure_model=ClassifiedExposureLognormalPosterior(
+            evidence=source.evidence,
+            reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
+            fixed_log_sd=fixed,
+            prior=_prior(v["prior"], coordinates),
+        ),
+        **settings,
     )
 
 
@@ -1949,6 +2003,7 @@ def _calculate_exposure_rating(
     *,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
+    rated_family = values.get("schema_version") == FAMILY_EXPOSURE_RATING_SCHEMA
     v = _object(
         values,
         frozenset(
@@ -1958,7 +2013,7 @@ def _calculate_exposure_rating(
                 "source_format",
                 "source_sha256",
                 "reference_discharge",
-                "fixed_log_sd",
+                "fixed_shape" if rated_family else "fixed_log_sd",
                 "prior",
                 "proposal",
                 "sampling",
@@ -1969,7 +2024,8 @@ def _calculate_exposure_rating(
         ),
         name="combined exposure rating settings",
     )
-    if v["estimator"] != EXPOSURE_RATING_ESTIMATOR or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
+    valid_estimator = rated_family or v["estimator"] == EXPOSURE_RATING_ESTIMATOR
+    if not valid_estimator or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
         msg = "explicit combined exposure rating estimator and classified exposure JSON are required"
         raise ValueError(msg)
     if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
@@ -1980,17 +2036,30 @@ def _calculate_exposure_rating(
     proposal = _rating_proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
     outputs = _outputs(v["outputs"])
-    run = execute_shared_rating_exposure_lognormal_posterior(
+    run = execute_shared_rating_exposure_posterior(
         model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
     )
     series = source.evidence.series
-    estimated = model.exposure_model.fixed_log_sd is None
-    scale_label = "estimated-log-SD" if estimated else "fixed-log-SD"
-    result = wp06_output_analysis_result(
-        provenance=run.particles.provenance,
-        parameters=run.moments.parameters,
-        discharge_unit=series.discharge_unit,
-        quantiles=tuple(
+    assumptions: dict[str, object]
+    if isinstance(model, SharedRatingExposureFamilyPosterior):
+        family = model.exposure_model
+        estimated = True
+        scale_label = f"fixed-shape {family.family.value.upper()}"
+        assumptions = {"fixed_shape": family.fixed_shape, "fixed_log_scale": None}
+        shape_warnings = _family_rating_warnings(family)
+        reasons = tuple(family.raw_mean_undefined_reason(p) for p in outputs.probabilities)
+        probabilities, quantiles = _fixed_shape_outputs(family, run.particles, outputs, reasons)
+    else:
+        fixed = model.exposure_model.fixed_log_sd
+        estimated = fixed is None
+        scale_label = "estimated-log-SD" if estimated else "fixed-log-SD"
+        assumptions = {"fixed_log_sd": fixed}
+        shape_warnings = (
+            ["All positive raw predictive discharge moments diverge under the unbounded Gaussian log-SD prior."]
+            if estimated
+            else []
+        )
+        quantiles = tuple(
             quantile_outputs(
                 run.particles,
                 p,
@@ -2003,11 +2072,17 @@ def _calculate_exposure_rating(
                 ),
             )
             for p in outputs.probabilities
-        ),
-        probabilities=tuple(
+        )
+        probabilities = tuple(
             probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
             for q in outputs.discharges
-        ),
+        )
+    result = wp06_output_analysis_result(
+        provenance=run.particles.provenance,
+        parameters=run.moments.parameters,
+        discharge_unit=series.discharge_unit,
+        quantiles=quantiles,
+        probabilities=probabilities,
         warnings=(
             f"Independent {scale_label} combined exposure and shared-rating fit; not native Flike-qualified.",
             "Source exact discharges and censor thresholds are in the measured discharge frame.",
@@ -2015,19 +2090,15 @@ def _calculate_exposure_rating(
             "Missing and excluded observations are retained, not counted as threshold non-events.",
             "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
             "All flood-frequency outputs refer to unshifted true discharge, not measured discharge.",
-            *(
-                ("All positive raw predictive discharge moments diverge under the unbounded Gaussian log-SD prior.",)
-                if estimated
-                else ()
-            ),
+            *shape_warnings,
             "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
         ),
     )
     mean = tuple(parameter.mean for parameter in run.moments.parameters)
     joint_log_likelihood = model.log_likelihood(mean)
     settings: dict[str, object] = {
-        "schema_version": EXPOSURE_RATING_SCHEMA,
-        "estimator": EXPOSURE_RATING_ESTIMATOR,
+        "schema_version": v["schema_version"],
+        "estimator": v["estimator"],
         "source_format": EXPOSURE_SOURCE_FORMAT,
         "source": source.evidence.source,
         "source_sha256": source.evidence.source_sha256,
@@ -2035,7 +2106,7 @@ def _calculate_exposure_rating(
         "discharge_unit": series.discharge_unit,
         "year_definition": series.year_definition,
         "reference_discharge": model.exposure_model.reference_discharge,
-        "fixed_log_sd": model.exposure_model.fixed_log_sd,
+        **assumptions,
         "measurement_law": model.measurement_law,
         "observation_frame": "measured_discharge",
         "threshold_frame": model.threshold_frame,
@@ -2083,26 +2154,28 @@ def _calculate_exposure_rating(
 
 
 def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> ClassifiedZeroThresholdPosterior:
+    positive = values.get("schema_version") == ARR_POSITIVE_THRESHOLD_SCHEMA
+    classification = POSITIVE_CLASSIFICATION if positive else THRESHOLD_CLASSIFICATION
+    threshold_key = "threshold_discharge" if positive else "zero_threshold"
+    estimator = "arr_positive_threshold_bayesian" if positive else "arr_zero_threshold_bayesian"
     v = _object(
         values,
-        _FIELDS | {"source_sha256", "family", "zero_threshold", "fixed_skew", "fixed_probability"},
-        name="ARR zero-threshold settings",
+        _FIELDS | {"source_sha256", "family", threshold_key, "fixed_skew", "fixed_probability"},
+        name="ARR threshold settings",
     )
     if (
-        v["schema_version"] != ARR_THRESHOLD_SCHEMA
-        or v["estimator"] != "arr_zero_threshold_bayesian"
+        v["schema_version"] not in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA)
+        or v["estimator"] != estimator
         or v["source_format"] != "classified_systematic_csv"
-        or v["source_classification"] != THRESHOLD_CLASSIFICATION
+        or v["source_classification"] != classification
         or v["source_sha256"] != sha256(raw_ams).hexdigest()
         or v["precision"] != {"mode": "not_assessed"}
     ):
-        msg = (
-            "explicit ARR zero-threshold settings, classification, exact source hash and unassessed precision required"
-        )
+        msg = "explicit ARR threshold settings, classification, exact source hash and unassessed precision required"
         raise ValueError(msg)
     family = _text(v["family"], name="family")
     if family not in ("lognormal", "lp3"):
-        msg = "ARR zero-threshold family must be lognormal or lp3"
+        msg = "ARR threshold family must be lognormal or lp3"
         raise ValueError(msg)
     unit = _text(v["discharge_unit"], name="discharge_unit")
     if unit in {"years", "probability"}:
@@ -2116,13 +2189,13 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
         series=ObservationSeries(
             discharge_unit=unit,
             annual=_classified_rows(raw_ams, retain_excluded_value=True, allow_threshold_zero=True),
-            zero_threshold=_number(v["zero_threshold"], name="zero_threshold"),
+            zero_threshold=_number(v[threshold_key], name=threshold_key),
             year_definition=_text(v["year_definition"], name="year_definition"),
             source_file_version="ffa-classified-threshold-annual/1",
         ),
         source=_text(v["source"], name="source"),
         source_sha256=sha256(raw_ams).hexdigest(),
-        source_classification=THRESHOLD_CLASSIFICATION,
+        source_classification=classification,
         reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
         fixed_log_sd=_number(v["fixed_log_sd"], name="fixed_log_sd"),
         fixed_skew=_number(v["fixed_skew"], name="fixed_skew"),
@@ -2140,7 +2213,7 @@ def _calculate_arr_threshold(
 ) -> tuple[AnalysisResult, dict[str, object]]:
     model = _arr_threshold_model(raw_ams, values)
     proposal = _exposure_proposal(
-        values["proposal"], model.coordinates, name="zero-threshold proposal", family_label="threshold-family"
+        values["proposal"], model.coordinates, name="threshold proposal", family_label="threshold-family"
     )
     sampling = _sampling(values["sampling"])
     outputs = _outputs(values["outputs"], allow_zero_discharge=True)
@@ -2155,25 +2228,28 @@ def _calculate_arr_threshold(
         quantiles=tuple(executed.design(p, interval_mass=outputs.interval_mass) for p in outputs.probabilities),
         probabilities=tuple(executed.probability(q, interval_mass=outputs.interval_mass) for q in outputs.discharges),
         warnings=(
-            "Independent ARR q0=0 threshold-represented annual maxima; not native Flike-qualified.",
+            f"Independent ARR q0={model.threshold or 0} threshold-represented annual maxima; not native Flike-qualified.",
             "Declared threshold membership, classification, units and prior provenance are caller assertions.",
             "Threshold years contribute probability mass; missing and excluded years contribute no likelihood.",
-            "Strict AEP at zero is the positive-flow probability; generalized quantiles may equal zero.",
+            "The adopted threshold represents all category years. Strict AEP at the threshold excludes the atom."
+            if model.threshold
+            else "Strict AEP at zero is the positive-flow probability; generalized quantiles may equal zero.",
             "Monte Carlo precision: not_assessed; weight health gates do not establish output-specific precision.",
         ),
     )
     mean = tuple(parameter.mean for parameter in run.moments.parameters)
     fitted = model.kernel(mean)
-    probabilities = tuple(model.kernel(draw).atom_probability for draw in run.particles.draws)
+    particles = executed.output_particles
+    probabilities = executed.atom_probabilities
     tail = (1 - outputs.interval_mass) / 2
     probability_limits = (
         (model.fixed_probability, model.fixed_probability)
         if model.fixed_probability is not None
-        else tuple(weighted_quantile(probabilities, run.particles.weights, p) for p in (tail, 1 - tail))
+        else tuple(weighted_quantile(probabilities, particles.weights, p) for p in (tail, 1 - tail))
     )
     settings: dict[str, object] = {
-        "schema_version": ARR_THRESHOLD_SCHEMA,
-        "estimator": "arr_zero_threshold_bayesian",
+        "schema_version": values["schema_version"],
+        "estimator": values["estimator"],
         "family": model.family,
         "source": model.source,
         "source_format": "classified_systematic_csv",
@@ -2182,12 +2258,21 @@ def _calculate_arr_threshold(
         "year_definition": model.series.year_definition,
         "discharge_unit": model.series.discharge_unit,
         "reference_discharge": model.reference_discharge,
-        "zero_threshold": 0.0,
+        **(
+            {
+                "threshold_discharge": model.threshold,
+                "coarsening": "Explicit category at or below threshold, exact flows strictly above",
+                "prior_condition": "Joint Gaussian restricted to positive base survival at threshold",
+                "prior_outside_support_draw_count": len(run.particles.draws) - len(particles.draws),
+                "exact_exceedance_count": model.positive_count,
+            }
+            if model.threshold
+            else {"zero_threshold": 0.0, "positive_year_count": model.positive_count}
+        ),
         "fixed_log_sd": model.fixed_log_sd,
         "fixed_skew": model.fixed_skew,
         "fixed_probability": model.fixed_probability,
         "threshold_year_count": model.threshold_count,
-        "positive_year_count": model.positive_count,
         "declared_year_count": len(model.series.annual),
         "informative_year_count": model.threshold_count + model.positive_count,
         "missing_year_count": sum(row.kind == ObservationKind.MISSING for row in model.series.annual),

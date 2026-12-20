@@ -79,8 +79,8 @@ All nested settings keys are explicit; no hidden defaults are selected.
   minimum ESS and maximum single weight. Those gates are not output precision.
 - `outputs`: strictly increasing non-exceedance levels and positive fixed
   discharges (one or both tables; at most 200 combined), central interval mass.
-- `precision`: either {"mode":"not_assessed"} or an explicit fixed_budget
-  object as in the fixed example. Requests identify a meaning, tolerance in
+- `precision` accepts `{"mode":"not_assessed"}`, [single-run standard errors](#single-run-monte-carlo-standard-errors)
+  or an explicit `fixed_budget` object as in the fixed example. Fixed-budget requests identify a meaning, tolerance in
   that output's unit, and all applicable axes; unused axes are JSON null.
   Legacy parameter mean requests apply to the single known-scale free coordinate.
   Reflected or other nonconjugate records cannot receive a fixed_budget audit pass; the
@@ -417,3 +417,79 @@ See [the screen/adopt/fit workflow](work/installed-low-flow.md) for `ffa screen-
 `ffa adopt-low-flow` and the fixed-log-SD classified fit of the approved derivative. Screening
 is advisory; approval, exact candidate membership, source hashes and a strictly interior positive
 threshold are required for adoption. The practical discharge warning is independent of selection.
+
+## Single-run Monte Carlo standard errors
+
+In `ffa-lognormal-bayesian/1`, set `"precision": {"mode": "approximate_mcse"}`
+to request numerical standard errors for expected annual exceedance probability
+(AEP) at each input discharge and posterior predictive discharge at each input
+non-exceedance probability. This applies to systematic annual maxima with a supplied
+Gaussian prior and known or estimated log-flow SD, including supported censoring.
+It uses the original draws, proposal and normalized weights. There is no additional
+sampling, audit decision, tolerance or automatic stopping rule.
+
+```console
+ffa examples --output examples
+ffa fit --ams examples/bayesian-censored-ams.csv --settings examples/bayesian-censored-mcse-settings.json --output mcse-report
+```
+
+The selected rows in `results.json` and `results.csv` carry
+`precision_state=approximate_mcse` and a numeric `approximate_mcse`.
+The units are the same as the estimate, a fraction for AEP and the recorded
+discharge unit for predictive flow. See also `report.txt`. Other rows remain
+unassessed and their CSV error cells are empty. Existing `not_assessed` and
+`fixed_budget` runs retain their report layouts.
+
+In the synthetic example, seed 51 with 4,000 draws gives approximately 28.57 m3/s
+at 0.1% AEP, with a numerical standard error of 0.33 m3/s. At 29.329845 m3/s the
+expected AEP is about 0.0009285 with standard error 0.0000304. The four requested
+flows come from [independent quadrature for this example](https://github.com/Chain-Frost/ffa-toolkit/issues/5#issuecomment-7878739406)
+at 50%, 10%, 1% and 0.1% AEP. The 0.1% reference discharge differs from the
+sampled estimate by more than two estimated standard errors. A single run can
+miss important tail contributions even with high global effective sample size.
+Do not interpret the error as a bound, a hydrological probability limit or a
+statement of native compatibility.
+
+### Basis and limitations
+
+Use the self-normalized importance ratio variance from
+[Owen, Chapter 9, section 9.2, equation (9.9)](https://artowen.su.domains/mc/Ch-var-is.pdf).
+For normalized weights w and conditional survival values h at a specified flow,
+the standard error is the Euclidean norm of `w_i (h_i - sum_j w_j h_j)`.
+The direct survival calculation preserves small AEPs. For AEP above one half,
+centered conditional CDFs have the opposite sign and the same norm, avoiding
+subtraction of nearly equal survival values. The independent draws are conditional
+on the fitted proposal. No extra factor of the square root of sample size applies.
+
+For the predictive inverse, evaluate the smaller probability tail at the reported
+discharge q. Divide its standard error by the weighted mean of conditional
+lognormal densities at q, computed from log densities in discharge units.
+This is implicit differentiation of the predictive CDF equation at a regular
+root. On a compact neighbourhood of any positive q the conditional density
+is positive and bounded above by a constant times exp(-eta), where eta is
+log-SD. Its derivative is bounded by a constant times exp(-eta) + exp(-2 eta)
+because the standard Gaussian density and its product with the standardized
+coordinate are bounded. The Gaussian envelope below integrates these factors.
+Consequently the predictive derivative exists, and the sampled mixture slope
+converges locally by the law of large numbers and the integrable derivative
+bound. Linearizing the sample root gives the density divisor. This reasoning
+excludes posterior empirical limits, discrete atoms and divergent means.
+
+For a fixed log-flow SD sigma, the Gaussian envelope variance B combines
+the prior precision with `n_exact / sigma^2`. Censor probabilities are at
+most one. For estimated scale use the prior covariance B because the
+likelihood is bounded by a constant times `exp(-n_exact eta)`. For proposal
+covariance C, the squared target divided by the proposal has a Gaussian
+upper bound with precision `2 inverse(B) - inverse(C)`, up to linear terms.
+The smallest generalized eigenvalue of (C, B) must exceed one half for this
+sufficient condition. The implementation withholds the error within relative 1e-12 of
+the boundary to guard against rounding. The condition gives finite second moments for the weighted
+bounded probabilities, even though it can reject some otherwise valid proposals.
+
+The opt-in fit refuses to publish if the moment check fails, normalized weights
+vanish, a mixture probability saturates, weighted residuals lack representable
+variation on both sides, or an error is unrepresentable. The predictive inverse
+also requires agreement with its direct smaller tail to relative tolerance
+2e-11, the existing continuous inverse regression criterion. An individual
+rounded probability need not imply saturation of the mixture. Ordinary fits
+remain available with `not_assessed` if their own checks pass.

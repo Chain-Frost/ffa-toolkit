@@ -23,9 +23,11 @@ from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, read_examples, references
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
 from ffa_methods.report_schema import (
+    ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
+    FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
 )
 from ffa_methods.reporting import validate_output_path, write_report_bundle
@@ -44,9 +46,9 @@ def make_parser() -> argparse.ArgumentParser:
             "Gumbel and GP annual-maximum Bayesian fits include explicitly fixed or estimated location and shape. "
             "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
             "or systematic shared rating, including combined measured exposure and shared rating with complete epoch "
-            "membership. Fixed-shape estimated-scale GEV/LP3 also support classified exposure. "
+            "membership. Fixed-shape estimated-scale GEV/LP3 support shared rating with systematic or classified exposure. "
             "Disjoint regional Gaussian priors are supported for estimated-scale "
-            "systematic lognormal fits. Explicit ARR zero-threshold fixed-log-SD LN/LP3 fits are available. "
+            "systematic lognormal fits. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
             "Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
     )
@@ -190,6 +192,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return 2
     mode = {
         BAYESIAN_SCHEMA: "lognormal Bayesian",
+        ARR_POSITIVE_THRESHOLD_SCHEMA: "ARR positive-threshold LN/LP3 Bayesian",
         ARR_THRESHOLD_SCHEMA: "ARR zero-threshold LN/LP3 Bayesian",
         SHAPE_SCHEMA: "bounded-shape Bayesian",
         GP_SHAPE_SCHEMA: "bounded-shape GP annual-maximum Bayesian",
@@ -200,6 +203,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         EXPOSURE_FAMILY_SCHEMA: "fixed-shape GEV/LP3 classified exposure Bayesian",
         FAMILY_RATING_SCHEMA: "fixed-shape GEV/LP3 shared-rating Bayesian",
         SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
+        FAMILY_EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating GEV/LP3 Bayesian",
         EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating lognormal Bayesian",
         REGIONAL_LOGNORMAL_SCHEMA: "supplied regional-prior lognormal Bayesian",
     }.get(str(settings["schema_version"]), "deterministic")

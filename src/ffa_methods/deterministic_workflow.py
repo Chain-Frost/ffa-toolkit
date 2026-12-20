@@ -52,8 +52,8 @@ from ffa_methods.frequency_reporting import validate_gp_shape_plot_request
 from ffa_methods.gev_support import GEVFittedSupport, GEVSupportObservation, diagnose_gev_support
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
+from ffa_methods.report_schema import ARR_POSITIVE_THRESHOLD_SCHEMA, GP_SHAPE_SCHEMA, ORDINARY_SCHEMA, SELECTED_SCHEMA
 from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
-from ffa_methods.report_schema import GP_SHAPE_SCHEMA, ORDINARY_SCHEMA, SELECTED_SCHEMA
 from ffa_methods.report_schema import settings_text as _source_text
 
 EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
@@ -774,6 +774,9 @@ def calculate_from_bytes(
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
     values = _settings_object(raw_settings)
+    if frequency_report and values.get("schema_version") == ARR_POSITIVE_THRESHOLD_SCHEMA:
+        msg = "frequency report is not admitted for ARR positive-threshold annual maxima"
+        raise ValueError(msg)
     if frequency_report and values.get("schema_version") == GP_SHAPE_SCHEMA:
         validate_gp_shape_plot_request(raw_ams, values)
     warning_threshold = pop_warning_threshold(values)

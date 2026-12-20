@@ -1,15 +1,15 @@
 # Which threshold and flat-prior fits have well-defined outputs?
 
 This supplements the [original specification](issue-63-threshold-flat-prior-spec.md)
-at main `e825a6608d989c0549a1e400fcccac3829e44960`. Only
-[T1](../methods/legacy-zero-threshold.md) is installed. These are independent
+at main `e825a6608d989c0549a1e400fcccac3829e44960`. See the
+[installed T1 and T2 workflows](../methods/legacy-zero-threshold.md). These are independent
 scientific recommendations under [#63](https://github.com/Chain-Frost/ffa-toolkit/issues/63)
-and [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8). No new CLI
-settings, legacy defaults or native compatibility claims follow.
+and [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8). No native
+defaults or compatibility claims follow.
 
 | Candidate | Scientific finding | Proposed disposition |
 | --- | --- | --- |
-| T2, known positive threshold | Proper for the fixed-scale, fixed-skew model below. All positive design moments exist. Predictive moments depend on skew. | Prioritise a separate explicit ARR fit after review. Keep T1 unchanged. |
+| T2, known positive threshold | Proper for the fixed-scale, fixed-skew model below. All positive design moments exist. Predictive moments depend on skew. | Separate explicit ARR fit. T1 retains its zero-only schema. |
 | P1, exact lognormal with flat location | Proper for one or more observations. A Gaussian proposal has a precise minimum variance condition. | Eligible for owner consideration as an explicitly named law. |
 | P2, exact lognormal flat in location and log-SD | Proper for nonconstant data with at least two observations. Raw means diverge and Gaussian importance weights have infinite second moment. | Keep disabled. A future quantile-only route would need a separate output and numerical contract. |
 
@@ -103,7 +103,7 @@ design limits. Use log survival differences and fail on unrepresentable
 results. A floating-point survivor of zero alone cannot prove a support
 violation.
 
-### Eligibility and refusal checks for a future installed fit
+### Eligibility and refusal checks for the installed fit
 
 - Require explicit threshold, units, reference, year convention, source hash,
   fixed scale/skew, supplied prior, proposal and budget. Keep the T1
@@ -119,7 +119,7 @@ violation.
 - Test both support directions, equality and below-threshold jumps, unit
   conversion, reference translation, fixed and correlated fitted p0,
   refusal before writing output, and independent tail-precision checks.
-  Fixed-p0 witnesses below do not qualify fitted p0.
+  The fixed-p0 and correlated fitted-p0 witnesses below have separate roles.
 
 ## P1 and P2. Which quantities can be estimated?
 
@@ -207,3 +207,40 @@ These intervals are numerical integration choices only. Cross-check
 tolerances (relative 2e−9, absolute 2e−10) apply to deterministic identities
 and reference comparisons. They do not certify integration error, sampling
 precision, a production fit or native equivalence.
+
+## Positive-threshold implementation checks
+
+The installed T2 binding retains the T1 importance sampler, labelled source
+format and continuous exact-row likelihood. It subtracts one log survivor
+per exact exceedance. For negative skew the supplied joint Gaussian log
+density is adjusted by the log marginal location probability of support.
+The original run retains all proposal draws. Only draws outside the prior
+domain are omitted from component evaluation because their conditional
+distribution is undefined and they have exactly zero posterior weight.
+
+For the [correlated reference](https://github.com/Chain-Frost/ffa-toolkit/pull/167)
+keep the T2 data above but use standard Normal location and logit marginals
+with correlation 0.6 before conditioning. Integrate over mu on the intersection
+of [−15,15] and the exact data support using Gauss–Legendre nodes, and over
+a standard Normal t using Gauss–Hermite nodes. Set z = 0.6 mu + 0.8 t,
+p0 = expit(z). Multiply node weights by the location density, p0²(1−p0)³,
+and the product of the three conditional Pearson III densities on the log
+scale. Normalize jointly. The data Jacobians and prior normalizer cancel.
+The original 384 × 96 and 1,024 × 256 calculations agreed at the displayed
+precision. The following references use discharge units with q0 = R = 1.
+
+| Skew | E[mu] | E[p0] | E[AEP at e] | Predictive 10% | Expected-parameter 10% |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | −0.197371509 | 0.442466504 | 0.158885871 | 3.636482384 | 3.465957046 |
+| +1 | −0.258589306 | 0.437894403 | 0.190811712 | 4.593872953 | 4.412800195 |
+| −1 | 0.128310312 | 0.467880714 | 0.160327001 | 3.384343761 | 3.350544021 |
+
+The synthetic posterior tests use seed 87, 1,600 draws, proposal mean
+(0,−0.25) and covariance with diagonal 0.8 and off-diagonal 0.2.
+Absolute regression tolerances are 0.08 for location, 0.03 for expected
+probabilities and 0.3 for the two design estimates. They check the named
+synthetic experiment only. They do not quantify numerical uncertainty at
+another AEP, establish vendor behaviour or certify a fit. The installed
+smoke checks the correlated LN and fixed-probability negative-skew LP3
+examples, including the exact predictive jump, finite log design moments,
+source preservation and explicit exposure counts.

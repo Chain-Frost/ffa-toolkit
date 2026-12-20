@@ -200,6 +200,13 @@ class ExposureSource:
     risk_sets: tuple[ThresholdRiskSet, ...] = ()
     censor_rank_bounds: tuple[CensorRankBounds, ...] = ()
 
+    @property
+    def has_historical_positions(self) -> bool:
+        """Require measured peaks and an explicitly audited historical threshold declaration."""
+        return bool(self.positions and self.memberships) and all(
+            group.exposure == ExposureKind.HISTORICAL for group in self.memberships
+        )
+
 
 def _validate_decimal_bounds(row: SourceObservation) -> None:
     if row.lower is not None and row.upper is not None and row.lower >= row.upper:

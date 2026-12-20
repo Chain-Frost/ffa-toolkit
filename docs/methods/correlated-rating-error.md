@@ -449,6 +449,73 @@ to the fixed-scale example. The example requests F=0.2, 0.5 and 0.9 to expose
 the finite versus divergent raw design mean distinction. No optional frequency
 plot, regional prior, other family or different detection law is admitted.
 
+## Fixed-shape GEV and LP3 with combined exposure and rating
+
+Use `ffa-classified-exposure-shared-rating-fixed-shape-family/1` and either
+`classified_exposure_shared_rating_gev_bayesian` or
+`classified_exposure_shared_rating_lp3_bayesian`. The source, hash,
+measured-discharge frame, complete period assignments and joint scenario
+vectors follow the combined lognormal workflow above. Supply `fixed_shape`
+and the same reference, ordered joint Gaussian prior and explicit Normal
+proposal as for systematic GEV or LP3 shared rating. Location and log-scale
+are always estimated together. Omit both `fixed_log_sd` and `fixed_log_scale`.
+Use `{"mode":"not_assessed"}` for precision.
+
+Run the synthetic examples from a fresh directory.
+
+```console
+ffa examples --output inputs
+ffa fit --ams inputs/classified-exposure-shared-rating.json --settings inputs/classified-exposure-shared-rating-gev.json --output gev-history
+ffa fit --ams inputs/classified-exposure-shared-rating.json --settings inputs/classified-exposure-shared-rating-lp3.json --output lp3-history
+```
+
+The eight declared years comprise three annual records, three years of
+historical monitoring and a separate two-year count. Seven years inform
+the fit. Epoch A includes the annual records and the entire historical
+period. Epoch B contains the count. For each joint scenario use the two
+conditional distributions of measured flow, denoted by subscripts A and B.
+With the same measured values as the preceding example, the contribution is
+
+```text
+f_A(exp(0.2)) S_A(exp(0.7)) f_A(exp(0.8))
+  × 2 F_A(exp(0.25)) S_A(exp(0.25))
+  × 2 F_B(exp(0.1)) S_B(exp(0.1)).
+```
+
+Both measured densities include the change of variable. The two factors of
+two each count which one of two exchangeable years exceeded its threshold.
+The dated historical peak contributes once. Sum the products with the
+declared scenario weights. Changing the flow unit by a factor of 1,000
+adds -2 ln(1,000) to this log likelihood at corresponding parameters.
+
+The same bounded-density argument used for systematic fits applies because
+each extra conditional count probability is bounded by one. With fixed
+location and increasing scale, finite positive thresholds approach interior
+standardized probabilities. The LP3 raw-moment divergence and GEV support
+rules therefore persist. The resolution check includes the transformed
+thresholds and measured historical peaks. Reported flood quantities refer
+to true flow. Source and settings snapshots support the same replay command
+as the combined lognormal fit.
+
+Independent integration against the supplied prior gives the following
+references for the two synthetic examples. The second free coordinate is
+the natural log of GEV scale or LP3 log-flow standard deviation.
+
+| Family | Mean location | Mean log-scale | Expected AEP at 2 m³/s |
+| --- | ---: | ---: | ---: |
+| GEV | 1.081580 | -0.455961 | 0.175022 |
+| LP3 | 0.273870 | -0.440587 | 0.230911 |
+
+`tests/test_shared_rating_family_exposure.py` evaluates SciPy genextreme
+with shape -xi and pearson3 with the stated skew at 48 and 72 Gaussian
+quadrature nodes per dimension. For each target h, the 1,600-draw test
+uses six reference standard errors. With a prior-matched proposal this
+standard error is the square root of the prior expectation of
+`(L/E[L])² (h - E_posterior[h])²` divided inside the root by 1,600.
+These tolerances apply to this regression case only. Cross-epoch counts,
+undated magnitudes, true-frame detection, fitted shape and mixed-frame
+frequency plots remain unsupported.
+
 ## Remaining measurement-law and graphical admissions
 
 - LN systematic exact and positive censor rows: fixed/estimated scale with
@@ -458,7 +525,7 @@ plot, regional prior, other family or different detection law is admitted.
   whole-period case above; regional priors, cross-epoch pooled counts, unknown-year
   magnitudes, true-frame
   detection and zero-threshold laws remain unsupported.
-- GEV and LP3 beyond the systematic case above, Gumbel and GP annual maxima: the conditional density/Jacobian
+- GEV and LP3 beyond the systematic and whole-period cases above, Gumbel and GP annual maxima: the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is
   established, but family-specific priors, moving endpoints, nonpositive
   support, exact-density singularities, moment existence and actual posterior

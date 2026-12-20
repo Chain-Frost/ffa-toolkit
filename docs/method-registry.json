@@ -453,6 +453,7 @@
       "documentation": "methods/quantile-estimands.md",
       "validation_required": [
         "Distinct nonlinear estimands",
+        "Optional approximate_mcse for systematic supplied-prior lognormal expected AEP and posterior predictive discharge. Verify the Gaussian second-moment condition, normalized ratio covariance and predictive mixture derivative independently. See wp08-bayesian-cli.md and tests/test_lognormal_mcse.py.",
         "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
         "NumPy weighted population moments and direct F/AEP reductions, stable centered norms, empirical jump and endpoint semantics, and SciPy predictive inverse at practical discharge tolerance; independent accuracy checks and explicit unresolved-regime limits",
         "Natural-log parameter versus base-10 output-moment conventions",
@@ -568,7 +569,8 @@
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
         "Partial joint shared log-discharge-error scenario integration in src/ffa_methods/rating_errors.py, tested in tests/test_rating_errors.py",
-        "Issue #10 systematic GEV/LP3 with fixed shape, estimated scale and shared epoch rating. See methods/correlated-rating-error.md and tests/test_shared_rating_family.py for independent correlated-prior quadrature, transformed censor bounds, exact Jacobians, units and support checks. Historical and grouped pairings remain outside this family binding.",
+        "Issue #10 systematic GEV/LP3 with fixed shape, estimated scale and shared epoch rating. See methods/correlated-rating-error.md and tests/test_shared_rating_family.py for independent correlated-prior quadrature, transformed censor bounds, exact Jacobians, units and support checks.",
+        "Issue #10/#9 installed fixed-shape GEV/LP3 with estimated scale and shared rating for measured-frame grouped and known-year historical records assigned to whole epochs. See methods/correlated-rating-error.md and tests/test_shared_rating_family_exposure.py for joint-scenario quadrature, count constants, support, units, source replay and refusals.",
         "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",
         "Stacked installed candidate: ffa-shared-rating-lognormal-bayesian/1 with byte-pinned annual CSV, explicit joint scenario settings, true-discharge output and not_assessed precision",
         "Shared-versus-independent test, full scenario weights, exact-density Jacobian and mixed-unit rejection are mathematical checks only",
@@ -646,7 +648,8 @@
       "key_assumptions": [
         "Observed additional LP3 coordinate is logit P(flow <= threshold)",
         "Independent ARR q0=0 atom and positive component; explicit systematic threshold membership, fixed log-SD/skew, supplied proper Gaussian and fixed or fitted p0",
-        "No inferred native density, flags, prior or bounds; positive thresholds and broader combinations remain unsupported"
+        "Independent positive q0 requires adopted category membership and exact exceedances. Conditional density divides by base survival at q0. The joint supplied Gaussian is restricted to positive survival.",
+        "No inferred native density, flags, prior or bounds. Broader combinations remain unsupported."
       ],
       "documentation": "methods/legacy-zero-threshold.md",
       "validation_required": [
@@ -658,11 +661,13 @@
       ],
       "evidence_gaps": [
         "Independent explicit ARR zero-threshold calculation implemented in bounded #164 increment with source routine/full science and coordinator review passed; native LN/LP3 activation, threshold endpoint, likelihood, prior/default, inference and uncertainty conventions remain unqualified",
-        "Native no-prior/default density and parameter measure, positive thresholds, estimated scale/shape and general censor/exposure combinations remain unresolved"
+        "Native no-prior/default density and parameter measure, native positive-threshold controls, estimated scale/shape and general censor/exposure combinations remain unresolved"
       ],
       "implementation_evidence": [
         "src/ffa_methods/zero_threshold_posterior.py",
         "tests/test_zero_threshold_posterior.py",
+        "tests/test_positive_threshold_posterior.py",
+        "docs/work/issue-63-positive-threshold-propriety.md",
         "docs/work/issue-63-threshold-flat-prior-spec.md",
         "docs/work/issue-63-arr-zero-threshold.md"
       ]
@@ -725,6 +730,7 @@
       "documentation": "methods/frequency-plots.md",
       "validation_required": [
         "Independent rank and plot-coordinate checks",
+        "Fixed-shape estimated-scale GEV/LP3 historical reports use the same exact single and multiple threshold positions. Verify year-labelled peaks, source and settings snapshots, numerical identity, omitted divergent means and refusals in tests/test_family_history_plots.py.",
         "Identical quantile values and source hashes across the numerical and plotted runs, including three probabilities spanning the estimated-scale mean divergence",
         "Reject unresolved exposure and unsupported estimands",
         "Single-threshold historical positions verified independently on declared period, observation and group contracts; installed report preserves decimal source IDs and exact AEP fractions (bounded integration through #70)",
