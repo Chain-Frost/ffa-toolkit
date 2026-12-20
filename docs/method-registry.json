@@ -118,6 +118,7 @@
       "documentation": "distribution-kernels.md",
       "validation_required": [
         "Both skew signs",
+        "Fixed-skew estimated-scale posterior CDF and survival batches against ordered scalar results, reflected Erlang tails, exceptional gamma quadrature, moving support and zero-weight draw failures (work/issue5-lp3-batch.md)",
         "Zero-skew lognormal limit",
         "Jacobian and exact log-SD mapping",
         "Support and inverse probabilities",

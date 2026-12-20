@@ -946,20 +946,23 @@ def test_fixed_gev_component_order_and_support(xi: float, survival: bool) -> Non
     # of shape. Other draws can have interior and exterior points at the same q.
     kernels = tuple(EstimatedScaleKernel(GEV(mu, eta, xi)) for mu, eta in ((0.0, 0.0), (1.0, log(2)), (-1.0, 0.0)))
     for q in (-inf, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, inf):
-        actual = EstimatedScaleKernel.fixed_gev_probabilities(q, kernels, survival=survival)
+        actual = EstimatedScaleKernel.fixed_shape_probabilities(q, kernels, survival=survival)
         assert actual is not None
         assert actual.tolist() == [k.sf(q) if survival else k.cdf(q) for k in kernels]
 
 
-@pytest.mark.parametrize("xi", [-0.2, 0.0, 0.2])
-def test_fixed_gev_mixture_preserves_both_inverse_tails(xi: float) -> None:
+@pytest.mark.parametrize("family", ["gev", "lp3"])
+@pytest.mark.parametrize("shape", [-0.2, 0.0, 0.2])
+def test_fixed_shape_mixture_preserves_both_inverse_tails(family: str, shape: float) -> None:
     p = particles(coords=("mu", "eta"), draws=((3.0, -0.31), (3.1, 0.0), (2.9, 0.18)), log_weights=(-0.5, -1.0, -0.25))
 
     def kernel(draw: tuple[float, ...]) -> EstimatedScaleKernel:
-        return EstimatedScaleKernel(GEV(draw[0], draw[1], xi))
+        if family == "lp3":
+            return EstimatedScaleKernel(LogPearsonIII(LogCoordinates(draw[0], draw[1], reference_discharge=2.0), shape))
+        return EstimatedScaleKernel(GEV(draw[0], draw[1], shape))
 
     levels = (0.01, 0.5, 0.99, 0.999)
-    with patch.object(EstimatedScaleKernel, "fixed_gev_probabilities", return_value=None):
+    with patch.object(EstimatedScaleKernel, "fixed_shape_probabilities", return_value=None):
         reference = [predictive_quantile(p, level, kernel, direct_upper_tail=True) for level in levels]
         expected = probability_outputs(p, 6.0, kernel, interval_mass=0.9)
     with (
@@ -983,7 +986,11 @@ def test_batch_excludes_other_laws_mixed_shapes_and_specialised_kernels() -> Non
         ExponentialKernel(0.0),
     )
     for other in others:
-        assert EstimatedScaleKernel.fixed_gev_probabilities(1.0, (first, other), survival=True) is None
+        assert EstimatedScaleKernel.fixed_shape_probabilities(1.0, (first, other), survival=True) is None
+    lp3 = LogPearsonIII(LogCoordinates(0.0, 0.0), 0.2)
+    for other in (first, SpecialisedKernel(lp3), EstimatedScaleKernel(LogPearsonIII(lp3.log, -0.2))):
+        pair = (EstimatedScaleKernel(lp3), other)
+        assert EstimatedScaleKernel.fixed_shape_probabilities(1.0, pair, survival=True) is None
 
 
 @pytest.mark.parametrize(("q", "reason"), [(nextafter(-4.0, inf), "moving-endpoint"), (-3.5, "interior family")])
@@ -996,9 +1003,75 @@ def test_unresolved_fixed_gev_zero_weight_draw_still_fails(q: float, reason: str
 def test_unresolved_fixed_gev_upper_tail_and_refusal_order() -> None:
     kernel = EstimatedScaleKernel(GEV(0.0, 0.0, 0.0))
     with pytest.raises(PosteriorBindingError, match="interior family probability"):
-        EstimatedScaleKernel.fixed_gev_probabilities(1000.0, (kernel,), survival=True)
+        EstimatedScaleKernel.fixed_shape_probabilities(1000.0, (kernel,), survival=True)
     # The first draw has an underflowed interior CDF. It must fail before
     # the later draw's unresolvable scale, even if standardising in a batch.
     p = particles(draws=((0.0,), (-710.0,)), log_weights=(0.0, 0.0))
     with pytest.raises(PosteriorBindingError, match="interior family probability"):
         probability_outputs(p, -10.0, lambda d: EstimatedScaleKernel(GEV(0.0, d[0], 0.0)), interval_mass=0.9)
+
+
+@pytest.mark.parametrize("skew", [-1.0, -1.6e-5, -1.599e-5, 0.0, 1.599e-5, 1.6e-5, 1.0])
+@pytest.mark.parametrize("survival", [False, True])
+def test_fixed_lp3_component_order_and_support(skew: float, survival: bool) -> None:
+    # At q = 1 each skew sign of magnitude one has an exact log-flow support endpoint.
+    kernels = tuple(
+        EstimatedScaleKernel(LogPearsonIII(LogCoordinates(mu, eta, reference_discharge=ref), skew))
+        for mu, eta, ref in ((2.0, 0.0, 1.0), (0.3, log(2), 3.0), (-2.0, 0.0, 1.0))
+    )
+    for q in (-inf, -1.0, 0.0, 0.7, 1.0, 1.5, inf):
+        actual = EstimatedScaleKernel.fixed_shape_probabilities(q, kernels, survival=survival)
+        assert actual is not None
+        assert actual.tolist() == [k.sf(q) if survival else k.cdf(q) for k in kernels]
+
+
+@pytest.mark.parametrize("skew", [-1.0, 1.0])
+def test_fixed_lp3_direct_rare_tail_against_erlang(skew: float) -> None:
+    # For |skew| = 1 the gamma has integer shape 4. Reflect for negative skew.
+    kernel = EstimatedScaleKernel(LogPearsonIII(LogCoordinates(0.0, 0.0), skew))
+    z = 25.0
+    x = 4.0 + 2.0 * z
+    expected = exp(-x) * (1.0 + x + x**2 / 2.0 + x**3 / 6.0)
+    assert 1.0 - expected == 1.0
+    actual = EstimatedScaleKernel.fixed_shape_probabilities(exp(skew * z), (kernel,), survival=skew > 0)
+    assert actual is not None
+    assert isclose(float(actual[0]), expected, rel_tol=1e-13)
+
+
+@pytest.mark.parametrize("skew", [-1e-4, 1e-4])
+def test_fixed_lp3_exceptional_lower_gamma_tail_keeps_scalar_quadrature(skew: float) -> None:
+    # Same independent endpoint integral as test_lp3_scipy_to_log_fallback_transition_matches_quadrature.
+    kernel = EstimatedScaleKernel(LogPearsonIII(LogCoordinates(0.0, 0.0), skew))
+    q = exp(-37.0 if skew > 0 else 37.0)
+    assert EstimatedScaleKernel.fixed_shape_probabilities(q, (kernel,), survival=skew < 0) is None
+    p = particles(draws=((0.0,),), log_weights=(0.0,))
+    out = probability_outputs(p, q, lambda _: kernel, interval_mass=0.9)
+    tail = out.expected_non_exceedance if skew > 0 else out.expected_aep
+    assert isclose(log(tail), -689.8759739832407111, rel_tol=0.0, abs_tol=2e-9)
+
+
+def test_fixed_lp3_failure_order_and_zero_weight_endpoint() -> None:
+    def kernel(draw: tuple[float, ...]) -> EstimatedScaleKernel:
+        return EstimatedScaleKernel(LogPearsonIII(LogCoordinates(draw[0], 0.0), 1.0))
+
+    p = particles(draws=((0.0,), (nextafter(2.0, 0.0),)), log_weights=(0.0, -inf))
+    with pytest.raises(PosteriorBindingError, match="moving-endpoint"):
+        probability_outputs(p, 1.0, kernel, interval_mass=0.9)
+    # The zero-weight interior draw at log flow 40 has an unrepresentable upper tail.
+    p = particles(draws=((40.0,), (0.0,)), log_weights=(0.0, -inf))
+    with pytest.raises(PosteriorBindingError, match="interior family probability"):
+        probability_outputs(
+            p,
+            exp(40.0),
+            lambda d: EstimatedScaleKernel(LogPearsonIII(LogCoordinates(d[0], 0.0), 0.0)),
+            interval_mass=0.9,
+        )
+    # A later unresolved coordinate must not mask the first draw's interior underflow.
+    p = particles(draws=((0.0,), (-710.0,)), log_weights=(0.0, 0.0))
+    with pytest.raises(PosteriorBindingError, match="interior family probability"):
+        probability_outputs(
+            p,
+            exp(-40.0),
+            lambda d: EstimatedScaleKernel(LogPearsonIII(LogCoordinates(0.0, d[0]), 0.0)),
+            interval_mass=0.9,
+        )
