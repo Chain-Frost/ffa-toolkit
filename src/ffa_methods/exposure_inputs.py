@@ -449,11 +449,14 @@ def parse_exposure_source(raw: bytes, expected_sha256: str) -> ExposureSource:
     plotting = v["plotting"]
     risks: tuple[ThresholdRiskSet, ...] = ()
     censor_bounds: tuple[CensorRankBounds, ...] = ()
-    if plotting == {"method": "systematic_censor_rank_bounds"}:
+    informative_only = plotting == {"method": "systematic_censor_rank_bounds", "rank_population": "informative_years"}
+    if informative_only or plotting == {"method": "systematic_censor_rank_bounds"}:
         if memberships:
             msg = "systematic censor rank bounds do not admit grouped or historical exposure"
             raise ValueError(msg)
-        censor_bounds = systematic_censor_rank_bounds(tuple(row.plot_observation() for row in annual))
+        censor_bounds = systematic_censor_rank_bounds(
+            tuple(row.plot_observation() for row in annual), informative_only=informative_only
+        )
         positions = None
     elif isinstance(plotting, dict) and "method" in plotting:
         positions, risks = _multiple_positions(v["plotting"], observations, memberships, evidence.historical_periods)

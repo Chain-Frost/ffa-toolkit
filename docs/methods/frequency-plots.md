@@ -526,18 +526,33 @@ to refuse measured peaks equal to a threshold. [Hirsch and Stedinger (1987), App
 
 
 
-## Systematic right- and interval-censored annual maxima
+<a id="systematic-right--and-interval-censored-annual-maxima"></a>
+
+## Systematic censor rank bounds
 
 The explicit classified exposure source accepts `"plotting": {"method": "systematic_censor_rank_bounds"}`
 with the already admitted fixed- or estimated-log-SD lognormal Bayesian inference.
 This is a presentation convention, not a new censoring estimator or an estimate of
 the probability of any individual flood. The entire record must be consecutive and
 fully accounted, with distinct years, at least one positive exact observation and
-at least one positive right- or interval-censored annual maximum. The censor record
-must contain bounds, not a retained or imputed value. Groups, historical surveillance,
-left censoring, missing/excluded years, zero-threshold laws, shared rating and other
-family/prior bindings remain outside this admission. Without the explicit declaration,
-the previous refusal remains. The existing exact and historical routes are unchanged.
+at least one left-, right- or interval-censored annual maximum. Supply only the
+positive censor bounds on censored rows. Historical and grouped records require
+a separate threshold declaration. Zero-threshold laws, shared rating and other
+family/prior bindings remain outside this admission.
+
+If the source includes missing or excluded years, use the following explicit choice.
+
+```json
+"plotting": {"method": "systematic_censor_rank_bounds", "rank_population": "informative_years"}
+```
+
+Declare every year, including omissions. The report retains every original row index,
+classification and any excluded value. Missing and excluded rows receive no ranks,
+AEPs or coordinates. They contribute neither a zero nor a threshold non-event.
+The retained sample may contain only positive exact values when omissions are declared.
+Here n counts the exact and censored years together. These positions describe the
+retained sample. If exclusion depends on flood size, the retained sample may be
+biased for the full period. This display makes no correction for such selection.
 
 ARR Book 3 v4.2 section 2.6.2 and Cunnane (1978) motivate the existing complete-record
 rank convention; Hirsch and Stedinger (1987), DOI 10.1029/WR023i004p00715, caution
@@ -549,7 +564,9 @@ plotting positions**, not a Hirsch–Stedinger historical estimator, an ARR-pres
 general censor plot, or a native Flike convention.
 
 For each year i, write its closed discharge envelope [L_i,U_i]. A measurement
-has L_i=U_i=Q_i; a right-censored row has no finite U_i. Closing the endpoints for
+has L_i=U_i=Q_i. For a left-censor Q <= U_i, positive lognormal support gives
+0 < Q <= U_i. Its graphical closure uses L_i=0 while the source lower bound
+remains absent. A right-censored row has no finite U_i. Closing the endpoints for
 display is conservative and does not alter the existing likelihood's strict
 lower and inclusive upper censor semantics. Descending discharge, then ascending
 year, determines rank for any completion. Define the ordering key (Q,-year).
@@ -625,3 +642,23 @@ observations and actual fitted/pointwise-limit rows appear there. The HTML
 displays both tables' meanings and the complete numerical report.
 Compare plain and plotted runs of the same source and settings: all canonical
 numerical files and both source snapshots must be byte-identical.
+
+
+### Worked example with declared omissions
+
+Export the installed examples and run
+
+~~~console
+ffa fit --ams classified-informative-ranks.json --settings classified-informative-ranks-settings.json --output informative-report --frequency-report
+~~~
+
+Six consecutive years include a missing 2000 and an excluded 999 m³/s in 2002.
+Neither enters the ranks or the axis range. Of the four informative years, the
+2005 peak above 10 ranks first, followed by the 2003 measurement of 8. The
+left-censored 2004 peak cannot outrank 2003, even at its upper limit of 8,
+because the earlier year wins a tie. A 2004 peak of 5 would rank below the
+2001 measurement of 6, while 7 would rank above it. These two possible
+orders establish the bounds without imputing a value. For n=4 the denominator
+5n+1 is 21. The AEP coordinates are 1/7 for 2005 and 8/21 for 2003. The other
+two peaks each span 13/21 to 6/7. Only the 2003 point has both a measured
+discharge and a known rank.
