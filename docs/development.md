@@ -30,8 +30,9 @@ No independent software acceptance establishes native qualification.
   analyst approval and source/likelihood conservation requirements (#84).
 - Preserve the five accepted independent synthetic comparators and publication-data lineage;
   obtain genuinely matched published fitting provenance and permitted evidence (#13).
-- Resolve or explicitly disposition no-prior/default, zero-threshold and unknown-year historical
-  requirements under #1, #63 and #9; unsupported settings remain fail-closed.
+- Keep unverified native defaults separate from the named exact-record lognormal flat priors,
+  explicit threshold fits and complete-detection undated history. See the
+  [outstanding requirements](initial-delivery-matrix.md#remaining-acceptance-by-issue) under #1.
 - Complete the outstanding workflows and final installed acceptance in the
   [supported-calculation matrix](initial-delivery-matrix.md). The matrix records accepted components,
   installed coverage, linked owners and explicit unresolved scope decisions.
