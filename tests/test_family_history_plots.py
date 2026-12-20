@@ -3,7 +3,6 @@
 import csv
 import json
 from fractions import Fraction
-from hashlib import sha256
 from pathlib import Path
 from typing import cast
 
@@ -117,18 +116,11 @@ def test_family_history_refuses_mislabelling_and_stale_plot_declarations(tmp_pat
         assert not destination.exists()
 
 
-@pytest.mark.parametrize("source_name", ["classified-censor-ranks.json", "classified-exposure-gev.json"])
 def test_family_history_requires_historical_threshold_declaration(
-    tmp_path: Path, source_name: str, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    source = EXAMPLES / source_name
-    template = (
-        "classified-exposure-gev-settings.json" if "exposure" in source_name else "classified-history-gev-single.json"
-    )
-    config = cast(dict[str, object], json.loads((EXAMPLES / template).read_bytes()))
-    config["source_sha256"] = sha256(source.read_bytes()).hexdigest()
-    settings = tmp_path / "settings.json"
-    settings.write_text(json.dumps(config), encoding="utf-8")
+    source = EXAMPLES / "classified-exposure-gev.json"
+    settings = EXAMPLES / "classified-exposure-gev-settings.json"
     destination = tmp_path / "refused"
     with pytest.raises(SystemExit) as exc:
         main(

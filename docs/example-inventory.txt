@@ -57,6 +57,8 @@ classified-history-gev-multiple.json
 classified-history-gev-single.json
 classified-history-lp3-multiple.json
 classified-history-lp3-single.json
+classified-informative-ranks-gev.json
+classified-informative-ranks-lp3.json
 classified-informative-ranks-settings.json
 classified-informative-ranks.json
 classified-multiple-thresholds-settings.json

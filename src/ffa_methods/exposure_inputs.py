@@ -207,6 +207,15 @@ class ExposureSource:
             group.exposure == ExposureKind.HISTORICAL for group in self.memberships
         )
 
+    def require_family_plot(self) -> None:
+        """Both preflight and report replay must see an explicit, admissible source declaration."""
+        if not (self.has_historical_positions or self.censor_rank_bounds):
+            msg = (
+                "GEV/LP3 exposure plots require a matching known-year historical threshold declaration "
+                "or systematic censor rank bounds"
+            )
+            raise ValueError(msg)
+
 
 def _validate_decimal_bounds(row: SourceObservation) -> None:
     if row.lower is not None and row.upper is not None and row.lower >= row.upper:
@@ -416,7 +425,7 @@ def _plot_positions(
     )
 
 
-def parse_exposure_source(raw: bytes, expected_sha256: str) -> ExposureSource:
+def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: bool = False) -> ExposureSource:
     """Validate the actual source bytes, classification, counts and optional plotting admission."""
     digest = sha256(raw).hexdigest()
     if digest != expected_sha256:
@@ -462,7 +471,9 @@ def parse_exposure_source(raw: bytes, expected_sha256: str) -> ExposureSource:
             msg = "systematic censor rank bounds do not admit grouped or historical exposure"
             raise ValueError(msg)
         censor_bounds = systematic_censor_rank_bounds(
-            tuple(row.plot_observation() for row in annual), informative_only=informative_only
+            tuple(row.plot_observation() for row in annual),
+            informative_only=informative_only,
+            unbounded_left=unbounded_left,
         )
         positions = None
     elif isinstance(plotting, dict) and "method" in plotting:

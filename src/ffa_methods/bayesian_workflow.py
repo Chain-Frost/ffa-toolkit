@@ -619,13 +619,16 @@ def calculate_bayesian(
     raw_settings: bytes,
     values: dict[str, object],
     *,
+    frequency_report: bool = False,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
     if values.get("schema_version") == FLAT_LOGNORMAL_SCHEMA:
         return _calculate_flat_lognormal(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
-        return _calculate_family_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
+        return _calculate_family_exposure(
+            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
+        )
     if values.get("schema_version") in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
         return _calculate_arr_threshold(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, MARKED_HISTORY_SCHEMA):
@@ -1628,6 +1631,7 @@ def _calculate_family_exposure(
     raw_settings: bytes,
     values: dict[str, object],
     *,
+    frequency_report: bool = False,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     v = _object(
@@ -1659,11 +1663,16 @@ def _calculate_family_exposure(
         raise ValueError(msg)
     family = families[estimator]
     is_gev = family == PosteriorFamily.GEV
-    source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"))
+    source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"), unbounded_left=is_gev)
+    if frequency_report:
+        source.require_family_plot()
     model = _family_exposure_model(source, v, family)
     proposal = _exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
     sampling = _sampling(v["sampling"])
     outputs = _outputs(v["outputs"])
+    if frequency_report and not outputs.probabilities:
+        msg = "GEV/LP3 exposure plots require a requested design quantile"
+        raise ValueError(msg)
     reasons = tuple(model.raw_mean_undefined_reason(p) for p in outputs.probabilities)
     run = execute_exposure_family_posterior(
         model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
@@ -1724,6 +1733,7 @@ def _calculate_family_exposure(
         "posterior_coordinate_covariance": _json(run.moments.covariance),
         "single_threshold_plot_admitted": source.has_historical_positions and not source.risk_sets,
         **({"multiple_threshold_plot_admitted": True} if source.has_historical_positions and source.risk_sets else {}),
+        **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
         "precision_status": "not_assessed",
         **_replay_settings(run.particles, source_file="source-exposure.json"),
     }

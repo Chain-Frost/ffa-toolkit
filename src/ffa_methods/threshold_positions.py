@@ -144,7 +144,7 @@ class CensorRankBounds:
     """Closed-envelope rank bounds, not estimated exceedance probabilities."""
 
     observation: Observation
-    discharge_lower: Decimal
+    discharge_lower: Decimal | None
     discharge_upper: Decimal | None
     rank_min: int
     rank_max: int
@@ -159,12 +159,13 @@ class CensorRankBounds:
         return Fraction(5 * self.rank_max - 2, 5 * self.count + 1)
 
 
-def _systematic_bounds(row: Observation) -> tuple[Decimal, Decimal | None]:
+def _systematic_bounds(row: Observation, *, unbounded_left: bool) -> tuple[Decimal | None, Decimal | None]:
     if row.kind == ObservationKind.EXACT and row.value is not None and row.value > 0:
         return row.value, row.value
     if row.kind == ObservationKind.LEFT_CENSORED and row.upper is not None and row.upper > 0:
-        # Closure of the lognormal support for display only. Keep the source lower bound absent.
-        return Decimal(0), row.upper
+        # LN and LP3 have a common zero lower display limit. A GEV
+        # location-dependent endpoint cannot supply a source bound.
+        return (None if unbounded_left else Decimal(0)), row.upper
     if (
         row.kind in (ObservationKind.RIGHT_CENSORED, ObservationKind.INTERVAL_CENSORED)
         and row.lower is not None
@@ -176,13 +177,14 @@ def _systematic_bounds(row: Observation) -> tuple[Decimal, Decimal | None]:
 
 
 def systematic_censor_rank_bounds(
-    observations: tuple[Observation, ...], *, informative_only: bool = False
+    observations: tuple[Observation, ...], *, informative_only: bool = False, unbounded_left: bool = False
 ) -> tuple[CensorRankBounds, ...]:
     """Bound descending Cunnane ranks over closed envelopes of the declared rank population.
 
     Treat censor endpoints as closed for a conservative graphical envelope. At equal
-    discharge use ascending year, as for complete exact records. The positive support of
-    the classified lognormal fit supplies the left-censor display limit. The true censor likelihood is unchanged.
+    discharge use ascending year, as for complete exact records. Use the common
+    lower display limit of zero only for positive-support families. Unbounded
+    endpoints enter ordering through sentinels and never become measurements.
     """
     years = {row.year for row in observations}
     if not years or len(years) != len(observations) or max(years) - min(years) + 1 != len(years):
@@ -203,10 +205,12 @@ def systematic_censor_rank_bounds(
     if not incomplete and kinds == {ObservationKind.EXACT}:
         msg = "systematic censor rank bounds require both exact and censored observations"
         raise ValueError(msg)
-    bounds = tuple(_systematic_bounds(row) for row in observations)
+    bounds = tuple(_systematic_bounds(row, unbounded_left=unbounded_left) for row in observations)
     infinity = Decimal("Infinity")
     # Lexicographically larger keys precede smaller keys in the descending order.
-    lowers = sorted((lower, -row.year) for row, (lower, _) in zip(observations, bounds, strict=True))
+    lowers = sorted(
+        (-infinity if lower is None else lower, -row.year) for row, (lower, _) in zip(observations, bounds, strict=True)
+    )
     uppers = sorted(
         (infinity if upper is None else upper, -row.year) for row, (_, upper) in zip(observations, bounds, strict=True)
     )
@@ -216,7 +220,7 @@ def systematic_censor_rank_bounds(
             lower,
             upper,
             1 + n - bisect_right(lowers, (infinity if upper is None else upper, -row.year)),
-            n - bisect_left(uppers, (lower, -row.year)),
+            n - bisect_left(uppers, (-infinity if lower is None else lower, -row.year)),
             n,
         )
         for row, (lower, upper) in zip(observations, bounds, strict=True)

@@ -324,6 +324,9 @@ schema; a fixed scale/location, estimated shape, rating or regional prior field 
 Precision is null (not assessed). Numerical reports and exact source/settings replay are supported.
 The [known-year historical plots](../methods/frequency-plots.md#historical-gev-and-lp3-frequency-reports)
 require a single or multiple historical threshold declaration and measured exceedances.
+Independent [systematic GEV and LP3 rank envelopes](../methods/frequency-plots.md#systematic-gev-and-lp3-examples)
+require an explicit systematic declaration. For left-censored GEV records the lower
+coordinate stays blank. LP3 uses zero as the display limit of its positive support.
 The two mixed-source examples below contain count-only exceedances and still refuse frequency
 reports. No zero-threshold law or unknown-year magnitude is admitted.
 
