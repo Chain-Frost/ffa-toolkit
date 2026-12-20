@@ -68,11 +68,11 @@ increases; finite samples are not evidence of existence. For p<=0.5, raw
 positive design moments are bounded by Gaussian location tilts. Expected AEP
 and inverse predictive CDF remain defined. Global ESS is not output precision.
 
-The regional schema admits fixed or estimated log-SD with classified systematic exact,
+The systematic schema admits fixed or estimated log-SD with classified systematic exact,
 left/right/interval censoring with missing/excluded years retained by the
-existing binding. No historical/grouped exposure, rating error, zero-threshold
-law, native default, regional model estimation,
-or precision audit is admitted here. Exact consecutive positive Year,AMS records admit the optional
+existing binding. Historical/grouped exposure requires the separate classified
+schema below. Both exclude rating error, zero-threshold laws, native defaults,
+regional model estimation and precision audits. Exact consecutive positive Year,AMS records admit the optional
 [regional frequency report](../methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 Classified/censored records remain excluded from this plot route. No implicit
 marginalization or conditioning of a larger regional prior.
@@ -154,6 +154,66 @@ These tolerances are synthetic seeded regression criteria, not general
 integration-precision or hydrological-uncertainty guarantees. Independent
 review and pinned Python endpoint validation are required before acceptance.
 
+## Classified exposure with a supplied regional prior
+
+Issues #63 and #9, base `0a8f4880`. This combines the disjoint-gauge contract above (ARR Book 3
+sections 2.6.3.5 and 3.9, WP05) with the [classified likelihood](installed-classified-exposure.md).
+The caller supplies an applicable prior independent of all local observations
+conditional on the parameters. The analysed gauge names **all** the exposure
+in the pinned local source, including the historical and count-only data.
+A training record cannot reuse those observations, even via another gauge
+name. The application verifies declared IDs and the assertion of no contribution.
+The caller must establish independence and resolve aliases and any shared data.
+
+The posterior density in mu or (mu, eta) is proportional to the reference-translated
+regional Gaussian times the local likelihood. Each dated exact peak contributes
+its density. For a counted span with b non-exceedances and a exceedances, multiply
+by choose(a+b, a) F(t)^b (1-F(t))^a. A historical span uses the same count term
+only for the remaining years after removing dated measured exceedances. Censor
+intervals contribute probability mass. Missing or excluded years contribute one.
+The single regional factor is independent of the number of years or groups.
+Translation leaves covariance and the unit Jacobian intact. A fixed-scale fit
+requires a separately supplied one-coordinate law. Neither slicing a joint
+covariance nor conditioning it on an assumed scale is part of the binding.
+
+Count and censor probabilities are bounded. On any compact mu strip with
+eta tending to infinity, positive threshold CDFs approach one half, interval
+probabilities decay as exp(-eta), and exact densities decay as exp(-eta).
+Thus the positive-evidence, integrable Gaussian bound and the moment arguments
+above hold for the combined data. Fixed-scale design means are finite.
+Estimated-scale upper design means (F > 0.5) and all positive predictive
+moments diverge even with nonzero prior correlation.
+
+The synthetic examples use the same local source as the classified workflow,
+r_s = 20, r_t = 10 m3/s and prior location mean -ln(2) in the source frame.
+With independent standard Normal variates u, v, take mu = 0.4 u and
+eta = 0 (fixed) or 0.12 (0.5 u + sqrt(0.75) v) (estimated).
+The likelihood is the product of densities for 13, 8, 6, 3 and 15 m3/s
+times Phi(-mu/exp(eta))^5. Integrate directly over u and, where applicable,
+v using Gauss-Hermite quadrature. The proposal equals the translated prior
+for these tests. For each independent reference mean M of g, compare the
+seed-87 sample with M using six nominal standard errors from
+E_prior[L^2 (g-M)^2] / E_prior[L]^2 divided by draw count under the square
+root. These are regression checks only. Calculation precision remains
+`not_assessed`.
+
+The [numerical regressions](../../tests/test_regional_exposure.py) use
+orders 48 and 80 per dimension. Values below are from the finer rule.
+
+| Scale | E[mu] | E[eta] | Expected AEP at 10 m3/s | Posterior mean of the F=0.5 design flow (m3/s) |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed | -0.37320400 | Fixed at 0 | 0.35925195 | 7.13566200 |
+| Estimated | -0.39790951 | -0.09618129 | 0.33305871 | 6.93938580 |
+
+The `ffa-classified-exposure-regional-lognormal/1` settings keep
+`classified_exposure_lognormal_bayesian` and the explicit model-coordinate
+proposal of the classified workflow. Use the regional prior fields above,
+`precision: null` and the SHA-256 of the exact source bytes. Reports preserve
+the original regional law, translated prior, source and settings files,
+year counts and individual likelihood terms. Plots and undated peak reporting
+are excluded. The [installed examples](../methods/censored-historical-likelihood.md#regional-priors-for-classified-lognormal-exposure)
+show both commands.
+
 ## Original family inventory with updated regional lognormal scope
 
 For current admissions across other families, use the [delivery matrix](../initial-delivery-matrix.md).
@@ -167,7 +227,7 @@ evaluation, not parameter inference.
 
 | Family | Supplied independent prior, systematic AMS | Regional systematic AMS | Historical/grouped; shared rating |
 | --- | --- | --- | --- |
-| LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L admitted bounded routes, other combinations pending #9/#10 |
+| LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L and LS with supplied regional prior and classified exposure. Rating requires a separate nonregional law. |
 | Gumbel | LS accepted; L or S pending | Pending | Pending #9/#10 |
 | GEV | L, LS, LSH accepted (bounded H where estimated); S, H, LH, SH pending | Pending shared contract acceptance | Pending #9/#10 |
 | LP3 | L, LS, LSH accepted (bounded H where estimated); S, H, LH, SH pending | Pending shared contract acceptance | Pending #9/#10 |
@@ -175,8 +235,7 @@ evaluation, not parameter inference.
 
 For every additional row, explicit prior density, shape bounds, support,
 positive evidence, moment existence, quantity-specific precision and actual
-posterior references are required. All regional + grouped/historical/rating
-combinations remain pending. The independently specified threshold and
+posterior references are required. Regional priors with shared rating remain pending. The independently specified threshold and
 undated-history fits are separate workflows. Unmapped native controls remain
 unsupported. No POT exposure is inferred. Precision #5 and graphics #7 are distinct from model admission.
 

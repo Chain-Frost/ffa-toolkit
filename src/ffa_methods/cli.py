@@ -25,8 +25,8 @@ def make_parser() -> argparse.ArgumentParser:
             "or systematic shared rating, including combined measured exposure and shared rating with complete epoch "
             "membership. Fixed-shape estimated-scale GEV/LP3 support shared rating with systematic or classified exposure. "
             "Undated historical peaks require explicit complete detection and reporting probabilities with fixed or estimated log-SD. "
-            "Disjoint regional Gaussian priors are supported for estimated-scale "
-            "systematic lognormal fits. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
+            "Disjoint regional Gaussian priors support fixed- and estimated-scale lognormal fits "
+            "with systematic or classified exposure. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
             "Exact positive systematic lognormal records admit explicitly named analytic flat-prior fits. "
             "Low-flow screening and analyst-approved censor adoption are separate commands."
         ),

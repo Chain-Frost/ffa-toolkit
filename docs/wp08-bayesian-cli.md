@@ -411,8 +411,11 @@ regional training cohort. Numeric `fixed_log_sd` requires a location-only Gaussi
 one declared variance. Null `fixed_log_sd` requires a full joint Gaussian on location
 and log-SD. The software does not reduce a joint law to one coordinate. See [the regional contract](work/issue-63-regional-prior.md)
 for the source/settings identity, reference translation, example, numerical criteria
-and refusal domain. Other family/exposure/rating combinations, overlapping regional
-information and numerical precision audits remain outside this increment. Optional frequency reports
+and refusal domain. The separate `ffa-classified-exposure-regional-lognormal/1`
+schema admits [classified historical and grouped exposure](methods/censored-historical-likelihood.md#regional-priors-for-classified-lognormal-exposure)
+with the same regional prior and an explicit Gaussian proposal at the local
+reference. Both exclude shared rating, overlapping evidence and precision audits.
+Optional frequency reports
 are admitted only for complete consecutive positive exact annual maxima; see the
 [regional example](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 

@@ -43,6 +43,7 @@ from ffa_methods.report_schema import (
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     MARKED_HISTORY_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
 )
@@ -334,6 +335,7 @@ def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
             raise ValueError(msg)
         if schema in (
             BAYESIAN_SCHEMA,
+            REGIONAL_EXPOSURE_SCHEMA,
             EXPOSURE_SETTINGS_SCHEMA,
             EXPOSURE_FAMILY_SCHEMA,
             MARKED_HISTORY_SCHEMA,
@@ -843,6 +845,7 @@ def _write_source_inputs(
         "source-exposure.json"
         if schema
         in (
+            REGIONAL_EXPOSURE_SCHEMA,
             EXPOSURE_SETTINGS_SCHEMA,
             EXPOSURE_FAMILY_SCHEMA,
             EXPOSURE_RATING_SCHEMA,

@@ -1,0 +1,80 @@
+{
+  "schema_version": "ffa-classified-exposure-regional-lognormal/1",
+  "estimator": "classified_exposure_lognormal_bayesian",
+  "source_format": "classified_exposure_json",
+  "source_sha256": "837605932fe34585d0b7bff4db386cd16d2d87e9b5e264a30ddb70c53d5a1f19",
+  "reference_discharge": 10,
+  "fixed_log_sd": null,
+  "prior": {
+    "mode": "regional",
+    "source": "synthetic disjoint training gauges; independently declared prior",
+    "coordinates": [
+      "lognormal.mean_loge_flow",
+      "lognormal.loge_sd_loge_flow"
+    ],
+    "means": [
+      -0.6931471805599453,
+      0
+    ],
+    "covariance": [
+      [
+        0.16,
+        0.024
+      ],
+      [
+        0.024,
+        0.0144
+      ]
+    ],
+    "reference_discharge": 20,
+    "discharge_unit": "m3/s",
+    "analysed_gauge": "local-001",
+    "training_gauges": [
+      "training-001",
+      "training-002"
+    ],
+    "gauge_id_namespace": "synthetic issue-63 example",
+    "site_in_regional_estimate": false,
+    "overlap_policy": "disjoint_training_gauges_only",
+    "training_source": "synthetic training cohort v1; no analysed-gauge data used"
+  },
+  "proposal": {
+    "source": "synthetic prior proposal in the local reference frame",
+    "coordinates": [
+      "lognormal.mean_loge_flow",
+      "lognormal.loge_sd_loge_flow"
+    ],
+    "means": [
+      0,
+      0
+    ],
+    "covariance": [
+      [
+        0.16,
+        0.024
+      ],
+      [
+        0.024,
+        0.0144
+      ]
+    ]
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 2400,
+    "random_seed": 87,
+    "minimum_effective_size": 100,
+    "maximum_single_weight": 0.01
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.5,
+      0.9
+    ],
+    "discharges": [
+      10
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": null
+}

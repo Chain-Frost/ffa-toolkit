@@ -29,6 +29,7 @@ from ffa_methods.report_schema import (
     FAMILY_RATING_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     MARKED_HISTORY_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
 )
 from ffa_methods.reporting import write_report_bundle
 
@@ -108,6 +109,7 @@ def run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
         FAMILY_EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating GEV/LP3 Bayesian",
         EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating lognormal Bayesian",
+        REGIONAL_EXPOSURE_SCHEMA: "regional-prior classified exposure lognormal Bayesian",
         REGIONAL_LOGNORMAL_SCHEMA: "supplied regional-prior lognormal Bayesian",
     }.get(str(settings["schema_version"]), "deterministic")
     print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")

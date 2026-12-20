@@ -520,6 +520,9 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
     """Complete classified exposure with fixed or estimated log-SD."""
 
     def __post_init__(self) -> None:
+        if self.exposure_model.regional_evidence is not None:
+            msg = "shared rating does not admit regional exposure priors"
+            raise PosteriorBindingError(msg)
         self._prepare()
         if self.exposure_model.fixed_log_sd is not None:
             _validate_offset_resolution(self.exposure_model.fixed_log_sd, self.scenarios)

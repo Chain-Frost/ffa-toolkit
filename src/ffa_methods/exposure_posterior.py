@@ -46,8 +46,10 @@ from ffa_methods.lognormal_posterior import (
     MEAN_COORDINATE,
     PosteriorBindingError,
     _check_row,  # pyright: ignore[reportPrivateUsage]  # same systematic row admission
+    validate_lognormal_prior,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_methods.priors import JointGaussianPrior
+from ffa_methods.regional_prior import RegionalPriorEvidence
 
 EXPOSURE_CLASSIFICATION = "caller_asserted_disjoint_classified_annual_maximum_exposure"
 METHOD_VERSION = "explicit-classified-exposure-lognormal-posterior/1"
@@ -169,14 +171,22 @@ class ClassifiedExposureLognormalPosterior:
     reference_discharge: float
     fixed_log_sd: float | None
     prior: JointGaussianPrior
+    regional_evidence: RegionalPriorEvidence | None = None
 
     def __post_init__(self) -> None:
         LogCoordinates(
             0.0, 0.0 if self.fixed_log_sd is None else self.fixed_log_sd, reference_discharge=self.reference_discharge
         )
-        if self.prior.mode != LegacyPriorMode.SUPPLIED or self.prior.coordinates != self.coordinates:
-            msg = "a supplied Gaussian prior must use the exact ordered free lognormal coordinates"
+        if self.evidence.marked_periods and self.regional_evidence is not None:
+            msg = "regional priors are not admitted for undated historical peaks"
             raise PosteriorBindingError(msg)
+        validate_lognormal_prior(
+            self.prior,
+            self.regional_evidence,
+            reference_discharge=self.reference_discharge,
+            discharge_unit=self.evidence.series.discharge_unit,
+            coordinates=self.coordinates,
+        )
 
     @property
     def coordinates(self) -> tuple[str, ...]:
@@ -186,6 +196,10 @@ class ClassifiedExposureLognormalPosterior:
 
     @property
     def method_version(self) -> str:
+        if self.regional_evidence is not None:
+            if self.fixed_log_sd is None:
+                return "explicit-classified-exposure-regional-estimated-scale-lognormal-posterior/1"
+            return "explicit-classified-exposure-regional-lognormal-posterior/1"
         if self.evidence.marked_periods:
             if self.fixed_log_sd is None:
                 return "explicit-marked-history-estimated-scale-lognormal-posterior/1"
@@ -216,7 +230,7 @@ class ClassifiedExposureLognormalPosterior:
                 f"{self.method_version}; {self.evidence.source}; sha256={self.evidence.source_sha256}; "
                 f"{self.evidence.source_classification}; unit={self.evidence.series.discharge_unit}; "
                 f"year_definition={self.evidence.series.year_definition}; reference={self.reference_discharge}; "
-                f"fixed_log_sd={self.fixed_log_sd}; supplied prior={self.prior.source}; "
+                f"fixed_log_sd={self.fixed_log_sd}; {self.prior.mode.value} prior={self.prior.source}; "
                 f"prior means={self.prior.means}; covariance={self.prior.covariance}"
             ),
         )

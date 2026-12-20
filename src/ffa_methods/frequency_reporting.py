@@ -41,6 +41,7 @@ from ffa_methods.report_schema import (
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     MARKED_HISTORY_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SHARED_RATING_SCHEMA,
@@ -102,6 +103,9 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
 
 def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
+    if schema == REGIONAL_EXPOSURE_SCHEMA:
+        msg = "frequency reports are not admitted for classified exposure with regional priors"
+        raise ValueError(msg)
     if schema == MARKED_HISTORY_SCHEMA:
         msg = "frequency reports are not admitted for undated historical peaks"
         raise ValueError(msg)
