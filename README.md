@@ -67,11 +67,15 @@ with the filenames in that row. Use a fresh output directory each time.
 | Historical GEV with two or more threshold strata | `classified-multiple-thresholds.json` | `classified-history-gev-multiple.json` |
 | LP3 with measured-frame historical exposure and shared rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-lp3.json` |
 | Censored LP3 with explicit informative-year ranks | `classified-informative-ranks.json` | `classified-informative-ranks-lp3.json` |
+| Lognormal with a flat prior on location and fixed log-SD | `bayesian-flat-ams.csv` | `bayesian-flat-fixed.json` |
 | Lognormal with a flat prior on location and log-SD | `bayesian-flat-ams.csv` | `bayesian-flat-estimated.json` |
 | Undated historical peaks, fixed log-SD | `marked-history.json` | `marked-history-settings.json` |
 | Undated historical peaks, estimated log-SD | `marked-history.json` | `marked-history-estimated-settings.json` |
 | Fixed log-SD with a regional location prior | `bayesian-regional-exact-ams.csv` | `bayesian-regional-fixed-settings.json` |
 | Fixed log-SD with a count spanning two rating epochs | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-pooled.json` |
+| Estimated log-SD with a count spanning two rating epochs | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-pooled-estimated.json` |
+| Regional location prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-fixed-settings.json` |
+| Joint regional prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-estimated-settings.json` |
 
 Add `--frequency-report` to the historical GEV example for positions of measured peaks.
 For the censored LP3 example the same option plots rank bounds for four informative years.
@@ -83,7 +87,7 @@ Shared-rating fits report true discharge. They refuse plots that mix measured ob
 with true-discharge predictions. Normally each period belongs to one rating epoch. The
 [pooled count example](docs/methods/correlated-rating-error.md) lists the years belonging
 to each of two epochs. It sums over the possible allocations of the exceedance count.
-The user does not need to guess when each exceedance occurred.
+This works with fixed or estimated log-SD and requires no guessed exceedance dates.
 
 The [positive-threshold model](docs/methods/legacy-zero-threshold.md) requires an explicit
 decision to group observations at or below the threshold. It retains the original measurements.
@@ -92,15 +96,22 @@ estimate simulation noise in expected AEP and predictive discharge for eligible 
 lognormal fits. They do not measure hydrological uncertainty.
 
 The [analytic lognormal fits](docs/methods/quantile-estimands.md#analytic-lognormal-fits-with-an-explicit-flat-prior)
-require an explicit prior measure. For estimated scale, use the predictive quantile or the
-posterior median of the design flow. The posterior mean design flow diverges.
+require an explicit prior measure. Add `--frequency-report` to either flat-prior
+example to plot pointwise limits for the design flow. In the estimated-scale example,
+the median design flow at 1% AEP is 16.05 m³/s. The predictive quantile is 77.83 m³/s.
+The first describes the design flow across fitted parameters. The second also accounts
+for year-to-year variation. The posterior mean design flow diverges.
 
 Both undated examples require complete detection and a declared reporting process.
 They count the monitored years without assigning dates to individual peaks.
 When estimating scale, supply a joint prior for location and log-SD. For a regional
 prior with fixed scale, supply the location prior directly and identify the training gauges.
 
-Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
+The [regional exposure examples](docs/work/issue-63-regional-prior.md) combine counted
+groups and dated historical peaks with a supplied prior. The training gauges must exclude
+the analysed site. Both examples produce numerical reports only.
+
+Systematic regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
 for complete consecutive positive exact annual maxima only.
 
 When selected-H bootstrap refits fail, the CLI reports counts by reason and retains the

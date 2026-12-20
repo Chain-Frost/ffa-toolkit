@@ -224,6 +224,16 @@ inspect the three requested F values. The posterior mean design discharge diverg
 The other three estimands and both interval endpoints are still reported.
 Probability-at-flow results remain in the numerical report. The exact Year,AMS plot does
 not rank censored, historical or gapped records.</p>
+<h3>Analytic lognormal plots with a flat prior</h3>
+<p>Use the exact five-year example to compare a fixed log-SD with an estimated one.
+The second fit is flat in location and log-SD. Both fits compute pointwise limits
+directly from the posterior law.</p>
+<pre><code>ffa fit --ams bayesian-flat-ams.csv --settings bayesian-flat-fixed.json --output flat-fixed --frequency-report
+ffa fit --ams bayesian-flat-ams.csv --settings bayesian-flat-estimated.json --output flat-estimated --frequency-report</code></pre>
+<p>In the second example the median design flow at 1% AEP is 16.05 m3/s.
+Its 90% posterior limits are 4.86 and 399.85 m3/s. These describe uncertainty
+in that design quantile. The 1% AEP predictive flow is 77.83 m3/s and
+incorporates year-to-year variability. The raw posterior mean diverges.</p>
 <h2>Bounded-shape Bayesian GEV and LP3 examples</h2>
 <p>Use a fresh directory exported with <code>ffa examples --output examples</code>
 and enter it with <code>cd examples</code>. Both fits request
@@ -391,6 +401,15 @@ complete consecutive positive exact annual maxima; shared-rating plots remain re
 identify the analysed bytes. Replay with the same package and dependency versions using the
 command in the report. Consult the SVG or printable HTML without a network connection.</li>
 </ul>
+<h2>Classified exposure with a regional prior</h2>
+<p>Use an independently supplied training cohort that excludes the analysed site.
+The fixed-scale example supplies a prior on location. The second example supplies a
+joint Gaussian prior on location and log-SD. Both translate the prior from a reference
+of 20 m3/s to 10 m3/s and retain the original settings for replay.</p>
+<pre><code>ffa fit --ams classified-exposure.json --settings classified-exposure-regional-fixed-settings.json --output regional-fixed
+ffa fit --ams classified-exposure.json --settings classified-exposure-regional-estimated-settings.json --output regional-estimated</code></pre>
+<p>Inspect the counts and the recorded prior in the numerical report. These examples
+exclude rating scenarios, undated peaks and frequency plots.</p>
 <h2>Combined classified exposure and shared rating</h2>
 <p>Use the exported synthetic JSON source and settings with explicit fixed or estimated log-SD,
 measured thresholds and complete period membership. Reports refer to true discharge.
@@ -399,6 +418,10 @@ The distinct combined schema supports numerical reports only, not frequency plot
 <p>For estimated log-SD, use the second settings example with a full two-coordinate Gaussian prior and proposal.
 The upper raw design means diverge and are explicitly omitted.</p>
 <pre><code>ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-estimated-settings.json --output estimated-combined-report</code></pre>
+<p>If a measured count spans two epochs, specify the years monitored under each rating.
+The fit considers every possible division of the count between epochs.</p>
+<pre><code>ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-pooled.json --output pooled-fixed
+ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-pooled-estimated.json --output pooled-estimated</code></pre>
 <p>Replay from the report directory using a new output directory:</p>
 <pre><code>ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report</code></pre>
 <h2 id="references">References and further guidance</h2>
