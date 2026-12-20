@@ -3,9 +3,11 @@
 import csv
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from html import escape
 from math import exp, expm1, isclose, isfinite, log, log1p, pi, sqrt
@@ -1692,6 +1694,20 @@ def _check_exported_examples(console: Path, output: Path, env: dict[str, str], w
     return destination
 
 
+def _check_exposure_and_selection(console: Path, output: Path, env: dict[str, str]) -> None:
+    _check_exposure_installed(console, output, env)
+    _check_systematic_censor_installed(console, output, env)
+    _check_family_exposure_installed(console, output, env)
+    _check_multiple_thresholds_installed(console, output, env)
+    _check_shared_rating_installed(console, output, env)
+    _check_combined_exposure_rating_installed(console, output, env)
+    _check_estimated_combined_rating_installed(console, output, env)
+    _check_arr_threshold_installed(console, output, env)
+    _check_positive_threshold_installed(console, output, env)
+    _check_low_flow_installed(console, output, env)
+    _check_selected_h_installed(console, output, env)
+
+
 def smoke_installed(dist_dir: Path) -> None:
     """Check version/help/rejection, import origin and offline packaged resources."""
     wheels = sorted(dist_dir.glob("ffa_toolkit-*.whl"))
@@ -1805,6 +1821,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
             raise RuntimeError(msg)
         _check_installed_method_pages(console, output, env)
         output = _check_exported_examples(console, output, env, wheel)
+        second = shutil.copytree(output, work / "exposure-examples")
         destination = output / "fixed-gev-report"
         fit_args = [
             str(console),
@@ -1837,30 +1854,24 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
             source=output / "fixed-gev-ams.csv",
             settings=output / "fixed-gev-settings.json",
         )
-        _check_ordinary_walkthrough(console, output, env)
-        _check_ordinary_installed(console, output, env)
-        _check_gev_support_report(console, output, env)
-        _check_bayesian_installed(console, output, env)
-        _check_regional_installed(console, output, env)
-        _check_regional_plot_installed(console, output, env)
-        _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
-        _check_additional_installed(console, output, env)
-        _check_gp_free_location_installed(console, output, env)
-        _check_gp_shape_installed(console, interpreter, output, env)
-        _check_fixed_shape_installed(console, output, env)
-        _check_scale_only_installed(console, output, env)
-        _check_numerical_failure_installed(console, output, env)
-        _check_exposure_installed(console, output, env)
-        _check_systematic_censor_installed(console, output, env)
-        _check_family_exposure_installed(console, output, env)
-        _check_multiple_thresholds_installed(console, output, env)
-        _check_shared_rating_installed(console, output, env)
-        _check_combined_exposure_rating_installed(console, output, env)
-        _check_estimated_combined_rating_installed(console, output, env)
-        _check_arr_threshold_installed(console, output, env)
-        _check_positive_threshold_installed(console, output, env)
-        _check_low_flow_installed(console, output, env)
-        _check_selected_h_installed(console, output, env)
+        # Two disjoint workspaces share only the read-only wheel installation.
+        # Within each group replays and deliberate collisions must stay ordered.
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            independent = worker.submit(_check_exposure_and_selection, console, second, env)
+            _check_ordinary_walkthrough(console, output, env)
+            _check_ordinary_installed(console, output, env)
+            _check_gev_support_report(console, output, env)
+            _check_bayesian_installed(console, output, env)
+            _check_regional_installed(console, output, env)
+            _check_regional_plot_installed(console, output, env)
+            _check_precision_installed(console, output, env, repo_root / "tests/fixtures/withdrawn-reference")
+            _check_additional_installed(console, output, env)
+            _check_gp_free_location_installed(console, output, env)
+            _check_gp_shape_installed(console, interpreter, output, env)
+            _check_fixed_shape_installed(console, output, env)
+            _check_scale_only_installed(console, output, env)
+            _check_numerical_failure_installed(console, output, env)
+            independent.result()
         reference = _invoke([str(console), "references", "ARR3"], cwd=output, env=env, expected_code=0)
         if "### ARR3" not in reference.stdout or "2.6.3.6" not in reference.stdout:
             msg = "installed offline reference register lacks the pinned ARR citation"

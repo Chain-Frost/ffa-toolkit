@@ -30,7 +30,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
-from ffa_methods.frequency_reporting import render_frequency_files
+from ffa_methods.frequency_reporting import render_frequency_files, validate_frequency_schema
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
@@ -42,7 +42,6 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
-    FAMILY_RATING_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
 )
@@ -882,12 +881,7 @@ def write_report_bundle(
     document = report_document(result, settings=settings)
     files = _render_report_document(result, document)
     if frequency_report:
-        if settings.get("schema_version") == FAMILY_RATING_SCHEMA:
-            msg = "frequency reports cannot mix measured observations and true-discharge family fits"
-            raise ValueError(msg)
-        if settings.get("schema_version") in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
-            msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
-            raise ValueError(msg)
+        validate_frequency_schema(settings.get("schema_version"))
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)

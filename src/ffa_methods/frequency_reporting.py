@@ -31,10 +31,16 @@ from ffa_methods.frequency_quantiles import (
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import (
+    ARR_POSITIVE_THRESHOLD_SCHEMA,
+    ARR_THRESHOLD_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
+    EXPOSURE_RATING_SCHEMA,
+    FAMILY_EXPOSURE_RATING_SCHEMA,
+    FAMILY_RATING_SCHEMA,
     GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
+    SHARED_RATING_SCHEMA,
 )
 from ffa_methods.threshold_positions import CensorRankBounds, ThresholdPosition
 
@@ -83,6 +89,20 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
         aep = (rank - 0.4) / (n + 0.2)
         points.append(PlotPoint("observed", float(discharge), aep, 1.0 - aep, year, rank, index))
     return tuple(points)
+
+
+def validate_frequency_schema(schema: object) -> None:
+    """Reject unsupported measurement frames and thresholds before fitting or writing."""
+    if schema in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
+        kind = "zero" if schema == ARR_THRESHOLD_SCHEMA else "positive"
+        msg = f"frequency report is not admitted for ARR {kind}-threshold annual maxima"
+        raise ValueError(msg)
+    if schema in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA):
+        msg = "frequency reports cannot mix measured observations and true-discharge family fits"
+        raise ValueError(msg)
+    if schema in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
+        msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
+        raise ValueError(msg)
 
 
 def validate_gp_shape_plot_request(raw_ams: bytes, settings: Mapping[str, object]) -> None:
