@@ -1468,6 +1468,61 @@ def _check_arr_threshold_installed(console: Path, output: Path, env: dict[str, s
             raise RuntimeError(msg)
 
 
+def _check_positive_threshold_installed(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise both positive-threshold examples against independent #167 witnesses."""
+    source = output / "bayesian-positive-threshold-ams.csv"
+    for family, atom, expected_aep, predictive, boundary in (
+        ("ln", 0.442466504, 0.158885871, 3.636482384, 0.2),
+        ("lp3", 0.25, 0.244215756, 4.109680281, 0.25),
+    ):
+        settings = output / f"bayesian-positive-threshold-{family}-settings.json"
+        target = output / f"arr-positive-threshold-{family}"
+        args = [str(console), "fit", "--ams", str(source), "--settings", str(settings)]
+        _invoke([*args, "--output", str(target)], cwd=output, env=env, expected_code=0)
+        doc = json.loads((target / "results.json").read_text(encoding="utf-8"))
+        report = doc["settings"]
+        if (
+            doc["provenance"]["method_version"] != "explicit-arr-positive-threshold-posterior/1"
+            or report["threshold_discharge"] != 1
+            or report["exact_exceedance_count"] != 3
+            or report["threshold_year_count"] != 2
+            or report["informative_year_count"] != 5
+            or report["declared_year_count"] != 7
+            or (target / "source-ams.csv").read_bytes() != source.read_bytes()
+            or (target / "source-settings.json").read_bytes() != settings.read_bytes()
+            or report["source_sha256"] != sha256(source.read_bytes()).hexdigest()
+        ):
+            msg = "positive-threshold fit changed the adopted source, settings or exposure"
+            raise RuntimeError(msg)
+        tail = {
+            row["input_discharge"]: row["value"]
+            for row in doc["results"]
+            if row["meaning"] == "expected_annual_exceedance_probability"
+        }
+        design = {
+            row["input_non_exceedance_probability"]: row["value"]
+            for row in doc["results"]
+            if row["meaning"] == "posterior_predictive_quantile"
+        }
+        logged = {
+            row["input_non_exceedance_probability"]
+            for row in doc["results"]
+            if row["meaning"] == "log10_quantile_posterior_moment"
+        }
+        probability = report["expected_threshold_probability"]
+        if (
+            abs(probability - atom) > (0.03 if family == "ln" else 1e-12)
+            or not isclose(tail[0], 1, abs_tol=1e-12)
+            or not isclose(tail[1], 1 - probability, abs_tol=1e-12)
+            or abs(tail[2.718281828459045] - expected_aep) > 0.03
+            or design[boundary] != 1
+            or abs(design[0.9] - predictive) > 0.3
+            or logged != {boundary, 0.9}
+        ):
+            msg = "positive-threshold fit differs from independent reference or atom boundary"
+            raise RuntimeError(msg)
+
+
 def _check_low_flow_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     screened, adopted, fitted = (output / name for name in ("low-flow-screened", "low-flow-adopted", "low-flow-fitted"))
     screen_args = [
@@ -1803,6 +1858,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
         _check_combined_exposure_rating_installed(console, output, env)
         _check_estimated_combined_rating_installed(console, output, env)
         _check_arr_threshold_installed(console, output, env)
+        _check_positive_threshold_installed(console, output, env)
         _check_low_flow_installed(console, output, env)
         _check_selected_h_installed(console, output, env)
         reference = _invoke([str(console), "references", "ARR3"], cwd=output, env=env, expected_code=0)

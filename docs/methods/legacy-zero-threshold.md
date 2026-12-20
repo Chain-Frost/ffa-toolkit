@@ -83,6 +83,70 @@ The LN example has posterior expected p0 about 0.447126. The LP3 example
 has p0 exactly 0.25. Reports preserve settings and input snapshots for
 replay. Frequency plots are refused for this schema.
 
+## Explicit positive-threshold fit
+
+Use `ffa-arr-positive-threshold-bayesian/1` with a finite
+`threshold_discharge` q0 > 0. The following synthetic examples use
+q0 = 1 m3/s, three exact exceedances, two category years, one missing year
+and one excluded year.
+
+```sh
+ffa examples --output examples
+ffa fit --ams examples/bayesian-positive-threshold-ams.csv --settings examples/bayesian-positive-threshold-ln-settings.json --output positive-ln
+ffa fit --ams examples/bayesian-positive-threshold-ams.csv --settings examples/bayesian-positive-threshold-lp3-settings.json --output positive-lp3
+```
+
+Use this model only after deciding to represent all years with annual
+flow at or below the declared threshold by a single category. Assert
+`caller_adopted_positive_threshold_systematic_annual_maxima` explicitly.
+The shared CSV label `at_or_below_zero_threshold` means **at or below
+the chosen q0**, including equality. It does not imply a measured zero.
+Keep each original measurement in `Value`, including positive values below
+q0. A blank value is allowed for a known category without a measurement.
+The example retains 0.5 and 1 m3/s. Both contribute the category
+probability. The source CSV and settings are saved byte for byte with the
+report. No automatic reclassification occurs. Records labelled `exact`
+must be strictly above q0. A missing year or a detection-limit censor
+cannot supply a category count.
+
+Let S and f be the base flow survivor and density. The represented flow
+has probability p0 at q0 and no smaller values. Each labelled exceedance
+contributes (1 - p0) f(q) / S(q0). For q >= q0 the strict AEP is
+(1 - p0) S(q) / S(q0). At any smaller flow the strict AEP is 1.
+This model cannot resolve the distribution within the threshold category.
+
+Use the same fixed scale/skew and named Gaussian prior coordinates as for
+q0 = 0. For negative LP3 skew g the upper support endpoint requires
+mu > ln(q0/R) + 2s/g, where R is the reference discharge and
+s = exp(fixed_log_sd). The joint prior is conditioned on this inequality.
+The report records the supplied Gaussian parameters before conditioning.
+Out-of-support proposals retain zero weight in the sampling diagnostics.
+The field `prior_outside_support_draw_count` counts proposals outside that
+prior domain. A valid prior draw can still have zero likelihood for an
+observed exceedance beyond its upper endpoint.
+
+At AEP a >= 1 - p0 the design flow equals q0, including equality.
+Otherwise invert the base survivor at a S(q0) / (1 - p0). The predictive
+design flow instead inverts the posterior-averaged survivor and its jump.
+The positive threshold permits finite unconditional log design moments,
+including when the quantile equals q0. Design moments and moments of
+future flows are distinct. For positive LP3 skew the raw predictive
+moment of order r diverges when r s g / 2 >= 1. The workflow does not
+estimate raw predictive moments.
+
+Independent quadrature targets for the synthetic examples follow.
+Simulation results vary with the declared proposal, seed and draw count.
+Each fit reports numerical precision as `not_assessed`.
+
+| Example | E[p0] | Expected AEP at 2.718281828459045 m3/s | Predictive 10% AEP discharge (m3/s) |
+| --- | ---: | ---: | ---: |
+| LN, fitted logit with correlated prior | 0.442467 | 0.158886 | 3.636482 |
+| LP3, skew -1 and fixed p0 | 0.250000 | 0.244216 | 4.109680 |
+
+Both schemas refuse frequency plots. The positive-threshold calculation
+requires its own explicit settings and retains the source hash, units,
+year definition and replay requirements of the zero-threshold calculation.
+
 ## Scientific and native boundary
 
 ARR 2019 Book 3 Chapter 2 sections 2.4.2.4, 2.6.3.1–2.6.3.5 and
@@ -94,7 +158,7 @@ See the repository scientific specification
 
 The observed native LP3 report supplies a logit coordinate label, not
 proof of the native threshold classification, likelihood, prior or
-bounds. Native no-prior/default fitting, positive threshold treatment,
+bounds. Native no-prior/default fitting and native threshold rules,
 estimated scale/shape, general censoring, historical/grouped or
 rating-error combinations remain unsupported here. No native execution
 or compatibility claim follows from this independent calculation.

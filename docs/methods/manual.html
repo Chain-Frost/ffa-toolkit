@@ -240,6 +240,16 @@ upper raw design means can diverge; the report omits them rather than reporting 
 ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-gev-estimated.json --output gev-estimated --frequency-report
 ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-lp3-fixed.json --output lp3-fixed --frequency-report
 ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-fixed-shape-lp3-estimated.json --output lp3-estimated --frequency-report</code></pre>
+<h3>Known-year historical GEV and LP3 plots</h3>
+<p>Use the classified source with its declared surveillance period and measured flood years.
+The single-threshold example has five measured peaks in ten years. The multiple-threshold
+example has six. Compare their exact AEP fractions in <code>exposure-positions.csv</code>.
+Threshold counts affect the denominator without creating measured peaks. The LP3 upper
+posterior mean diverges at F=0.9 and is omitted. The numerical precision remains unassessed.</p>
+<pre><code>ffa fit --ams classified-exposure.json --settings classified-history-gev-single.json --output gev-single --frequency-report
+ffa fit --ams classified-multiple-thresholds.json --settings classified-history-lp3-multiple.json --output lp3-multiple --frequency-report</code></pre>
+<p>For all four combinations run <code>ffa explain frequency-plots --format markdown</code>.
+Undated exceedances and shared rating remain outside these reports.</p>
 <h2>Gumbel and fixed-location, fixed-shape GP Bayesian examples</h2>
 <p>These are exact systematic annual maxima, not POT events. The GP location and shape remain fixed.
 The 72-draw budget below is for illustrative report identity only, not a scientific precision

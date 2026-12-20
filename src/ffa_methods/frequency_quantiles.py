@@ -8,12 +8,18 @@ from typing import cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning, ResultPoint
 from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_SOURCE_FORMAT
-from ffa_methods.exposure_posterior import ESTIMATED_METHOD_VERSION, EXPOSURE_CLASSIFICATION
+from ffa_methods.exposure_posterior import (
+    ESTIMATED_METHOD_VERSION,
+    EXPOSURE_CLASSIFICATION,
+    ClassifiedExposureFamilyPosterior,
+)
 from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
+from ffa_methods.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD, LP3_MEAN
 from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
     BAYESIAN_SCHEMA,
     DETERMINISTIC_SCHEMAS,
+    EXPOSURE_FAMILY_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
@@ -36,6 +42,7 @@ BAYESIAN_PLOT_SCHEMAS = (
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
+    EXPOSURE_FAMILY_SCHEMA,
 )
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
 POSTERIOR_LIMIT = ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT
@@ -279,6 +286,31 @@ def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, 
             raise ValueError(msg)
 
 
+def _check_exposure_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    if settings.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
+        if (settings.get("fixed_log_sd") is None) != (result.provenance.method_version == ESTIMATED_METHOD_VERSION):
+            msg = "classified exposure plot scale setting and method identity must agree"
+            raise ValueError(msg)
+        return
+    gev = settings.get("estimator") == "classified_exposure_gev_bayesian"
+    coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if gev else (LP3_MEAN, LP3_LOG_SD)
+    shape = settings.get("fixed_shape")
+    if (
+        not (gev or settings.get("estimator") == "classified_exposure_lp3_bayesian")
+        or result.provenance.method_version != ClassifiedExposureFamilyPosterior.version
+        or tuple(p.coordinate for p in result.parameters) != coordinates
+        or "fixed_log_scale" not in settings
+        or settings["fixed_log_scale"] is not None
+        or type(shape) not in (int, float)
+        or not isfinite(cast(float, shape))
+        or result.provenance.input_sha256 is None
+        or settings.get("source_sha256") != result.provenance.input_sha256
+        or settings.get("systematic_censor_rank_plot_admitted") is True
+    ):
+        msg = "historical plot requires the executed fixed-shape estimated-scale GEV or LP3 exposure binding"
+        raise ValueError(msg)
+
+
 def bayesian_quantile_rows(
     result: AnalysisResult,
     *,
@@ -323,10 +355,13 @@ def bayesian_quantile_rows(
         and settings.get("source_classification") == BAYESIAN_PLOT_SOURCE
     )
     exposure = (
-        identity
-        in (
-            (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION),
-            (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, ESTIMATED_METHOD_VERSION),
+        (
+            settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA
+            or identity
+            in (
+                (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION),
+                (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, ESTIMATED_METHOD_VERSION),
+            )
         )
         and settings.get("source_format") == EXPOSURE_SOURCE_FORMAT
         and settings.get("source_classification") == EXPOSURE_CLASSIFICATION
@@ -342,11 +377,8 @@ def bayesian_quantile_rows(
             "or an explicit systematic censor rank declaration"
         )
         raise ValueError(msg)
-    if exposure and (settings.get("fixed_log_sd") is None) != (
-        result.provenance.method_version == ESTIMATED_METHOD_VERSION
-    ):
-        msg = "classified exposure plot scale setting and method identity must agree"
-        raise ValueError(msg)
+    if exposure:
+        _check_exposure_plot_identity(result, settings)
     _check_fixed_shape_plot_identity(result, settings)
     _check_gp_free_location_plot_identity(settings)
     _check_gp_shape_plot_identity(result, settings)

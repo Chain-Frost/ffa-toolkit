@@ -526,6 +526,39 @@ to refuse measured peaks equal to a threshold. [Hirsch and Stedinger (1987), App
 
 
 
+## Historical GEV and LP3 frequency reports
+
+The two ten-year historical examples above also support Bayesian GEV and Log-Pearson III
+fits with estimated location and log-scale. These reports require an explicit historical
+threshold declaration, a known year and measured magnitude for each flood above the
+surveillance threshold, and complete accounting for the remaining years.
+
+The empirical positions depend only on observed peaks and exposure. Changing the family
+changes the fitted curves and limits while preserving the exact fractions in
+`exposure-positions.csv`. The single-threshold example has five measured markers and
+the multiple-threshold example has six. Historical non-exceedance counts contribute to
+the risk sets without producing markers. An unknown year, a count-only exceedance or a
+systematic censor-rank declaration cannot supply this historical plotting information.
+Shared-rating fits use a different discharge frame and remain outside this report.
+
+Export the example files with `ffa examples --output examples`, enter that directory
+and use a new output directory for each run.
+
+~~~console
+ffa fit --ams classified-exposure.json --settings classified-history-gev-single.json --output gev-single --frequency-report
+ffa fit --ams classified-exposure.json --settings classified-history-lp3-single.json --output lp3-single --frequency-report
+ffa fit --ams classified-multiple-thresholds.json --settings classified-history-gev-multiple.json --output gev-multiple --frequency-report
+ffa fit --ams classified-multiple-thresholds.json --settings classified-history-lp3-multiple.json --output lp3-multiple --frequency-report
+~~~
+
+These synthetic settings fix GEV EVT xi at 0.12 or LP3 log-flow skew at 0.2 and use
+an explicit correlated Gaussian prior and matching proposal for each example. Each fit
+uses 1,600 draws with seed 87. At F=0.9 (10% AEP) the LP3 posterior mean of design
+quantiles diverges under the supplied Gaussian log-scale law. Its marker is omitted.
+The finite posterior median, predictive quantile and pointwise posterior quantile
+limits retain their own definitions. The 90% limits describe posterior uncertainty.
+Numerical precision remains unassessed. No native agreement is implied.
+
 <a id="systematic-right--and-interval-censored-annual-maxima"></a>
 
 ## Systematic censor rank bounds

@@ -1,5 +1,6 @@
 bayesian-additional-ams.csv
 bayesian-censored-ams.csv
+bayesian-censored-mcse-settings.json
 bayesian-censored-settings.json
 bayesian-estimated-settings.json
 bayesian-fixed-ams.csv
@@ -18,6 +19,9 @@ bayesian-gp-free-location-settings.json
 bayesian-gp-settings.json
 bayesian-gumbel-settings.json
 bayesian-lp3-plot.json
+bayesian-positive-threshold-ams.csv
+bayesian-positive-threshold-ln-settings.json
+bayesian-positive-threshold-lp3-settings.json
 bayesian-regional-exact-ams.csv
 bayesian-regional-exact-settings.json
 bayesian-regional-settings.json
@@ -41,9 +45,15 @@ classified-exposure-lp3-settings.json
 classified-exposure-lp3.json
 classified-exposure-settings.json
 classified-exposure-shared-rating-estimated-settings.json
+classified-exposure-shared-rating-gev.json
+classified-exposure-shared-rating-lp3.json
 classified-exposure-shared-rating-settings.json
 classified-exposure-shared-rating.json
 classified-exposure.json
+classified-history-gev-multiple.json
+classified-history-gev-single.json
+classified-history-lp3-multiple.json
+classified-history-lp3-single.json
 classified-informative-ranks-settings.json
 classified-informative-ranks.json
 classified-multiple-thresholds-settings.json

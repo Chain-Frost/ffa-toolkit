@@ -54,15 +54,34 @@ location, and completed bootstrap intervals. Classified estimated-shape GP remai
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 
-The integrated FFA3 delivery (#152) adds fixed- or estimated-log-SD classified historical/grouped lognormal fits,
-explicit single- and multiple-threshold historical plots, and systematic shared-rating lognormal fits
-with fixed or estimated log-SD. It also adds supplied disjoint regional Gaussian priors for estimated-
-scale systematic lognormal fits and supplied-prior GEV/LP3 fits with fixed location/shape and
-estimated scale. Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
-for complete consecutive positive exact annual maxima only. Shared-rating plots are not admitted. The bounded
-combined historical/grouped and measured-frame rating workflow has explicit JSON settings,
-fixed or estimated log-SD, whole-period epoch assignments and source replay; broader rating laws are
-not admitted. See #1/#10 for estimated-scale acceptance. The separate `ffa screen-low-flow`
+### Choosing an example
+
+Run `ffa examples --output examples` and change into `examples`. Each row below pairs a synthetic
+source with a settings file. Run `ffa fit --ams SOURCE --settings SETTINGS --output NEW_DIRECTORY`
+with the filenames in that row. Use a fresh output directory each time.
+
+| Calculation | Source | Settings |
+| --- | --- | --- |
+| Lognormal numerical standard errors | `bayesian-censored-ams.csv` | `bayesian-censored-mcse-settings.json` |
+| Positive-threshold LP3 | `bayesian-positive-threshold-ams.csv` | `bayesian-positive-threshold-lp3-settings.json` |
+| Historical GEV with two or more threshold strata | `classified-multiple-thresholds.json` | `classified-history-gev-multiple.json` |
+| LP3 with measured-frame historical exposure and shared rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-lp3.json` |
+
+Add `--frequency-report` for the historical GEV example. The positions represent measured peaks.
+Known-year historical plots also support lognormal and fixed-skew LP3 fits with an explicit
+plotting declaration. Shared-rating fits assign each complete period to one epoch and report
+true discharge. They refuse plots mixing measured observations with true-discharge predictions.
+
+The [positive-threshold model](docs/methods/legacy-zero-threshold.md) requires an explicit
+decision to group observations at or below the threshold. It retains the original measurements.
+The [numerical standard errors](docs/wp08-bayesian-cli.md#single-run-monte-carlo-standard-errors)
+estimate simulation noise in expected AEP and predictive discharge for eligible systematic
+lognormal fits. They do not measure hydrological uncertainty.
+
+Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
+for complete consecutive positive exact annual maxima only.
+
+The separate `ffa screen-low-flow`
 and `ffa adopt-low-flow` commands preserve source evidence and require analyst approval before
 preparing a fixed-log-SD censor-fit source. A practical discharge warning does not select or censor
 observations. See the [low-flow workflow](docs/work/installed-low-flow.md) and
@@ -76,8 +95,8 @@ See the matrix for admissions and limitations.
 
 Further GP/free-parameter and family/prior bindings, broader exposure/rating combinations,
 practical numerical accuracy, general censored reports, operational reliability and genuinely
-matched published-result comparisons remain active requirements. Unspecified no-prior,
-zero-threshold and unknown-year historical laws remain unsupported pending explicit disposition.
+matched published-result comparisons remain active requirements. Unspecified native prior,
+threshold and unknown-year historical laws remain unsupported pending explicit disposition.
 Internal components are not all installed workflows. Unsupported workflows fail explicitly. The [delivery tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) records current assignments.
 
 Prefer maintained NumPy/SciPy statistical and numerical operations over custom algorithms.

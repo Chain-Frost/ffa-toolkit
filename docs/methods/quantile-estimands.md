@@ -96,12 +96,24 @@ The full versioned settings contract, derivation and synthetic reference
 checks are in [Bayesian CLI workflow](../wp08-bayesian-cli.md).
 The fixed example audits its expected AEP only, with explicit example
 tolerances; all other results remain unassessed. The estimated-scale
-censored example has no output precision admission. For the full Gaussian
+censored example uses `not_assessed`. For the full Gaussian
 estimated-log-SD prior the mean design quantile at F > 0.5 is divergent,
 so that particular estimand is explicitly omitted rather than replaced by
 a finite simulated average. Other estimands are distinct, not substitutes.
 Neither example establishes native equivalence, engineering suitability
 or general tail precision.
+
+### Optional lognormal numerical precision
+
+Use `"precision": {"mode": "approximate_mcse"}` in the systematic
+supplied-prior lognormal settings to estimate the numerical standard error
+of expected AEP and posterior predictive discharge from the same draws.
+The `approximate_mcse` field uses the result unit. A poor proposal can miss
+tail contributions, so these estimates provide no accuracy guarantee.
+Hydrological probability limits describe a different uncertainty.
+The packaged `bayesian-censored-mcse-settings.json` uses
+`bayesian-censored-ams.csv` and includes 0.1% AEP. See the
+[worked example and assumptions](../wp08-bayesian-cli.md#single-run-monte-carlo-standard-errors).
 
 ## Explicit Gumbel and GP annual-maximum examples
 

@@ -5,6 +5,7 @@ rows and whole classified periods. No native or zero-mass pairing is inferred.
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from math import exp, isfinite, log, ulp
 from re import fullmatch
@@ -13,7 +14,11 @@ from typing import Generic, TypeVar
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import AnnualObservation, DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
-from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.exposure_posterior import (
+    ClassifiedExposureFamilyPosterior,
+    ClassifiedExposureLognormalPosterior,
+    validate_family_exposure_weights,
+)
 from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, PosteriorFamily
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
@@ -176,25 +181,7 @@ class SharedRatingFamilyPosterior(_SharedRatingPosterior[ClassifiedEstimatedScal
             msg = "family rating requires free location and log-scale with fixed shape"
             raise PosteriorBindingError(msg)
         epochs = self._prepare()
-        # A transformed flow has rounding error from the multiplier and the product.
-        # Screen the largest spacing in conditional scale units before using the draw.
-        minimum = -float("inf")
-        for scenario in self.scenarios:
-            offsets = dict(scenario.log_error_by_epoch)
-            for epoch in epochs:
-                offset = offsets[epoch.identifier]
-                if not offset:
-                    continue
-                if self.annual_model.family == PosteriorFamily.LP3:
-                    minimum = log(2 * ulp(1.0) / 1e-6)
-                    continue
-                factor = exp(-offset)
-                for row in epoch.series.annual:
-                    if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
-                        continue
-                    for bound in (row.value, row.lower_bound, row.upper_bound):
-                        if bound is not None:
-                            minimum = max(minimum, log(2 * ulp(bound * factor) / 1e-6))
+        minimum = _minimum_rating_log_scale(self.annual_model.family, epochs, self.scenarios)
         object.__setattr__(self, "_minimum_log_scale", minimum)
 
     @property
@@ -207,6 +194,38 @@ class SharedRatingFamilyPosterior(_SharedRatingPosterior[ClassifiedEstimatedScal
             msg = "rating transformation is unresolved at the conditional family scale"
             raise PosteriorBindingError(msg)
         return self._prepared_likelihood.log_value(kernel)
+
+
+def _measured_values(epoch: RatingEpoch) -> Iterator[float]:
+    for row in epoch.series.annual:
+        if row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+            yield from (v for v in (row.value, row.lower_bound, row.upper_bound) if v is not None)
+    for group in epoch.series.groups:
+        yield group.threshold
+    for period in epoch.historical_periods:
+        yield period.threshold
+        yield from (peak for _, peak in period.known_exceedances)
+
+
+def _minimum_rating_log_scale(
+    family: PosteriorFamily, epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]
+) -> float:
+    # A transformed flow has rounding error from the multiplier and the product.
+    # Screen the largest spacing in conditional scale units before using the draw.
+    minimum = -float("inf")
+    for scenario in scenarios:
+        offsets = dict(scenario.log_error_by_epoch)
+        for epoch in epochs:
+            offset = offsets[epoch.identifier]
+            if not offset:
+                continue
+            if family == PosteriorFamily.LP3:
+                minimum = log(2 * ulp(1.0) / 1e-6)
+                continue
+            factor = exp(-offset)
+            for flow in _measured_values(epoch):
+                minimum = max(minimum, log(2 * ulp(flow * factor) / 1e-6))
+    return minimum
 
 
 def _validate_scenario_provenance(
@@ -337,9 +356,12 @@ class ExposureRatingEpochMembership:
             raise PosteriorBindingError(msg)
 
 
+_Exposure = TypeVar("_Exposure", ClassifiedExposureLognormalPosterior, ClassifiedExposureFamilyPosterior)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SharedRatingExposureLognormalPosterior:
-    """Fixed or estimated log-SD, measured thresholds, complete periods in one epoch.
+class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
+    """Measured thresholds and complete periods in one epoch.
 
     All known magnitudes and detection thresholds are expressed in the measured
     discharge frame. Conditional on the scenario, the remaining years of each
@@ -347,7 +369,7 @@ class SharedRatingExposureLognormalPosterior:
     or count split across epochs is inferred.
     """
 
-    exposure_model: ClassifiedExposureLognormalPosterior
+    exposure_model: _Exposure
     measurement_law: str
     threshold_frame: str
     membership: tuple[ExposureRatingEpochMembership, ...]
@@ -357,7 +379,7 @@ class SharedRatingExposureLognormalPosterior:
     scenarios: tuple[JointRatingScenario, ...]
     _prepared_likelihood: PreparedSharedRatingLikelihood = field(init=False, repr=False, compare=False)
 
-    def __post_init__(self) -> None:
+    def _prepare(self) -> tuple[RatingEpoch, ...]:
         if self.measurement_law != MEASUREMENT_LAW or self.threshold_frame != MEASURED_THRESHOLD_FRAME:
             msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
             raise PosteriorBindingError(msg)
@@ -365,9 +387,8 @@ class SharedRatingExposureLognormalPosterior:
         epochs = self._partition()
         prepared = prepare_shared_rating_likelihood(epochs, self.scenarios)
         _validate_transforms(epochs, self.scenarios)
-        if self.exposure_model.fixed_log_sd is not None:
-            _validate_offset_resolution(self.exposure_model.fixed_log_sd, self.scenarios)
         object.__setattr__(self, "_prepared_likelihood", prepared)
+        return epochs
 
     def _partition(self) -> tuple[RatingEpoch, ...]:
         evidence = self.exposure_model.evidence
@@ -405,20 +426,15 @@ class SharedRatingExposureLognormalPosterior:
         return self.exposure_model.coordinates
 
     @property
-    def method_version(self) -> str:
-        if self.exposure_model.fixed_log_sd is None:
-            return ESTIMATED_EXPOSURE_METHOD_VERSION
-        return EXPOSURE_METHOD_VERSION
+    @abstractmethod
+    def method_version(self) -> str: ...
 
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
         """Return the unshifted true-flow distribution, not a measured-flow prediction."""
         return self.exposure_model.kernel(values)
 
-    def log_likelihood(self, values: tuple[float, ...]) -> float:
-        kernel = self.kernel(values)
-        if self.exposure_model.fixed_log_sd is None:
-            _validate_offset_resolution(values[1], self.scenarios)
-        return self._prepared_likelihood.log_value(kernel)
+    @abstractmethod
+    def log_likelihood(self, values: tuple[float, ...]) -> float: ...
 
     def target(self) -> ExplicitPosteriorTarget:
         return ExplicitPosteriorTarget(
@@ -435,8 +451,53 @@ class SharedRatingExposureLognormalPosterior:
         )
 
 
-def execute_shared_rating_exposure_lognormal_posterior(
-    model: SharedRatingExposureLognormalPosterior,
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[ClassifiedExposureLognormalPosterior]):
+    """Complete classified exposure with fixed or estimated log-SD."""
+
+    def __post_init__(self) -> None:
+        self._prepare()
+        if self.exposure_model.fixed_log_sd is not None:
+            _validate_offset_resolution(self.exposure_model.fixed_log_sd, self.scenarios)
+
+    @property
+    def method_version(self) -> str:
+        if self.exposure_model.fixed_log_sd is None:
+            return ESTIMATED_EXPOSURE_METHOD_VERSION
+        return EXPOSURE_METHOD_VERSION
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        kernel = self.kernel(values)
+        if self.exposure_model.fixed_log_sd is None:
+            _validate_offset_resolution(values[1], self.scenarios)
+        return self._prepared_likelihood.log_value(kernel)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[ClassifiedExposureFamilyPosterior]):
+    """Fixed-shape, estimated-scale GEV/LP3 with whole measured-frame periods."""
+
+    _minimum_log_scale: float = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        epochs = self._prepare()
+        minimum = _minimum_rating_log_scale(self.exposure_model.family, epochs, self.scenarios)
+        object.__setattr__(self, "_minimum_log_scale", minimum)
+
+    @property
+    def method_version(self) -> str:
+        return f"explicit-classified-exposure-shared-rating-{self.exposure_model.family.value}-posterior/1"
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        kernel = self.kernel(values)
+        if values[1] < self._minimum_log_scale:
+            msg = "rating transformation is unresolved at the conditional family scale"
+            raise PosteriorBindingError(msg)
+        return self._prepared_likelihood.log_value(kernel)
+
+
+def execute_shared_rating_exposure_posterior(
+    model: SharedRatingExposureLognormalPosterior | SharedRatingExposureFamilyPosterior,
     *,
     proposal: ExplicitNormalProposal,
     sampling: ExplicitSamplingControls,
@@ -446,7 +507,7 @@ def execute_shared_rating_exposure_lognormal_posterior(
     if settings_sha256 is not None and fullmatch(r"[0-9a-f]{64}", settings_sha256) is None:
         msg = "settings SHA-256 must be a lowercase hexadecimal digest"
         raise PosteriorBindingError(msg)
-    return independent_importance_sample(
+    result = independent_importance_sample(
         proposal=proposal,
         target=model.target(),
         controls=sampling,
@@ -460,3 +521,9 @@ def execute_shared_rating_exposure_lognormal_posterior(
             settings_sha256=settings_sha256,
         ),
     )
+    if isinstance(model, SharedRatingExposureFamilyPosterior):
+        validate_family_exposure_weights(result)
+    return result
+
+
+execute_shared_rating_exposure_lognormal_posterior = execute_shared_rating_exposure_posterior

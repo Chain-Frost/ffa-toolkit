@@ -267,9 +267,11 @@ byte-pinned source schema and complete membership validation. Choose estimator
 reference, supplied Gaussian prior and explicit Gaussian proposal in the existing ordered
 family location/log-scale coordinates. Estimated location and log-scale are intrinsic to this
 schema; a fixed scale/location, estimated shape, rating or regional prior field is not admitted.
-Precision is null (not assessed). Numerical reports and exact source/settings replay are supported;
-frequency reports are explicitly refused in this increment. No zero-threshold law or unknown-year
-magnitude is admitted.
+Precision is null (not assessed). Numerical reports and exact source/settings replay are supported.
+The [known-year historical plots](../methods/frequency-plots.md#historical-gev-and-lp3-frequency-reports)
+require a single or multiple historical threshold declaration and measured exceedances.
+The two mixed-source examples below contain count-only exceedances and still refuse frequency
+reports. No zero-threshold law or unknown-year magnitude is admitted.
 
 The [estimated-scale family mathematics](../wp06-estimated-scale.md) uses the same kernels,
 shape restrictions, support checks and moment classification. At threshold T let F=F(T) and

@@ -303,9 +303,14 @@ def execute_exposure_family_posterior(
 ) -> IndependentSamplingResult:
     """Use the existing exposure sampler and retain family weight admission."""
     result = _execute_exposure_posterior(model, proposal=proposal, sampling=sampling, settings_sha256=settings_sha256)
+    validate_family_exposure_weights(result)
+    return result
+
+
+def validate_family_exposure_weights(result: IndependentSamplingResult) -> None:
+    """Apply the same positive-weight admission to rated and unrated family fits."""
     particles = result.particles
     for weight, likelihood, prior in zip(particles.weights, particles.log_likelihood, particles.log_prior, strict=True):
         if not isfinite(prior) or (isfinite(likelihood) and weight == 0.0):
             msg = "a positive Gaussian prior or posterior weight was lost numerically"
             raise PosteriorBindingError(msg)
-    return result
