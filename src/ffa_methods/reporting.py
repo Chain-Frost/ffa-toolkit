@@ -41,6 +41,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_FAMILY_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
+    FAMILY_RATING_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
 )
@@ -861,6 +862,9 @@ def write_report_bundle(
     document = report_document(result, settings=settings)
     files = _render_report_document(result, document)
     if frequency_report:
+        if settings.get("schema_version") == FAMILY_RATING_SCHEMA:
+            msg = "frequency reports cannot mix measured observations and true-discharge family fits"
+            raise ValueError(msg)
         if settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
             msg = "frequency reports are not admitted for fixed-shape GEV/LP3 classified exposure fits"
             raise ValueError(msg)

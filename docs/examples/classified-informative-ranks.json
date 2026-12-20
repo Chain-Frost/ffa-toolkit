@@ -1,0 +1,69 @@
+{
+  "schema_version": "ffa-classified-exposure/1",
+  "source": "Synthetic systematic series with four informative years and two declared omissions",
+  "source_classification": "caller_asserted_disjoint_classified_annual_maximum_exposure",
+  "discharge_unit": "m3/s",
+  "year_definition": "calendar year",
+  "annual": [
+    {
+      "id": "annual-2000",
+      "year": 2000,
+      "kind": "missing",
+      "value": null,
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "annual-2001",
+      "year": 2001,
+      "kind": "exact",
+      "value": "6.00",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "annual-2002",
+      "year": 2002,
+      "kind": "excluded",
+      "value": "999.00",
+      "lower": null,
+      "upper": null,
+      "reason": "Invalid gauge calibration"
+    },
+    {
+      "id": "annual-2003",
+      "year": 2003,
+      "kind": "exact",
+      "value": "8.00",
+      "lower": null,
+      "upper": null,
+      "reason": null
+    },
+    {
+      "id": "annual-2004",
+      "year": 2004,
+      "kind": "left_censored",
+      "value": null,
+      "lower": null,
+      "upper": "8.00",
+      "reason": null
+    },
+    {
+      "id": "annual-2005",
+      "year": 2005,
+      "kind": "right_censored",
+      "value": null,
+      "lower": "10.00",
+      "upper": null,
+      "reason": null
+    }
+  ],
+  "groups": [],
+  "historical_periods": [],
+  "plotting": {
+    "method": "systematic_censor_rank_bounds",
+    "rank_population": "informative_years"
+  }
+}

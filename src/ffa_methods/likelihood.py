@@ -58,6 +58,81 @@ class HistoricalPeriod:
             years.add(year)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MarkedHistoricalPeriod:
+    """Complete iid exposure with independent reporting marks above one threshold.
+
+    Each exceedance is reported as dated exact, undated exact or count-only,
+    in that probability order. Undated exact flows are order statistics.
+    This is an internal observation law, never a default for incomplete data.
+    """
+
+    source_record: str
+    start_year: int
+    end_year: int
+    threshold: float
+    dated: tuple[tuple[int, float], ...]
+    undated: tuple[float, ...]
+    count_only: int
+    reporting_probabilities: tuple[float, float, float]
+
+    def __post_init__(self) -> None:
+        """Keep every undated peak eligible for every remaining year, exactly once."""
+        years = (self.start_year, self.end_year, *(year for year, _ in self.dated))
+        if not self.source_record.strip() or self.source_record != self.source_record.strip():
+            msg = "marked historical exposure requires a nonblank, trimmed source identifier"
+            raise LikelihoodEvidenceError(msg)
+        if any(type(value) is not int for value in (*years, self.count_only)):
+            msg = "marked historical years and count must be integers"
+            raise LikelihoodEvidenceError(msg)
+        if self.start_year <= 0 or self.end_year < self.start_year or self.count_only < 0:
+            msg = "invalid marked historical period or count"
+            raise LikelihoodEvidenceError(msg)
+        if not isfinite(self.threshold) or isinstance(self.threshold, bool) or self.threshold <= 0:
+            msg = "marked historical threshold must be positive and finite"
+            raise LikelihoodEvidenceError(msg)
+        dated_years = {year for year, _ in self.dated}
+        if len(dated_years) != len(self.dated) or any(not self.start_year <= y <= self.end_year for y in dated_years):
+            msg = "dated peak years must be unique and in the marked period"
+            raise LikelihoodEvidenceError(msg)
+        if sum(self.mark_counts) > self.end_year - self.start_year + 1:
+            msg = "marked exceedance totals exceed historical exposure"
+            raise LikelihoodEvidenceError(msg)
+        self._validate_measurements()
+        self._validate_probabilities()
+
+    @property
+    def mark_counts(self) -> tuple[int, int, int]:
+        """Numbers of dated, undated and count-only exceedances."""
+        return len(self.dated), len(self.undated), self.count_only
+
+    @property
+    def flows(self) -> tuple[float, ...]:
+        """All exact magnitudes without assigning missing dates."""
+        return (*(flow for _, flow in self.dated), *self.undated)
+
+    def _validate_measurements(self) -> None:
+        flows = self.flows
+        if any(isinstance(q, bool) or not isfinite(q) or q <= self.threshold for q in flows):
+            msg = "exact marked flows must be finite and strictly above threshold"
+            raise LikelihoodEvidenceError(msg)
+        if len(set(flows)) != len(flows) or any(a >= b for a, b in pairwise(self.undated)):
+            msg = "exact marked flows must be distinct and undated flows in increasing order"
+            raise LikelihoodEvidenceError(msg)
+
+    def _validate_probabilities(self) -> None:
+        probabilities = self.reporting_probabilities
+        if len(probabilities) != 3:
+            msg = "expected three reporting probabilities for dated, undated and count-only observations"
+            raise LikelihoodEvidenceError(msg)
+        if any(isinstance(p, bool) or not 0 <= p <= 1 for p in probabilities) or fsum(probabilities) != 1:
+            msg = "reporting probabilities must lie in [0, 1] and sum to one"
+            raise LikelihoodEvidenceError(msg)
+        if any(p == 0 and count for p, count in zip(probabilities, self.mark_counts, strict=True)):
+            msg = "observed exceedance has zero reporting probability"
+            raise LikelihoodEvidenceError(msg)
+
+
 @dataclass(frozen=True, slots=True)
 class LikelihoodTerm:
     """One independently inspectable density/probability contribution."""
@@ -167,7 +242,7 @@ def _log_choose(n: int, k: int) -> float:
 
 
 def exposure_intervals(
-    series: ObservationSeries, historical_periods: tuple[HistoricalPeriod, ...] = ()
+    series: ObservationSeries, historical_periods: tuple[HistoricalPeriod | MarkedHistoricalPeriod, ...] = ()
 ) -> tuple[tuple[int, int], ...]:
     """Check disjoint exposure without materialising large historical year sets."""
     intervals = [(row.year, row.year) for row in series.annual]
@@ -334,15 +409,41 @@ def _prepare_historical(period: HistoricalPeriod, index: int) -> _PreparedCount:
     )
 
 
+def _prepare_marked(period: MarkedHistoricalPeriod) -> _PreparedCount:
+    r, m, k = period.mark_counts
+    remaining = period.end_year - period.start_year + 1 - r
+    below = remaining - m - k
+    # Inject the m sorted peaks into distinct years, then choose the k count-only years.
+    assignments = lgamma(remaining + 1) - lgamma(k + 1) - lgamma(below + 1)
+    marks = fsum(
+        count * log(p) for count, p in zip(period.mark_counts, period.reporting_probabilities, strict=True) if count
+    )
+    return _PreparedCount(
+        f"marked:{period.source_record}", period.threshold, k, below, assignments + marks, period.flows
+    )
+
+
 def prepare_likelihood(
-    series: ObservationSeries, *, historical_periods: tuple[HistoricalPeriod, ...] = ()
+    series: ObservationSeries,
+    *,
+    historical_periods: tuple[HistoricalPeriod, ...] = (),
+    marked_periods: tuple[MarkedHistoricalPeriod, ...] = (),
 ) -> PreparedLikelihood:
     """Validate and prepare one fixed, explicitly classified observation series."""
-    intervals = exposure_intervals(series, historical_periods)
+    intervals = exposure_intervals(series, (*historical_periods, *marked_periods))
+    if marked_periods:
+        names = {period.source_record for period in marked_periods}
+        if len(names) != len(marked_periods) or any(period.source_record in names for period in historical_periods):
+            msg = "duplicate marked historical source identifier"
+            raise LikelihoodEvidenceError(msg)
+        if series.zero_threshold is not None:
+            msg = "marked historical likelihood requires a continuous model without a zero threshold"
+            raise LikelihoodEvidenceError(msg)
     terms = (
         *(_prepare_annual(row) for row in series.annual),
         *(_prepare_group(group, i) for i, group in enumerate(series.groups)),
         *(_prepare_historical(period, i) for i, period in enumerate(historical_periods)),
+        *(_prepare_marked(period) for period in marked_periods),
     )
     return PreparedLikelihood(intervals, terms)
 

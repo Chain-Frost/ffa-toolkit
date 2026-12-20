@@ -21,21 +21,25 @@ For Gumbel, scale=L2/ln(2), location=L1-EulerGamma*scale. LN2 matches L2/L1=erf(
 
 ## Explicit settings and worked example
 
-Run the installed CLI outside the repository using the bundled synthetic `ordinary-ams.csv` and `ordinary-settings.json`:
+Export the bundled synthetic record and run a Gumbel point fit outside the checkout.
+Use a new directory for each output.
 
 ~~~console
+ffa examples --output examples
+cd examples
 ffa fit --ams ordinary-ams.csv --settings ordinary-settings.json --output gumbel-report
 ~~~
 
-Copy resources from `importlib.resources.files("ffa_methods").joinpath("resources", "examples")` if using an installed wheel. The three years have discharges [1,2,4]; raw sample L1=7/3 and L2=1. The bundled JSON has estimator `gumbel_lmoments`. For each separate output directory, change only the estimator and add the applicable required fields:
+The three discharges [1,2,4] give raw sample L1=7/3 and L2=1.
+Keep the same CSV and substitute the settings file and output directory for each fit.
 
-| Estimator | Additional required fields |
-| --- | --- |
-| gumbel_lmoments | none |
-| lognormal_lmoments | `"reference_discharge": 2` |
-| lp3_lmoments | `"reference_discharge": 2` |
-| gp_lmoments (fixed) | `"gp_location_mode": "fixed", "gp_location": 0.25` |
-| gp_lmoments (free) | `"gp_location_mode": "free"` |
+| Settings file | Estimator | Additional required fields |
+| --- | --- | --- |
+| `ordinary-settings.json` | gumbel_lmoments | none |
+| `ordinary-ln2-settings.json` | lognormal_lmoments | `"reference_discharge": 2` |
+| `ordinary-lp3-settings.json` | lp3_lmoments | `"reference_discharge": 2` |
+| `ordinary-gp-fixed-settings.json` | gp_lmoments (fixed) | `"gp_location_mode": "fixed", "gp_location": 0.25` |
+| `ordinary-gp-free-settings.json` | gp_lmoments (free) | `"gp_location_mode": "free"` |
 
 The schema is `ffa-ordinary-lmoments/1`; all keys are exact and family-inapplicable keys fail. H=0 is inherent; do not add lh_shift. F probabilities are strictly increasing, finite and interior to (0,1). AEP=1-F for annual maxima. The existing `ffa-gev-fixed-h/1` settings remain unchanged. At F=0.5 the GP free example has location=1/3, scale=2, xi=0 and quantile=1/3+2 ln(2); fixed-location GP has kappa=1/12 and scale=325/144. The LP3 log-geometric sample has mean=0 relative to 2, skew=0 and log-flow SD=sqrt(pi)*2 ln(2)/3. These are independent synthetic identities, not native benchmarks.
 

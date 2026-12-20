@@ -1,0 +1,19 @@
+{
+  "schema_version": "ffa-gev-selected-h/1",
+  "estimator": "gev_lh_selected_h",
+  "discharge_unit": "m3/s",
+  "year_definition": "synthetic_calendar_year",
+  "source_classification": "caller_asserted_complete_exact_positive_annual_maxima",
+  "non_exceedance_probabilities": [
+    0.9
+  ],
+  "critical_z": 1.96,
+  "calibration_seed": 7,
+  "bootstrap": {
+    "replications": 24,
+    "seed": 42,
+    "confidence": 0.5,
+    "maximum_failure_fraction": 0.25,
+    "endpoint_tolerance": 2.0
+  }
+}

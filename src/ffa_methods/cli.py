@@ -22,7 +22,12 @@ from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, read_examples, references
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
-from ffa_methods.report_schema import ARR_THRESHOLD_SCHEMA, EXPOSURE_FAMILY_SCHEMA, EXPOSURE_RATING_SCHEMA
+from ffa_methods.report_schema import (
+    ARR_THRESHOLD_SCHEMA,
+    EXPOSURE_FAMILY_SCHEMA,
+    EXPOSURE_RATING_SCHEMA,
+    FAMILY_RATING_SCHEMA,
+)
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
 
@@ -193,6 +198,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
         EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
         EXPOSURE_FAMILY_SCHEMA: "fixed-shape GEV/LP3 classified exposure Bayesian",
+        FAMILY_RATING_SCHEMA: "fixed-shape GEV/LP3 shared-rating Bayesian",
         SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
         EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating lognormal Bayesian",
         REGIONAL_LOGNORMAL_SCHEMA: "supplied regional-prior lognormal Bayesian",

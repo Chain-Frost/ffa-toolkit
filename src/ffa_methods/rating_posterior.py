@@ -1,17 +1,20 @@
-"""Bounded independent lognormal posterior with explicit shared rating epochs.
+"""Bounded independent annual posteriors with explicit shared rating epochs.
 
 The admitted source model is prepared once; epoch membership partitions annual
 rows and whole classified periods. No native or zero-mass pairing is inferred.
 """
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from math import exp, isfinite, log, ulp
 from re import fullmatch
+from typing import Generic, TypeVar
 
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import AnnualObservation, DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
 from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, PosteriorFamily
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -57,9 +60,12 @@ class RatingEpochMembership:
             raise PosteriorBindingError(msg)
 
 
+_Annual = TypeVar("_Annual", ClassifiedLognormalPosterior, ClassifiedEstimatedScalePosterior)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SharedRatingLognormalPosterior:
-    """Fixed or estimated log-SD, supplied Gaussian prior and joint scenario law.
+class _SharedRatingPosterior(ABC, Generic[_Annual]):
+    """Supplied Gaussian prior and joint scenario law.
 
     All rows (including missing/excluded) must be assigned exactly once. Unit,
     year definition, source digest, and observation classification are inherited
@@ -67,7 +73,7 @@ class SharedRatingLognormalPosterior:
     by the caller, not verified custody. Offset vectors are dimensionless.
     """
 
-    annual_model: ClassifiedLognormalPosterior
+    annual_model: _Annual
     measurement_law: str
     membership: tuple[RatingEpochMembership, ...]
     scenario_source: str
@@ -76,7 +82,7 @@ class SharedRatingLognormalPosterior:
     scenarios: tuple[JointRatingScenario, ...]
     _prepared_likelihood: PreparedSharedRatingLikelihood = field(init=False, repr=False, compare=False)
 
-    def __post_init__(self) -> None:
+    def _prepare(self) -> tuple[RatingEpoch, ...]:
         if self.measurement_law != MEASUREMENT_LAW:
             msg = "unsupported rating measurement law"
             raise PosteriorBindingError(msg)
@@ -84,9 +90,8 @@ class SharedRatingLognormalPosterior:
         epochs = self._partition()
         prepared = prepare_shared_rating_likelihood(epochs, self.scenarios)
         _validate_transforms(epochs, self.scenarios)
-        if self.annual_model.fixed_log_sd is not None:
-            _validate_offset_resolution(self.annual_model.fixed_log_sd, self.scenarios)
         object.__setattr__(self, "_prepared_likelihood", prepared)
+        return epochs
 
     def _partition(self) -> tuple[RatingEpoch, ...]:
         series = self.annual_model.series
@@ -115,18 +120,15 @@ class SharedRatingLognormalPosterior:
         return self.annual_model.coordinates
 
     @property
-    def method_version(self) -> str:
-        return ESTIMATED_SCALE_METHOD_VERSION if self.annual_model.fixed_log_sd is None else METHOD_VERSION
+    @abstractmethod
+    def method_version(self) -> str: ...
 
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
         """Unshifted true-flow kernel for flood-frequency outputs, not measured flow."""
         return self.annual_model.kernel(values)
 
-    def log_likelihood(self, values: tuple[float, ...]) -> float:
-        kernel = self.kernel(values)
-        if self.annual_model.fixed_log_sd is None:
-            _validate_offset_resolution(values[1], self.scenarios)
-        return self._prepared_likelihood.log_value(kernel)
+    @abstractmethod
+    def log_likelihood(self, values: tuple[float, ...]) -> float: ...
 
     def target(self) -> ExplicitPosteriorTarget:
         return ExplicitPosteriorTarget(
@@ -141,6 +143,70 @@ class SharedRatingLognormalPosterior:
                 f"prior means={self.annual_model.prior.means}; covariance={self.annual_model.prior.covariance}"
             ),
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SharedRatingLognormalPosterior(_SharedRatingPosterior[ClassifiedLognormalPosterior]):
+    """Lognormal systematic record with fixed or estimated log-SD."""
+
+    def __post_init__(self) -> None:
+        self._prepare()
+        if self.annual_model.fixed_log_sd is not None:
+            _validate_offset_resolution(self.annual_model.fixed_log_sd, self.scenarios)
+
+    @property
+    def method_version(self) -> str:
+        return ESTIMATED_SCALE_METHOD_VERSION if self.annual_model.fixed_log_sd is None else METHOD_VERSION
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        kernel = self.kernel(values)
+        if self.annual_model.fixed_log_sd is None:
+            _validate_offset_resolution(values[1], self.scenarios)
+        return self._prepared_likelihood.log_value(kernel)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SharedRatingFamilyPosterior(_SharedRatingPosterior[ClassifiedEstimatedScalePosterior]):
+    """GEV or LP3 with supplied shape and jointly estimated location and log-scale."""
+
+    _minimum_log_scale: float = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if type(self.annual_model) is not ClassifiedEstimatedScalePosterior:
+            msg = "family rating requires free location and log-scale with fixed shape"
+            raise PosteriorBindingError(msg)
+        epochs = self._prepare()
+        # A transformed flow has rounding error from the multiplier and the product.
+        # Screen the largest spacing in conditional scale units before using the draw.
+        minimum = -float("inf")
+        for scenario in self.scenarios:
+            offsets = dict(scenario.log_error_by_epoch)
+            for epoch in epochs:
+                offset = offsets[epoch.identifier]
+                if not offset:
+                    continue
+                if self.annual_model.family == PosteriorFamily.LP3:
+                    minimum = log(2 * ulp(1.0) / 1e-6)
+                    continue
+                factor = exp(-offset)
+                for row in epoch.series.annual:
+                    if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+                        continue
+                    for bound in (row.value, row.lower_bound, row.upper_bound):
+                        if bound is not None:
+                            minimum = max(minimum, log(2 * ulp(bound * factor) / 1e-6))
+        object.__setattr__(self, "_minimum_log_scale", minimum)
+
+    @property
+    def method_version(self) -> str:
+        return f"explicit-shared-rating-{self.annual_model.family.value}-posterior/1"
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        kernel = self.kernel(values)
+        if values[1] < self._minimum_log_scale:
+            msg = "rating transformation is unresolved at the conditional family scale"
+            raise PosteriorBindingError(msg)
+        return self._prepared_likelihood.log_value(kernel)
 
 
 def _validate_scenario_provenance(
@@ -216,8 +282,8 @@ def _validate_transformed_row(row: AnnualObservation, factor: float) -> None:
         raise PosteriorBindingError(msg)
 
 
-def execute_shared_rating_lognormal_posterior(
-    model: SharedRatingLognormalPosterior,
+def execute_shared_rating_posterior(
+    model: SharedRatingLognormalPosterior | SharedRatingFamilyPosterior,
     *,
     proposal: ExplicitNormalProposal,
     sampling: ExplicitSamplingControls,
@@ -241,6 +307,9 @@ def execute_shared_rating_lognormal_posterior(
             settings_sha256=settings_sha256,
         ),
     )
+
+
+execute_shared_rating_lognormal_posterior = execute_shared_rating_posterior
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

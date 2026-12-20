@@ -37,12 +37,14 @@ The [multiple-threshold example and risk-set equations](../methods/frequency-plo
 describe its narrower measurement and completeness requirements.
 
 The independent `systematic_censor_rank_bounds` declaration has no threshold or
-period membership fields. It requires complete consecutive systematic positive exact
-and right-/interval-censored annual rows only, at least one of each measured and
-censored category, with no grouped or historical exposure. The source adapter uses
+period membership fields. Declare every systematic year consecutively with at least
+one positive exact peak and at least one left, right or interval censor. To include
+missing or excluded years, also set `"rank_population": "informative_years"` in
+`plotting`. This ranks only informative rows, which may all be exact when omissions
+are declared. Grouped and historical exposure require a separate plotting law. The source adapter uses
 original decimal endpoint ordering. It neither changes the likelihood's censor
 terms nor invents a source discharge or rank. See the
-[rank-envelope convention and worked example](../methods/frequency-plots.md#systematic-right--and-interval-censored-annual-maxima)
+[rank-envelope convention and worked example](../methods/frequency-plots.md#systematic-censor-rank-bounds)
 for the bounds, explicit unsupported cases and companion coordinate CSV.
 
 The accepted fixed-scale settings supply fixed **log SD** (natural logarithm of the SD of
@@ -189,42 +191,66 @@ qualification and independent review must be recorded separately. Further
 historical plotting admission and undated magnitudes are not implied.
 
 
-### Unknown-year historical magnitudes: required observation law
+### Unknown-year historical magnitudes and reporting assumptions
 
-Suppose a completely monitored period contains n independent exchangeable annual
-maxima with one constant positive threshold T. There are r measured exceedances
-with fixed known years, m further measured exceedance magnitudes in the remaining
-n-r years with no year attribution, k unmeasured exceedances and b known
-non-exceedances; m+k+b=n-r. For exact measured magnitudes greater than T, an
-**ordered by source identity but not year** list with each measured event
-distinct has the integrated likelihood
+The installed source format still requires a year for each measured historical
+peak. An undated magnitude alone cannot establish its exposure, its probability
+of discovery or whether it duplicates another flood. No native flags or
+unmatched historical data are converted to observations.
 
-    (n-r)!/(k! b!) * product_{all r+m measured} f(q|theta)
+The internal `MarkedHistoricalPeriod` in `likelihood.py` is a research model
+for distinguishing absent dates from absent measurements. Stedinger and Cohn
+(1986, [Water Resources Research 22, 785–793](https://doi.org/10.1029/WR022i005p00785))
+distinguish known historical flood magnitudes from threshold counts. See also
+ARR Book 3 §§2.6.3.1–2.6.3.3 for the likelihood basis. The mixed reporting
+experiment below is an independent derivation. These references do not establish
+its reporting probabilities for any actual record.
+
+Assume n independent annual maxima with the same continuous distribution and
+complete detection above one constant positive threshold T. For each detected
+exceedance the record independently retains its year and exact magnitude with
+probability a, only its exact magnitude with probability d, or only its existence
+with probability c. These three fixed probabilities sum to one and must be
+supplied explicitly. They do not depend on the flow, year or model parameters.
+Detection must be complete even when the measurement is missing.
+
+There are r dated measurements, m further magnitudes reported in strictly
+increasing order without years, k count-only exceedances and b=n-r-m-k
+non-exceedances. All counts except the dated events are unlabelled by year.
+Every remaining year is eligible for every undated measurement. With S=1-F,
+the joint density for that particular record is
+
+    (n-r)!/(k! b!) * a^r d^m c^k * product_{all r+m measured} f(q|theta)
         * S(T|theta)^k * F(T|theta)^b.
 
-This counts injections of the m distinct measured events into the unassigned
-years and chooses k unmeasured exceedance years from the remainder. If the
-measured list is sorted as order statistics, the same factor follows from the
-order-statistic density; if the observation process instead supplies a randomly
-labelled list, its sampling/order convention may introduce a parameter-independent
-constant. Ties caused by rounding require a specified measurement interval or
-record-order rule, not an assumed continuous exact equality probability. The
-multiplicity matters for the evidence normalizer even where it cancels from a
-conditional posterior. The established labelled-year case is the m=0 limit.
-Do not divide by S(T) without including the corresponding exceedance-count law.
+The r dated peaks occupy fixed years. There are (n-r)!/(n-r-m)! injections
+of the m sorted values into distinct remaining years. Choosing k of the
+remaining n-r-m years for count-only events gives the displayed coefficient.
+The density already accounts for exceeding T. Dividing measured densities
+by S without including the exceedance-count law would change the posterior.
+Reporting factors cancel from the conditional parameter posterior but matter
+to the evidence. A randomly permuted list, selective discovery of the largest
+events or a fixed measurement quota would require a separate sampling law.
 
-A multi-threshold or nonstationary period, rating epochs, restricted date windows,
-incomplete discovery, event duplication, subannual peaks and uncertain
-identification may instead require a sum over feasible assignments, with
-assignment-specific threshold and density factors and an explicit discovery
-law. If several candidate periods can contain an undated magnitude, the record
-alone does not determine these probabilities. No dates may be fabricated.
-The present source schema requires actual known years for measured historical
-events; the proposed exchangeable model would need a distinct source representation
-for undated measured events, explicit eligible membership and observation law,
-independent combinatorial enumeration and quadrature, and agreement with the
-classification owner. It is **not installed or implemented**; existing refusal
-remains in place. Unknown native flags and unmeasured magnitudes remain separate.
+For example, five years with one dated peak, two undated peaks, one count-only
+exceedance and one non-exceedance have 24 assignments. At (a,d,c)=(1/4,1/2,1/4)
+the combined coefficient is 24/64. The synthetic checks in
+`tests/test_marked_history.py` sum every assignment, compare quadrature of
+the evidence and posterior rate mean with analytic gamma integrals, and
+integrate two sorted peaks to recover the binomial probability of exactly
+two exceedances when d=1.
+
+The typed internal preparation uses the original period identity, reserves its
+entire interval against other periods, groups and all annual rows (even missing
+and excluded), and retains one ledger term per period. No years are assigned.
+This law requires distinct exact flows above T in consistent units. Ties from
+rounding, uncertain membership, incomplete detection, changing thresholds,
+rating epochs, uncertain duplication, subannual peaks or restricted date windows
+need different evidence and a new observation model. An interval without a
+record cannot be counted as a non-exceedance outside a declared complete period.
+No CLI, posterior binding, plotting or native admission follows. Any future
+source mapping requires classification review, unique source identities,
+a documented observation law and explicit eligible membership.
 
 The mixed-source installed regression constructs the complete source bytes from
 the synthetic case, uses explicit null plotting, retains missing/excluded rows,

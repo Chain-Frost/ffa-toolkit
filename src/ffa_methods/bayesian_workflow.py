@@ -7,7 +7,7 @@ from io import StringIO
 from itertools import pairwise
 from math import isfinite
 from re import fullmatch
-from typing import cast
+from typing import TypedDict, cast
 
 from ffa_methods import __version__, report_schema
 from ffa_methods.additional_posterior import (
@@ -89,9 +89,10 @@ from ffa_methods.rating_posterior import (
     ExposureRatingEpochMembership,
     RatingEpochMembership,
     SharedRatingExposureLognormalPosterior,
+    SharedRatingFamilyPosterior,
     SharedRatingLognormalPosterior,
     execute_shared_rating_exposure_lognormal_posterior,
-    execute_shared_rating_lognormal_posterior,
+    execute_shared_rating_posterior,
 )
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
@@ -100,6 +101,7 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
+    FAMILY_RATING_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
@@ -617,7 +619,7 @@ def calculate_bayesian(
         return _calculate_arr_threshold(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
         return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") == SHARED_RATING_SCHEMA:
+    if values.get("schema_version") in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA):
         return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == EXPOSURE_RATING_SCHEMA:
         return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -1717,8 +1719,18 @@ def _rating_scenario(raw: object) -> tuple[str, JointRatingScenario]:
     )
 
 
-def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPosterior:
-    if v["estimator"] != "shared_rating_lognormal_bayesian":
+class _SystematicRatingSettings(TypedDict):
+    measurement_law: str
+    membership: tuple[RatingEpochMembership, ...]
+    scenario_source: str
+    scenario_sha256: str
+    scenario_ids: tuple[str, ...]
+    scenarios: tuple[JointRatingScenario, ...]
+
+
+def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPosterior | SharedRatingFamilyPosterior:
+    family = v["schema_version"] == FAMILY_RATING_SCHEMA
+    if not family and v["estimator"] != "shared_rating_lognormal_bayesian":
         msg = "explicit shared_rating_lognormal_bayesian estimator is required"
         raise ValueError(msg)
     if v["source_sha256"] != sha256(data).hexdigest():
@@ -1731,8 +1743,7 @@ def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPos
         msg = "unsupported rating measurement law"
         raise ValueError(msg)
     named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
-    return SharedRatingLognormalPosterior(
-        annual_model=_model(data, v),
+    settings = _SystematicRatingSettings(
         measurement_law=MEASUREMENT_LAW,
         membership=tuple(_rating_membership(item) for item in _items(rating["epochs"], name="rating epochs")),
         scenario_source=_text(rating["scenario_source"], name="scenario source"),
@@ -1740,6 +1751,20 @@ def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPos
         scenario_ids=tuple(identifier for identifier, _ in named),
         scenarios=tuple(scenario for _, scenario in named),
     )
+    if family:
+        estimator = _text(v["estimator"], name="estimator")
+        if (
+            estimator not in ("shared_rating_gev_bayesian", "shared_rating_lp3_bayesian")
+            or v["fixed_log_scale"] is not None
+        ):
+            msg = "family rating requires shared_rating_gev_bayesian or shared_rating_lp3_bayesian and null fixed_log_scale"
+            raise ValueError(msg)
+        annual = _fixed_shape_model(data, {**v, "estimator": estimator.removeprefix("shared_rating_")})
+        if not isinstance(annual, ClassifiedEstimatedScalePosterior):
+            msg = "family rating requires estimated scale"
+            raise ValueError(msg)
+        return SharedRatingFamilyPosterior(annual_model=annual, **settings)
+    return SharedRatingLognormalPosterior(annual_model=_model(data, v), **settings)
 
 
 def _rating_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
@@ -1765,7 +1790,10 @@ def _calculate_shared_rating(
     *,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
-    v = _object(values, _FIELDS | {"source_sha256", "rating"}, name="shared rating Bayesian settings")
+    fields = _FIELDS | {"source_sha256", "rating"}
+    if values.get("schema_version") == FAMILY_RATING_SCHEMA:
+        fields = (fields - {"fixed_log_sd"}) | {"fixed_shape", "fixed_log_scale"}
+    v = _object(values, fields, name="shared rating Bayesian settings")
     model = _rating_model(data, v)
     if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "shared rating output precision must be not_assessed"
@@ -1773,15 +1801,28 @@ def _calculate_shared_rating(
     outputs = _outputs(v["outputs"])
     proposal = _rating_proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
-    run = execute_shared_rating_lognormal_posterior(
+    run = execute_shared_rating_posterior(
         model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
     )
     annual = model.annual_model
-    result = wp06_output_analysis_result(
-        provenance=run.particles.provenance,
-        parameters=run.moments.parameters,
-        discharge_unit=annual.series.discharge_unit,
-        quantiles=tuple(
+    assumptions: dict[str, object]
+    warnings: list[str] = []
+    if isinstance(model, SharedRatingFamilyPosterior):
+        family = model.annual_model
+        reasons = tuple(family.raw_mean_undefined_reason(p) for p in outputs.probabilities)
+        probabilities, quantiles = _fixed_shape_outputs(family, run.particles, outputs, reasons)
+        assumptions = {"fixed_shape": family.fixed_shape, "fixed_log_scale": None}
+        if family.family == PosteriorFamily.GEV:
+            warnings.append(f"EVT xi={family.fixed_shape} is fixed. GEV discharge can be nonpositive.")
+            warnings.append("GEV predictive absolute moments of order h diverge when h * fixed EVT xi >= 1.")
+        else:
+            warnings.append(f"Log-flow skew={family.fixed_shape} is fixed.")
+            warnings.append(
+                "All positive raw predictive discharge moments diverge under this unbounded log-scale prior."
+            )
+    else:
+        assumptions = {"fixed_log_sd": model.annual_model.fixed_log_sd}
+        quantiles = tuple(
             quantile_outputs(
                 run.particles,
                 p,
@@ -1789,17 +1830,24 @@ def _calculate_shared_rating(
                 interval_mass=outputs.interval_mass,
                 mean_undefined_reason=(
                     "upper design-flood mean diverges for the full Gaussian estimated-log-SD shared-rating model"
-                    if annual.fixed_log_sd is None and p > 0.5
+                    if model.annual_model.fixed_log_sd is None and p > 0.5
                     else None
                 ),
             )
             for p in outputs.probabilities
-        ),
-        probabilities=tuple(
+        )
+        probabilities = tuple(
             probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
             for q in outputs.discharges
-        ),
+        )
+    result = wp06_output_analysis_result(
+        provenance=run.particles.provenance,
+        parameters=run.moments.parameters,
+        discharge_unit=annual.series.discharge_unit,
+        quantiles=quantiles,
+        probabilities=probabilities,
         warnings=(
+            *warnings,
             "Independent explicit shared log-multiplicative epoch measurement model, not native Flike-qualified.",
             "Joint scenario weights are caller declarations, not a calibrated rating-error distribution.",
             "Annual source bytes are hash-verified; source classifications and scenario provenance are caller assertions.",
@@ -1815,8 +1863,8 @@ def _calculate_shared_rating(
         ),
     )
     settings: dict[str, object] = {
-        "schema_version": SHARED_RATING_SCHEMA,
-        "estimator": "shared_rating_lognormal_bayesian",
+        "schema_version": v["schema_version"],
+        "estimator": v["estimator"],
         "source_format": _text(v["source_format"], name="source format"),
         "source": annual.source,
         "source_sha256": annual.source_sha256,
@@ -1824,7 +1872,7 @@ def _calculate_shared_rating(
         "discharge_unit": annual.series.discharge_unit,
         "year_definition": annual.series.year_definition,
         "reference_discharge": annual.reference_discharge,
-        "fixed_log_sd": annual.fixed_log_sd,
+        **assumptions,
         "measurement_law": model.measurement_law,
         "prediction_quantity": "true_discharge",
         "scenario_source": model.scenario_source,
