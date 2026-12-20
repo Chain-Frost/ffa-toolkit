@@ -83,6 +83,28 @@ def _check_censor(row: AnnualObservation) -> None:
         raise PosteriorBindingError(msg)
 
 
+def validate_lognormal_prior(
+    prior: JointGaussianPrior,
+    regional_evidence: RegionalPriorEvidence | None,
+    *,
+    reference_discharge: float,
+    discharge_unit: str,
+    coordinates: tuple[str, ...],
+) -> None:
+    """Require the supplied coordinates or exactly the source-translated regional law."""
+    if regional_evidence is None:
+        if prior.mode != LegacyPriorMode.SUPPLIED or prior.coordinates != coordinates:
+            msg = "a supplied Gaussian prior must use the exact ordered free lognormal coordinates"
+            raise PosteriorBindingError(msg)
+    elif prior != regional_evidence.lognormal_prior(
+        reference_discharge=reference_discharge,
+        discharge_unit=discharge_unit,
+        coordinates=coordinates,
+    ):
+        msg = "regional evidence and the effective joint prior must match"
+        raise PosteriorBindingError(msg)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClassifiedLognormalPosterior:
     """One explicit model, likelihood and prior in the same named log coordinates.
@@ -109,17 +131,13 @@ class ClassifiedLognormalPosterior:
             raise PosteriorBindingError(msg)
         if self.fixed_log_sd is not None:
             LogCoordinates(0.0, self.fixed_log_sd, reference_discharge=self.reference_discharge)
-        if self.regional_evidence is None:
-            if self.prior.mode != LegacyPriorMode.SUPPLIED or self.prior.coordinates != self.coordinates:
-                msg = "a supplied Gaussian prior must use the exact ordered free lognormal coordinates"
-                raise PosteriorBindingError(msg)
-        elif self.prior != self.regional_evidence.lognormal_prior(
+        validate_lognormal_prior(
+            self.prior,
+            self.regional_evidence,
             reference_discharge=self.reference_discharge,
             discharge_unit=self.series.discharge_unit,
             coordinates=self.coordinates,
-        ):
-            msg = "regional evidence and the effective joint prior must match"
-            raise PosteriorBindingError(msg)
+        )
 
     def _validate_source(self) -> None:
         if (

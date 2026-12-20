@@ -6,33 +6,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ffa_methods import __version__
-from ffa_methods.bayesian_workflow import (
-    ADDITIONAL_SCHEMA,
-    BAYESIAN_SCHEMA,
-    BAYESIAN_SCHEMAS,
-    FIXED_SHAPE_SCHEMA,
-    GP_SHAPE_SCHEMA,
-    REGIONAL_LOGNORMAL_SCHEMA,
-    SCALE_ONLY_SCHEMA,
-    SHAPE_SCHEMA,
-    SHARED_RATING_SCHEMA,
-)
-from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, SELECTION_FAILURE_PREFIX, calculate_from_bytes
-from ffa_methods.discharge_advisory import WARNING_PREFIX
-from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, read_examples, references
-from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
-from ffa_methods.report_schema import (
-    ARR_POSITIVE_THRESHOLD_SCHEMA,
-    ARR_THRESHOLD_SCHEMA,
-    EXPOSURE_FAMILY_SCHEMA,
-    EXPOSURE_RATING_SCHEMA,
-    FAMILY_EXPOSURE_RATING_SCHEMA,
-    FAMILY_RATING_SCHEMA,
-    FLAT_LOGNORMAL_SCHEMA,
-    MARKED_HISTORY_SCHEMA,
-)
-from ffa_methods.reporting import validate_output_path, write_report_bundle
+from ffa_methods.output_path import validate_output_path
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -50,8 +25,8 @@ def make_parser() -> argparse.ArgumentParser:
             "or systematic shared rating, including combined measured exposure and shared rating with complete epoch "
             "membership. Fixed-shape estimated-scale GEV/LP3 support shared rating with systematic or classified exposure. "
             "Undated historical peaks require explicit complete detection and reporting probabilities with fixed or estimated log-SD. "
-            "Disjoint regional Gaussian priors are supported for estimated-scale "
-            "systematic lognormal fits. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
+            "Disjoint regional Gaussian priors support fixed- and estimated-scale lognormal fits "
+            "with systematic or classified exposure. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
             "Exact positive systematic lognormal records admit explicitly named analytic flat-prior fits. "
             "Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
@@ -140,87 +115,6 @@ def _run_examples(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     return 0
 
 
-def _run_low_flow(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    try:
-        if args.command == "screen-low-flow":
-            write_screening_bundle(args.ams.read_bytes(), args.settings.read_bytes(), args.output)
-            print(f"Advisory independent screening only; no censoring applied. Reports: {args.output}")
-        else:
-            write_adoption_bundle(args.screening, args.decision.read_bytes(), args.output)
-            print(f"Approved derived source; no fit executed. Reports: {args.output}")
-    except (ValueError, TypeError, ArithmeticError, FileExistsError) as exc:
-        parser.error(str(exc))
-    except OSError as exc:
-        print(f"ffa: low-flow I/O failure: {exc}", file=sys.stderr)
-        return 1
-    return 0
-
-
-def _print_fit_advisories(warnings: Sequence[str]) -> None:
-    for warning in warnings:
-        if warning.startswith((WARNING_PREFIX, SELECTION_FAILURE_PREFIX)):
-            print(f"ffa: {warning}", file=sys.stderr)
-
-
-def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    try:
-        raw_ams = args.ams.read_bytes()
-        raw_settings = args.settings.read_bytes()
-        validate_output_path(args.output)
-        result, settings = calculate_from_bytes(raw_ams, raw_settings, frequency_report=args.frequency_report)
-        source_inputs = (
-            (raw_ams, raw_settings)
-            if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
-            else None
-        )
-        paths = write_report_bundle(
-            result,
-            args.output,
-            settings=settings,
-            source_inputs=source_inputs,
-            frequency_report=args.frequency_report,
-        )
-    except (ValueError, TypeError, OverflowError, FileExistsError) as exc:
-        parser.error(str(exc))
-    except OSError as exc:
-        print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
-        return 1
-    _print_fit_advisories(result.warnings)
-    if settings.get("bootstrap_status") == "refused":
-        detail = settings["bootstrap_refusal_detail"]
-        if settings.get("bootstrap_refusal_code") == "failure_fraction" and any(
-            warning.startswith(SELECTION_FAILURE_PREFIX) for warning in result.warnings
-        ):
-            detail = "bootstrap failure criterion exceeded. Intervals refused"
-        print(f"ffa: {detail}. Point fit and attempt ledger: {paths[0].parent}", file=sys.stderr)
-        return 2
-    mode = {
-        BAYESIAN_SCHEMA: "lognormal Bayesian",
-        FLAT_LOGNORMAL_SCHEMA: "analytic lognormal with an explicit flat prior",
-        ARR_POSITIVE_THRESHOLD_SCHEMA: "ARR positive-threshold LN/LP3 Bayesian",
-        ARR_THRESHOLD_SCHEMA: "ARR zero-threshold LN/LP3 Bayesian",
-        SHAPE_SCHEMA: "bounded-shape Bayesian",
-        GP_SHAPE_SCHEMA: "bounded-shape GP annual-maximum Bayesian",
-        FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
-        SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
-        ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
-        MARKED_HISTORY_SCHEMA: (
-            "estimated-log-SD marked historical lognormal Bayesian"
-            if settings.get("fixed_log_sd") is None
-            else "fixed-log-SD marked historical lognormal Bayesian"
-        ),
-        EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
-        EXPOSURE_FAMILY_SCHEMA: "fixed-shape GEV/LP3 classified exposure Bayesian",
-        FAMILY_RATING_SCHEMA: "fixed-shape GEV/LP3 shared-rating Bayesian",
-        SHARED_RATING_SCHEMA: "shared-rating lognormal Bayesian",
-        FAMILY_EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating GEV/LP3 Bayesian",
-        EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating lognormal Bayesian",
-        REGIONAL_LOGNORMAL_SCHEMA: "supplied regional-prior lognormal Bayesian",
-    }.get(str(settings["schema_version"]), "deterministic")
-    print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {paths[0].parent}")
-    return 0
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 2 for invalid inputs, 1 for IO/broken resources."""
     parser = make_parser()
@@ -248,9 +142,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"ffa: failed to read packaged method guidance: {exc}", file=sys.stderr)
             return 1
         return 0
-    if args.command in ("screen-low-flow", "adopt-low-flow"):
-        return _run_low_flow(args, parser)
-    if args.command == "fit":
-        return _run_fit(args, parser)
+    if args.command in ("fit", "screen-low-flow", "adopt-low-flow"):
+        from ffa_methods import cli_calculations  # noqa: PLC0415 - keep offline commands independent of SciPy startup
+
+        if args.command == "fit":
+            return cli_calculations.run_fit(args, parser)
+        return cli_calculations.run_low_flow(args, parser)
     parser.error("no command selected; use --help")
     return 2  # Unreachable: parser.error raises SystemExit.

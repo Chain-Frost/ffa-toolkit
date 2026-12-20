@@ -17,6 +17,12 @@ The existing normal approximation for |skew| below 1.6e-5 is unchanged (not a le
 it is not uniformly accurate in extremely deep tails. Rare exceedance quantiles use inverse survival
 directly. No new statistical law or numerical certification is introduced.
 
+Fixed-shape estimated-scale posterior outputs can evaluate ordinary GEV or LP3 component
+probabilities together. Each draw retains its own coordinates, reference and support decision.
+LP3 uses the unit normal or reflected gamma law above. Negative skew swaps gamma CDF and
+survival. A query requiring the LP3 lower-tail correction returns to scalar evaluation in draw
+order. An unresolved interior probability still fails the calculation, including at zero weight.
+
 For GEV right-tail log survival, write the CDF as `exp(-u)` with
 `log(u) = -log1p(xi*z)/xi` and `z = (q-mu)/scale`. At zero shape
 `log(u) = -z`. For `log(u) <= -36`, the correction to

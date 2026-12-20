@@ -120,3 +120,7 @@ probability after all gates or nominal interval coverage is estimated here.
 Calibrating a wider fitted-shape range would require independent evidence
 for the conditional variance and selection decisions across that range.
 The current range and publication policy remain unchanged.
+
+The [paired candidate-set study](wp04-candidate-sets.md) reuses the same
+records to measure the effect of two narrower, predeclared searches on
+domain failures and 1% AEP point estimates. Both are research cases only.

@@ -112,6 +112,7 @@ from ffa_methods.report_schema import (
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     MARKED_HISTORY_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SHAPE_SCHEMA,
@@ -534,6 +535,18 @@ def _classified_rows(
     return tuple(rows)
 
 
+def _lognormal_prior(
+    v: dict[str, object], *, coordinates: tuple[str, ...], reference: float, unit: str
+) -> tuple[JointGaussianPrior, RegionalPriorEvidence | None]:
+    if v["schema_version"] in (REGIONAL_LOGNORMAL_SCHEMA, REGIONAL_EXPOSURE_SCHEMA):
+        regional = _regional_prior(v["prior"])
+        effective = regional.lognormal_prior(
+            reference_discharge=reference, discharge_unit=unit, coordinates=coordinates
+        )
+        return effective, regional
+    return _prior(v["prior"], coordinates), None
+
+
 def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
     if v["source_classification"] != SOURCE_CLASSIFICATION:
         msg = "source classification must explicitly assert classified systematic annual maxima"
@@ -544,12 +557,7 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
     reference = _number(v["reference_discharge"], name="reference_discharge")
     fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
-    regional = _regional_prior(v["prior"]) if v["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA else None
-    prior = (
-        _prior(v["prior"], coordinates)
-        if regional is None
-        else regional.lognormal_prior(reference_discharge=reference, discharge_unit=unit, coordinates=coordinates)
-    )
+    prior, regional = _lognormal_prior(v, coordinates=coordinates, reference=reference, unit=unit)
     if unit in {"years", "probability"}:
         msg = "discharge_unit must name a physical flow unit"
         raise ValueError(msg)
@@ -632,7 +640,7 @@ def calculate_bayesian(
         )
     if values.get("schema_version") in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
         return _calculate_arr_threshold(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, MARKED_HISTORY_SCHEMA):
+    if values.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, REGIONAL_EXPOSURE_SCHEMA, MARKED_HISTORY_SCHEMA):
         return _calculate_exposure(
             raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
         )
@@ -1516,11 +1524,16 @@ def _calculate_exposure(
         raise ValueError(msg)
     fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
+    reference = _number(v["reference_discharge"], name="reference_discharge")
+    prior, regional = _lognormal_prior(
+        v, coordinates=coordinates, reference=reference, unit=source.evidence.series.discharge_unit
+    )
     model = ClassifiedExposureLognormalPosterior(
         evidence=source.evidence,
-        reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
+        reference_discharge=reference,
         fixed_log_sd=fixed,
-        prior=_prior(v["prior"], coordinates),
+        prior=prior,
+        regional_evidence=regional,
     )
     proposal = _exposure_proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
@@ -1556,6 +1569,11 @@ def _calculate_exposure(
             "Source bytes and declared hash agree; physical classification, units and year definition remain caller assertions.",
             "Missing and excluded observations are retained, not counted as threshold non-events.",
             "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
+            *(
+                ("The caller asserts that no local exposure contributed to the disjoint regional training data.",)
+                if regional is not None
+                else ()
+            ),
             *(
                 (
                     "All monitored exceedances are detected. Undated peaks are integrated over eligible years under supplied independent reporting probabilities. No dates were assigned.",
@@ -1601,13 +1619,16 @@ def _calculate_exposure(
         "informative_year_count": source.informative_year_count,
         "likelihood_ledger_coordinate": mean[0] if fixed is not None else _json(mean),
         "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
-        "single_threshold_plot_admitted": source.positions is not None and not source.risk_sets,
-        **({"multiple_threshold_plot_admitted": True} if source.risk_sets else {}),
-        **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
+        "single_threshold_plot_admitted": regional is None and source.positions is not None and not source.risk_sets,
+        **({"multiple_threshold_plot_admitted": True} if regional is None and source.risk_sets else {}),
+        **({"systematic_censor_rank_plot_admitted": True} if regional is None and source.censor_rank_bounds else {}),
         **(source.report_fields if isinstance(source, MarkedSource) else {}),
         "precision_status": "not_assessed",
         **_replay_settings(run.particles, source_file="source-exposure.json"),
     }
+    if regional is not None:
+        settings["prior_mode"] = LegacyPriorMode.REGIONAL.value
+        settings["regional_prior_source"] = _json(v["prior"])
     if fixed is None:
         settings["likelihood_ledger_coordinate_names"] = _json(model.coordinates)
         settings["posterior_coordinate_covariance"] = _json(run.moments.covariance)
@@ -2030,8 +2051,8 @@ def _exposure_rating_model(
             **settings,
         )
     fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
-    if pooled and (fixed is None or not any(epoch.pooled_group_years for epoch in settings["membership"])):
-        msg = "pooled rating requires a fixed-log-SD lognormal model and explicit pooled group years"
+    if pooled and not any(epoch.pooled_group_years for epoch in settings["membership"]):
+        msg = "pooled rating requires explicit pooled group years"
         raise ValueError(msg)
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     return SharedRatingExposureLognormalPosterior(

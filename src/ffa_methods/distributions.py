@@ -12,6 +12,8 @@ import sys
 from dataclasses import dataclass
 from typing import Protocol, cast
 
+import numpy as np
+from numpy.typing import NDArray
 from scipy.integrate import quad
 from scipy.special import log_ndtr, ndtr, ndtri
 from scipy.stats import gamma, genextreme, genpareto, gumbel_r, norm
@@ -518,6 +520,15 @@ class _GammaPearson3:
         gam = self._gamma()
         return float(gam.sf(x) if self.skew > 0.0 else gam.cdf(x))
 
+    def probabilities(self, values: NDArray[np.float64], *, survival: bool) -> NDArray[np.float64] | None:
+        """Keep the scalar gamma transform and defer exceptional tails to scalar evaluation."""
+        shape = self._shape
+        x = np.fromiter((self._arg(float(z)) for z in values), dtype=np.float64, count=len(values))
+        upper = survival if self.skew > 0.0 else not survival
+        if not upper and any(_prefer_lower_quadrature(shape, float(arg)) for arg in x):
+            return None
+        return gamma.sf(x, shape) if upper else gamma.cdf(x, shape)
+
     def ppf(self, probability: float) -> float:
         gam = self._gamma()
         arg = gam.ppf(probability) if self.skew > 0.0 else gam.isf(probability)
@@ -549,6 +560,13 @@ class LogPearsonIII(_LogFlowKernel):
         if abs(self.skew) < 1.6e-5:
             return _ScipyLaw(cast(_ScipyDistribution, norm), location=mean, scale=sd)
         return _GammaPearson3(mean, sd, self.skew)
+
+    def standardized_probabilities(self, z: NDArray[np.float64], *, survival: bool) -> NDArray[np.float64] | None:
+        """Evaluate already standardised log flows under the same unit law as scalar draws."""
+        law = LogPearsonIII(LogCoordinates(0.0, 0.0), self.skew).log_flow_law()
+        if isinstance(law, _GammaPearson3):
+            return law.probabilities(z, survival=survival)
+        return norm.sf(z) if survival else norm.cdf(z)
 
 
 @dataclass(frozen=True, slots=True)

@@ -47,10 +47,13 @@ classified-exposure-gev-settings.json
 classified-exposure-gev.json
 classified-exposure-lp3-settings.json
 classified-exposure-lp3.json
+classified-exposure-regional-estimated-settings.json
+classified-exposure-regional-fixed-settings.json
 classified-exposure-settings.json
 classified-exposure-shared-rating-estimated-settings.json
 classified-exposure-shared-rating-gev.json
 classified-exposure-shared-rating-lp3.json
+classified-exposure-shared-rating-pooled-estimated.json
 classified-exposure-shared-rating-pooled.json
 classified-exposure-shared-rating-settings.json
 classified-exposure-shared-rating.json

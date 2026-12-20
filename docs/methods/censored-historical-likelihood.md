@@ -44,6 +44,37 @@ example](../work/installed-classified-exposure.md#fixed-scale-lognormal-fit-for-
 and [estimated-scale example](../work/installed-classified-exposure.md#estimated-scale-lognormal-fit-for-measured-peaks-without-dates).
 Both fits exclude rating errors, plots and native mapping.
 
+## Regional priors for classified lognormal exposure
+
+Use `ffa-classified-exposure-regional-lognormal/1` for a supplied Gaussian
+prior based on disjoint regional training gauges. From the exported examples
+directory run either command.
+
+```console
+ffa fit --ams classified-exposure.json --settings classified-exposure-regional-fixed-settings.json --output regional-fixed
+ffa fit --ams classified-exposure.json --settings classified-exposure-regional-estimated-settings.json --output regional-estimated
+```
+
+Declare one analysed gauge for the whole source, the full training gauge list
+in a common namespace, evidence provenance, `site_in_regional_estimate: false`
+and `overlap_policy: "disjoint_training_gauges_only"`. Verify that regional
+training excludes every local record, including historical and counted observations.
+The program checks declared identities. It cannot detect aliases or verify independence.
+
+Both examples combine ten local years with one regional density. Changing the
+reference from 20 to 10 m3/s adds ln(2) to the regional location mean.
+Units must agree. The proposal uses the local reference. At fixed log-SD
+the prior is a Gaussian on location alone. With `fixed_log_sd` set to null,
+supply both coordinates and the full covariance, including the cross term.
+The prior translation leaves log-SD and covariance unchanged. At estimated
+scale the upper design-flow mean diverges for AEP below 50%. Use predictive
+quantiles or posterior limits according to the analysis objective.
+
+The [regional contract](../work/issue-63-regional-prior.md) documents the
+training assumptions and independent reference calculations. No regional
+fitting, shared rating, undated peak model, precision audit, plot or native
+qualification is included in this combination.
+
 ## Plotting, uncertainty and current status
 
 ARR Book 3 §2.6.2 equations 3.2.35–3.2.36 give the plotting starting point, **not permission to re-rank a reduced uncensored sample**. Historical perception duration, excluded years and distinct count groups change the available ranking evidence. A later report must identify input provenance, accepted count structure, nonoverlap check, likelihood model, posterior or bootstrap uncertainty as applicable, plus integration error separately. The installed classified-exposure lognormal workflow admits explicitly disjoint systematic records, counted groups and declared historical periods with fixed or estimated log-SD and a supplied Gaussian prior. The single-threshold frequency report is available for its admitted exposure/rank contract; wider threshold, censor, family and rating combinations remain separately specified. See [installed classified exposure](../work/installed-classified-exposure.md) and the [supported-calculation matrix](../initial-delivery-matrix.md). The prepared likelihood implementation reuses validated evidence and constants during sampling, with the same contributions used for explicit ledger reporting; this changes execution, not the observation law or its native qualification.

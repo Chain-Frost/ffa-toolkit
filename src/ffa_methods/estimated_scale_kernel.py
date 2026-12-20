@@ -183,18 +183,28 @@ class EstimatedScaleKernel:
         return value
 
     @staticmethod
-    def fixed_gev_probabilities(
+    def _fixed_shape_law(kernels: Sequence[DistributionKernel]) -> GEV | LogPearsonIII | None:
+        """Return a representative law only for homogeneous, unspecialised components."""
+        if not kernels or type(kernels[0]) is not EstimatedScaleKernel:
+            return None
+        raw = kernels[0].raw
+        if type(raw) is GEV and all(
+            type(k) is EstimatedScaleKernel and type(k.raw) is GEV and k.raw.xi == raw.xi for k in kernels
+        ):
+            return raw
+        if type(raw) is LogPearsonIII and all(
+            type(k) is EstimatedScaleKernel and type(k.raw) is LogPearsonIII and k.raw.skew == raw.skew for k in kernels
+        ):
+            return raw
+        return None
+
+    @staticmethod
+    def fixed_shape_probabilities(
         discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool
     ) -> NDArray[np.float64] | None:
-        """Batch only ordinary fixed-shape GEV draws. None delegates to scalar dispatch."""
-        if not kernels:
-            return None
-        first = kernels[0]
-        # Subclasses can impose different support or probability contracts.
-        if type(first) is not EstimatedScaleKernel or type(first.raw) is not GEV:
-            return None
-        xi = first.raw.xi
-        if not all(type(k) is EstimatedScaleKernel and type(k.raw) is GEV and k.raw.xi == xi for k in kernels):
+        """Batch only ordinary fixed-shape GEV or LP3 draws. None delegates to scalar dispatch."""
+        raw = EstimatedScaleKernel._fixed_shape_law(kernels)
+        if raw is None:
             return None
         draws = cast(Sequence[EstimatedScaleKernel], kernels)
         try:
@@ -208,8 +218,13 @@ class EstimatedScaleKernel:
         interior = np.isfinite(z)
         result = (z < 0 if survival else z > 0).astype(np.float64)
         if np.any(interior):
-            law = genextreme.sf if survival else genextreme.cdf
-            values = law(z[interior], gev_xi_to_scipy_c(xi))
+            if isinstance(raw, GEV):
+                law = genextreme.sf if survival else genextreme.cdf
+                values = law(z[interior], gev_xi_to_scipy_c(raw.xi))
+            else:
+                values = raw.standardized_probabilities(z[interior], survival=survival)
+                if values is None:
+                    return None
             for value in values:
                 EstimatedScaleKernel._probability_result(float(value))
             result[interior] = values

@@ -14,6 +14,7 @@ from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA, ExposureSource, parse_exposure_source
 from ffa_methods.frequency_quantiles import (
     ADDITIONAL_PLOT_SCHEMA,
+    ANALYTIC_LIMIT,
     BAYESIAN_PLOT_SCHEMA,
     BAYESIAN_PLOT_SCHEMAS,
     BAYESIAN_SERIES,
@@ -40,6 +41,7 @@ from ffa_methods.report_schema import (
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     MARKED_HISTORY_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SHARED_RATING_SCHEMA,
@@ -101,8 +103,8 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
 
 def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
-    if schema == FLAT_LOGNORMAL_SCHEMA:
-        msg = "frequency reports are not admitted for analytic flat-prior fits"
+    if schema == REGIONAL_EXPOSURE_SCHEMA:
+        msg = "frequency reports are not admitted for classified exposure with regional priors"
         raise ValueError(msg)
     if schema == MARKED_HISTORY_SCHEMA:
         msg = "frequency reports are not admitted for undated historical peaks"
@@ -240,20 +242,33 @@ def _additional_fit_label(settings: Mapping[str, object]) -> str:
     )
 
 
+def _lognormal_fit_label(settings: Mapping[str, object]) -> str:
+    fixed = settings["fixed_log_sd"]
+    if settings["schema_version"] == FLAT_LOGNORMAL_SCHEMA:
+        prior = "flat in location and log SD" if fixed is None else f"flat in location, fixed log SD={fixed}"
+        return f"Analytic lognormal Bayesian fit, prior {prior}"
+    if settings["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA:
+        scale = "estimated log SD" if fixed is None else f"fixed log SD={fixed}"
+        return f"Lognormal Bayesian fit, supplied regional prior, {scale}"
+    scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
+    if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
+        return f"Classified exposure lognormal Bayesian fit, {scale}"
+    return f"Lognormal Bayesian fit, {scale}"
+
+
 def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
+    if settings["schema_version"] in (
+        BAYESIAN_PLOT_SCHEMA,
+        FLAT_LOGNORMAL_SCHEMA,
+        REGIONAL_LOGNORMAL_SCHEMA,
+        EXPOSURE_SETTINGS_SCHEMA,
+    ):
+        return _lognormal_fit_label(settings)
     if settings["schema_version"] == EXPOSURE_FAMILY_SCHEMA:
         gev = settings["estimator"] == "classified_exposure_gev_bayesian"
         family, shape = ("GEV", "EVT xi") if gev else ("Log-Pearson III", "log-flow skew")
         record = "Systematic" if settings.get("systematic_censor_rank_plot_admitted") is True else "Historical"
         return f"{record} {family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, estimated log-scale"
-    if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
-        fixed = settings["fixed_log_sd"]
-        scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
-        return f"Classified exposure lognormal Bayesian fit, {scale}"
-    if settings["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA:
-        fixed = settings["fixed_log_sd"]
-        scale = "estimated log SD" if fixed is None else f"fixed log SD={fixed}"
-        return f"Lognormal Bayesian fit, supplied regional prior, {scale}"
     if settings["schema_version"] == SCALE_ONLY_SCHEMA:
         gev = settings["estimator"] == "gev_bayesian"
         family = "GEV" if gev else "Log-Pearson III"
@@ -263,10 +278,6 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
             f"{family} Bayesian fit, fixed {location}={settings['fixed_location']}, "
             f"fixed {shape}={settings['fixed_shape']}, estimated log-scale"
         )
-    if settings["schema_version"] == BAYESIAN_PLOT_SCHEMA:
-        fixed = settings["fixed_log_sd"]
-        scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
-        return f"Lognormal Bayesian fit, {scale}"
     if settings["schema_version"] == BOUNDED_SHAPE_SCHEMA:
         return (
             "GEV Bayesian fit, estimated bounded shape"
@@ -431,6 +442,7 @@ _QUANTILE_STYLES: dict[ResultMeaning, tuple[str, str, str, float]] = {
 _QUANTILE_TABLE_LABELS = {
     **{meaning: style[0] for meaning, style in _QUANTILE_STYLES.items()},
     POSTERIOR_LIMIT: "Pointwise posterior quantile limit",
+    ANALYTIC_LIMIT: "Pointwise analytic posterior quantile limit",
     BOOTSTRAP_LIMIT: "Parametric bootstrap sampling limit",
 }
 _BAYESIAN_LIMITS = (
@@ -446,9 +458,13 @@ def _model_plot_point(row: QuantilePlotRow) -> PlotPoint:
 
 def _quantile_marker(row: QuantilePlotRow, scale: PlotScale) -> str:
     x, y = scale.xy(_model_plot_point(row))
-    if row.point.meaning in (POSTERIOR_LIMIT, BOOTSTRAP_LIMIT):
+    if row.point.meaning in (POSTERIOR_LIMIT, ANALYTIC_LIMIT, BOOTSTRAP_LIMIT):
         color, radius = "#64748b", 3.0
-        interval = "Posterior quantile" if row.point.meaning == POSTERIOR_LIMIT else "Parametric bootstrap sampling"
+        interval = {
+            POSTERIOR_LIMIT: "Posterior quantile",
+            ANALYTIC_LIMIT: "Analytic posterior quantile",
+            BOOTSTRAP_LIMIT: "Parametric bootstrap sampling",
+        }[row.point.meaning]
         label = f"{interval} interval {row.point.probability_limit_side}, mass={row.point.confidence_level!r}"
     else:
         label, color, _, radius = _QUANTILE_STYLES[row.point.meaning]
@@ -486,7 +502,7 @@ def _interval_bars(rows: tuple[QuantilePlotRow, ...], scale: PlotScale) -> list[
     for f, lower in lowers.items():
         x, low_y = scale.xy(_model_plot_point(lower))
         _, high_y = scale.xy(_model_plot_point(uppers[f]))
-        kind = "posterior_quantile" if lower.point.meaning == POSTERIOR_LIMIT else "parametric_bootstrap"
+        kind = "parametric_bootstrap" if lower.point.meaning == BOOTSTRAP_LIMIT else "posterior_quantile"
         lines.append(
             f'<path data-interval="{kind}" d="M{x - 5} {low_y} H{x + 5} '
             f'M{x} {low_y} V{high_y} M{x - 5} {high_y} H{x + 5}" '
@@ -496,13 +512,17 @@ def _interval_bars(rows: tuple[QuantilePlotRow, ...], scale: PlotScale) -> list[
 
 
 def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool) -> list[str]:
-    mass = next(row.point.confidence_level for row in rows if row.point.meaning == POSTERIOR_LIMIT)
+    limit = next(row.point for row in rows if row.point.meaning in (POSTERIOR_LIMIT, ANALYTIC_LIMIT))
+    mass = limit.confidence_level
     lines = [
         '<circle cx="120" cy="522" r="4" fill="#202c39"/>',
         f'<text x="138" y="526">{observed_label}</text>',
         '<path d="M115 536 V552 M110 536 H120 M110 552 H120" stroke="#64748b" fill="none"/>',
         f'<text x="138" y="548">Pointwise posterior quantile interval (mass={mass})</text>',
     ]
+    explanation = "Intervals are pointwise; not predictive intervals, simultaneous bands or MC error."
+    if limit.meaning == ANALYTIC_LIMIT:
+        explanation = f"Analytic limits. {limit.probability_limit_construction}."
     for index, meaning in enumerate(BAYESIAN_SERIES):
         label, color, dash, radius = _QUANTILE_STYLES[meaning]
         y = 522 + 22 * index
@@ -533,7 +553,7 @@ def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str, *, 
     lines.extend(
         (
             '<text x="110" y="620">Only requested quantiles; segments are visual guides. Not native-qualified.</text>',
-            '<text x="110" y="642">Intervals are pointwise; not predictive intervals, simultaneous bands or MC error.</text>',
+            f'<text x="110" y="642">{escape(explanation)}</text>',
             f'<text x="110" y="664" font-size="12">{escape(note)}</text>',
             f'<text x="110" y="686" font-size="12">{escape(precision)}</text>',
         )
@@ -592,11 +612,20 @@ def _deterministic_description(
 def _bayesian_description(
     rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool = False
 ) -> QuantilePlotDescription:
+    analytic = any(row.point.meaning == ANALYTIC_LIMIT for row in rows)
+    summary = (
+        "The analytic equal-tail intervals describe parameter uncertainty in each design quantile separately. "
+        "They provide neither simultaneous coverage nor prediction intervals for future floods. "
+        "Numerical precision remains unassessed."
+        if analytic
+        else _BAYESIAN_LIMITS
+    )
+    estimands = "central" if analytic else "four central"
     return QuantilePlotDescription(
         "Bayesian annual maximum flood frequency",
-        _BAYESIAN_LIMITS,
+        summary,
         (
-            "The four central estimands are different quantities. The posterior predictive quantile inverts "
+            f"The {estimands} estimands are different quantities. The posterior predictive quantile inverts "
             "the averaged CDF; it is not the mean or median of component quantiles. Probability-at-flow and "
             "return-period rows remain in the numerical report, not the quantile plot. "
             "Missing or undefined outputs are not reconstructed."
@@ -746,8 +775,9 @@ def _quantile_html(
             f"year definition: {escape(year_definition)}. {escape(_SOURCE)}. "
             "Cunnane AEP=(rank-0.4)/(n+0.2); rank at original decimal precision, ascending year for ties. "
             "Units and classification are caller assertions. No censored or historical exposure is inferred.</p>"
+            '<div class="quantile-table">'
             f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>"
-            f"<th>F</th><th>AEP</th></tr></thead><tbody>{source_rows}</tbody></table>"
+            f"<th>F</th><th>AEP</th></tr></thead><tbody>{source_rows}</tbody></table></div>"
         )
         replay_source = "source-ams.csv"
     else:
@@ -757,6 +787,11 @@ def _quantile_html(
             else _exposure_html(exposure, unit, year_definition)
         )
         replay_source = "source-exposure.json"
+    replay_inputs = (
+        "settings and source snapshots"
+        if any(row.point.meaning == ANALYTIC_LIMIT for row in rows)
+        else "settings, seed and source snapshots"
+    )
     model_rows = "".join(
         "<tr>"
         + "".join(
@@ -798,7 +833,7 @@ def _quantile_html(
         f"{exposure_section}"
         "<h2>Calculated results, diagnostics and warnings</h2>"
         f"<pre>{escape(report_text)}</pre><h2>Replay and references</h2>"
-        "<p>Use the same package and dependency versions, settings, seed and source snapshots. "
+        f"<p>Use the same package and dependency versions, {replay_inputs}. "
         "Cunnane (1978), DOI 10.1016/0022-1694(78)90017-3; ARR 2019, Commonwealth of Australia (Geoscience Australia). "
         "See ffa explain quantile-estimands and ffa explain frequency-plots.</p>"
         f"<p><code>ffa fit --ams {replay_source} --settings source-settings.json --output replay --frequency-report</code></p>"

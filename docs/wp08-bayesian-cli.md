@@ -384,16 +384,24 @@ configuration, synthetic example, independent references and limitations.
 
 The distinct `ffa-classified-exposure-shared-rating-lognormal/1` schema binds
 fixed- or estimated-log-SD classified annual/historical/grouped exposure to the same explicit joint scenario
-law, with measured-discharge thresholds, every standalone annual year and complete period
-ID assigned to exactly one epoch. The [combined installed example and replay](methods/correlated-rating-error.md#combined-exposure-and-rating-explicit-installed-workflow)
+law, with measured-discharge thresholds. The original estimator assigns every standalone
+annual year and complete period ID to exactly one epoch. The [combined installed example and replay](methods/correlated-rating-error.md#combined-exposure-and-rating-explicit-installed-workflow)
 uses the existing classified source JSON format, supplied Gaussian prior (one coordinate for
 fixed scale, both ordered coordinates with full covariance for null fixed_log_sd),
 Normal proposal and unassessed precision. Reports retain the exact source JSON and settings,
 count distinctions, canonical rating hash, and whole-scenario marginal likelihood at the
-posterior mean coordinate(s); all numerical output discharge estimands refer to true flow.
-Estimated scale has distinct method version /2; upper raw design means are omitted and raw predictive
-moment divergence is explicit. Regional prior, other families, true-frame thresholds, split
-pooled counts, zero-threshold laws, precision audits and frequency reports remain refused.
+posterior mean coordinates. All discharge estimates refer to true flow.
+
+The [pooled estimator](methods/correlated-rating-error.md#one-grouped-count-across-two-rating-epochs)
+also admits complete counts across two known epochs per group. List each year of
+that group in the corresponding `pooled_group_years` list. The likelihood sums over possible allocations of
+exceedances. Historical periods with known peaks remain whole. Reported method versions
+are /1 and /2 for fixed and estimated whole-period fits and /3 and /4 for fixed and
+estimated pooled fits. Both estimated fits omit divergent upper raw design means and
+flag raw predictive moment divergence. This lognormal schema excludes regional priors,
+true-frame thresholds, larger pooled partitions, zero-threshold laws, precision audits
+and frequency reports.
+
 The [original installed and focused acceptance receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7397013478) is distinct from the previously merged internal model and native qualification. See tracker #1 for composed-tree acceptance.
 
 ## Supplied regional Gaussian prior (issue #63)
@@ -403,8 +411,11 @@ regional training cohort. Numeric `fixed_log_sd` requires a location-only Gaussi
 one declared variance. Null `fixed_log_sd` requires a full joint Gaussian on location
 and log-SD. The software does not reduce a joint law to one coordinate. See [the regional contract](work/issue-63-regional-prior.md)
 for the source/settings identity, reference translation, example, numerical criteria
-and refusal domain. Other family/exposure/rating combinations, overlapping regional
-information and numerical precision audits remain outside this increment. Optional frequency reports
+and refusal domain. The separate `ffa-classified-exposure-regional-lognormal/1`
+schema admits [classified historical and grouped exposure](methods/censored-historical-likelihood.md#regional-priors-for-classified-lognormal-exposure)
+with the same regional prior and an explicit Gaussian proposal at the local
+reference. Both exclude shared rating, overlapping evidence and precision audits.
+Optional frequency reports
 are admitted only for complete consecutive positive exact annual maxima; see the
 [regional example](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 

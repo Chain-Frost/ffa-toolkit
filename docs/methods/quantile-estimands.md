@@ -144,7 +144,9 @@ reference discharge R and the coordinate measure in `prior`. The posterior
 is evaluated directly without a proposal, importance weights, seed or draws.
 The calculation cannot identify a proprietary default. An omitted prior,
 `no_prior`, rating errors, missing, excluded or censored rows, threshold
-mass, grouped and historical exposure and frequency plots are unsupported.
+mass, grouped and historical exposure are unsupported. Add `--frequency-report`
+for consecutive years and at least one requested design quantile. See the
+[analytic frequency report example](frequency-plots.md#analytic-lognormal-frequency-reports).
 
 Run the two original synthetic examples in a new working directory.
 

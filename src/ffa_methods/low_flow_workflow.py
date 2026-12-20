@@ -31,7 +31,7 @@ from ffa_methods.likelihood import exposure_intervals
 from ffa_methods.low_flow import MgbAnnualAudit, audit_mgb_annual_candidates, propose_arr_mgb_censoring
 from ffa_methods.low_flow_integration import PairedCensorLikelihoodView, paired_censor_likelihood_view
 from ffa_methods.mgbt_pvalues import calculate_usgs_mgbt_1_0_7
-from ffa_methods.reporting import validate_output_path
+from ffa_methods.output_path import validate_output_path
 
 SCREEN_SCHEMA = "ffa-low-flow-screen/1"
 DECISION_SCHEMA = "ffa-low-flow-decision/1"

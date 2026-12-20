@@ -345,7 +345,7 @@ def _kernels(particles: ImportanceParticles, factory: KernelFactory) -> tuple[Di
 
 
 def _component_probabilities(discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool) -> FloatArray:
-    batch = EstimatedScaleKernel.fixed_gev_probabilities(discharge, kernels, survival=survival)
+    batch = EstimatedScaleKernel.fixed_shape_probabilities(discharge, kernels, survival=survival)
     if batch is not None:
         return batch
     if survival:

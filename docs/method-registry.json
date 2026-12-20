@@ -118,6 +118,7 @@
       "documentation": "distribution-kernels.md",
       "validation_required": [
         "Both skew signs",
+        "Fixed-skew estimated-scale posterior CDF and survival batches against ordered scalar results, reflected Erlang tails, exceptional gamma quadrature, moving support and zero-weight draw failures (work/issue5-lp3-batch.md)",
         "Zero-skew lognormal limit",
         "Jacobian and exact log-SD mapping",
         "Support and inverse probabilities",
@@ -274,6 +275,7 @@
         "FFA2-B (#147): classify and prepare fixed evidence, counts and constants once at binding; reuse the same terms for scalar evaluation and explicit reporting ledger. Isolated Windows comparisons on 1,408 workload/vector combinations and ten term-ledger cases showed zero difference; 176 paired/repeated installed fits had identical report bytes. Bounded-shape hookup in #148; see work/issue5-prepared-likelihood.md and the combined acceptance record in issue #1. Rating marginalization and interval quadrature are unchanged by this cleanup.",
         "Assignment K / #89 adds estimated log-SD with an explicit correlated Gaussian prior/proposal, independently checked two-dimensional mixed-exposure normalizer/moments, and preserved prepared likelihood. Original implementation and sources qualified; #152 merged with passing routine and installed acceptance (47170950885); applicable full two-seed acceptance remains separate.",
         "Issue #9 fixed or estimated log-SD lognormal CLI with sorted undated exact peaks, complete homogeneous measured detection and independently supplied reporting probabilities. See work/installed-classified-exposure.md, tests/test_marked_history.py and tests/test_marked_history_workflow.py for assignment enumeration, correlated-prior integration, units, divergent moments and source replay. No native mapping, rating or plotting.",
+        "Issues #9/#63 classified lognormal exposure with disjoint regional Gaussian information uses one translated prior with all dated and counted terms. See tests/test_regional_exposure.py and work/issue-63-regional-prior.md.",
         "Fixed-shape GEV/LP3 estimated-scale exposure (#163; #8/#9/#63) reuses the prepared classified likelihood and existing family kernels/coordinates; independent reference and installed numerical example settings in work/installed-classified-exposure.md. Source routine/full science and coordinator independent review passed; composed acceptance tracked in #1. Native qualification remains unestablished."
       ],
       "evidence_gaps": [
@@ -330,6 +332,7 @@
         "Partial internally callable Gaussian source-coordinate supplied/regional prior in src/ffa_methods/priors.py, tested in tests/test_priors.py; shared float64 scaled SciPy covariance factorization with explicit symmetry and conditioning admission (#97/#121)",
         "Full covariance, positive-definite normalization, named-coordinate transforms and log-SD/logit Jacobians covered by independent synthetic tests",
         "Issue #63 location-only regional Gaussian with known log-flow SD in ffa-regional-lognormal-bayesian/1. Explicit training provenance and independent conjugate, censor, data-replay and unit checks in tests/test_regional_fixed_lognormal.py.",
+        "Issues #63/#9 ffa-classified-exposure-regional-lognormal/1 admits location-only or full joint regional priors with disjoint training gauges. Independent Gaussian quadrature, reference and unit checks, overlap refusals and replay in tests/test_regional_exposure.py.",
         "Issue #63 installed ffa-regional-lognormal-bayesian/1: caller-supplied disjoint training-gauge bivariate Gaussian prior, explicit source identity, reference translation, original/effective custody and independent posterior references (work/issue-63-regional-prior.md); #152 merged with passing routine and installed acceptance; applicable full two-seed checks remain separate."
       ],
       "integration_documentation": "wp05-integration.md",
@@ -581,7 +584,7 @@
         "Issue #10 installed estimated-log-SD: full joint Gaussian prior/proposal, exact and mixed-censor posterior references, true-flow report with divergent upper raw mean omitted",
         "Issue #10 integrated internal-only fixed-scale combined exposure: explicit measured-frame threshold, complete group/historical identities assigned to one epoch, whole-scenario count law and independent mixed reference",
         "Issue #10/#9 installed combined workflow: ffa-classified-exposure-shared-rating-lognormal/1, exact source JSON and settings hashes, original whole-period membership, true-discharge numerical outputs, joint marginal likelihood and count diagnostics, replay from source-exposure.json; original installed and focused acceptance passed at 35e077f6, see #1 for composed-tree acceptance; plots and other measurement laws refused",
-        "Issue #10 pooled_group_shared_rating_lognormal_bayesian admits complete measured counts across two explicitly assigned epochs per pooled group with fixed log-SD and joint rating scenarios. See methods/correlated-rating-error.md and tests/test_two_epoch_counts.py for conditional enumeration, posterior quadrature, unit conversion, replay and rejection checks. Whole historical periods stay in one epoch.",
+        "Issue #10 pooled_group_shared_rating_lognormal_bayesian admits complete measured counts across two explicitly assigned epochs per pooled group with joint rating scenarios and either fixed log-SD (/3) or estimated log-SD under a supplied joint Gaussian prior (/4). See methods/correlated-rating-error.md and tests/test_two_epoch_counts.py for conditional enumeration, one- and two-dimensional posterior quadrature, divergent moment handling, unit conversion, replay and rejection checks. Whole historical periods stay in one epoch.",
         "Estimated combined log-SD extends the same explicit settings schema with null fixed_log_sd, full ordered supplied Gaussian prior and Normal proposal, distinct method version /2, same prepared whole-record likelihood and per-draw resolution checks. See methods/correlated-rating-error.md for independent two-dimensional reference and candidate validation; exact-head acceptance and review are tracked in #1/#10."
       ],
       "evidence_gaps": [
@@ -725,7 +728,7 @@
         "BULLETIN17C"
       ],
       "source_location": "ARR Book 3 Chapter 2 section 2.6.2 equations 3.2.35–3.2.36, printed pp. 35–36. Historical thresholds use Hirsch and Stedinger Appendix C, pp. 725–726, and Bulletin 17C Appendix 5, equations 5-2 to 5-5.",
-      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional prior), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed- or bounded estimated-shape GP Bayesian quantile estimands (fixed or positive estimated location) and pointwise limits without altering the calculation",
+      "purpose": "Display ranked exact systematic annual maxima, deterministic fixed/selected-H quantiles and completed bootstrap limits, and admitted lognormal (including supplied regional and explicit flat priors), fixed- and bounded-shape and scale-only GEV/LP3, Gumbel and fixed- or bounded estimated-shape GP Bayesian quantile estimands (fixed or positive estimated location) and pointwise limits without altering the calculation",
       "key_assumptions": [
         "Consecutive exact positive annual maxima, explicitly accounted single/multiple-threshold historical exposure, or declared systematic lognormal or fixed-shape estimated-scale GEV/LP3 ranks with positive exact observations and left/right/interval censor bounds. Missing and excluded rows require explicit informative-year ranking and have no ranks.",
         "Descending ranks, Cunnane AEP; ascending year breaks ties as an explicit presentation rule",
@@ -735,6 +738,7 @@
       "documentation": "methods/frequency-plots.md",
       "validation_required": [
         "Independent rank and plot-coordinate checks",
+        "Issues #7 and #63. Analytic flat-prior lognormal P1 and P2 plots preserve tied Cunnane ranks, row identity, unassessed precision and source snapshots. Check Normal and noncentral t design limits against independent conditional probabilities, P2 divergent mean omissions, stale settings refusals and byte-exact replay in tests/test_flat_lognormal.py.",
         "Verify systematic GEV/LP3 informative-year ranks, empty GEV left-censor lower coordinates, positive-support LP3 display limits and canonical numerical identity in tests/test_family_censor_plots.py.",
         "Fixed-shape estimated-scale GEV/LP3 historical reports use the same exact single and multiple threshold positions. Verify year-labelled peaks, source and settings snapshots, numerical identity, omitted divergent means and refusals in tests/test_family_history_plots.py.",
         "Identical quantile values and source hashes across the numerical and plotted runs, including three probabilities spanning the estimated-scale mean divergence",
