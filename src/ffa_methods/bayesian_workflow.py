@@ -632,7 +632,9 @@ def calculate_bayesian(
     if values.get("schema_version") in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
         return _calculate_arr_threshold(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, MARKED_HISTORY_SCHEMA):
-        return _calculate_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
+        return _calculate_exposure(
+            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
+        )
     if values.get("schema_version") in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA):
         return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
@@ -1473,6 +1475,7 @@ def _calculate_exposure(
     raw_settings: bytes,
     values: dict[str, object],
     *,
+    frequency_report: bool = False,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     marked = values.get("schema_version") == MARKED_HISTORY_SCHEMA
@@ -1505,6 +1508,11 @@ def _calculate_exposure(
     source = (
         parse_marked_source(raw_source, digest, v["reporting"]) if marked else parse_exposure_source(raw_source, digest)
     )
+    if frequency_report and source.positions is None and not source.censor_rank_bounds:
+        msg = (
+            "frequency report requires an explicitly admitted threshold exposure declaration or systematic censor ranks"
+        )
+        raise ValueError(msg)
     fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     model = ClassifiedExposureLognormalPosterior(

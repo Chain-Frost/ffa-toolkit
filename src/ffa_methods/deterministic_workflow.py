@@ -780,7 +780,9 @@ def calculate_from_bytes(
             validate_gp_shape_plot_request(raw_ams, values)
     warning_threshold = pop_warning_threshold(values)
     if values.get("schema_version") in BAYESIAN_SCHEMAS:
-        return calculate_bayesian(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
+        return calculate_bayesian(
+            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
+        )
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
     if values.get("schema_version") == ORDINARY_SCHEMA:
         return _calculate_ordinary(

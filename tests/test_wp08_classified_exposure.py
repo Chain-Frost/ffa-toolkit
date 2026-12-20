@@ -9,6 +9,7 @@ from math import exp, isclose, log, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from typing import cast
+from unittest.mock import patch
 
 import pytest
 
@@ -535,7 +536,9 @@ def test_estimated_scale_mixed_source_and_plot_refusal(tmp_path: Path) -> None:
     assert isclose(
         cast(float, aep["value"]), 0.3162600861855383, rel_tol=0, abs_tol=6 * sqrt(0.018581515924789318 / 3200)
     )
-    with pytest.raises(SystemExit) as error:
-        main([*args, str(refused), "--frequency-report"])
+    with patch("ffa_methods.bayesian_workflow.execute_exposure_lognormal_posterior") as sampler:
+        with pytest.raises(SystemExit) as error:
+            main([*args, str(refused), "--frequency-report"])
+        sampler.assert_not_called()
     assert error.value.code == 2
     assert not refused.exists()
