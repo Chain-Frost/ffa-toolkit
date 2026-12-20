@@ -223,11 +223,14 @@ def _check_gp_free_location_plot_identity(settings: Mapping[str, object]) -> Non
             raise ValueError(msg)
 
 
-def validate_gp_shape_plot_settings(settings: Mapping[str, object]) -> None:
-    """Refuse unsupported estimated-shape GP plot requests before sampling."""
+def validate_systematic_plot_settings(settings: Mapping[str, object]) -> None:
+    """Check the source and requested quantiles shared by exact-record posterior plots."""
     if settings.get("source_format") != "year_ams_csv" or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE:
-        msg = "estimated-shape GP frequency report requires exact systematic Year,AMS CSV"
+        msg = "Bayesian frequency report requires exact systematic Year,AMS CSV"
         raise ValueError(msg)
+    _posterior_requests(settings)
+    if settings.get("schema_version") != GP_SHAPE_SCHEMA:
+        return
     estimator = settings.get("estimator")
     location = settings.get("fixed_location")
     if "fixed_location" not in settings or not (
@@ -241,13 +244,12 @@ def validate_gp_shape_plot_settings(settings: Mapping[str, object]) -> None:
     ):
         msg = "estimated-shape GP plot requires matching estimator and fixed or estimated location"
         raise ValueError(msg)
-    _posterior_requests(settings)
 
 
 def _check_gp_shape_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
     if settings.get("schema_version") != GP_SHAPE_SCHEMA:
         return
-    validate_gp_shape_plot_settings(settings)
+    validate_systematic_plot_settings(settings)
     coordinates = GP_FREE_LOCATION_COORDINATES if settings["fixed_location"] is None else GP_FIXED_LOCATION_COORDINATES
     if tuple(p.coordinate for p in result.parameters) != coordinates:
         msg = "estimated-shape GP plot coordinates do not match the executed binding"

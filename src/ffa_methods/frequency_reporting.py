@@ -26,7 +26,7 @@ from ffa_methods.frequency_quantiles import (
     QuantilePlotRow,
     bayesian_quantile_rows,
     deterministic_quantile_rows,
-    validate_gp_shape_plot_settings,
+    validate_systematic_plot_settings,
 )
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
@@ -68,7 +68,7 @@ class PlotPoint:
     source_index: int | None = None
 
 
-def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
+def _systematic_rows(raw_ams: bytes) -> list[tuple[int, int, Decimal]]:
     """Use all admitted source rows; do not infer exposure in unrepresented years."""
     rows: list[tuple[int, int, Decimal]] = []
     for index, record in enumerate(parse_ams_csv(raw_ams), start=1):
@@ -85,6 +85,12 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
     if max(years) - min(years) + 1 != n:
         msg = "frequency report requires consecutive systematic years; missing exposure is not inferred"
         raise ValueError(msg)
+    return rows
+
+
+def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
+    rows = _systematic_rows(raw_ams)
+    n = len(rows)
     ranked = sorted(rows, key=lambda row: (row[2].copy_negate(), row[1]))
     points: list[PlotPoint] = []
     for rank, (index, year, discharge) in enumerate(ranked, start=1):
@@ -113,10 +119,13 @@ def validate_frequency_schema(schema: object) -> None:
         raise ValueError(msg)
 
 
-def validate_gp_shape_plot_request(raw_ams: bytes, settings: Mapping[str, object]) -> None:
-    """Apply the existing exact-record plot admission before GP posterior sampling."""
-    validate_gp_shape_plot_settings(settings)
-    _observed_points(raw_ams)
+def validate_frequency_request(raw_ams: bytes, settings: Mapping[str, object]) -> None:
+    """Check systematic plot inputs before fitting. Exposure models validate their own source ledger."""
+    schema = settings.get("schema_version")
+    validate_frequency_schema(schema)
+    if schema in BAYESIAN_PLOT_SCHEMAS and schema not in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA):
+        validate_systematic_plot_settings(settings)
+        _systematic_rows(raw_ams)
 
 
 def _fitted_points(result: AnalysisResult, unit: str) -> tuple[PlotPoint, ...]:

@@ -48,12 +48,12 @@ from ffa_methods.estimators.parametric_bootstrap import (
     Quantile,
     parametric_bootstrap,
 )
-from ffa_methods.frequency_reporting import validate_frequency_schema, validate_gp_shape_plot_request
+from ffa_methods.frequency_reporting import validate_frequency_request
 from ffa_methods.gev_support import GEVFittedSupport, GEVSupportObservation, diagnose_gev_support
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
-from ffa_methods.report_schema import GP_SHAPE_SCHEMA, ORDINARY_SCHEMA, SELECTED_SCHEMA
+from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA
 from ffa_methods.report_schema import settings_text as _source_text
 
 EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
@@ -775,9 +775,7 @@ def calculate_from_bytes(
     """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
     values = _settings_object(raw_settings)
     if frequency_report:
-        validate_frequency_schema(values.get("schema_version"))
-        if values.get("schema_version") == GP_SHAPE_SCHEMA:
-            validate_gp_shape_plot_request(raw_ams, values)
+        validate_frequency_request(raw_ams, values)
     warning_threshold = pop_warning_threshold(values)
     if values.get("schema_version") in BAYESIAN_SCHEMAS:
         return calculate_bayesian(
