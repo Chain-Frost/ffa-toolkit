@@ -55,6 +55,9 @@ def _check_installed_method_pages(console: Path, output: Path, env: dict[str, st
             env=env,
             expected_code=0,
         )
+        # Redirected Windows CPython 3.11 output can use the legacy Western code page.
+        # Exercise its encoding even when the current terminal accepts Unicode.
+        page.stdout.encode("cp1252")
         if not page.stdout.startswith("# ") or f"Method ID:** `{method_id}`" not in page.stdout:
             msg = f"installed wheel has missing or incorrect offline technical page: {method_id}"
             raise RuntimeError(msg)

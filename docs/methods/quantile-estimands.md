@@ -163,7 +163,7 @@ Neither supplies a normalized marginal evidence for comparing models.
 | Prior mode | Ordered coordinates | Required input | Posterior admission |
 | --- | --- | --- | --- |
 | `flat_location` (P1) | `lognormal.mean_loge_flow` | Numeric `fixed_log_sd` equals eta | At least one exact positive observation |
-| `flat_location_and_log_sd` (P2) | `lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow` | Null `fixed_log_sd` | D > 0 and n ≥ 4 to report finite parameter covariance |
+| `flat_location_and_log_sd` (P2) | `lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow` | Null `fixed_log_sd` | D > 0 and n >= 4 to report finite parameter covariance |
 
 **P1.** A flat density in location mu gives a Normal posterior with mean b
 and variance V = s²/n. Log design flow relative to R is Normal with mean
@@ -171,21 +171,21 @@ b + sz and variance V. Its raw posterior median equals the quantile at expected
 parameters. Its raw posterior mean is larger by the factor exp(V/2).
 Predictive log flow instead has variance V + s².
 
-**P2.** The measure dmu d(ln s) equals dmu ds/s. For nu = n − 1 and
+**P2.** The measure dmu d(ln s) equals dmu ds/s. For nu = n - 1 and
 independent U distributed as chi-square(nu) and standard Normal Z, the
 posterior has s = D sqrt(nu/U), mu = b + s Z/sqrt(n). The posterior is proper
-for D > 0 and n ≥ 2. The location mean is undefined for n = 2, and its
+for D > 0 and n >= 2. The location mean is undefined for n = 2, and its
 variance is infinite for n = 3. Both cases are refused under this reporting
 contract. Constant records give an improper posterior.
 
-- The expected location is b with variance D² nu/[n(nu − 2)]. The mean
-  of eta is ln D + [ln(nu/2) − digamma(nu/2)]/2. Its variance is
+- The expected location is b with variance D² nu/[n(nu - 2)]. The mean
+  of eta is ln D + [ln(nu/2) - digamma(nu/2)]/2. Its variance is
   trigamma(nu/2)/4. The two coordinates have zero covariance.
 - Predictive log flow relative to R follows a central Student t with location
   b, scale D sqrt(1 + 1/n) and nu degrees of freedom. Log design flow follows
   a noncentral t with noncentrality sqrt(n) z, scaled by D/sqrt(n) and shifted
   by b. The plug-in quantile uses exp(E[eta]), while log-design moments use
-  E[s] = D sqrt(nu/2) Gamma((nu − 1)/2)/Gamma(nu/2) and E[s²] = D² nu/(nu − 2).
+  E[s] = D sqrt(nu/2) Gamma((nu - 1)/2)/Gamma(nu/2) and E[s²] = D² nu/(nu - 2).
 - Every positive raw design moment diverges at every interior F. Integrating
   over location contributes an exponential in s² that dominates the polynomial
   scale tail. Positive raw predictive moments also diverge. The report omits
@@ -194,8 +194,8 @@ contract. Constant records give an improper posterior.
 **Return periods.** The reported period is the reciprocal of predictive
 survival at q. Its accompanying limits describe posterior component periods
 1/S(q | mu,s). For P2 the CDF of the standardized component score
-(ln(q/R) − mu)/s at x equals noncentral t survival at
-sqrt(n) [ln(q/R) − b]/D with noncentrality sqrt(n) x. SciPy Brent inversion
+(ln(q/R) - mu)/s at x equals noncentral t survival at
+sqrt(n) [ln(q/R) - b]/D with noncentrality sqrt(n) x. SciPy Brent inversion
 in x gives the limits before the monotone reciprocal-survival transform.
 P1 uses a Normal score with variance 1/n.
 
