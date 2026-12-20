@@ -1,7 +1,7 @@
 """Static frequency presentation of already computed, admitted fits."""
 
 import csv
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from html import escape
@@ -909,9 +909,14 @@ class RankGeometry:
 
     def svg(self, bounds: CensorRankBounds) -> str:
         x0, x1, y0, y1 = self.x_at_aep_min, self.x_at_aep_max, self.y_lower, self.y_upper
+        lower = (
+            "0 (display limit)"
+            if bounds.observation.kind == ObservationKind.LEFT_CENSORED
+            else str(bounds.discharge_lower)
+        )
         title = (
             f"Year {bounds.observation.year}, {bounds.observation.kind.value}: "
-            f"rank {bounds.rank_min} to {bounds.rank_max}; Q lower {bounds.discharge_lower}, "
+            f"rank {bounds.rank_min} to {bounds.rank_max}; Q lower {lower}, "
             f"upper {bounds.discharge_upper if bounds.discharge_upper is not None else 'unbounded'}"
         )
         path = f"M{x0} {y0} H{x1}"
@@ -985,21 +990,27 @@ def _rank_record(bounds: CensorRankBounds, index: int) -> tuple[object, ...]:
     )
 
 
+def _rank_records(source: ExposureSource) -> Iterator[tuple[tuple[object, ...], CensorRankBounds | None]]:
+    by_id = {bounds.observation.source: bounds for bounds in source.censor_rank_bounds}
+    for index, row in enumerate(source.observations, start=1):
+        if row.kind.value in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+            yield (index, row.identity, row.year, row.kind.value, row.value, row.lower, row.upper, *(None,) * 6), None
+        else:
+            bounds = by_id[row.identity]
+            yield _rank_record(bounds, index), bounds
+
+
 def _censor_rank_csv(source: ExposureSource, scale: PlotScale, unit: str) -> str:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow((*_RANK_COLUMNS, "unit", "svg_x_at_AEP_min", "svg_x_at_AEP_max", "svg_y_lower", "svg_y_upper"))
-    for index, bounds in enumerate(source.censor_rank_bounds, start=1):
+    for record, bounds in _rank_records(source):
+        if bounds is None:
+            writer.writerow((*record, unit, None, None, None, None))
+            continue
         geometry = RankGeometry.from_bounds(bounds, scale)
         writer.writerow(
-            (
-                *_rank_record(bounds, index),
-                unit,
-                geometry.x_at_aep_min,
-                geometry.x_at_aep_max,
-                geometry.y_lower,
-                geometry.y_upper,
-            )
+            (*record, unit, geometry.x_at_aep_min, geometry.x_at_aep_max, geometry.y_lower, geometry.y_upper)
         )
     return stream.getvalue()
 
@@ -1007,14 +1018,17 @@ def _censor_rank_csv(source: ExposureSource, scale: PlotScale, unit: str) -> str
 def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -> str:
     header = "".join(f"<th>{escape(label)}</th>" for label in _RANK_COLUMNS)
     rows = "".join(
-        "<tr>"
-        + "".join(f"<td>{escape('' if v is None else str(v))}</td>" for v in _rank_record(bounds, index))
-        + "</tr>"
-        for index, bounds in enumerate(source.censor_rank_bounds, start=1)
+        "<tr>" + "".join(f"<td>{escape('' if v is None else str(v))}</td>" for v in record) + "</tr>"
+        for record, _ in _rank_records(source)
     )
     return (
         f"<h2>Systematic censor rank bounds</h2><p>{source.declared_year_count} fully accounted consecutive years; "
         f"year definition: {escape(year_definition)}; discharge unit: {escape(unit)}. "
+        f"Ranks use n = {source.informative_year_count} informative years only. "
+        "Missing and excluded years have blank ranks and coordinates. Any retained excluded values are for audit "
+        "only. Rankings describe the retained sample. Selective omissions can bias interpretation for the full period. "
+        "A left-censored maximum lies above zero and at or below its upper bound. The dashed envelope touches "
+        "zero only as a display limit. No zero flow is inferred. "
         "The original decimal exact discharges and censor bounds are distinct. Blank upper censor bound "
         "for a right-censored record means unbounded, not a finite estimate. Ascending year breaks ties. "
         "Rank endpoints use closed discharge envelopes conservatively; the AEP endpoints are Cunnane positions, "
@@ -1051,6 +1065,11 @@ def _render_censor_frequency(
             *description.legend,
             '<text x="110" y="570">Dashed: outer rank / discharge envelopes</text>',
             '<text x="110" y="594">Up arrows: no upper discharge bound</text>',
+            (
+                f'<text x="960" y="686" font-size="12" text-anchor="end">Ranks conditional on '
+                f"{source.informative_year_count} of "
+                f"{source.declared_year_count} years</text>"
+            ),
         ),
     )
     shapes = tuple(

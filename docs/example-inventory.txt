@@ -42,6 +42,8 @@ classified-exposure-shared-rating-estimated-settings.json
 classified-exposure-shared-rating-settings.json
 classified-exposure-shared-rating.json
 classified-exposure.json
+classified-informative-ranks-settings.json
+classified-informative-ranks.json
 classified-multiple-thresholds-settings.json
 classified-multiple-thresholds.json
 fixed-gev-ams.csv

@@ -95,9 +95,10 @@ def test_decimal_ordering_before_binary_plot_conversion() -> None:
     ("case", "message"),
     [
         ("gap", "complete consecutive distinct annual years"),
-        ("missing", "systematic censor rank bounds require positive"),
-        ("excluded", "systematic censor rank bounds require positive"),
-        ("left", "systematic censor rank bounds require positive"),
+        ("missing", "explicit informative_years"),
+        ("excluded", "explicit informative_years"),
+        ("retained_left", "Left-censored observations need only an upper bound"),
+        ("population", "rank_population set to informative_years"),
         ("group", "do not admit grouped or historical exposure"),
         ("historical", "do not admit grouped or historical exposure"),
         ("retained", "Right-censored observations need only a lower bound"),
@@ -113,8 +114,10 @@ def test_systematic_censor_rank_admission_refuses_other_exposure(case: str, mess
         rows[0].update(kind="missing", value=None)
     elif case == "excluded":
         rows[0].update(kind="excluded", reason="synthetic exclusion")
-    elif case == "left":
-        rows[0].update(kind="left_censored", value=None, upper="6")
+    elif case == "population":
+        doc["plotting"] = {"method": "systematic_censor_rank_bounds", "rank_population": "all"}
+    elif case == "retained_left":
+        rows[0].update(kind="left_censored", upper="6")
     elif case in ("group", "historical"):
         historical = cast(dict[str, object], json.loads((EXAMPLES / "classified-exposure.json").read_bytes()))
         key = "groups" if case == "group" else "historical_periods"
@@ -218,3 +221,81 @@ def test_systematic_censor_plot_requires_declaration_and_never_publishes_partial
         main([*args, str(refused), "--frequency-report"])
     assert error.value.code == 2
     assert not refused.exists()
+
+
+INFORMATIVE = EXAMPLES / "classified-informative-ranks.json"
+INFORMATIVE_SETTINGS = EXAMPLES / "classified-informative-ranks-settings.json"
+
+
+def test_left_censor_closed_bounds_with_earlier_and_later_ties() -> None:
+    records = (
+        Observation(2000, ObservationKind.EXACT, Decimal(8), "earlier"),
+        Observation(2001, ObservationKind.LEFT_CENSORED, None, "left", upper=Decimal(8)),
+        Observation(2002, ObservationKind.EXACT, Decimal(8), "later"),
+    )
+    bounds = systematic_censor_rank_bounds(records)
+    assert [(p.rank_min, p.rank_max) for p in bounds] == [(1, 1), (2, 3), (2, 3)]
+    assert bounds[1].discharge_lower == 0
+    assert bounds[1].observation.lower is None
+    assert bounds[1].observation.value is None
+    assert bounds[1].aep_min == Fraction(1, 2)
+    assert bounds[1].aep_max == Fraction(13, 16)
+
+
+def test_informative_population_preserves_chronology_and_exact_subset() -> None:
+    doc = cast(dict[str, object], json.loads(INFORMATIVE.read_bytes()))
+    rows = _annual(doc)
+    rows[4].update(kind="exact", value="5", upper=None)
+    rows[5].update(kind="exact", value="12", lower=None)
+    source = _parse(json.dumps(doc).encode())
+    assert [p.rank_min for p in source.censor_rank_bounds] == [3, 2, 4, 1]
+    assert all(p.rank_min == p.rank_max and p.count == 4 for p in source.censor_rank_bounds)
+    rows.pop(2)
+    with pytest.raises(ValueError, match="complete consecutive distinct annual years"):
+        _parse(json.dumps(doc).encode())
+
+
+def test_informative_population_preserves_audit_and_coordinates(tmp_path: Path) -> None:
+    source = _parse(INFORMATIVE.read_bytes())
+    assert (source.declared_year_count, source.informative_year_count) == (6, 4)
+    plain, plotted = tmp_path / "plain", tmp_path / "plot"
+    args = ["fit", "--ams", str(INFORMATIVE), "--settings", str(INFORMATIVE_SETTINGS), "--output"]
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plotted), "--frequency-report"]) == 0
+    for path in plain.iterdir():
+        assert path.read_bytes() == (plotted / path.name).read_bytes()
+    assert (plotted / "source-exposure.json").read_bytes() == INFORMATIVE.read_bytes()
+    ranks = _read_csv(plotted / "censor-rank-bounds.csv")
+    assert [r["source_index"] for r in ranks] == ["1", "2", "3", "4", "5", "6"]
+    assert [r["year"] for r in ranks] == [str(year) for year in range(2000, 2006)]
+    # Independent order witnesses: (right, 8, 6, left) or (right, 8, left, 6).
+    assert [(r["AEP_min"], r["AEP_max"]) for r in ranks] == [
+        ("", ""),
+        ("13/21", "6/7"),
+        ("", ""),
+        ("8/21", "8/21"),
+        ("13/21", "6/7"),
+        ("1/7", "1/7"),
+    ]
+    assert ranks[0]["kind"] == "missing"
+    assert ranks[2]["kind"] == "excluded"
+    assert ranks[2]["observed_discharge"] == "999.00"
+    for omitted in (ranks[0], ranks[2]):
+        assert not any(v for k, v in omitted.items() if k.startswith(("rank_", "F_", "svg_")))
+    left = ranks[4]
+    assert left["observed_discharge"] == left["censor_lower"] == ""
+    assert left["censor_upper"] == "8.00"
+    assert (left["F_min"], left["F_max"]) == ("1/7", "8/21")
+    assert float(left["svg_y_lower"]) == 445
+    coords = _read_csv(plotted / "frequency-coordinates.csv")
+    assert [(r["source_index"], r["year"]) for r in coords if r["series"] == "observed"] == [("4", "2003")]
+    # The excluded 999 must not expand the y axis.
+    magnitude = max(10.0, *(float(r["discharge"]) for r in coords))
+    _check_coordinate(left["svg_y_upper"], 445 - 390 * 8 / (1.1 * magnitude))
+    svg = (plotted / "frequency.svg").read_text(encoding="utf-8")
+    assert "Ranks conditional on 4 of 6 years" in svg
+    assert 'data-year="2004"' in svg
+    assert 'data-year="2002"' not in svg
+    html = (plotted / "report.html").read_text(encoding="utf-8")
+    assert "n = 4 informative years" in html
+    assert "No zero flow is inferred" in html
