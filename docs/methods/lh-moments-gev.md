@@ -68,8 +68,7 @@ Wang (1998), printed p.3497, discusses the limitation of fitted-distribution
 Anderson–Darling and Kolmogorov–Smirnov tests when observations fall beyond
 bounds. His LH-kurtosis comparison is a different statistic. This diagnostic
 does not redefine that statistic, select H, reject bootstrap replicates,
-or certify engineering suitability. The existing bootstrap primitive is
-not an installed reporting workflow and its rules remain unchanged.
+or certify engineering suitability.
 
 For a synthetic upper-bound warning, create a Year,AMS file with consecutive
 years 2000–2009 and flows 1,100,101,102,103,104,105,106,107,108; use the
@@ -82,7 +81,21 @@ bundled explicit H=0 settings above. The expected upper endpoint is about
 
 In fixed-H settings, replace `lh_shift` with `critical_z` and `calibration_seed`, set `schema_version` to `ffa-gev-selected-h/1` and set `estimator` to `gev_lh_selected_h`. All five fits use the same annual maxima. Wang's statistic divides the raw fourth-ratio residual by the simulated conditional standard deviation. Reports give each candidate's signed z, precision bounds, cutoff decision and fitted-support observations. The first passing H supplies the reported quantiles. If every candidate fails the cutoff, the report contains candidate results with no selected quantiles. An out-of-range fit or numerically unresolved decision gives an error. The provisional range is 20–60 observations and fitted ARR shape in [-0.8, 0.6] at every H.
 
-For a reproducible synthetic example, create 50 annual maxima with year `1950+i` and discharge `20 - log(-log((i-0.35)/50.3))` for `i=1..50`. Use `critical_z` 1.96, `calibration_seed` 7 and non-exceedance probability 0.9. Run `ffa fit` with this CSV, the selected-H settings and a new output directory. The record produces five candidate diagnostics and selects H=0. The example uses regularly spaced theoretical Gumbel probabilities, so it illustrates the calculation rather than the frequency of selection in random records.
+From the example directory exported by `ffa examples --output examples`, run
+
+~~~console
+ffa fit --ams selected-h-ams.csv --settings selected-h-settings.json --output selected-report --frequency-report
+~~~
+
+The 50 synthetic annual maxima use year `1950+i` and discharge
+`20 - log(-log((i-0.35)/50.3))` for `i=1..50`. The cutoff 1.96 and calibration seed 7
+give five candidate diagnostics and select H=0. The requested F=0.9 corresponds to 10% AEP.
+These regularly spaced theoretical Gumbel probabilities illustrate the calculation.
+They cannot establish how often random records select H=0.
+
+The example uses 24 bootstrap attempts and a 50% interval to illustrate the attempt ledger in
+a short run. These demonstration settings do not establish adequate precision for design work.
+Remove the entire `bootstrap` object for a point fit only.
 
 JSON and text contain the candidate diagnostics and support observations. CSV includes candidate support alongside the numerical results. An all-rejected report has one CSV row carrying support with empty result fields.
 

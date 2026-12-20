@@ -51,4 +51,10 @@ low-flow-fit-settings-template.json
 low-flow-screen-settings.json
 low-flow-source.json
 ordinary-ams.csv
+ordinary-gp-fixed-settings.json
+ordinary-gp-free-settings.json
+ordinary-ln2-settings.json
+ordinary-lp3-settings.json
 ordinary-settings.json
+selected-h-ams.csv
+selected-h-settings.json
