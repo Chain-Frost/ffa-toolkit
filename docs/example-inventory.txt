@@ -26,6 +26,8 @@ bayesian-scale-only-lp3.json
 bayesian-shape-ams.csv
 bayesian-shape-settings.json
 bayesian-shared-rating-ams.csv
+bayesian-shared-rating-gev.json
+bayesian-shared-rating-lp3.json
 bayesian-shared-rating-settings.json
 bayesian-zero-threshold-ams.csv
 bayesian-zero-threshold-ln-settings.json

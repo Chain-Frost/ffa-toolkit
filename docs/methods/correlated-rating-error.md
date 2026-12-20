@@ -1,7 +1,7 @@
 # Shared log-multiplicative rating epochs
 
 **Method ID:** `correlated-rating-error`. Independent explicitly configured
-fixed or estimated-log-SD lognormal posterior, versions `explicit-shared-rating-lognormal-posterior/1`
+systematic GEV and LP3 shared-rating fits and fixed or estimated-log-SD lognormal posterior, lognormal versions `explicit-shared-rating-lognormal-posterior/1`
 and `explicit-shared-rating-lognormal-posterior/2` respectively.
 Native Flike compatibility is not established.
 
@@ -199,6 +199,64 @@ derives the estimated settings from the same packaged source and checks the
 source/settings byte identities, both coordinates, omitted divergent mean,
 and independent predictive/AEP references.
 
+
+## Systematic GEV and LP3 with shared rating
+
+Use `ffa-shared-rating-fixed-shape-family/1` with the systematic measured-flow
+CSV formats, source SHA-256, exhaustive epoch membership and complete scenario
+vectors described above. Supply `fixed_log_scale: null`, a proper Gaussian prior
+and a Normal proposal with these ordered free coordinates.
+
+| Estimator | Coordinates | Assumptions |
+| --- | --- | --- |
+| `shared_rating_gev_bayesian` | `gev.location`, `gev.log_scale` | `fixed_shape` is EVT xi > -1. Use a null `reference_discharge`. |
+| `shared_rating_lp3_bayesian` | `lp3.mean_loge_flow`, `lp3.loge_sd_loge_flow` | `fixed_shape` is log-flow skew, zero or 0.000016 ≤ absolute skew < 2. Use a positive `reference_discharge` in the recorded flow unit. |
+
+Run the two synthetic examples in a fresh directory.
+
+```console
+ffa examples --output inputs
+ffa fit --ams inputs/bayesian-shared-rating-ams.csv --settings inputs/bayesian-shared-rating-gev.json --output gev-report
+ffa fit --ams inputs/bayesian-shared-rating-ams.csv --settings inputs/bayesian-shared-rating-lp3.json --output lp3-report
+```
+
+In each of two scenarios with probabilities 0.35 and 0.65 the first two measured
+annual peaks share one rating offset. For GEV evaluate the untruncated density at
+y exp(-b) and multiply by exp(-b). For LP3 evaluate the Pearson III density at
+ln(y/reference) − b and divide by y. Transform censor bounds before evaluating
+their probabilities. One scenario can lie outside support while another retains
+positive likelihood. For nonzero offsets, two spacings at the transformed GEV flow
+or two spacings at unity in LP3 log coordinates must fit within one millionth
+of the conditional scale. This is a numerical screen.
+
+Both standardized densities are bounded under the fixed shape restrictions.
+With n exact rows and log-scale eta the likelihood is bounded by a finite
+data-dependent constant times exp(-n eta). Each censor probability is at most
+one. Sufficiently broad scales with location in a bounded interval allow all
+observations inside support. A proper full Gaussian prior gives finite positive
+evidence, and the finite scenario mixture preserves these bounds.
+
+GEV can give nonpositive discharge. Log-design moments are withheld, and
+absolute predictive moments of order h diverge when h times xi reaches one.
+For LP3, increasing eta with bounded location yields at most exponential
+likelihood decay in eta. A positive standardized design quantile c gives a
+raw quantile growing like exp(c exp(eta)), which dominates the Gaussian tail.
+Its raw posterior mean and all positive raw predictive moments diverge.
+Medians and predictive quantiles remain separate true-flow outputs.
+
+The independent reference in `tests/test_shared_rating_family.py` uses SciPy
+genextreme with shape -xi or pearson3 on shifted log-flow and tensor Gaussian
+quadrature over the supplied prior at 48 and 72 nodes per dimension.
+
+| Family | Mean location | Mean log-scale | Expected AEP at 2 m³/s |
+| --- | ---: | ---: | ---: |
+| GEV | 1.056540 | -0.498200 | 0.157700 |
+| LP3 | 0.260760 | -0.483563 | 0.221155 |
+
+For 4,000 draws the tests allow absolute differences of 0.020, 0.018 and
+0.012 respectively from the 72-node targets. Output precision remains
+unassessed. Historical/grouped exposure, threshold mass, fitted shape,
+mixed measured/true plots and native defaults are outside this binding.
 
 ## Bounded classified exposure and shared rating
 
@@ -400,7 +458,7 @@ plot, regional prior, other family or different detection law is admitted.
   whole-period case above; regional priors, cross-epoch pooled counts, unknown-year
   magnitudes, true-frame
   detection and zero-threshold laws remain unsupported.
-- LP3, Gumbel, GEV and GP annual maxima: the conditional density/Jacobian
+- GEV and LP3 beyond the systematic case above, Gumbel and GP annual maxima: the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is
   established, but family-specific priors, moving endpoints, nonpositive
   support, exact-density singularities, moment existence and actual posterior
