@@ -3,6 +3,7 @@
 import json
 
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
+FLAT_LOGNORMAL_SCHEMA = "ffa-lognormal-explicit-flat-prior/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 GP_SHAPE_SCHEMA = "ffa-gp-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
@@ -21,6 +22,7 @@ FAMILY_EXPOSURE_RATING_SCHEMA = "ffa-classified-exposure-shared-rating-fixed-sha
 EXPOSURE_RATING_SCHEMA = "ffa-classified-exposure-shared-rating-lognormal/1"
 BAYESIAN_SCHEMAS = (
     BAYESIAN_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
     ADDITIONAL_SCHEMA,

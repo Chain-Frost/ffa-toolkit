@@ -134,3 +134,81 @@ Gumbel raw design moments exist but real log-design moments are undefined
 under the unbounded location prior. GP predictions are annual probabilities
 only for the stated annual-maximum model. Do not interpret them as POT
 probabilities. The worked examples exercise the packaged annual-maximum settings.
+
+## Analytic lognormal fits with an explicit flat prior
+
+The settings schema `ffa-lognormal-explicit-flat-prior/1` and estimator
+`analytic_flat_lognormal` support exact positive systematic annual maxima in
+`Year,AMS` CSV. Declare the source, its SHA-256, unit, year convention, positive
+reference discharge R and the coordinate measure in `prior`. The posterior
+is evaluated directly without a proposal, importance weights, seed or draws.
+The calculation cannot identify a proprietary default. An omitted prior,
+`no_prior`, rating errors, missing, excluded or censored rows, threshold
+mass, grouped and historical exposure and frequency plots are unsupported.
+
+Run the two original synthetic examples in a new working directory.
+
+```console
+ffa examples --output inputs
+ffa fit --ams inputs/bayesian-flat-ams.csv --settings inputs/bayesian-flat-fixed.json --output fixed
+ffa fit --ams inputs/bayesian-flat-ams.csv --settings inputs/bayesian-flat-estimated.json --output estimated
+```
+
+Let b and D be the sample mean and sample standard deviation of ln(Q/R),
+n the number of observations, s the population log-flow standard deviation,
+eta = ln(s) and z the standard Normal quantile at non-exceedance level F.
+Both priors are improper measures. The model specifies the measure explicitly.
+Neither supplies a normalized marginal evidence for comparing models.
+
+| Prior mode | Ordered coordinates | Required input | Posterior admission |
+| --- | --- | --- | --- |
+| `flat_location` (P1) | `lognormal.mean_loge_flow` | Numeric `fixed_log_sd` equals eta | At least one exact positive observation |
+| `flat_location_and_log_sd` (P2) | `lognormal.mean_loge_flow`, `lognormal.loge_sd_loge_flow` | Null `fixed_log_sd` | D > 0 and n ≥ 4 to report finite parameter covariance |
+
+**P1.** A flat density in location mu gives a Normal posterior with mean b
+and variance V = s²/n. Log design flow relative to R is Normal with mean
+b + sz and variance V. Its raw posterior median equals the quantile at expected
+parameters. Its raw posterior mean is larger by the factor exp(V/2).
+Predictive log flow instead has variance V + s².
+
+**P2.** The measure dmu d(ln s) equals dmu ds/s. For nu = n − 1 and
+independent U distributed as chi-square(nu) and standard Normal Z, the
+posterior has s = D sqrt(nu/U), mu = b + s Z/sqrt(n). The posterior is proper
+for D > 0 and n ≥ 2. The location mean is undefined for n = 2, and its
+variance is infinite for n = 3. Both cases are refused under this reporting
+contract. Constant records give an improper posterior.
+
+- The expected location is b with variance D² nu/[n(nu − 2)]. The mean
+  of eta is ln D + [ln(nu/2) − digamma(nu/2)]/2. Its variance is
+  trigamma(nu/2)/4. The two coordinates have zero covariance.
+- Predictive log flow relative to R follows a central Student t with location
+  b, scale D sqrt(1 + 1/n) and nu degrees of freedom. Log design flow follows
+  a noncentral t with noncentrality sqrt(n) z, scaled by D/sqrt(n) and shifted
+  by b. The plug-in quantile uses exp(E[eta]), while log-design moments use
+  E[s] = D sqrt(nu/2) Gamma((nu − 1)/2)/Gamma(nu/2) and E[s²] = D² nu/(nu − 2).
+- Every positive raw design moment diverges at every interior F. Integrating
+  over location contributes an exponential in s² that dominates the polynomial
+  scale tail. Positive raw predictive moments also diverge. The report omits
+  the raw mean and retains finite quantiles and base-10 log moments.
+
+**Return periods.** The reported period is the reciprocal of predictive
+survival at q. Its accompanying limits describe posterior component periods
+1/S(q | mu,s). For P2 the CDF of the standardized component score
+(ln(q/R) − mu)/s at x equals noncentral t survival at
+sqrt(n) [ln(q/R) − b]/D with noncentrality sqrt(n) x. SciPy Brent inversion
+in x gives the limits before the monotone reciprocal-survival transform.
+P1 uses a Normal score with variance 1/n.
+
+The five synthetic peaks have b = 0.25 and D = 1 for R = 1 m³/s.
+At 1% AEP the P1 predictive flow with s = 1.2 is 27.332151 m³/s.
+The P2 predictive flow is 77.833755 m³/s and its 90% posterior interval
+for the design quantile is [4.859385, 399.848017] m³/s. The interval
+expresses uncertainty in a design quantile. All numerical precision states
+remain `not_assessed`. An analytic law still requires numerical evaluation.
+The original CSV and settings snapshots support replay in a fresh directory.
+
+ARR Book 3 §2.6.3.5 discusses an infinite covariance limit. The explicit
+measures here are independent choices. See the source register entries ARR3
+and KUCZERA1999 and the repository derivation in
+`docs/work/issue-63-positive-threshold-propriety.md`. The tests integrate
+the P1 likelihood and the P2 conditional Normal laws independently.

@@ -66,6 +66,7 @@ from ffa_methods.family_posterior import (
     execute_estimated_scale_posterior,
     execute_fixed_family_posterior,
 )
+from ffa_methods.flat_lognormal import FLAT_LOCATION, FLAT_LOCATION_LOG_SD, FlatLognormalPosterior
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
 from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
 from ffa_methods.importance_sampling import (
@@ -108,6 +109,7 @@ from ffa_methods.report_schema import (
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
     FIXED_SHAPE_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     MARKED_HISTORY_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
@@ -620,6 +622,8 @@ def calculate_bayesian(
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
+    if values.get("schema_version") == FLAT_LOGNORMAL_SCHEMA:
+        return _calculate_flat_lognormal(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
         return _calculate_family_exposure(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
@@ -2320,3 +2324,77 @@ def _calculate_arr_threshold(
         exact_annual_discharges(model.series.annual),
         threshold=warning_threshold,
     )
+
+
+def _calculate_flat_lognormal(
+    raw_ams: bytes, raw_settings: bytes, values: dict[str, object], *, warning_threshold: float | None
+) -> tuple[AnalysisResult, dict[str, object]]:
+    fields = (_FIELDS - {"proposal", "sampling"}) | {"source_sha256"}
+    v = _object(values, fields, name="explicit flat lognormal settings")
+    if (
+        v["estimator"] != "analytic_flat_lognormal"
+        or v["source_format"] != "year_ams_csv"
+        or v["source_classification"] != SOURCE_CLASSIFICATION
+        or v["source_sha256"] != sha256(raw_ams).hexdigest()
+        or v["precision"] != {"mode": "not_assessed"}
+    ):
+        msg = "analytic flat lognormal requires exact systematic CSV, matching SHA-256 and unassessed precision"
+        raise ValueError(msg)
+    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    prior = _object(v["prior"], frozenset({"mode", "coordinates", "source"}), name="explicit flat prior")
+    mode = FLAT_LOCATION_LOG_SD if fixed is None else FLAT_LOCATION
+    coordinates = [MEAN_COORDINATE, LOG_SD_COORDINATE] if fixed is None else [MEAN_COORDINATE]
+    if prior["mode"] != mode or prior["coordinates"] != coordinates:
+        msg = f"explicit prior {mode} required in ordered coordinates {coordinates}"
+        raise ValueError(msg)
+    _text(prior["source"], name="prior source")
+    _text(v["source"], name="source")
+    unit = _text(v["discharge_unit"], name="discharge unit")
+    if unit.strip() in {"probability", "years"}:
+        msg = "a physical discharge unit is required"
+        raise ValueError(msg)
+    series = exact_family_series(raw_ams, unit, _text(v["year_definition"], name="year definition"))
+    outputs = _outputs(v["outputs"])
+    reference = _number(v["reference_discharge"], name="reference discharge")
+    peaks = tuple(exact_annual_discharges(series.annual))
+    model = FlatLognormalPosterior.fit(tuple(q for _, q in peaks), reference, fixed)
+    points = [point for f in outputs.probabilities for point in model.design_points(f, outputs.interval_mass, unit)]
+    for q in outputs.discharges:
+        points.extend(model.probability_points(q, outputs.interval_mass, unit))
+    warnings = [
+        "Explicit improper flat measure with a proper posterior. No marginal evidence or native Flike default is inferred.",
+        "Exact systematic classification, reference and prior choice are caller assertions.",
+        "Analytic posterior distributions with numerical evaluation. Numerical precision is unassessed.",
+    ]
+    if model.estimated:
+        warnings.append(
+            "All positive raw posterior design and predictive moments diverge. Posterior mean discharges are undefined at every level."
+        )
+    result = AnalysisResult(
+        provenance=RunProvenance(
+            compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
+            method_id="quantile-estimands",
+            method_version=f"analytic-lognormal-{mode}/1",
+            package_version=__version__,
+            evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
+            input_sha256=sha256(raw_ams).hexdigest(),
+            settings_sha256=sha256(raw_settings).hexdigest(),
+        ),
+        parameters=model.parameters(),
+        values=tuple(points),
+        warnings=tuple(warnings),
+        undefined_quantile_means_at=outputs.probabilities if model.estimated else (),
+    )
+    settings: dict[str, object] = {
+        **v,
+        "prior": _json(prior),
+        "precision": _json(v["precision"]),
+        "precision_status": "not_assessed",
+        "calculation": "analytic",
+        "observation_count": model.n,
+        "posterior_coordinate_covariance": _json(
+            ((model.location_sd**2, 0.0), (0.0, model.eta_sd**2)) if model.estimated else ((model.location_sd**2,),)
+        ),
+        "replay_command": "ffa fit --ams source-ams.csv --settings source-settings.json --output replay-report",
+    }
+    return apply_discharge_advisories(result, settings, peaks, threshold=warning_threshold)

@@ -1,0 +1,34 @@
+{
+  "schema_version": "ffa-lognormal-explicit-flat-prior/1",
+  "estimator": "analytic_flat_lognormal",
+  "source_format": "year_ams_csv",
+  "source": "synthetic five annual peaks with tied values",
+  "source_sha256": "c72665af6306b6981f085454d8bb6cc40408d413e6ac3acd63d786add029e1a9",
+  "source_classification": "caller_asserted_classified_systematic_annual_maxima",
+  "discharge_unit": "m3/s",
+  "year_definition": "calendar year",
+  "reference_discharge": 1,
+  "fixed_log_sd": 0.1823215567939546,
+  "prior": {
+    "mode": "flat_location",
+    "coordinates": [
+      "lognormal.mean_loge_flow"
+    ],
+    "source": "independently specified flat measure in the listed coordinates"
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.1,
+      0.5,
+      0.99
+    ],
+    "discharges": [
+      1,
+      2
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": {
+    "mode": "not_assessed"
+  }
+}

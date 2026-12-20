@@ -84,6 +84,12 @@ RESULT_MEANINGS: dict[ResultMeaning, str] = {
         "Quantile Monte Carlo probability limit; side, level and construction must be stated; "
         "not automatically a bootstrap interval or simultaneous band."
     ),
+    ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT: (
+        "Pointwise posterior design-discharge interval endpoint from an analytic distribution."
+    ),
+    ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT: (
+        "Pointwise posterior interval endpoint for the component return period 1/S(q|theta)."
+    ),
     ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT: (
         "Specified posterior mean, standard deviation or variance of log10(discharge); "
         "distinct from natural-log distribution parameters."
@@ -194,6 +200,7 @@ def _validate_point_context(point: ResultPoint) -> None:
         ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY,
         ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP,
         ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT,
     ):
         _validate_discharge_context(point)
     elif point.meaning in (
@@ -204,6 +211,7 @@ def _validate_point_context(point: ResultPoint) -> None:
         ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE,
         ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT,
         ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT,
         ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
     ):
         _validate_quantile_context(point)
@@ -216,7 +224,9 @@ def _record_probability_limit(point: ResultPoint, record: dict[str, object]) -> 
     if point.meaning in (
         ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT,
         ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT,
         ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT,
     ):
         if (
             point.confidence_level is None
@@ -282,6 +292,7 @@ def _point(point: ResultPoint, *, method_id: str) -> dict[str, object]:
         in (
             ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP,
             ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+            ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT,
         )
         and value < 1.0
     ):

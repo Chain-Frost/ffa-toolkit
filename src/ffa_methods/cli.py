@@ -29,6 +29,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     MARKED_HISTORY_SCHEMA,
 )
 from ffa_methods.reporting import validate_output_path, write_report_bundle
@@ -51,6 +52,7 @@ def make_parser() -> argparse.ArgumentParser:
             "Undated historical peaks require explicit complete detection and reporting probabilities with fixed log-SD. "
             "Disjoint regional Gaussian priors are supported for estimated-scale "
             "systematic lognormal fits. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
+            "Exact positive systematic lognormal records admit explicitly named analytic flat-prior fits. "
             "Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
     )
@@ -192,6 +194,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return 2
     mode = {
         BAYESIAN_SCHEMA: "lognormal Bayesian",
+        FLAT_LOGNORMAL_SCHEMA: "analytic lognormal with an explicit flat prior",
         ARR_POSITIVE_THRESHOLD_SCHEMA: "ARR positive-threshold LN/LP3 Bayesian",
         ARR_THRESHOLD_SCHEMA: "ARR zero-threshold LN/LP3 Bayesian",
         SHAPE_SCHEMA: "bounded-shape Bayesian",

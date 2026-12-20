@@ -37,6 +37,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     MARKED_HISTORY_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
@@ -94,6 +95,9 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
 
 def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
+    if schema == FLAT_LOGNORMAL_SCHEMA:
+        msg = "frequency reports are not admitted for analytic flat-prior fits"
+        raise ValueError(msg)
     if schema == MARKED_HISTORY_SCHEMA:
         msg = "frequency reports are not admitted for undated historical peaks"
         raise ValueError(msg)

@@ -10,6 +10,9 @@ bayesian-fixed-shape-gev-estimated.json
 bayesian-fixed-shape-gev-fixed.json
 bayesian-fixed-shape-lp3-estimated.json
 bayesian-fixed-shape-lp3-fixed.json
+bayesian-flat-ams.csv
+bayesian-flat-estimated.json
+bayesian-flat-fixed.json
 bayesian-gev-plot.json
 bayesian-gp-fixed-location-estimated-shape-ams.csv
 bayesian-gp-fixed-location-estimated-shape-settings.json

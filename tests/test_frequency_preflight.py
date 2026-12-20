@@ -13,6 +13,8 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 @pytest.mark.parametrize(
     ("settings", "reason"),
     [
+        ("bayesian-flat-estimated", "analytic flat-prior"),
+        ("marked-history-settings", "undated historical"),
         ("bayesian-zero-threshold-lp3-settings", "zero-threshold"),
         ("bayesian-positive-threshold-ln-settings", "positive-threshold"),
         ("bayesian-shared-rating-settings", "measured observations"),
