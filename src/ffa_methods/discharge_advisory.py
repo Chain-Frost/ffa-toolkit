@@ -74,7 +74,7 @@ def _summary(entries: Iterable[tuple[str, float]], *, threshold: float, unit: st
 def apply_discharge_advisories(
     result: AnalysisResult,
     settings: dict[str, object],
-    observations: Iterable[tuple[int, float]],
+    observations: Iterable[tuple[int | str, float]],
     *,
     threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
@@ -93,7 +93,7 @@ def apply_discharge_advisories(
         return replace(result, warnings=(*result.warnings, warning)), settings
 
     observed = _summary(
-        ((f"year {year}", value) for year, value in observations),
+        ((f"year {year}" if isinstance(year, int) else f"undated {year}", value) for year, value in observations),
         threshold=effective,
         unit=unit,
         label="exact annual observations",

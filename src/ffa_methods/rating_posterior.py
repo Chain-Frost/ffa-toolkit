@@ -392,6 +392,9 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
 
     def _partition(self) -> tuple[RatingEpoch, ...]:
         evidence = self.exposure_model.evidence
+        if evidence.marked_periods:
+            msg = "shared rating does not admit undated historical peaks"
+            raise PosteriorBindingError(msg)
         series = evidence.series
         labels = tuple(item.source_record for item in self.membership)
         years = tuple(year for item in self.membership for year in item.annual_years)

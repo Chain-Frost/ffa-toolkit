@@ -305,9 +305,8 @@ def _check_exposure_plot_identity(result: AnalysisResult, settings: Mapping[str,
         or not isfinite(cast(float, shape))
         or result.provenance.input_sha256 is None
         or settings.get("source_sha256") != result.provenance.input_sha256
-        or settings.get("systematic_censor_rank_plot_admitted") is True
     ):
-        msg = "historical plot requires the executed fixed-shape estimated-scale GEV or LP3 exposure binding"
+        msg = "historical or systematic plot requires the executed fixed-shape estimated-scale GEV or LP3 exposure binding"
         raise ValueError(msg)
 
 

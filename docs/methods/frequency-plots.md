@@ -564,7 +564,8 @@ Numerical precision remains unassessed. No native agreement is implied.
 ## Systematic censor rank bounds
 
 The explicit classified exposure source accepts `"plotting": {"method": "systematic_censor_rank_bounds"}`
-with the already admitted fixed- or estimated-log-SD lognormal Bayesian inference.
+for fixed- or estimated-log-SD lognormal inference and the fixed-shape, estimated-scale
+GEV and LP3 classified exposure fits. Request at least one design quantile.
 This is a presentation convention, not a new censoring estimator or an estimate of
 the probability of any individual flood. The entire record must be consecutive and
 fully accounted, with distinct years, at least one positive exact observation and
@@ -597,9 +598,12 @@ plotting positions**, not a Hirsch–Stedinger historical estimator, an ARR-pres
 general censor plot, or a native Flike convention.
 
 For each year i, write its closed discharge envelope [L_i,U_i]. A measurement
-has L_i=U_i=Q_i. For a left-censor Q <= U_i, positive lognormal support gives
-0 < Q <= U_i. Its graphical closure uses L_i=0 while the source lower bound
-remains absent. A right-censored row has no finite U_i. Closing the endpoints for
+has L_i=U_i=Q_i. For a left-censor Q <= U_i, positive lognormal or LP3
+support gives 0 < Q <= U_i. Its graphical closure uses L_i=0 while the source
+lower bound remains absent. A GEV fit uses the original upper limit alone.
+Its mathematical domain may include negative discharges. Any finite lower
+endpoint depends on the distribution parameters and is not a source bound.
+A right-censored row has no finite U_i. Closing the endpoints for
 display is conservative and does not alter the existing likelihood's strict
 lower and inclusive upper censor semantics. Descending discharge, then ascending
 year, determines rank for any completion. Define the ordering key (Q,-year).
@@ -608,8 +612,11 @@ greater than i's upper-endpoint key. The largest possible rank is n minus the co
 of other upper-endpoint keys strictly smaller than i's lower-endpoint key.
 These bounds follow by placing i at its upper or lower endpoint and every other
 year at the opposite endpoint, respectively. For an unbounded right-censored
-upper endpoint choose a sufficiently large value; the internal infinity sentinel
-is not a physical discharge. Sorting endpoint keys permits binary-search counts
+upper endpoint choose a sufficiently large value. For a GEV left-censor use a
+lower ordering key below every finite reading. The infinity sentinels never
+become measured flows. Because all finite input bounds and exact peaks are
+positive, this choice leaves the rank limits identical to the positive-support
+calculation. It changes the discharge extent only. Sorting endpoint keys permits binary-search counts
 without estimating missing magnitudes. Exact decimal comparisons retain ties
 and near ties before conversion to graph coordinates.
 
@@ -670,6 +677,9 @@ The additional `censor-rank-bounds.csv` contains source ID, original decimal
 observed value or separate censor bounds, exact rank/F/AEP fractions and both
 horizontal and vertical SVG endpoint coordinates in the declared unit. A blank
 upper discharge or SVG y endpoint means unbounded for a right-censor.
+For a GEV left-censor both the lower bound and its SVG coordinate are blank.
+Down arrows start at the stated upper limit. The arrow length is graphical
+and supplies no further discharge information.
 `frequency-coordinates.csv` retains its point-row format: only determined exact
 observations and actual fitted/pointwise-limit rows appear there. The HTML
 displays both tables' meanings and the complete numerical report.
@@ -695,3 +705,30 @@ orders establish the bounds without imputing a value. For n=4 the denominator
 5n+1 is 21. The AEP coordinates are 1/7 for 2005 and 8/21 for 2003. The other
 two peaks each span 13/21 to 6/7. Only the 2003 point has both a measured
 discharge and a known rank.
+
+
+### Systematic GEV and LP3 examples
+
+After exporting the examples, run these commands from the example directory.
+
+~~~console
+ffa fit --ams classified-informative-ranks.json --settings classified-informative-ranks-gev.json --output gev-ranks --frequency-report
+ffa fit --ams classified-informative-ranks.json --settings classified-informative-ranks-lp3.json --output lp3-ranks --frequency-report
+~~~
+
+Both use the same six years above. In 2004, compare the downward arrows
+from 8 m3/s on the GEV plot with the envelope extending to the zero display
+limit on the LP3 plot. Both span AEP 13/21 to 6/7. The excluded measurement
+of 999 m3/s stays in the audit CSV and does not affect the axis limits.
+In 2005 both plots show an upward arrow from 10 m3/s. Only the 2003 exact
+peak has a determined point rank.
+
+The examples estimate location and log-scale using the supplied correlated
+Gaussian priors and matching proposals, 1,600 draws and seed 87. GEV fixes
+EVT xi at 0.12. LP3 fixes log-flow skew at 0.2 and uses reference discharge
+10 m3/s. Its raw posterior mean design flow at F=0.9 diverges, so that
+marker is absent while the other estimands remain. Negative mathematical
+GEV quantiles, when present, retain their sign and a nonphysical warning.
+The 90% posterior quantile limits describe parameter uncertainty. Numerical
+precision remains unassessed. The report does not change the likelihood,
+reconstruct missing years or classify these records as a historical survey.

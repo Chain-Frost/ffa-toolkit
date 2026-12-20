@@ -31,7 +31,13 @@ from ffa_methods.importance_sampling import (
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodResult, PreparedLikelihood, prepare_likelihood
+from ffa_methods.likelihood import (
+    HistoricalPeriod,
+    LikelihoodResult,
+    MarkedHistoricalPeriod,
+    PreparedLikelihood,
+    prepare_likelihood,
+)
 from ffa_methods.likelihood_integration import (
     _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
 )
@@ -91,6 +97,7 @@ class ClassifiedLognormalExposure:
     source: str
     source_sha256: str
     source_classification: str
+    marked_periods: tuple[MarkedHistoricalPeriod, ...] = ()
     prepared_likelihood: PreparedLikelihood = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -124,19 +131,25 @@ class ClassifiedLognormalExposure:
         labels = (
             *(group.source_record for group in self.series.groups),
             *(period.source_record for period in self.historical_periods),
+            *(period.source_record for period in self.marked_periods),
         )
         if any(label is None or not label.strip() for label in labels) or len(set(labels)) != len(labels):
             msg = "grouped and historical periods require unique nonempty source-record identities"
             raise PosteriorBindingError(msg)
         if not (
             self.series.groups
+            or self.marked_periods
             or self.historical_periods
             or any(row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in self.series.annual)
         ):
             msg = "posterior binding requires informative classified exposure"
             raise PosteriorBindingError(msg)
         object.__setattr__(
-            self, "prepared_likelihood", prepare_likelihood(self.series, historical_periods=self.historical_periods)
+            self,
+            "prepared_likelihood",
+            prepare_likelihood(
+                self.series, historical_periods=self.historical_periods, marked_periods=self.marked_periods
+            ),
         )
 
     def evaluate(self, kernel: DistributionKernel) -> LikelihoodResult:
@@ -158,6 +171,9 @@ class ClassifiedExposureLognormalPosterior:
     prior: JointGaussianPrior
 
     def __post_init__(self) -> None:
+        if self.evidence.marked_periods and self.fixed_log_sd is None:
+            msg = "marked historical peaks require fixed log-SD"
+            raise PosteriorBindingError(msg)
         LogCoordinates(
             0.0, 0.0 if self.fixed_log_sd is None else self.fixed_log_sd, reference_discharge=self.reference_discharge
         )
@@ -173,6 +189,8 @@ class ClassifiedExposureLognormalPosterior:
 
     @property
     def method_version(self) -> str:
+        if self.evidence.marked_periods:
+            return "explicit-marked-history-lognormal-posterior/1"
         return METHOD_VERSION if self.fixed_log_sd is not None else ESTIMATED_METHOD_VERSION
 
     def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
@@ -276,6 +294,9 @@ class ClassifiedExposureFamilyPosterior(ClassifiedEstimatedScalePosterior):
         )
 
     def validate_source(self) -> None:
+        if self.evidence.marked_periods:
+            msg = "marked historical evidence is only admitted for fixed-log-SD lognormal fits"
+            raise PosteriorBindingError(msg)
         if (
             self.series != self.evidence.series
             or self.source != self.evidence.source

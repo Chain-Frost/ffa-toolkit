@@ -191,14 +191,20 @@ qualification and independent review must be recorded separately. Further
 historical plotting admission and undated magnitudes are not implied.
 
 
+The mixed-source installed regression constructs the complete source bytes from
+the synthetic case, uses explicit null plotting, retains missing/excluded rows,
+and verifies refusal of a requested unsupported frequency plot. The direct
+standard-library midpoint reconstruction in the posterior regression provides
+a rerunnable independent numerical check in addition to the frozen reference.
+
 ### Unknown-year historical magnitudes and reporting assumptions
 
-The installed source format still requires a year for each measured historical
+The original `ffa-classified-exposure/1` source format requires a year for each measured historical
 peak. An undated magnitude alone cannot establish its exposure, its probability
 of discovery or whether it duplicates another flood. No native flags or
 unmatched historical data are converted to observations.
 
-The internal `MarkedHistoricalPeriod` in `likelihood.py` is a research model
+The `MarkedHistoricalPeriod` model in `likelihood.py` supplies a likelihood
 for distinguishing absent dates from absent measurements. Stedinger and Cohn
 (1986, [Water Resources Research 22, 785–793](https://doi.org/10.1029/WR022i005p00785))
 distinguish known historical flood magnitudes from threshold counts. See also
@@ -248,15 +254,63 @@ rounding, uncertain membership, incomplete detection, changing thresholds,
 rating epochs, uncertain duplication, subannual peaks or restricted date windows
 need different evidence and a new observation model. An interval without a
 record cannot be counted as a non-exceedance outside a declared complete period.
-No CLI, posterior binding, plotting or native admission follows. Any future
-source mapping requires classification review, unique source identities,
-a documented observation law and explicit eligible membership.
 
-The mixed-source installed regression constructs the complete source bytes from
-the synthetic case, uses explicit null plotting, retains missing/excluded rows,
-and verifies refusal of a requested unsupported frequency plot. The direct
-standard-library midpoint reconstruction in the posterior regression provides
-a rerunnable independent numerical check in addition to the frozen reference.
+### Fixed-scale lognormal fit for measured peaks without dates
+
+Export the synthetic inputs and run the independent marked-history example.
+
+```console
+ffa examples --output examples
+ffa fit --ams examples/marked-history.json --settings examples/marked-history-settings.json --output marked-fit
+ffa fit --ams marked-fit/source-exposure.json --settings marked-fit/source-settings.json --output marked-replay
+```
+
+Use `ffa-marked-history/1` only if the historical record covers **every**
+exceedance of one constant positive measured-discharge threshold. Each
+`periods` entry supplies an inclusive span, exact `dated` peaks and sorted
+`undated` peaks with distinct identifiers. A peak without a year has only
+`id` and `value`. It belongs to one period. List every year except the dated
+peak years in `eligible_years`. The number of eligible years equals the
+number of undated peaks plus `count_only` (exceedances without a measured
+value) plus `count_at_or_below`. Do not include a measured peak in either
+count. All exact peaks in each period must be distinct and above threshold.
+Use decimal strings for flows. The optional systematic evidence belongs in
+the required `annual` array, which may be empty. Use unique IDs throughout.
+No year can belong to two periods or to a period and an annual observation.
+
+Select `ffa-marked-history-lognormal/1` with estimator
+`marked_history_lognormal_bayesian`, source format `marked_history_json`
+and the SHA-256 of the exact source bytes. Supply a positive reference
+discharge and the fixed natural logarithm of the standard deviation of
+ln(Q/reference). Thus `fixed_log_sd: 0` fixes this standard deviation at 1.
+Use the existing single-coordinate supplied Gaussian prior, Normal proposal,
+sampling and output controls, with null precision. In `reporting`, identify
+the independent evidence for the retention law in `source`, repeat the
+source discharge unit and year definition, and supply the three probabilities
+as decimal strings. They must sum to one, and each observed category requires
+positive probability. One reporting law and threshold apply across all
+periods. Supplying the declaration is an analyst assertion. The toolkit
+cannot verify coverage, independence, or whether two differently named
+records describe the same flood. Do not estimate reporting probabilities
+from this fit or assume the synthetic example applies at a real site.
+
+The result includes the original source and settings bytes, both hashes,
+the reporting law, period memberships, counts and exact measured values.
+The likelihood ledger reports one contribution per annual row and monitored
+period at the posterior mean coordinate. The ledger includes the reporting
+and assignment factors. It is not a marginal likelihood. Frequency plots,
+rating error, inferred scale, mixed observation frames, other families and
+native source interpretation remain outside this schema.
+
+The example's five monitored years and two gauged years supply seven annual
+opportunities. In `tests/test_marked_history_workflow.py`, independent quadrature
+of the two gauged densities, the period term above and the supplied standard
+Normal prior gives posterior mean log-location 0.29722709, expected AEP
+0.60972824 at 10 m³/s and posterior mean 1% AEP quantile 147.6973 m³/s.
+The fixed-seed regression allows absolute differences of 0.02 and 0.01 for
+the first two outputs and 2.5% relative difference for the last. These are
+synthetic regression checks. Per-output Monte Carlo precision remains
+`not_assessed`.
 
 ## Fixed-shape GEV and LP3, estimated log-scale (Refs #8/#9/#63)
 
@@ -270,6 +324,9 @@ schema; a fixed scale/location, estimated shape, rating or regional prior field 
 Precision is null (not assessed). Numerical reports and exact source/settings replay are supported.
 The [known-year historical plots](../methods/frequency-plots.md#historical-gev-and-lp3-frequency-reports)
 require a single or multiple historical threshold declaration and measured exceedances.
+Independent [systematic GEV and LP3 rank envelopes](../methods/frequency-plots.md#systematic-gev-and-lp3-examples)
+require an explicit systematic declaration. For left-censored GEV records the lower
+coordinate stays blank. LP3 uses zero as the display limit of its positive support.
 The two mixed-source examples below contain count-only exceedances and still refuse frequency
 reports. No zero-threshold law or unknown-year magnitude is admitted.
 

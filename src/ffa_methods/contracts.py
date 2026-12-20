@@ -77,6 +77,8 @@ class ResultMeaning(StrEnum):
     RETURN_PERIOD_FROM_EXPECTED_AEP = "return_period_from_expected_aep"
     QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT = "quantile_monte_carlo_probability_limit"
     RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT = "return_period_monte_carlo_probability_limit"
+    QUANTILE_ANALYTIC_PROBABILITY_LIMIT = "quantile_analytic_probability_limit"
+    RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT = "return_period_analytic_probability_limit"
     LOG10_QUANTILE_POSTERIOR_MOMENT = "log10_quantile_posterior_moment"
 
 
@@ -89,6 +91,7 @@ MODELLED_DISCHARGE_MEANINGS: frozenset[ResultMeaning] = frozenset(
         ResultMeaning.POSTERIOR_MEDIAN_QUANTILE,
         ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE,
         ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT,
     }
 )
 

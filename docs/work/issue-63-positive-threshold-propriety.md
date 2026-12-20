@@ -10,8 +10,27 @@ defaults or compatibility claims follow.
 | Candidate | Scientific finding | Proposed disposition |
 | --- | --- | --- |
 | T2, known positive threshold | Proper for the fixed-scale, fixed-skew model below. All positive design moments exist. Predictive moments depend on skew. | Separate explicit ARR fit. T1 retains its zero-only schema. |
-| P1, exact lognormal with flat location | Proper for one or more observations. A Gaussian proposal has a precise minimum variance condition. | Eligible for owner consideration as an explicitly named law. |
-| P2, exact lognormal flat in location and log-SD | Proper for nonconstant data with at least two observations. Raw means diverge and Gaussian importance weights have infinite second moment. | Keep disabled. A future quantile-only route would need a separate output and numerical contract. |
+| P1, exact lognormal with flat location | Proper for one or more observations. A Gaussian proposal has a precise minimum variance condition. | Explicit analytic [P1 workflow](../methods/quantile-estimands.md#analytic-lognormal-fits-with-an-explicit-flat-prior), without sampling. |
+| P2, exact lognormal flat in location and log-SD | Proper for nonconstant data with at least two observations. Raw means diverge and Gaussian importance weights have infinite second moment. | Explicit analytic [P2 workflow](../methods/quantile-estimands.md#analytic-lognormal-fits-with-an-explicit-flat-prior) requires n ≥ 4 for parameter covariance. Omit divergent means. Gaussian importance sampling remains disabled. |
+
+## Analytic admission superseding the P1 and P2 recommendations
+
+The explicit exact-record workflows supersede the earlier P1 proposal and
+the recommendation to keep P2 disabled **only for analytic inference**.
+Both require the named prior and positive systematic observations. Gaussian
+importance sampling remains disabled for these measures. There is no new
+legacy default. P1 uses Normal laws. P2 uses central and noncentral Student t
+laws and retains finite parameter means and covariance, design medians and
+limits, log moments, predictive quantiles, probabilities and return periods.
+It omits the divergent raw posterior design mean at every probability.
+
+The new calculations use SciPy distribution functions and numerical inversion.
+The central design and return-period limits have dedicated analytic result
+meanings. The noncentral t inverse checks use a relative residual of 1e-7 in
+the smaller tail. Unrepresentable flows, probabilities or periods are refused.
+Independent synthetic quadrature checks exercise the likelihood and the
+conditional Normal mixtures. These checks give no general error bound or
+native qualification. Output precision remains `not_assessed`.
 
 ## T2. A positive threshold with a proper Gaussian prior
 

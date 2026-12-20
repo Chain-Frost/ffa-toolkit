@@ -29,6 +29,8 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
+    MARKED_HISTORY_SCHEMA,
 )
 from ffa_methods.reporting import validate_output_path, write_report_bundle
 
@@ -47,8 +49,10 @@ def make_parser() -> argparse.ArgumentParser:
             "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
             "or systematic shared rating, including combined measured exposure and shared rating with complete epoch "
             "membership. Fixed-shape estimated-scale GEV/LP3 support shared rating with systematic or classified exposure. "
+            "Undated historical peaks require explicit complete detection and reporting probabilities with fixed log-SD. "
             "Disjoint regional Gaussian priors are supported for estimated-scale "
             "systematic lognormal fits. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
+            "Exact positive systematic lognormal records admit explicitly named analytic flat-prior fits. "
             "Low-flow screening and analyst-approved censor adoption are separate commands."
         ),
     )
@@ -164,8 +168,6 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         raw_settings = args.settings.read_bytes()
         validate_output_path(args.output)
         result, settings = calculate_from_bytes(raw_ams, raw_settings, frequency_report=args.frequency_report)
-        if args.frequency_report and settings["schema_version"] == ARR_THRESHOLD_SCHEMA:
-            parser.error("frequency report is not admitted for ARR zero-threshold annual maxima")
         source_inputs = (
             (raw_ams, raw_settings)
             if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
@@ -192,6 +194,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return 2
     mode = {
         BAYESIAN_SCHEMA: "lognormal Bayesian",
+        FLAT_LOGNORMAL_SCHEMA: "analytic lognormal with an explicit flat prior",
         ARR_POSITIVE_THRESHOLD_SCHEMA: "ARR positive-threshold LN/LP3 Bayesian",
         ARR_THRESHOLD_SCHEMA: "ARR zero-threshold LN/LP3 Bayesian",
         SHAPE_SCHEMA: "bounded-shape Bayesian",
@@ -199,6 +202,7 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
         SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
+        MARKED_HISTORY_SCHEMA: "fixed-log-SD marked historical lognormal Bayesian",
         EXPOSURE_SETTINGS_SCHEMA: "classified exposure lognormal Bayesian",
         EXPOSURE_FAMILY_SCHEMA: "fixed-shape GEV/LP3 classified exposure Bayesian",
         FAMILY_RATING_SCHEMA: "fixed-shape GEV/LP3 shared-rating Bayesian",

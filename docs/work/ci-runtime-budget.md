@@ -278,3 +278,39 @@ and #149 into #145 at `65ee2246e773d7b3c9d3cc019a4d01eef7f70470` preserve the
 qualified C/D tree exactly. #145 was then actually merged into held #147 at
 `679e8560049f82e1283d549db1a5e4843f1d5365`. Final integrated quality and acceptance are recorded in tracker #1.
 Original #116 restoration is closed completed; broader #5/#7/#13/#1 scope remains open.
+
+## Post-#172 Windows timing and FFA9 changes
+
+[First job](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/50596334288/job/156121107213)
+and [rerun](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/50596334288/job/156125341841)
+used the same source at `40ae349a`. Both passed all 1,771 routine tests. The first job
+hit the 15-minute total while exercising the installed package. The rerun completed.
+
+| Work | First job (s) | Rerun (s) |
+| --- | ---: | ---: |
+| Routine pytest | 551.42 | 374.31 |
+| Free-location bounded-shape GP test within pytest | 129.21 | 64.99 |
+| Clean installed smoke including environment setup | Timed out | 246.40 |
+| Two refused GEV and LP3 plot requests within smoke | 19.81 | 14.88 |
+| Refusal of the retired precision setting within smoke | 1.05 | 0.75 |
+
+The smoke rerun timed 120 subprocess invocations, including fresh interpreter starts,
+source replay, error paths and environment setup. Elapsed times also vary across runners.
+The withdrawn reference setting must still be rejected. Its test executes no certificate engine.
+
+Profiling the GP case on Linux CPython 3.11.18 attributed 44.36 of 46.31 test-body seconds
+to independent integration. The reference now reuses quadrature nodes and scales and skips
+locations strictly above the observed exact peak of 3.2, where the likelihood vanishes.
+Zero padding retains the original reduction layout. A paired Linux comparison with NumPy
+2.4.6 and SciPy 1.16.3 reproduced all 168 float64 results byte for byte across both
+location cases, seeds 51 and 87 and both integration resolutions. The reference calls
+took 216.89 s before and 50.25 s after on a shared machine. This comparison measures
+the reference calculations alone. The product fit and tolerances are unchanged.
+
+Unsupported threshold and rating plots are rejected before calculation. Family exposure
+plots require a compatible source declaration and requested quantiles before sampling.
+The installed smoke runs two independent groups of CLI calls concurrently in separate
+copies of the verified exported examples. Each group retains its original command order
+and replay and collision checks. Both must succeed. The job limit, test selection, draws
+and seed policy stay unchanged. The [tail comparison](issue5-tail-replay.md) and
+[short-record experiment](wp04-short-record-study.md) run separately on demand.

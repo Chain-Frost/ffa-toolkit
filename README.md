@@ -66,8 +66,13 @@ with the filenames in that row. Use a fresh output directory each time.
 | Positive-threshold LP3 | `bayesian-positive-threshold-ams.csv` | `bayesian-positive-threshold-lp3-settings.json` |
 | Historical GEV with two or more threshold strata | `classified-multiple-thresholds.json` | `classified-history-gev-multiple.json` |
 | LP3 with measured-frame historical exposure and shared rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-lp3.json` |
+| Censored LP3 with explicit informative-year ranks | `classified-informative-ranks.json` | `classified-informative-ranks-lp3.json` |
+| Lognormal with a flat prior on location and log-SD | `bayesian-flat-ams.csv` | `bayesian-flat-estimated.json` |
+| Lognormal with undated historical peaks | `marked-history.json` | `marked-history-settings.json` |
 
-Add `--frequency-report` for the historical GEV example. The positions represent measured peaks.
+Add `--frequency-report` to the historical GEV example for positions of measured peaks.
+For the censored LP3 example the same option plots rank bounds for four informative years.
+The two omitted years stay in the source ledger. Neither is assigned a rank.
 Known-year historical plots also support lognormal and fixed-skew LP3 fits with an explicit
 plotting declaration. Shared-rating fits assign each complete period to one epoch and report
 true discharge. They refuse plots mixing measured observations with true-discharge predictions.
@@ -77,6 +82,12 @@ decision to group observations at or below the threshold. It retains the origina
 The [numerical standard errors](docs/wp08-bayesian-cli.md#single-run-monte-carlo-standard-errors)
 estimate simulation noise in expected AEP and predictive discharge for eligible systematic
 lognormal fits. They do not measure hydrological uncertainty.
+
+The [analytic lognormal fits](docs/methods/quantile-estimands.md#analytic-lognormal-fits-with-an-explicit-flat-prior)
+require an explicit prior measure. For estimated scale, use the predictive quantile or the
+posterior median of the design flow. The posterior mean design flow diverges.
+The undated example requires complete detection and a declared reporting process.
+It counts the monitored years without assigning dates to individual peaks.
 
 Regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
 for complete consecutive positive exact annual maxima only.

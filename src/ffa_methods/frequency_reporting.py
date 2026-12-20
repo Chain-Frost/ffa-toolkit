@@ -31,10 +31,18 @@ from ffa_methods.frequency_quantiles import (
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import (
+    ARR_POSITIVE_THRESHOLD_SCHEMA,
+    ARR_THRESHOLD_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
+    EXPOSURE_RATING_SCHEMA,
+    FAMILY_EXPOSURE_RATING_SCHEMA,
+    FAMILY_RATING_SCHEMA,
+    FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
+    MARKED_HISTORY_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
+    SHARED_RATING_SCHEMA,
 )
 from ffa_methods.threshold_positions import CensorRankBounds, ThresholdPosition
 
@@ -83,6 +91,26 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
         aep = (rank - 0.4) / (n + 0.2)
         points.append(PlotPoint("observed", float(discharge), aep, 1.0 - aep, year, rank, index))
     return tuple(points)
+
+
+def validate_frequency_schema(schema: object) -> None:
+    """Reject unsupported measurement frames and thresholds before fitting or writing."""
+    if schema == FLAT_LOGNORMAL_SCHEMA:
+        msg = "frequency reports are not admitted for analytic flat-prior fits"
+        raise ValueError(msg)
+    if schema == MARKED_HISTORY_SCHEMA:
+        msg = "frequency reports are not admitted for undated historical peaks"
+        raise ValueError(msg)
+    if schema in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
+        kind = "zero" if schema == ARR_THRESHOLD_SCHEMA else "positive"
+        msg = f"frequency report is not admitted for ARR {kind}-threshold annual maxima"
+        raise ValueError(msg)
+    if schema in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA):
+        msg = "frequency reports cannot mix measured observations and true-discharge family fits"
+        raise ValueError(msg)
+    if schema in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
+        msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
+        raise ValueError(msg)
 
 
 def validate_gp_shape_plot_request(raw_ams: bytes, settings: Mapping[str, object]) -> None:
@@ -207,7 +235,8 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] == EXPOSURE_FAMILY_SCHEMA:
         gev = settings["estimator"] == "classified_exposure_gev_bayesian"
         family, shape = ("GEV", "EVT xi") if gev else ("Log-Pearson III", "log-flow skew")
-        return f"Historical {family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, estimated log-scale"
+        record = "Systematic" if settings.get("systematic_censor_rank_plot_admitted") is True else "Historical"
+        return f"{record} {family} Bayesian fit, fixed {shape}={settings['fixed_shape']}, estimated log-scale"
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
         fixed = settings["fixed_log_sd"]
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
@@ -455,7 +484,7 @@ def _interval_bars(rows: tuple[QuantilePlotRow, ...], scale: PlotScale) -> list[
     return lines
 
 
-def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str) -> list[str]:
+def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool) -> list[str]:
     mass = next(row.point.confidence_level for row in rows if row.point.meaning == POSTERIOR_LIMIT)
     lines = [
         '<circle cx="120" cy="522" r="4" fill="#202c39"/>',
@@ -475,7 +504,8 @@ def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str) -> 
                 )
             )
     if any(row.point.value < 0 for row in rows):
-        lines.append('<text x="110" y="579">Negative model discharges are nonphysical.</text>')
+        y = 604 if censor_bounds else 579
+        lines.append(f'<text x="110" y="{y}">Negative model discharges are nonphysical.</text>')
     requested = {row.f for row in rows}
     mean_probabilities = {row.f for row in rows if row.point.meaning == ResultMeaning.POSTERIOR_MEAN_QUANTILE}
     if mean_probabilities == requested:
@@ -548,7 +578,9 @@ def _deterministic_description(
     return QuantilePlotDescription("Annual maximum flood frequency", summary, explanation, tuple(legend))
 
 
-def _bayesian_description(rows: tuple[QuantilePlotRow, ...], observed_label: str) -> QuantilePlotDescription:
+def _bayesian_description(
+    rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool = False
+) -> QuantilePlotDescription:
     return QuantilePlotDescription(
         "Bayesian annual maximum flood frequency",
         _BAYESIAN_LIMITS,
@@ -558,7 +590,7 @@ def _bayesian_description(rows: tuple[QuantilePlotRow, ...], observed_label: str
             "return-period rows remain in the numerical report, not the quantile plot. "
             "Missing or undefined outputs are not reconstructed."
         ),
-        tuple(_bayesian_legend(rows, observed_label)),
+        tuple(_bayesian_legend(rows, observed_label, censor_bounds=censor_bounds)),
     )
 
 
@@ -892,11 +924,15 @@ def _rank_point(discharge: Decimal, aep: float) -> PlotPoint:
 
 
 def _rank_anchors(bounds: CensorRankBounds) -> tuple[PlotPoint, ...]:
+    anchor = bounds.discharge_lower if bounds.discharge_lower is not None else bounds.discharge_upper
+    if anchor is None:
+        msg = "a rank envelope requires a finite discharge endpoint"
+        raise ValueError(msg)
     points = (
-        _rank_point(bounds.discharge_lower, float(bounds.aep_min)),
-        _rank_point(bounds.discharge_lower, float(bounds.aep_max)),
+        _rank_point(anchor, float(bounds.aep_min)),
+        _rank_point(anchor, float(bounds.aep_max)),
     )
-    if bounds.discharge_upper is not None:
+    if bounds.discharge_lower is not None and bounds.discharge_upper is not None:
         return (*points, _rank_point(bounds.discharge_upper, float(bounds.aep_min)))
     return points
 
@@ -905,36 +941,42 @@ def _rank_anchors(bounds: CensorRankBounds) -> tuple[PlotPoint, ...]:
 class RankGeometry:
     x_at_aep_min: float
     x_at_aep_max: float
-    y_lower: float
+    y_lower: float | None
     y_upper: float | None
 
     @classmethod
     def from_bounds(cls, bounds: CensorRankBounds, scale: PlotScale) -> Self:
         anchors = _rank_anchors(bounds)
-        x_min, y_lower = scale.xy(anchors[0])
+        x_min, y = scale.xy(anchors[0])
         x_max, _ = scale.xy(anchors[1])
+        if bounds.discharge_lower is None:
+            return cls(x_min, x_max, None, y)
         y_upper = scale.xy(anchors[2])[1] if len(anchors) == 3 else None
-        return cls(x_min, x_max, y_lower, y_upper)
+        return cls(x_min, x_max, y, y_upper)
 
     def svg(self, bounds: CensorRankBounds) -> str:
         x0, x1, y0, y1 = self.x_at_aep_min, self.x_at_aep_max, self.y_lower, self.y_upper
-        lower = (
-            "0 (display limit)"
-            if bounds.observation.kind == ObservationKind.LEFT_CENSORED
-            else str(bounds.discharge_lower)
-        )
+        lower = "unspecified" if y0 is None else str(bounds.discharge_lower)
+        if bounds.discharge_lower == 0:
+            lower = "0 (display limit)"
         title = (
             f"Year {bounds.observation.year}, {bounds.observation.kind.value}: "
             f"rank {bounds.rank_min} to {bounds.rank_max}; Q lower {lower}, "
             f"upper {bounds.discharge_upper if bounds.discharge_upper is not None else 'unbounded'}"
         )
-        path = f"M{x0} {y0} H{x1}"
-        if y1 is not None:
-            path += f" V{y1} H{x0} Z"
+        if y0 is not None and y1 is not None:
+            path = f"M{x0} {y0} H{x1} V{y1} H{x0} Z"
         else:
-            tip = y0 - 18
+            start = y0 if y0 is not None else y1
+            if start is None:
+                msg = "an open censor envelope requires one finite endpoint"
+                raise ValueError(msg)
+            direction = 1 if y0 is None else -1
+            tip = start + 18 * direction
+            wing = tip - 5 * direction
+            path = f"M{x0} {start} H{x1}"
             for x in dict.fromkeys((x0, x1)):
-                path += f" M{x} {y0} V{tip} M{x - 4} {tip + 5} L{x} {tip} L{x + 4} {tip + 5}"
+                path += f" M{x} {start} V{tip} M{x - 4} {wing} L{x} {tip} L{x + 4} {wing}"
         return (
             f'<path data-series="censor-rank-bound" data-year="{bounds.observation.year}" d="{path}" '
             'fill="none" stroke="#9a3412" stroke-width="1.8" stroke-dasharray="5 3">'
@@ -959,7 +1001,7 @@ def _definite_rank_points(source: ExposureSource) -> tuple[PlotPoint, ...]:
             indices[bounds.observation.source],
         )
         for bounds in source.censor_rank_bounds
-        if _definite_rank(bounds)
+        if _definite_rank(bounds) and bounds.discharge_lower is not None
     )
 
 
@@ -1030,14 +1072,24 @@ def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -
         "<tr>" + "".join(f"<td>{escape('' if v is None else str(v))}</td>" for v in record) + "</tr>"
         for record, _ in _rank_records(source)
     )
+    left_note = ""
+    if any(b.discharge_lower is None for b in source.censor_rank_bounds):
+        left_note = (
+            "A left-censored GEV maximum has an upper bound only. Down arrows indicate no supplied "
+            "lower bound. The fitted support depends on the parameters. No zero cutoff is imposed. "
+        )
+    elif any(b.observation.kind == ObservationKind.LEFT_CENSORED for b in source.censor_rank_bounds):
+        left_note = (
+            "A left-censored maximum lies above zero and at or below its upper bound. The dashed envelope touches "
+            "zero only as a display limit. No zero flow is inferred. "
+        )
     return (
         f"<h2>Systematic censor rank bounds</h2><p>{source.declared_year_count} fully accounted consecutive years; "
         f"year definition: {escape(year_definition)}; discharge unit: {escape(unit)}. "
         f"Ranks use n = {source.informative_year_count} informative years only. "
         "Missing and excluded years have blank ranks and coordinates. Any retained excluded values are for audit "
         "only. Rankings describe the retained sample. Selective omissions can bias interpretation for the full period. "
-        "A left-censored maximum lies above zero and at or below its upper bound. The dashed envelope touches "
-        "zero only as a display limit. No zero flow is inferred. "
+        f"{left_note}"
         "The original decimal exact discharges and censor bounds are distinct. Blank upper censor bound "
         "for a right-censored record means unbounded, not a finite estimate. Ascending year breaks ties. "
         "Rank endpoints use closed discharge envelopes conservatively; the AEP endpoints are Cunnane positions, "
@@ -1063,17 +1115,20 @@ def _render_censor_frequency(
     observed = _definite_rank_points(source)
     anchors = tuple(point for bounds in source.censor_rank_bounds for point in _rank_anchors(bounds))
     scale = PlotScale.from_points((*anchors, *(_model_plot_point(row) for row in rows)))
-    # Reserve space above finite discharge bounds for visible unbounded arrows.
-    scale = PlotScale(scale.decades, scale.magnitude, scale.low, scale.high + 0.1 * (scale.high - scale.low))
-    description = _bayesian_description(rows, "Exact observations with determined ranks")
+    # Reserve room for the arrowheads outside the range of finite data.
+    down = any(bounds.discharge_lower is None for bounds in source.censor_rank_bounds)
+    pad = 0.1 * (scale.high - scale.low)
+    scale = PlotScale(scale.decades, scale.magnitude, scale.low - pad if down else scale.low, scale.high + pad)
+    arrows = "Arrows: no bound in that direction" if down else "Up arrows: no upper discharge bound"
+    description = _bayesian_description(rows, "Exact observations with determined ranks", censor_bounds=True)
     description = QuantilePlotDescription(
         description.heading,
         description.summary,
         description.explanation,
         (
             *description.legend,
-            '<text x="110" y="570">Dashed: outer rank / discharge envelopes</text>',
-            '<text x="110" y="594">Up arrows: no upper discharge bound</text>',
+            '<text x="110" y="568">Dashed: outer rank / discharge envelopes</text>',
+            f'<text x="110" y="586">{arrows}</text>',
             (
                 f'<text x="960" y="686" font-size="12" text-anchor="end">Ranks conditional on '
                 f"{source.informative_year_count} of "
@@ -1097,6 +1152,20 @@ def _render_censor_frequency(
     }
 
 
+def _validate_family_plot_source(source: ExposureSource, settings: Mapping[str, object]) -> None:
+    source.require_family_plot()
+    if (
+        settings.get("single_threshold_plot_admitted") is not (source.has_historical_positions and not source.risk_sets)
+        or settings.get("multiple_threshold_plot_admitted", False) is not bool(source.risk_sets)
+        or settings.get("systematic_censor_rank_plot_admitted", False) is not bool(source.censor_rank_bounds)
+        or settings.get("source") != source.evidence.source
+        or settings.get("declared_year_count") != source.declared_year_count
+        or settings.get("informative_year_count") != source.informative_year_count
+    ):
+        msg = "historical or systematic plot declaration and exposure counts must match the source"
+        raise ValueError(msg)
+
+
 def _render_extended_frequency(
     result: AnalysisResult,
     *,
@@ -1113,14 +1182,11 @@ def _render_extended_frequency(
         if digest is None:
             msg = "classified exposure plotting requires source-byte provenance"
             raise ValueError(msg)
-        exposure = parse_exposure_source(raw_ams, digest)
-        if settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA and (
-            not exposure.has_historical_positions
-            or settings.get("single_threshold_plot_admitted") is not (not exposure.risk_sets)
-            or settings.get("multiple_threshold_plot_admitted", False) is not bool(exposure.risk_sets)
-        ):
-            msg = "GEV/LP3 exposure plots require a matching known-year historical threshold declaration"
-            raise ValueError(msg)
+        family = settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA
+        gev = family and settings.get("estimator") == "classified_exposure_gev_bayesian"
+        exposure = parse_exposure_source(raw_ams, digest, unbounded_left=gev)
+        if family:
+            _validate_family_plot_source(exposure, settings)
         if (
             exposure.evidence.series.discharge_unit != unit
             or exposure.evidence.series.year_definition != year_definition

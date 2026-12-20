@@ -30,7 +30,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
-from ffa_methods.frequency_reporting import render_frequency_files
+from ffa_methods.frequency_reporting import render_frequency_files, validate_frequency_schema
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
@@ -42,7 +42,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
-    FAMILY_RATING_SCHEMA,
+    MARKED_HISTORY_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
 )
@@ -83,6 +83,12 @@ RESULT_MEANINGS: dict[ResultMeaning, str] = {
     ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT: (
         "Quantile Monte Carlo probability limit; side, level and construction must be stated; "
         "not automatically a bootstrap interval or simultaneous band."
+    ),
+    ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT: (
+        "Pointwise posterior design-discharge interval endpoint from an analytic distribution."
+    ),
+    ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT: (
+        "Pointwise posterior interval endpoint for the component return period 1/S(q|theta)."
     ),
     ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT: (
         "Specified posterior mean, standard deviation or variance of log10(discharge); "
@@ -194,6 +200,7 @@ def _validate_point_context(point: ResultPoint) -> None:
         ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY,
         ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP,
         ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT,
     ):
         _validate_discharge_context(point)
     elif point.meaning in (
@@ -204,6 +211,7 @@ def _validate_point_context(point: ResultPoint) -> None:
         ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE,
         ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT,
         ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT,
         ResultMeaning.LOG10_QUANTILE_POSTERIOR_MOMENT,
     ):
         _validate_quantile_context(point)
@@ -216,7 +224,9 @@ def _record_probability_limit(point: ResultPoint, record: dict[str, object]) -> 
     if point.meaning in (
         ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT,
         ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.QUANTILE_ANALYTIC_PROBABILITY_LIMIT,
         ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+        ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT,
     ):
         if (
             point.confidence_level is None
@@ -282,6 +292,7 @@ def _point(point: ResultPoint, *, method_id: str) -> dict[str, object]:
         in (
             ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP,
             ResultMeaning.RETURN_PERIOD_MONTE_CARLO_PROBABILITY_LIMIT,
+            ResultMeaning.RETURN_PERIOD_ANALYTIC_PROBABILITY_LIMIT,
         )
         and value < 1.0
     ):
@@ -321,7 +332,13 @@ def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
         if set(config) != {"non_exceedance_probabilities", "discharges", "interval_mass"}:
             msg = "structured Bayesian outputs must contain exactly the recorded output fields"
             raise ValueError(msg)
-        if schema in (BAYESIAN_SCHEMA, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
+        if schema in (
+            BAYESIAN_SCHEMA,
+            EXPOSURE_SETTINGS_SCHEMA,
+            EXPOSURE_FAMILY_SCHEMA,
+            MARKED_HISTORY_SCHEMA,
+            REGIONAL_LOGNORMAL_SCHEMA,
+        ):
             if config.keys() & values.keys():
                 msg = "structured Bayesian outputs conflict with flat report settings"
                 raise ValueError(msg)
@@ -825,7 +842,13 @@ def _write_source_inputs(
     filename = (
         "source-exposure.json"
         if schema
-        in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA)
+        in (
+            EXPOSURE_SETTINGS_SCHEMA,
+            EXPOSURE_FAMILY_SCHEMA,
+            EXPOSURE_RATING_SCHEMA,
+            FAMILY_EXPOSURE_RATING_SCHEMA,
+            MARKED_HISTORY_SCHEMA,
+        )
         else "source-ams.csv"
     )
     (staging / filename).write_bytes(ams)
@@ -866,6 +889,25 @@ def validate_output_path(destination: Path) -> Path:
     raise FileExistsError(msg)
 
 
+def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, object], raw: bytes) -> None:
+    """Keep the plotted family and fixed assumptions bound to the original fit."""
+    if sha256(raw).hexdigest() != result.provenance.settings_sha256:
+        msg = "family plot settings bytes do not match analysis provenance"
+        raise ValueError(msg)
+    original: object = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(original, dict):
+        msg = "family plot requires original settings"
+        raise TypeError(msg)
+    saved = cast(dict[str, object], original)
+    fields = ("schema_version", "estimator", "source_format", "source_sha256", "reference_discharge", "fixed_shape")
+    if any(
+        key not in settings or key not in saved or settings[key] != saved[key] or isinstance(settings[key], bool)
+        for key in fields
+    ):
+        msg = "historical or systematic family plot assumptions must match the original settings"
+        raise ValueError(msg)
+
+
 def write_report_bundle(
     result: AnalysisResult,
     destination: Path,
@@ -882,15 +924,12 @@ def write_report_bundle(
     document = report_document(result, settings=settings)
     files = _render_report_document(result, document)
     if frequency_report:
-        if settings.get("schema_version") == FAMILY_RATING_SCHEMA:
-            msg = "frequency reports cannot mix measured observations and true-discharge family fits"
-            raise ValueError(msg)
-        if settings.get("schema_version") in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
-            msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
-            raise ValueError(msg)
+        validate_frequency_schema(settings.get("schema_version"))
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
+        if settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
+            _check_family_plot_snapshot(result, settings, source_inputs[1])
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.
         numerical_rows = cast(list[dict[str, object]], document["results"])
