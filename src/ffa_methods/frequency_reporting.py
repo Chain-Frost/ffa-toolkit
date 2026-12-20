@@ -251,7 +251,9 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
         scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
         return f"Classified exposure lognormal Bayesian fit, {scale}"
     if settings["schema_version"] == REGIONAL_LOGNORMAL_SCHEMA:
-        return "Lognormal Bayesian fit, supplied regional prior, estimated log SD"
+        fixed = settings["fixed_log_sd"]
+        scale = "estimated log SD" if fixed is None else f"fixed log SD={fixed}"
+        return f"Lognormal Bayesian fit, supplied regional prior, {scale}"
     if settings["schema_version"] == SCALE_ONLY_SCHEMA:
         gev = settings["estimator"] == "gev_bayesian"
         family = "GEV" if gev else "Log-Pearson III"

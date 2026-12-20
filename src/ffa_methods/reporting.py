@@ -899,7 +899,14 @@ def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, o
         msg = "family plot requires original settings"
         raise TypeError(msg)
     saved = cast(dict[str, object], original)
-    fields = ("schema_version", "estimator", "source_format", "source_sha256", "reference_discharge", "fixed_shape")
+    fields = ("schema_version", "estimator", "source_format", "source_sha256", "reference_discharge")
+    if settings.get("schema_version") == REGIONAL_LOGNORMAL_SCHEMA:
+        if settings.get("regional_prior_source") != compact_json(saved.get("prior")):
+            msg = "regional plot prior must match the original settings"
+            raise ValueError(msg)
+        fields += ("fixed_log_sd", "discharge_unit", "year_definition")
+    else:
+        fields += ("fixed_shape",)
     if any(
         key not in settings or key not in saved or settings[key] != saved[key] or isinstance(settings[key], bool)
         for key in fields
@@ -928,7 +935,7 @@ def write_report_bundle(
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
-        if settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
+        if settings.get("schema_version") in (EXPOSURE_FAMILY_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA):
             _check_family_plot_snapshot(result, settings, source_inputs[1])
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.

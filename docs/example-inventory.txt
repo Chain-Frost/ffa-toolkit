@@ -27,6 +27,7 @@ bayesian-positive-threshold-ln-settings.json
 bayesian-positive-threshold-lp3-settings.json
 bayesian-regional-exact-ams.csv
 bayesian-regional-exact-settings.json
+bayesian-regional-fixed-settings.json
 bayesian-regional-settings.json
 bayesian-scale-only-gev.json
 bayesian-scale-only-lp3.json

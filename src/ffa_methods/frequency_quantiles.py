@@ -15,6 +15,7 @@ from ffa_methods.exposure_posterior import (
 )
 from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
 from ffa_methods.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD, LP3_MEAN
+from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
 from ffa_methods.report_schema import (
     ADDITIONAL_SCHEMA,
     BAYESIAN_SCHEMA,
@@ -26,6 +27,7 @@ from ffa_methods.report_schema import (
     SCALE_ONLY_SCHEMA,
     SELECTED_SCHEMA,
     SHAPE_SCHEMA,
+    compact_json,
 )
 from ffa_methods.shape_posterior import GP_FIXED_LOCATION_COORDINATES, GP_FREE_LOCATION_COORDINATES
 
@@ -262,15 +264,19 @@ def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, 
         msg = "regional plot requires the regional settings schema"
         raise ValueError(msg)
     if schema == REGIONAL_LOGNORMAL_SCHEMA:
+        fixed = settings.get("fixed_log_sd")
+        coordinates = (MEAN_COORDINATE, LOG_SD_COORDINATE) if fixed is None else (MEAN_COORDINATE,)
         if (
             settings.get("prior_mode") != "regional"
             or "regional_prior_source" not in settings
             or result.provenance.input_sha256 is None
             or settings.get("source_sha256") != result.provenance.input_sha256
             or "fixed_log_sd" not in settings
-            or settings["fixed_log_sd"] is not None
+            or (fixed is not None and (type(fixed) not in (int, float) or not isfinite(cast(float, fixed))))
+            or tuple(p.coordinate for p in result.parameters) != coordinates
+            or settings.get("prior_coordinates") != compact_json(coordinates)
         ):
-            msg = "regional plot requires the executed estimated-log-SD regional prior and source identity"
+            msg = "regional plot requires the executed regional prior coordinates, scale and source identity"
             raise ValueError(msg)
     elif schema == SCALE_ONLY_SCHEMA:
         location, shape = settings.get("fixed_location"), settings.get("fixed_shape")

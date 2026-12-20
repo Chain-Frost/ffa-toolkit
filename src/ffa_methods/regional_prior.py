@@ -56,14 +56,18 @@ class RegionalPriorEvidence:
     def lognormal_prior(
         self, *, reference_discharge: float, discharge_unit: str, coordinates: tuple[str, ...]
     ) -> JointGaussianPrior:
-        """Translate the full bivariate lognormal law to the model reference.
+        """Translate a supplied location or joint lognormal prior to the model reference.
 
         If Y=ln(Q/r), changing r adds ln(r_source/r_target) to its mean.
-        Log-SD and covariance are unchanged; the translation has unit Jacobian.
+        Leave the covariance and any log-SD coordinate unchanged. The Jacobian is one.
         """
-        expected = ("lognormal.mean_loge_flow", "lognormal.loge_sd_loge_flow")
-        if coordinates != expected or self.prior.coordinates != expected:
-            msg = "regional prior requires exact ordered estimated-scale lognormal coordinates"
+        location = ("lognormal.mean_loge_flow",)
+        joint = (*location, "lognormal.loge_sd_loge_flow")
+        if coordinates not in (location, joint) or self.prior.coordinates != coordinates:
+            msg = (
+                "regional prior requires exact ordered estimated-scale lognormal coordinates for a joint fit "
+                "or a location-only prior for fixed log-SD"
+            )
             raise PriorEvidenceError(msg)
         if discharge_unit != self.discharge_unit:
             msg = "regional prior and annual observations must have identical discharge units"
@@ -71,6 +75,5 @@ class RegionalPriorEvidence:
         if not isfinite(reference_discharge) or reference_discharge <= 0:
             msg = "model reference discharge must be finite and positive"
             raise PriorEvidenceError(msg)
-        mean, log_sd = self.prior.means
         shift = log_ratio(self.reference_discharge, reference_discharge)
-        return replace(self.prior, means=(mean + shift, log_sd))
+        return replace(self.prior, means=(self.prior.means[0] + shift, *self.prior.means[1:]))

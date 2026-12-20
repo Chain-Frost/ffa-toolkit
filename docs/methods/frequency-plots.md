@@ -147,17 +147,18 @@ bundled synthetic examples from the installed resources:
 
 ~~~console
 ffa fit --ams bayesian-regional-exact-ams.csv --settings bayesian-regional-exact-settings.json --output regional-plot --frequency-report
+ffa fit --ams bayesian-regional-exact-ams.csv --settings bayesian-regional-fixed-settings.json --output regional-fixed-plot --frequency-report
 ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-scale-only-gev.json --output gev-scale-plot --frequency-report
 ffa fit --ams bayesian-fixed-shape-ams.csv --settings bayesian-scale-only-lp3.json --output lp3-scale-plot --frequency-report
 ~~~
 
-The separate regional exact example has original synthetic flows 0.8, 1.2, 2.0
-in three consecutive years, its own source hash, and the existing illustrative
-regional Gaussian prior; the classified censored example remains unchanged.
-The source prior is recorded alongside the effective prior: translating
-the reference discharge from 2 to 1 shifts the log-flow mean by ln(2),
-leaving log-SD coordinate and covariance unchanged. Training-gauge
-disjointness is the caller's assertion, not independently verified independence.
+Both regional exact examples use the same three synthetic annual peaks of
+0.8, 1.2 and 2.0 m3/s. The first estimates location and log-SD jointly.
+The second fixes the SD of log flow at 0.5 and supplies a separate regional
+prior on location alone. Changing the reference discharge from 2 to 1
+shifts the log-flow mean by ln(2) and preserves the supplied covariance.
+The caller declares which gauges supplied the training evidence and must
+establish their independence from the local observations.
 Both original and effective prior evidence, reference values, assumptions,
 warnings and immutable input/settings snapshots remain in the numerical report
 and embedded HTML. No regional model is fitted by the plot.
@@ -166,8 +167,9 @@ The GEV scale-only example fixes location in the source discharge unit and
 EVT xi, and estimates log-scale. The LP3 example fixes the natural-log
 flow mean relative to its declared reference and log-flow skew, and estimates
 the log of the log-flow SD. Neither fixed coordinate is an estimated parameter.
-For F=0.2 and 0.9, the regional and LP3 examples omit the divergent upper
-posterior mean of quantiles; the GEV example retains both means. Every defined
+For F=0.2 and 0.9, the estimated-scale regional and LP3 examples omit the
+divergent upper posterior mean of quantiles. The fixed-scale regional and
+GEV examples retain both means. Every defined
 estimand and pointwise posterior limit is read from the existing canonical
 rows, including signed mathematical results and any support warnings. Output
 precision remains `not_assessed`; the plotted intervals are not integration
