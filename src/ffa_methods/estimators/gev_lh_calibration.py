@@ -22,13 +22,25 @@ _RECORDS_PER_BATCH = 10_000
 class LHDomainError(ValueError):
     """The complete candidate set is outside the calibration domain."""
 
+    category = "domain"
+
 
 class LHPrecisionError(ValueError):
     """Simulation precision is insufficient to admit calibration or selection."""
 
+    category = "variance"
+
+
+class LHCutoffError(LHPrecisionError):
+    """The variance estimate passed its own gate but the H decision is unresolved."""
+
+    category = "cutoff"
+
 
 class LHNumericalError(ValueError):
     """A candidate fit or calibration calculation failed."""
+
+    category = "numerical"
 
 
 def _gap_weights(count: int, shift: int) -> NDArray[np.float64]:
@@ -230,7 +242,7 @@ def evaluate_candidate_h(
         residual = abs(sample_kurtosis - fitted_kurtosis)
         if residual / sqrt(calibration.variance_upper) <= critical_z < residual / sqrt(calibration.variance_lower):
             msg = f"H={fit.shift}: selected-H calibration precision refusal: uncertainty straddles the critical z"
-            raise LHPrecisionError(msg)
+            raise LHCutoffError(msg)
         candidates.append(LHCandidate(fit, calibration, z))
     return tuple(candidates), select_lowest_passing_h(
         tuple(candidate.z for candidate in candidates), critical_z=critical_z

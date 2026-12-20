@@ -103,6 +103,35 @@ Either GEV schema accepts an optional `bootstrap` object with explicit `replicat
 
 Negative mathematical predictions are reported with a warning. Physical support and engineering suitability require separate appraisal.
 
+### Interpreting selected-H bootstrap failures
+
+When attempts fail, the CLI prints a summary on standard error. The report
+also records nonzero counts as diagnostics named `bootstrap_failed_` followed
+by the category below. Count each attempt at its first failure. These counts
+sum to `bootstrap_failed`, even when the declared failure policy permits an
+interval. Use `bootstrap_attempts` in the JSON settings for the individual
+stages and reasons. For a failure-fraction refusal, the full explanation
+remains in `bootstrap_refusal_detail` in the same settings.
+
+| Category | Interpretation and next check |
+| --- | --- |
+| `domain` | A candidate fitted shape is outside [-0.8, 0.6]. Check which H and bound occur in the ledger. All five candidates must be eligible. |
+| `variance` | The calibration missed its variance precision target. Check the candidate and reported precision. |
+| `cutoff` | The calibration variance passed its precision check, but uncertainty in absolute z spans the declared cutoff. The decision is unresolved. |
+| `no_pass` | All five decisions resolved and none passed. There is no selected fit for this attempt. |
+| `numerical` | A candidate fit or calibration failed numerically. Inspect its H and error message. |
+| `other` | Inspect the stage for generation, quantile evaluation or another unclassified failure. |
+
+For example, a single out-of-range H=4 fit prevents an interval under a
+zero-failure rule, even if all other attempts succeeded. Adding replicates
+cannot repair a failed attempt. Keep the declared policy, original point
+fit and ledger. Never choose a different seed to obtain publication.
+
+An `endpoint_count` or `endpoint_precision` refusal concerns finite simulation
+precision after the refit failure gate. Inspect `bootstrap_refusal_code` even
+if no attempt failed. An original record with no selected fit has zero
+attempts and no bootstrap interval.
+
 ARR 2019 Book 3 Chapter 2 §§2.6.4.5 and 2.8.10.3 gives the LH estimators and standardized statistic in equations 3.2.64–3.2.78 and Table 3.2.4. Wang (1997) establishes the LH moments, and Wang (1998) gives the conditional-variance construction used by the provisional standardized diagnostic. See `ffa references ARR3`, `ffa references WANG1997` and `ffa references WANG1998`.
 
 See the [development requirements](../development.md) for the historical, censored, zero and Bayesian workflows and native qualification.

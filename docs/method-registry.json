@@ -532,7 +532,8 @@
         "Full formula review; H=0 SciPy sample L-moments and SciPy brentq LH-skew inversion, unchanged H=1 to 4 Wang moment definitions",
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
-        "Applicable uncertainty and failure behavior"
+        "Applicable uncertainty and failure behavior",
+        "Reconcile selected-H bootstrap failure categories with all attempted refits, preserving publication gates"
       ],
       "scope": "mvp",
       "implementation_status": "partial_independent_core_with_explicit_fixed_h_cli",

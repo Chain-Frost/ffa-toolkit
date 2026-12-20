@@ -7,6 +7,7 @@ This is a deterministic independently specified calculation, not legacy replay.
 """
 
 import json
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
@@ -32,7 +33,13 @@ from ffa_methods.contracts import (
 from ffa_methods.discharge_advisory import apply_discharge_advisories, pop_warning_threshold
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh
-from ffa_methods.estimators.gev_lh_calibration import LHCalibrationStreams, evaluate_candidate_h
+from ffa_methods.estimators.gev_lh_calibration import (
+    LHCalibrationStreams,
+    LHDomainError,
+    LHNumericalError,
+    LHPrecisionError,
+    evaluate_candidate_h,
+)
 from ffa_methods.estimators.ordinary_lmoments import (
     OrdinaryLMomentFit,
     fit_gp_lmoments,
@@ -56,6 +63,7 @@ from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
 from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA
 from ffa_methods.report_schema import settings_text as _source_text
 
+SELECTION_FAILURE_PREFIX = "Selected-H bootstrap failures"
 EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
 ALGORITHM_VERSION = "arr-wang-gev-fixed-h/2"
 _FIELDS = frozenset(
@@ -329,6 +337,25 @@ def _report_fixed_gev(
     return result, settings
 
 
+def _selection_failures(report: AnalysisResult, failures: Counter[str], failed: int, count: int) -> AnalysisResult:
+    """Summarize the first failure on each attempt without changing the ordered ledger."""
+    if not failed:
+        return report
+    # Generation, quantile and other unclassified failures are outside the H decision.
+    counts = dict(sorted(failures.items()))
+    if failed > failures.total():
+        counts["other"] = failed - failures.total()
+    diagnostics = tuple(
+        RunDiagnostic(name=f"bootstrap_failed_{label}", value=float(value), unit="count")
+        for label, value in counts.items()
+    )
+    detail = ", ".join(f"{key}={value}" for key, value in counts.items())
+    message = (
+        f"{SELECTION_FAILURE_PREFIX} ({failed}/{count}): {detail}. See ffa explain lh-moments-gev --format markdown."
+    )
+    return replace(report, diagnostics=(*report.diagnostics, *diagnostics), warnings=(*report.warnings, message))
+
+
 def _calculate_selected_gev(
     raw_ams: bytes,
     raw_settings: bytes,
@@ -440,16 +467,27 @@ def _calculate_selected_gev(
             )
         else:
             streams = LHCalibrationStreams(len(records), seed) if bootstrap.replications > 1 else None
+            failures: Counter[str] = Counter()
 
             def refit(record: tuple[float, ...]) -> BootstrapRefit:
-                replicate, selected_h = evaluate_candidate_h(record, critical_z=critical_z, seed=seed, streams=streams)
+                try:
+                    replicate, selected_h = evaluate_candidate_h(
+                        record, critical_z=critical_z, seed=seed, streams=streams
+                    )
+                except (LHDomainError, LHPrecisionError, LHNumericalError) as exc:
+                    failures[exc.category] += 1
+                    raise
                 if selected_h is None:
+                    failures["no_pass"] += 1
                     msg = "no bootstrap candidate passed the declared cutoff"
                     raise ValueError(msg)
                 return BootstrapRefit(replicate[selected_h].fit.quantile, selected_h)
 
             report = _with_bootstrap(
                 report, report_settings, bootstrap, config.probabilities, len(records), candidate_fit.quantile, refit
+            )
+            report = _selection_failures(
+                report, failures, cast(int, report_settings["bootstrap_failed"]), bootstrap.replications
             )
     return apply_discharge_advisories(
         report, report_settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold

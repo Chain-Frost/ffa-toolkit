@@ -45,3 +45,78 @@ Use no native data or inferred defaults.
    outside the repository. Do not change selection, failure thresholds,
    endpoint rules or draw counts. No pooling across generating laws,
    extrapolation beyond the six cells or claim of native compatibility.
+
+## Reproduction
+
+Use an editable checkout with the development dependencies. Before starting
+Python set `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
+`BLIS_NUM_THREADS` and `NUMEXPR_NUM_THREADS` to 1. Supply a new directory
+outside the checkout. This opt-in experiment is separate from routine CI.
+
+```console
+python -m scripts.wp04_length_risk EXTERNAL_DIRECTORY
+```
+
+The output consists of `summary.json` and six cell files. The cell files
+retain the fitted-domain classifications for every block in generation
+order and the ordered full selection outcomes. The deterministic seed,
+record length and generating shape identify the original input stream.
+
+## Results
+
+The design was fixed before simulation. The source run took 92.65 s on
+a shared Linux host with CPython 3.11.18, NumPy 2.4.6 and SciPy 1.16.3.
+All records were positive and all five point fits succeeded. A record
+counts once if any candidate violated the fitted-shape domain. A block
+counts once if at least one of its 48 records did so. Brackets give
+marginal 95% Wilson limits in percent.
+
+| Years | ARR k | Domain failures per 3,072 records | Percent [limits] | Affected blocks per 64 | Percent [limits] |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 | 0 | 300 | 9.77 [8.77, 10.87] | 64 | 100 [94.34, 100] |
+| 20 | +0.3 | 880 | 28.65 [27.07, 30.27] | 64 | 100 [94.34, 100] |
+| 40 | 0 | 41 | 1.33 [0.99, 1.81] | 29 | 45.31 [33.73, 57.43] |
+| 40 | +0.3 | 321 | 10.45 [9.42, 11.58] | 64 | 100 [94.34, 100] |
+| 60 | 0 | 5 | 0.16 [0.07, 0.38] | 5 | 7.81 [3.38, 17.02] |
+| 60 | +0.3 | 111 | 3.61 [3.01, 4.33] | 53 | 82.81 [71.79, 90.12] |
+
+At 60 years with k = +0.3, 111 of 3,072 records failed the domain gate.
+Those records occurred in 53 separate blocks. Only 11 blocks could proceed
+without a domain failure under the zero-failure policy. When the record
+failure probability is p, independent sampling from a fixed law gives a
+probability of 1 - (1 - p)^48 of at least one failure. The table counts
+actual blocks directly. Increasing the replicate count alone increases
+this risk when 0 < p < 1 and the permitted number of failures remains zero.
+
+The only lower-bound violation was at H=4 for one 20-year Gumbel record.
+Upper-bound violations at H=4 occurred on 276, 673, 41, 256, 5 and 94
+records in table order. A record can violate several H bounds. Even when
+a low H would pass, dropping another candidate changes the selection rule.
+
+### Full reselection subset
+
+Each row has 24 complete decisions or explicit refusals. The cutoff
+denominator includes every domain-eligible record, including any that
+failed the variance check first. Brackets give marginal 95% Wilson limits
+on that conditional percentage.
+
+| Years | ARR k | Domain | Variance | Cutoff per eligible [limits] | Selected H=0,1,2,3,4 |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 20 | 0 | 3 | 1 | 1/21 [0.85, 22.67] | 18, 1, 0, 0, 0 |
+| 20 | +0.3 | 5 | 1 | 0/19 [0, 16.82] | 18, 0, 0, 0, 0 |
+| 40 | 0 | 0 | 0 | 0/24 [0, 13.80] | 24, 0, 0, 0, 0 |
+| 40 | +0.3 | 4 | 0 | 0/20 [0, 16.11] | 20, 0, 0, 0, 0 |
+| 60 | 0 | 0 | 0 | 0/24 [0, 13.80] | 22, 2, 0, 0, 0 |
+| 60 | +0.3 | 0 | 0 | 0/24 [0, 13.80] | 23, 0, 0, 1, 0 |
+
+Across the 144 records, 129 selected a fit. There were no numerical errors,
+no resolved all-candidate rejections and no discrepancies in the admitted
+candidate checks. The 24-record subsets are too small to rule out cutoff
+issues, including in cells with no observed refusals.
+
+Use the [failure diagnostics](../methods/lh-moments-gev.md#interpreting-selected-h-bootstrap-failures)
+to examine a specific fitted law. No outer-sample uncertainty, publication
+probability after all gates or nominal interval coverage is estimated here.
+Calibrating a wider fitted-shape range would require independent evidence
+for the conditional variance and selection decisions across that range.
+The current range and publication policy remain unchanged.

@@ -17,7 +17,7 @@ from ffa_methods.bayesian_workflow import (
     SHAPE_SCHEMA,
     SHARED_RATING_SCHEMA,
 )
-from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, calculate_from_bytes
+from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, SELECTION_FAILURE_PREFIX, calculate_from_bytes
 from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.guidance import explain, method_manual, read_examples, references
@@ -156,9 +156,9 @@ def _run_low_flow(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     return 0
 
 
-def _print_discharge_advisories(warnings: Sequence[str]) -> None:
+def _print_fit_advisories(warnings: Sequence[str]) -> None:
     for warning in warnings:
-        if warning.startswith(WARNING_PREFIX):
+        if warning.startswith((WARNING_PREFIX, SELECTION_FAILURE_PREFIX)):
             print(f"ffa: {warning}", file=sys.stderr)
 
 
@@ -185,12 +185,14 @@ def _run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     except OSError as exc:
         print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
         return 1
-    _print_discharge_advisories(result.warnings)
+    _print_fit_advisories(result.warnings)
     if settings.get("bootstrap_status") == "refused":
-        print(
-            f"ffa: {settings['bootstrap_refusal_detail']}. Point fit and attempt ledger: {paths[0].parent}",
-            file=sys.stderr,
-        )
+        detail = settings["bootstrap_refusal_detail"]
+        if settings.get("bootstrap_refusal_code") == "failure_fraction" and any(
+            warning.startswith(SELECTION_FAILURE_PREFIX) for warning in result.warnings
+        ):
+            detail = "bootstrap failure criterion exceeded. Intervals refused"
+        print(f"ffa: {detail}. Point fit and attempt ledger: {paths[0].parent}", file=sys.stderr)
         return 2
     mode = {
         BAYESIAN_SCHEMA: "lognormal Bayesian",
