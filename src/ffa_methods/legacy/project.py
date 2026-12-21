@@ -126,6 +126,9 @@ def parse_ams_csv(data: bytes) -> tuple[Observation, ...]:
     except StopIteration as exc:
         msg = "Empty AMS CSV"
         raise LegacyInputError(msg) from exc
+    except csv.Error as exc:
+        msg = f"Malformed CSV header: {exc}"
+        raise LegacyInputError(msg) from exc
     if header != ["Year", "AMS"]:
         msg = "Expected exact Year,AMS CSV header"
         raise LegacyInputError(msg)

@@ -216,3 +216,14 @@ def test_tiny_lower_tail_at_lp3_threshold_is_preserved() -> None:
     q = kernel.ppf(2 * removed)
     assert q > q0
     assert isclose(kernel.cdf(q), 2 * removed, rel_tol=1e-9)
+
+
+def test_settings_underflow_cannot_become_a_zero_discharge() -> None:
+    source = (EXAMPLES / "bayesian-positive-threshold-ams.csv").read_bytes()
+    settings = json.loads((EXAMPLES / "bayesian-positive-threshold-ln-settings.json").read_bytes())
+    settings["outputs"]["discharges"] = ["token"]
+    template = json.dumps(settings).encode()
+    with pytest.raises(ValueError, match="underflows binary64"):
+        calculate_from_bytes(source, template.replace(b'"token"', b"1E-500"))
+    result, _ = calculate_from_bytes(source, template.replace(b'"token"', b"0.0e-500"))
+    assert any(point.input_discharge == 0 for point in result.values)

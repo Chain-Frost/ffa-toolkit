@@ -201,7 +201,9 @@ def _gumbel_reference_fit(values: list[float]) -> Callable[[float], float]:
         ("ffa-gev-fixed-h/1", None),
     ],
 )
-def test_cli_candidate_and_bootstrap_reports(tmp_path: Path, schema: str, cutoff: float | None) -> None:
+def test_cli_candidate_and_bootstrap_reports(
+    tmp_path: Path, schema: str, cutoff: float | None, capsys: pytest.CaptureFixture[str]
+) -> None:
     raw_ams = tmp_path / "annual.csv"
     records = [20 - log(-log((i - 0.35) / 50.3)) for i in range(1, 51)]
     raw_ams.write_text(
@@ -266,11 +268,30 @@ def test_cli_candidate_and_bootstrap_reports(tmp_path: Path, schema: str, cutoff
             assert isclose(measured, expected, abs_tol=1e-9, rel_tol=0)
 
     if cutoff == 1e-6:
+        assert "No fitted quantiles" in capsys.readouterr().err
         rejected = tmp_path / "no-selected-plot"
         with pytest.raises(SystemExit) as exc:
             main([*args[:-1], str(rejected), "--frequency-report"])
         assert exc.value.code == 2
         assert not rejected.exists()
+        settings["bootstrap"] = {
+            "replications": 200,
+            "seed": 42,
+            "confidence": 0.8,
+            "maximum_failure_fraction": 0.0,
+            "endpoint_tolerance": 1.0,
+        }
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        refused = tmp_path / "unavailable"
+        assert main([*args[:-1], str(refused)]) == 2
+        err = capsys.readouterr().err
+        assert "Bootstrap could not run" in err
+        assert str(refused) in err
+        saved = json.loads((refused / "results.json").read_bytes())
+        assert saved["results"] == []
+        assert saved["candidate_gev_support"] == report["candidate_gev_support"]
+        assert saved["settings"]["bootstrap_attempted"] == 0
+        assert saved["settings"]["bootstrap_status"] == "unavailable_without_selected_fit"
     else:
         with (target / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
             plotted = [row for row in csv.DictReader(stream) if row["series"] != "observed"]

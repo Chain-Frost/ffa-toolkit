@@ -80,6 +80,14 @@ def run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
         return 1
     _print_fit_advisories(result.warnings)
+    if settings.get("selection") == "no_pass":
+        unavailable = settings.get("bootstrap_status") == "unavailable_without_selected_fit"
+        detail = " Bootstrap could not run." if unavailable else ""
+        print(
+            f"ffa: No candidate passed the declared cutoff. No fitted quantiles.{detail} Candidate report: {paths[0].parent}",
+            file=sys.stderr,
+        )
+        return 2 if unavailable else 0
     if settings.get("bootstrap_status") == "refused":
         detail = settings["bootstrap_refusal_detail"]
         if settings.get("bootstrap_refusal_code") == "failure_fraction" and any(

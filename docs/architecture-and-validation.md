@@ -12,7 +12,7 @@ ARR Book 3 Chapter 2 supplies the hydrological framework. Its importance-samplin
 
 The [sample-data audit](sample-data-audit.md) currently identifies program version **5.0.306.0** and project format **3.10**, with LP3 report labels and output tables inspected. These distinct identifiers and file names do not establish input/output pairing. Retain that uncertainty until provenance, project settings and reported observation counts are reconciled.
 
-Primary hydrological reference: [ARR 2019 Book 3, version 4.2](https://www.arr-software.org/pdfs/ARR_190514_Book3_V4.2.pdf), particularly sections 2.6.3.6 and 2.6.3.7, equations 3.2.52â€“3.2.56, printed pages 41â€“43.
+Primary hydrological reference: [ARR 2019 Book 3, version 4.2](https://www.arr-software.org/pdfs/ARR_190514_Book3_V4.2.pdf), particularly sections 2.6.3.6 and 2.6.3.7, equations 3.2.52–3.2.56, printed pages 41–43.
 
 ## 2 Reuse numerical building blocks
 
@@ -96,7 +96,7 @@ A distribution's [interval method](https://docs.scipy.org/doc/scipy/reference/ge
 
 ### Legacy L/LH-moment methods and deterministic checks
 
-Implement and independently verify H=0 L-moment fitting for the supported five-family configurations, fixed GEV H=1â€“4, and a sufficiently specified published optimized-H procedure. ARR sections 2.6.4 and 2.8.10 supply the foundation and worked examples. Missing primary mathematical definitions remain active source/specification work; missing vendor defaults and exact selection/bootstrap agreement belong to #39. Bootstrap verification must repeat the declared fitting/selection procedure and report failed replications. A raw fourth-moment residual is not a standardized Wang test or an optimized-H rule.
+Implement and independently verify H=0 L-moment fitting for the supported five-family configurations, fixed GEV H=1–4, and a sufficiently specified published optimized-H procedure. ARR sections 2.6.4 and 2.8.10 supply the foundation and worked examples. Missing primary mathematical definitions remain active source/specification work; missing vendor defaults and exact selection/bootstrap agreement belong to #39. Bootstrap verification must repeat the declared fitting/selection procedure and report failed replications. A raw fourth-moment residual is not a standardized Wang test or an optimized-H rule.
 
 Exact-observation and censored MLE checks can establish likelihood conventions and useful initial values. They are independent verification tools unless established as a target option. They do not substitute for Bayesian treatment of historical information and priors.
 
@@ -126,7 +126,7 @@ PyMC may become useful for separately approved future hierarchical or richer mod
 
 These are project gates, not ARR-prescribed software tolerances. Track **legacy compatibility** and **independent scientific verification** separately. Matching a flawed or unidentified calculation is not scientific validation; a scientifically reasonable alternative is not proof of replication. If they disagree, record the evidence and block an unqualified claim rather than silently changing the model. Optional improved algorithms have a separate future acceptance path.
 
-The [development stages](development-stages.md) separate independent mathematical/software acceptance from the [compatibility contract](compatibility-contract.md). In the following matrix the compatibility column is the later native claim; independent verification and software integration are active initial work. Gates Aâ€“C, admitted independent comparisons in D1 and software checks in E support initial acceptance. Gate D2 and the native-release decision remain deferred.
+The [development stages](development-stages.md) separate independent mathematical/software acceptance from the [compatibility contract](compatibility-contract.md). In the following matrix the compatibility column is the later native claim; independent verification and software integration are active initial work. Gates A–C, admitted independent comparisons in D1 and software checks in E support initial acceptance. Gate D2 and the native-release decision remain deferred.
 
 | Area | Compatibility evidence | Independent verification |
 | --- | --- | --- |
@@ -165,13 +165,13 @@ For production importance sampling, inspect weight tails and repeated independen
 
 A failed diagnostic must prevent an unqualified accepted result. Exhausting a computation budget is not convergence. A fixed percentage comparison borrowed from runoff-routing validation, such as 0.3%, is not a valid universal tolerance for Bayesian flood estimates.
 
-### Gate D1 Independent external mathematical evidence â€” initial development
+### Gate D1 Independent external mathematical evidence — initial development
 
 Use source-pinned, appropriately licensed public examples and independent mathematical implementations where the model, coordinates and asserted quantity match. ARR examples and [USGS Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf), Appendix 10, provide useful evidence. [PeakFQ](https://www.usgs.gov/tools/peakfq) implements Bulletin 17C; its EMA estimates are not Bayesian Flike expected outputs. Preserve source precision, settings, derivations and limitations. Shared numerical backends do not provide independent verification of one another.
 
 Read-only retained-file and report-internal checks also belong in initial development when their inputs are available. Neither these checks nor mathematical comparison vectors require a native executable or promote a candidate into a qualified Flike run.
 
-### Gate D2 Native Flike comparisons â€” deferred to issue #39
+### Gate D2 Native Flike comparisons — deferred to issue #39
 
 Pin input data, executable version, file-format version, distribution, source parameter coordinates, priors, zero/censoring/rating rules, optimizer/sampler controls, output definition and available numerical precision for every Flike comparison. Establish actual input/output pairing before admitting a fixture. Classify differences before judging them: input interpretation, method definition, numerical error, stochastic error or unidentified target behaviour.
 

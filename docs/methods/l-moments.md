@@ -2,7 +2,7 @@
 
 **Method ID:** `l-moments`
 
-Independent deterministic mathematical fits for stationary complete exact positive annual maxima. The point fits report fitted-family quantiles and can also request the parametric bootstrap described below. No prior or rating-error law is used. The caller asserts the year definition, physical unit and complete-record classification. No observation is silently discarded; missing, zero, negative, duplicate or otherwise unsupported records fail. Omitted years are not inferred to be non-exceedances. A GP fit to annual maxima is **not** a peaks-over-threshold workflow.
+Independent deterministic mathematical fits for stationary complete exact positive annual maxima. The point fits report fitted-family quantiles and can also request the parametric bootstrap described below. No prior or rating-error law is used. The caller asserts the year definition, physical unit and complete-record classification. No observation is silently discarded; missing, zero, negative, duplicate or otherwise unsupported records fail. Supply every year from the first to the last, in any order. A gap fails validation. A GP fit to annual maxima is **not** a peaks-over-threshold workflow.
 
 ## Coordinates and mathematical meaning
 

@@ -20,7 +20,7 @@ Every row requires status for evidence, implementation, independent verification
 | --- | --- | --- |
 | LN, LP3, Gumbel, GEV and GP probabilities/quantiles | Public specifications; sample reports exercise LP3 and GEV, not the full matrix | WP03 |
 | L-moment fitting for legacy-supported families | ARR legacy examples; exact target-build reference cases still needed | WP04 |
-| GEV LH H=1â€“4 and optimized H | Published legacy workflow; numerical/selection evidence still needed | WP04 |
+| GEV LH H=1–4 and optimized H | Published legacy workflow; numerical/selection evidence still needed | WP04 |
 | Bayesian importance sampling | Sample reports and published legacy description; solver/default/repeatability evidence to pin | WP06 |
 | Exact, historical and censored observations | Samples include differing excluded-row/grouped-censor representations; complete correspondence still under review | WP02/WP05/WP07 |
 | Supplied/regional and no-prior modes | Source and project/report evidence; preserve actual target defaults and coordinates | WP05 |
