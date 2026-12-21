@@ -135,6 +135,33 @@ under the unbounded location prior. GP predictions are annual probabilities
 only for the stated annual-maximum model. Do not interpret them as POT
 probabilities. The worked examples exercise the packaged annual-maximum settings.
 
+## Bounded shape at fixed GEV location or LP3 log-flow mean
+
+The `ffa-fixed-location-bounded-shape-bayesian/1` schema estimates two
+coordinates. Supply a bivariate Normal on log-scale and logit shape
+fraction. Enter both factor rows including the upper zero, and set
+`fixed_location` explicitly. For GEV give the location in discharge units,
+a null reference and EVT shape xi (negative ARR kappa). For LP3 give the
+mean of ln(Q/r), the positive discharge reference r and log-flow skew.
+Specify a separate joint prior for both free coordinates when location is
+known. A three-coordinate prior cannot be passed here. The location
+assumption has no reported sampling variance.
+
+After exporting the examples, run these commands from their directory.
+
+```console
+ffa fit --ams ordinary-ams.csv --settings bayesian-fixed-location-shape-gev.json --output gev-shape-fixed-location
+ffa fit --ams ordinary-ams.csv --settings bayesian-fixed-location-shape-lp3.json --output lp3-shape-fixed-location
+```
+
+These three synthetic observations demonstrate the calculations. They
+provide no evidence of short-record reliability. Each fit averages over
+scale and physical shape to estimate AEP at 3 m3/s. Expect about 0.314 for GEV and 0.294 for LP3. The LP3 raw
+mean design discharge at F=0.9 diverges even with its log-flow mean held
+fixed. Use the median design discharge or the predictive quantile to
+answer the corresponding question. This route omits GEV log10 design moments. This schema accepts exact or classified systematic records.
+Plots, regional priors, historical counts and shared rating are excluded.
+
 ## Analytic lognormal fits with an explicit flat prior
 
 The settings schema `ffa-lognormal-explicit-flat-prior/1` and estimator

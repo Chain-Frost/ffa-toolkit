@@ -4,6 +4,8 @@ bayesian-censored-mcse-settings.json
 bayesian-censored-settings.json
 bayesian-estimated-settings.json
 bayesian-fixed-ams.csv
+bayesian-fixed-location-shape-gev.json
+bayesian-fixed-location-shape-lp3.json
 bayesian-fixed-settings.json
 bayesian-fixed-shape-ams.csv
 bayesian-fixed-shape-gev-estimated.json

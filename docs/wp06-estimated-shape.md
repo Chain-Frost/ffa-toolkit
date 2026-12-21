@@ -225,3 +225,24 @@ quantile by substituting its reported discharge into the independent
 mixture CDF and checking the probability residual on the same basis.
 These regression checks do not assign numerical precision to a fitted
 engineering result.
+
+The [installed examples](methods/quantile-estimands.md#bounded-shape-at-fixed-gev-location-or-lp3-log-flow-mean)
+use the [same three observations](examples/ordinary-ams.csv). The [independent
+checks](../tests/test_issue63_fixed_location_shape.py) include both signs of
+shape in the mixed censor likelihood, reference and unit changes, density
+Jacobians and exact replay. Linux CPython 3.11.18, NumPy 2.4.6 and SciPy
+1.16.3 gave the following results.
+
+| Family | Quantity | Quadrature | Seed 87 |
+| --- | --- | ---: | ---: |
+| GEV | Mean log-scale | 0.006326 | 0.004673 |
+| GEV | Mean xi | 0.046817 | 0.048091 |
+| GEV | Expected AEP(3) | 0.314638 | 0.314363 |
+| GEV | CDF at predictive discharge 4.391225 m3/s | 0.899866 | 0.900000 |
+| LP3 | Mean log-SD | -0.021083 | -0.019359 |
+| LP3 | Mean skew | 0.905799 | 0.905929 |
+| LP3 | Expected AEP(3) | 0.294177 | 0.294428 |
+| LP3 | CDF at predictive discharge 7.458668 m3/s | 0.900216 | 0.900000 |
+
+The largest absolute discrepancy was 0.57 nominal standard errors. The two
+quadrature resolutions agreed within 0.01 standard errors on every target.

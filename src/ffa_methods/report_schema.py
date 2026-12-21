@@ -5,6 +5,7 @@ import json
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 FLAT_LOGNORMAL_SCHEMA = "ffa-lognormal-explicit-flat-prior/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
+FIXED_LOCATION_SHAPE_SCHEMA = "ffa-fixed-location-bounded-shape-bayesian/1"
 GP_SHAPE_SCHEMA = "ffa-gp-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
 ARR_POSITIVE_THRESHOLD_SCHEMA = "ffa-arr-positive-threshold-bayesian/1"
@@ -25,6 +26,7 @@ BAYESIAN_SCHEMAS = (
     BAYESIAN_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     SHAPE_SCHEMA,
+    FIXED_LOCATION_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
     ADDITIONAL_SCHEMA,
     FIXED_SHAPE_SCHEMA,

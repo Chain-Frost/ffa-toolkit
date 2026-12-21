@@ -38,6 +38,7 @@ from ffa_methods.report_schema import (
     EXPOSURE_RATING_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
+    FIXED_LOCATION_SHAPE_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     MARKED_HISTORY_SCHEMA,
@@ -103,6 +104,9 @@ def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
 
 def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
+    if schema == FIXED_LOCATION_SHAPE_SCHEMA:
+        msg = "frequency reports are not admitted for fixed-location bounded-shape GEV or LP3"
+        raise ValueError(msg)
     if schema == REGIONAL_EXPOSURE_SCHEMA:
         msg = "frequency reports are not admitted for classified exposure with regional priors"
         raise ValueError(msg)

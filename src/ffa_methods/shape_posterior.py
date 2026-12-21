@@ -73,7 +73,14 @@ class BoundedShapePrior:
     _row_scales: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        families = (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT, GP_FREE_LOCATION_LATENT)
+        families = (
+            GEV_LATENT,
+            LP3_LATENT,
+            GEV_LATENT[1:],
+            LP3_LATENT[1:],
+            GP_FIXED_LOCATION_LATENT,
+            GP_FREE_LOCATION_LATENT,
+        )
         if self.coordinates not in families or not self.source.strip():
             msg = "supply the ordered latent family coordinates and prior source"
             raise PosteriorBindingError(msg)
@@ -231,10 +238,13 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
     method_version: ClassVar[str] = METHOD_VERSION
 
     def __post_init__(self) -> None:
+        self._validate_family(GEV_LATENT, LP3_LATENT)
+
+    def _validate_family(self, gev: tuple[str, ...], lp3: tuple[str, ...]) -> None:
         self.validate_source()
         a, b = self.prior.bounds
         if self.family == PosteriorFamily.GEV:
-            if self.prior.coordinates != GEV_LATENT or self.reference_discharge is not None or a <= -1:
+            if self.prior.coordinates != gev or self.reference_discharge is not None or a <= -1:
                 msg = "GEV needs EVT shape bounds strictly above -1, ordered GEV coordinates and no log reference"
                 raise PosteriorBindingError(msg)
         elif self.family == PosteriorFamily.LP3:
@@ -242,7 +252,7 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
                 self.reference_discharge is None
                 or not isfinite(self.reference_discharge)
                 or self.reference_discharge <= 0
-                or self.prior.coordinates != LP3_LATENT
+                or self.prior.coordinates != lp3
             ):
                 msg = "LP3 requires a positive finite reference and ordered LP3 coordinates"
                 raise PosteriorBindingError(msg)
@@ -297,6 +307,30 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
             if p > cutoff
             else None
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFixedLocationShapePosterior(ClassifiedShapePosterior):
+    """A separately supplied two-coordinate law for log-scale and bounded shape."""
+
+    fixed_location: float
+    method_version: ClassVar[str] = "fixed-location-bounded-shape-posterior/1"
+
+    def __post_init__(self) -> None:
+        self._validate_family(GEV_LATENT[1:], LP3_LATENT[1:])
+        if not isfinite(self.fixed_location):
+            msg = "fixed location/log-flow mean must be finite"
+            raise PosteriorBindingError(msg)
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return GEV_COORDINATES[1:] if self.family == PosteriorFamily.GEV else LP3_COORDINATES[1:]
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        if len(values) != 2:
+            msg = "fixed-location shape model requires exactly log-scale and shape"
+            raise PosteriorBindingError(msg)
+        return ClassifiedShapePosterior.kernel(self, (self.fixed_location, *values))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -452,6 +486,8 @@ def execute_shape_posterior(
     )
     if isinstance(model, ClassifiedFixedLocationGPShapePosterior):
         source += f"; fixed annual-maximum location={model.fixed_location!r}"
+    elif isinstance(model, ClassifiedFixedLocationShapePosterior):
+        source += f"; fixed location/log-flow mean={model.fixed_location!r}"
     target = ExplicitPosteriorTarget(
         coordinates=model.coordinates,
         log_likelihood=model.log_likelihood,
