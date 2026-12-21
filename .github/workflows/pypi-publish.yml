@@ -1,20 +1,14 @@
-name: Prepare PyPI release
+name: Publish verified FFA Toolkit alphas
 
 on:
+  workflow_run:
+    workflows: [Python quality]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
-      publish:
-        description: "Publish only after separate owner release approval and enabling the repository gate"
-        type: boolean
-        required: true
-        default: false
-      approve_alpha:
-        description: "Confirm separate owner approval for 0.1.0a1 only"
-        type: boolean
-        required: true
-        default: false
-      release_tag:
-        description: "For approved publishing only: existing vVERSION tag at the main workflow commit"
+      verify_run:
+        description: "Read-only verification of a published run ID (leave empty for a validation build)"
         type: string
         required: false
         default: ""
@@ -27,8 +21,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  select:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && !inputs.verify_run) ||
+      (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.path == '.github/workflows/python-quality.yml' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        vars.PYPI_PUBLISH_ENABLED == 'true')
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: windows-latest
+    timeout-minutes: 5
+    outputs:
+      proceed: ${{ steps.merge.outputs.proceed }}
+    steps:
+      - name: Exclude the automation cutover and require an exact main PR merge
+        id: merge
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = "repos/$env:GITHUB_REPOSITORY"
+          if ($env:GITHUB_REF -ceq "refs/heads/main") {
+            $tip = gh api "$repo/commits/refs/heads/main" --jq .sha
+            if ($tip -ne $env:GITHUB_SHA) { throw 'Superseded main revision' }
+            $prs = gh api "$repo/commits/$tip/pulls" | ConvertFrom-Json
+            $matchesAtTip = @($prs | Where-Object {
+              $_.merged_at -and $_.merge_commit_sha -eq $tip -and $_.base.ref -ceq 'main' -and
+              $_.base.repo.full_name -eq $env:GITHUB_REPOSITORY
+            })
+            if ($matchesAtTip.Count -ne 1) { throw 'Expected one matching merged PR' }
+            if ($matchesAtTip[0].number -eq 179) {
+              Write-Output 'Cutover PR 179 does not create a release'
+              exit 0
+            }
+          }
+          'proceed=true' >> $env:GITHUB_OUTPUT
+
   validate:
-    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: select
+    if: needs.select.outputs.proceed == 'true'
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      eligible: ${{ steps.identity.outputs.eligible }}
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -41,6 +82,14 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: pyproject.toml
+      - name: Generate version from first-parent history
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(python scripts/release_alpha.py "$GITHUB_SHA" | tr -d '\r')"
+          [[ "$tag" =~ ^v0\.1\.0a[1-9][0-9]*$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Install development tools
         run: python -m pip install -e ".[dev]"
       - run: python -m ruff check .
@@ -50,34 +99,37 @@ jobs:
       - run: python -m build
       - run: python scripts/verify_distribution.py dist
       - run: python scripts/smoke_installed.py dist
-      - name: Validate explicitly approved release identity
-        if: ${{ inputs.publish }}
+      - name: Check built package identity and PyPI availability
+        id: identity
         env:
-          APPROVE_ALPHA: ${{ inputs.approve_alpha }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         shell: bash
         run: |
           python -E - <<'PY'
-          import os
-          import subprocess
-          import tomllib
+          import os, tarfile, tomllib, zipfile
+          from email.parser import BytesParser
           from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import urlopen
           from packaging.version import Version
-          metadata = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
-          version = Version(metadata["version"])
-          assert metadata["name"] == "ffa-toolkit"
-          assert metadata["version"] == str(version) and version.local is None
-          assert not version.is_devrelease
-          if version.is_prerelease:
-              assert str(version) == "0.1.0a1" and os.environ["APPROVE_ALPHA"] == "true", "Unapproved prerelease"
-          else:
-              assert os.environ["APPROVE_ALPHA"] == "false", "Alpha approval cannot authorize a stable release"
-          assert os.environ["RELEASE_TAG"] == f"v{version}", "Tag must match package version"
-          tagged = subprocess.check_output(
-              ["git", "rev-parse", "--verify", f"refs/tags/{os.environ['RELEASE_TAG']}^{{commit}}"], text=True
-          ).strip()
-          assert tagged == os.environ["RELEASE_SHA"], "Tag must identify this exact main commit"
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          version = Version(project["version"])
+          assert project["name"] == "ffa-toolkit"
+          assert project["version"] == str(version) and os.environ["RELEASE_TAG"] == f"v{version}"
+          assert version.pre[0] == "a" and not version.is_devrelease and version.local is None
+          stem = f"ffa_toolkit-{version}"
+          with zipfile.ZipFile(f"dist/{stem}-py3-none-any.whl") as wheel, tarfile.open(f"dist/{stem}.tar.gz") as sdist:
+              for data in (wheel.read(f"{stem}.dist-info/METADATA"), sdist.extractfile(f"{stem}/PKG-INFO").read()):
+                  info = BytesParser().parsebytes(data)
+                  assert info["Name"] == "ffa-toolkit" and info["Version"] == str(version)
+          try:
+              with urlopen(f"https://pypi.org/pypi/ffa-toolkit/{version}/json", timeout=20):
+                  print("Already published; no upload")
+          except HTTPError as error:
+              if error.code != 404:
+                  raise
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  print("eligible=true", file=output)
           PY
       - name: Preserve validated distributions for this run
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -87,9 +139,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  tag:
     needs: validate
-    if: ${{ inputs.publish && vars.PYPI_PUBLISH_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
+    if: >-
+      github.event_name == 'workflow_run' && vars.PYPI_PUBLISH_ENABLED == 'true' &&
+      needs.validate.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create or verify the protected version tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/commits/refs/heads/main" --jq .sha)" = "$GITHUB_SHA"
+          if ! gh api "$repo/git/ref/tags/$RELEASE_TAG" --silent; then
+            gh api -X POST "$repo/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
+          fi
+          test "$(gh api "$repo/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" = "$GITHUB_SHA"
+
+  publish:
+    needs: [validate, tag]
+    if: ${{ github.event_name == 'workflow_run' && vars.PYPI_PUBLISH_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment:
@@ -103,10 +177,10 @@ jobs:
         with:
           name: pypi-distributions
           path: dist
-      - name: Recheck main and tag after environment approval
+      - name: Recheck main and tag immediately before upload
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
         run: |
           set -euo pipefail
           for ref in heads/main "tags/$RELEASE_TAG"; do
@@ -118,7 +192,13 @@ jobs:
           attestations: true
 
   verify-published:
-    needs: publish
+    needs: [validate, publish]
+    if: >-
+      !cancelled() && (needs.publish.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && inputs.verify_run != ''))
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -129,23 +209,45 @@ jobs:
         with:
           name: pypi-distributions
           path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.verify_run || github.run_id }}
       - name: Verify PyPI files and install outside the checkout
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          VERIFY_RUN: ${{ inputs.verify_run || github.run_id }}
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = $env:RELEASE_TAG.Substring(1)
+          if ($env:VERIFY_RUN -notmatch '^[0-9]+$') { throw 'Invalid run ID' }
           $dist = (Resolve-Path dist).Path
+          $files = @(Get-ChildItem $dist -File)
+          $wheel = @($files | Where-Object Extension -CEQ '.whl')
+          if ($files.Count -ne 2 -or $wheel.Count -ne 1 -or
+              $wheel[0].Name -cnotmatch '^ffa_toolkit-(0\.1\.0a[1-9][0-9]*)-py3-none-any\.whl$') {
+            throw 'Unexpected artifact contents'
+          }
+          $version = $Matches[1]
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$version") { throw 'Unexpected release tag' }
+          $repo = "repos/$env:GITHUB_REPOSITORY"
+          $run = gh api "$repo/actions/runs/$env:VERIFY_RUN" | ConvertFrom-Json
+          $tagged = gh api "$repo/commits/refs/tags/v$version" --jq .sha
+          if ($run.path -cne '.github/workflows/pypi-publish.yml' -or $run.head_branch -cne 'main' -or
+              $run.head_sha -ne $tagged) { throw 'Run and tag identity mismatch' }
+          Write-Output "v$version $tagged"
+          Remove-Item Env:GH_TOKEN
           Set-Location $env:RUNNER_TEMP
           python -m pip install pypi-attestations==0.0.32
-          $release = Invoke-RestMethod "https://pypi.org/pypi/ffa-toolkit/$version/json" -MaximumRetryCount 6 -RetryIntervalSec 10
+          $release = Invoke-RestMethod "https://pypi.org/pypi/ffa-toolkit/json" -MaximumRetryCount 6 -RetryIntervalSec 10
+          if ($release.info.version -cne $version) {
+            $release = Invoke-RestMethod "https://pypi.org/pypi/ffa-toolkit/$version/json" -MaximumRetryCount 6 -RetryIntervalSec 10
+          }
           if ($release.info.name -cne 'ffa-toolkit' -or $release.info.version -cne $version -or
               $release.info.license_expression -cne 'LicenseRef-SUL-1.0' -or $release.urls.Count -ne 2) {
             throw 'Unexpected PyPI metadata'
           }
-          foreach ($file in Get-ChildItem $dist -File) {
+          foreach ($file in $files) {
             $remote = @($release.urls | Where-Object filename -CEQ $file.Name)
             $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
             if ($remote.Count -ne 1 -or $remote[0].yanked -or $remote[0].digests.sha256 -ne $hash) {
@@ -163,8 +265,9 @@ jobs:
             $venv = Join-Path $env:RUNNER_TEMP "install-$($file.Extension.TrimStart('.'))"
             python -m venv $venv
             $bin = Join-Path $venv Scripts
-            & "$bin/python.exe" -m pip install --no-cache-dir "$url#sha256=$hash"
+            & "$bin/python.exe" -m pip install --no-cache-dir "$url#sha256=$($hash.ToLowerInvariant())"
             & "$bin/python.exe" -m pip check
             & "$bin/python.exe" -I -c "import ffa_methods; assert ffa_methods.__version__ == '$version'"
             if ((& "$bin/ffa.exe" --version) -cnotlike "ffa $version *") { throw 'Unexpected CLI version' }
             & "$bin/ffa.exe" --help
+          }
