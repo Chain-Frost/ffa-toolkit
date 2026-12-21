@@ -54,6 +54,16 @@ location, and completed bootstrap intervals. Classified estimated-shape GP remai
 See the [Bayesian workflow scope](docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](docs/initial-delivery-matrix.md) for exact settings and limitations.
 
+### Interpreting a short record
+
+A short record can give a plausible point estimate and still provide little information
+about a rare flood. In a [synthetic 1% AEP study](docs/work/wp04-tail-coverage.md),
+the median absolute error with fixed H=0 was higher for 20 years than for 60 years
+under all three distributions. Under the tested settings, selected-H returned
+26 point estimates from 48 short records and no intervals. Check the reported
+support and refit failures before relying on the estimate. An interval passing
+a numerical precision check can still miss the true flow.
+
 ### Choosing an example
 
 Run `ffa examples --output examples` and change into `examples`. Each row below pairs a synthetic
@@ -62,6 +72,12 @@ with the filenames in that row. Use a fresh output directory each time.
 
 | Calculation | Source | Settings |
 | --- | --- | --- |
+| GEV with fixed location, estimated scale and bounded shape | `ordinary-ams.csv` | `bayesian-fixed-location-shape-gev.json` |
+| LP3 with fixed log-flow mean, estimated scale and bounded skew | `ordinary-ams.csv` | `bayesian-fixed-location-shape-lp3.json` |
+| Gumbel with classified exposure | `classified-exposure.json` | `classified-exposure-gumbel-settings.json` |
+| Annual-maximum GP with classified exposure | `classified-exposure.json` | `classified-exposure-gp-settings.json` |
+| Gumbel with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gumbel.json` |
+| Annual-maximum GP with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gp.json` |
 | Lognormal numerical standard errors | `bayesian-censored-ams.csv` | `bayesian-censored-mcse-settings.json` |
 | Positive-threshold LP3 | `bayesian-positive-threshold-ams.csv` | `bayesian-positive-threshold-lp3-settings.json` |
 | Historical GEV with two or more threshold strata | `classified-multiple-thresholds.json` | `classified-history-gev-multiple.json` |
@@ -82,6 +98,13 @@ For the censored LP3 example the same option plots rank bounds for four informat
 The two omitted years stay in the source ledger. Neither is assigned a rank.
 Known-year historical plots also support lognormal and fixed-skew LP3 fits with an explicit
 plotting declaration.
+
+The first six examples produce numerical reports only. For the [fixed-location
+fits](docs/methods/quantile-estimands.md#bounded-shape-at-fixed-gev-location-or-lp3-log-flow-mean),
+GEV location is a discharge and LP3 location is the mean of the natural log
+of the flow relative to the stated reference. Gumbel and GP admit historical
+exposure and shared rating separately. The GP examples fix both the lower
+endpoint and shape and use annual maxima.
 
 Shared-rating fits report true discharge. They refuse plots that mix measured observations
 with true-discharge predictions. Normally each period belongs to one rating epoch. The

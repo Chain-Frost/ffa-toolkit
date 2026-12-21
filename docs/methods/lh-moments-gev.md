@@ -107,6 +107,25 @@ Either GEV schema accepts an optional `bootstrap` object with explicit `replicat
 
 Negative mathematical predictions are reported with a warning. Physical support and engineering suitability require separate appraisal.
 
+### What a short record can support
+
+A point estimate can exist when the bootstrap cannot supply an interval.
+For example, a synthetic study compared records of 20 and 60 years at 1% AEP.
+With fixed H=0, median absolute error was larger at 20 years under all three
+parents. At ARR k=-0.2, only 30 of 512 short records gave an interval.
+All 30 upper limits were below the true quantile. The other 482 fits failed
+the endpoint precision check. This check measures simulation precision.
+The records that pass it can differ systematically from the others.
+
+With selection across H=0 to 4, 26 of 48 short records gave a point and none
+gave an interval. At 60 years 46 of 48 gave a point and four gave an interval.
+The study used location 20 m3/s, scale 1 m3/s, 48 refits, 80% central limits,
+a 1 m3/s endpoint tolerance and zero refit failures allowed. The rates depend
+on these settings and the generating distributions. They establish no universal
+minimum record length. Check the attempt ledger and sensitivity to plausible
+tail assumptions. Do not change the fit or precision controls after the fact
+to force the software to print an interval.
+
 ### Interpreting selected-H bootstrap failures
 
 When attempts fail, the CLI prints a summary on standard error. The report

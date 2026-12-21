@@ -228,10 +228,10 @@ evaluation, not parameter inference.
 | Family | Supplied independent prior, systematic AMS | Regional systematic AMS | Historical/grouped; shared rating |
 | --- | --- | --- | --- |
 | LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L and LS with supplied regional prior and classified exposure. Rating requires a separate nonregional law. |
-| Gumbel | LS accepted; L or S pending | Pending | Pending #9/#10 |
+| Gumbel | LS accepted; L or S pending | Pending | LS for classified exposure or systematic rating separately (#9/#10) |
 | GEV | L, LS, S, SH and LSH implemented with bounded H where estimated. H and LH pending | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
 | LP3 | L, LS, S, SH and LSH implemented with bounded H where estimated. H and LH pending | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
-| GP annual maxima | S accepted with fixed L/H; LS, SH, LSH owned by #62; L, H, LH at fixed S require separate scope/admission | Pending | Pending #9/#10 |
+| GP annual maxima | S, LS, SH and LSH implemented; L, H, LH at fixed S require separate scope/admission | Pending | S with fixed L/H for classified exposure or systematic rating separately (#9/#10) |
 
 For every additional row, explicit prior density, shape bounds, support,
 positive evidence, moment existence, quantity-specific precision and actual

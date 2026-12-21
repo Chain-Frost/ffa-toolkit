@@ -541,7 +541,8 @@
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
         "Applicable uncertainty and failure behavior",
-        "Reconcile selected-H bootstrap failure categories with all attempted refits, preserving publication gates"
+        "Reconcile selected-H bootstrap failure categories with all attempted refits, preserving publication gates",
+        "Distinguish rare-flow point error, interval availability and conditional coverage across record lengths"
       ],
       "scope": "mvp",
       "implementation_status": "partial_independent_core_with_explicit_fixed_h_cli",
