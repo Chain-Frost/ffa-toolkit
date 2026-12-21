@@ -220,7 +220,23 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:VERIFY_RUN -notmatch '^[0-9]+
+          if ($env:VERIFY_RUN -notmatch '^[0-9]+$') { throw 'Invalid run ID' }
+          $dist = (Resolve-Path dist).Path
+          $files = @(Get-ChildItem $dist -File)
+          $wheel = @($files | Where-Object Extension -CEQ '.whl')
+          if ($files.Count -ne 2 -or $wheel.Count -ne 1 -or
+              $wheel[0].Name -cnotmatch '^ffa_toolkit-(0\.1\.0a[1-9][0-9]*)-py3-none-any\.whl$') {
+            throw 'Unexpected artifact contents'
+          }
+          $version = $Matches[1]
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$version") { throw 'Unexpected release tag' }
+          $repo = "repos/$env:GITHUB_REPOSITORY"
+          $run = gh api "$repo/actions/runs/$env:VERIFY_RUN" | ConvertFrom-Json
+          $tagged = gh api "$repo/commits/refs/tags/v$version" --jq .sha
+          if ($run.path -cne '.github/workflows/pypi-publish.yml' -or $run.head_branch -cne 'main' -or
+              $run.head_sha -ne $tagged) { throw 'Run and tag identity mismatch' }
+          Write-Output "v$version $tagged"
+          Remove-Item Env:GH_TOKEN
           Set-Location $env:RUNNER_TEMP
           python -m pip install pypi-attestations==0.0.32
           $release = Invoke-RestMethod "https://pypi.org/pypi/ffa-toolkit/json" -MaximumRetryCount 6 -RetryIntervalSec 10
@@ -250,84 +266,6 @@ jobs:
             python -m venv $venv
             $bin = Join-Path $venv Scripts
             & "$bin/python.exe" -m pip install --no-cache-dir "$url#sha256=$($hash.ToLowerInvariant())"
-            & "$bin/python.exe" -m pip check
-            & "$bin/python.exe" -I -c "import ffa_methods; assert ffa_methods.__version__ == '$version'"
-            if ((& "$bin/ffa.exe" --version) -cnotlike "ffa $version *") { throw 'Unexpected CLI version' }
-            & "$bin/ffa.exe" --help
-) { throw 'Invalid run ID' }
-          $dist = (Resolve-Path dist).Path
-          $files = @(Get-ChildItem $dist -File)
-          $wheel = @($files | Where-Object Extension -CEQ '.whl')
-          if ($files.Count -ne 2 -or $wheel.Count -ne 1 -or
-              $wheel[0].Name -cnotmatch '^ffa_toolkit-(0\.1\.0a[1-9][0-9]*)-py3-none-any\.whl
-          Set-Location $env:RUNNER_TEMP
-          python -m pip install pypi-attestations==0.0.32
-          $release = Invoke-RestMethod "https://pypi.org/pypi/ffa-toolkit/$version/json" -MaximumRetryCount 6 -RetryIntervalSec 10
-          if ($release.info.name -cne 'ffa-toolkit' -or $release.info.version -cne $version -or
-              $release.info.license_expression -cne 'LicenseRef-SUL-1.0' -or $release.urls.Count -ne 2) {
-            throw 'Unexpected PyPI metadata'
-          }
-          foreach ($file in Get-ChildItem $dist -File) {
-            $remote = @($release.urls | Where-Object filename -CEQ $file.Name)
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-            if ($remote.Count -ne 1 -or $remote[0].yanked -or $remote[0].digests.sha256 -ne $hash) {
-              throw "Unexpected PyPI file $file"
-            }
-            $url = $remote[0].url
-            Write-Output "$url SHA256 $hash"
-            pypi-attestations verify pypi --repository "https://github.com/$env:GITHUB_REPOSITORY" $url
-            $bundle = Invoke-RestMethod "https://pypi.org/integrity/ffa-toolkit/$version/$($file.Name)/provenance"
-            $publisher = $bundle.attestation_bundles[0].publisher
-            if ($publisher.kind -cne 'GitHub' -or $publisher.repository -ne $env:GITHUB_REPOSITORY -or
-                $publisher.workflow -cne 'pypi-publish.yml' -or $publisher.environment -cne 'pypi') {
-              throw 'Unexpected Trusted Publisher'
-            }
-            $venv = Join-Path $env:RUNNER_TEMP "install-$($file.Extension.TrimStart('.'))"
-            python -m venv $venv
-            $bin = Join-Path $venv Scripts
-            & "$bin/python.exe" -m pip install --no-cache-dir "$url#sha256=$hash"
-            & "$bin/python.exe" -m pip check
-            & "$bin/python.exe" -I -c "import ffa_methods; assert ffa_methods.__version__ == '$version'"
-            if ((& "$bin/ffa.exe" --version) -cnotlike "ffa $version *") { throw 'Unexpected CLI version' }
-            & "$bin/ffa.exe" --help
-) {
-            throw 'Unexpected artifact contents'
-          }
-          $version = $Matches[1]
-          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$version") { throw 'Unexpected release tag' }
-          $repo = "repos/$env:GITHUB_REPOSITORY"
-          $run = gh api "$repo/actions/runs/$env:VERIFY_RUN" | ConvertFrom-Json
-          $tagged = gh api "$repo/commits/refs/tags/v$version" --jq .sha
-          if ($run.path -cne '.github/workflows/pypi-publish.yml' -or $run.head_branch -cne 'main' -or
-              $run.head_sha -ne $tagged) { throw 'Run and tag identity mismatch' }
-          Write-Output "v$version $tagged"
-          Remove-Item Env:GH_TOKEN
-          Set-Location $env:RUNNER_TEMP
-          python -m pip install pypi-attestations==0.0.32
-          $release = Invoke-RestMethod "https://pypi.org/pypi/ffa-toolkit/$version/json" -MaximumRetryCount 6 -RetryIntervalSec 10
-          if ($release.info.name -cne 'ffa-toolkit' -or $release.info.version -cne $version -or
-              $release.info.license_expression -cne 'LicenseRef-SUL-1.0' -or $release.urls.Count -ne 2) {
-            throw 'Unexpected PyPI metadata'
-          }
-          foreach ($file in Get-ChildItem $dist -File) {
-            $remote = @($release.urls | Where-Object filename -CEQ $file.Name)
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-            if ($remote.Count -ne 1 -or $remote[0].yanked -or $remote[0].digests.sha256 -ne $hash) {
-              throw "Unexpected PyPI file $file"
-            }
-            $url = $remote[0].url
-            Write-Output "$url SHA256 $hash"
-            pypi-attestations verify pypi --repository "https://github.com/$env:GITHUB_REPOSITORY" $url
-            $bundle = Invoke-RestMethod "https://pypi.org/integrity/ffa-toolkit/$version/$($file.Name)/provenance"
-            $publisher = $bundle.attestation_bundles[0].publisher
-            if ($publisher.kind -cne 'GitHub' -or $publisher.repository -ne $env:GITHUB_REPOSITORY -or
-                $publisher.workflow -cne 'pypi-publish.yml' -or $publisher.environment -cne 'pypi') {
-              throw 'Unexpected Trusted Publisher'
-            }
-            $venv = Join-Path $env:RUNNER_TEMP "install-$($file.Extension.TrimStart('.'))"
-            python -m venv $venv
-            $bin = Join-Path $venv Scripts
-            & "$bin/python.exe" -m pip install --no-cache-dir "$url#sha256=$hash"
             & "$bin/python.exe" -m pip check
             & "$bin/python.exe" -I -c "import ffa_methods; assert ffa_methods.__version__ == '$version'"
             if ((& "$bin/ffa.exe" --version) -cnotlike "ffa $version *") { throw 'Unexpected CLI version' }
