@@ -12,7 +12,7 @@ from typing import cast
 
 import pytest
 
-from ffa_methods import reporting
+from ffa_methods import __version__, reporting
 from ffa_methods.cli import main
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
@@ -34,7 +34,7 @@ def sample_result() -> AnalysisResult:
             compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
             method_id="quantile-estimands",
             method_version="synthetic-test/1",
-            package_version="0.0.0.dev0",
+            package_version=__version__,
             evidence_status=EvidenceStatus.CANDIDATE_PAIR,
             input_sha256="a" * 64,
             settings_sha256="b" * 64,
