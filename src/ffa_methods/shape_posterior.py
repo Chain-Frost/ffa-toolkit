@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
-from math import exp, fsum, hypot, inf, isclose, isfinite, log, log1p, nextafter, pi, sqrt, tanh, ulp
+from math import exp, fsum, hypot, inf, isclose, isfinite, log, nextafter, pi, sqrt, tanh, ulp
 from random import Random
 from sys import float_info
 from typing import ClassVar
@@ -26,7 +26,7 @@ from ffa_methods.contracts import (
     RunProvenance,
 )
 from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
-from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
+from ffa_methods.estimated_scale_kernel import EstimatedShapeKernel as _ShapeKernel
 from ffa_methods.family_posterior import (
     GEV_LOCATION,
     GEV_LOG_SCALE,
@@ -206,30 +206,6 @@ class BoundedShapePrior:
             msg = "interior shape prior/proposal density is unresolved"
             raise PosteriorBindingError(msg)
         return value
-
-
-class _ShapeKernel(EstimatedScaleKernel):
-    def _checked_inverse(self, discharge: float, probability: float, *, survival: bool) -> float:
-        if not 0 < probability < 1:
-            return discharge
-        if not isfinite(discharge) or (isinstance(self.raw, LogPearsonIII) and discharge <= 0):
-            msg = "interior design quantile is not representable in flow units"
-            raise PosteriorBindingError(msg)
-        use_sf = survival if probability <= 0.5 else not survival
-        log_target = log(probability) if probability <= 0.5 else log1p(-probability)
-        observed = self.logsf(discharge) if use_sf else self.logcdf(discharge)
-        if abs(observed - log_target) > 1e-8:
-            msg = "conditional design quantile does not resolve its requested tail probability"
-            raise PosteriorBindingError(msg)
-        return discharge
-
-    def ppf(self, non_exceedance_probability: float) -> float:
-        return self._checked_inverse(
-            self.raw.ppf(non_exceedance_probability), non_exceedance_probability, survival=False
-        )
-
-    def isf(self, survival_probability: float) -> float:
-        return self._checked_inverse(self.raw.isf(survival_probability), survival_probability, survival=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

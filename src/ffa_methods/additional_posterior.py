@@ -10,6 +10,7 @@ from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
 from ffa_methods.distributions import GEV, GeneralizedPareto
+from ffa_methods.estimated_scale_kernel import EstimatedShapeKernel
 from ffa_methods.family_posterior import ClassifiedFamilySource, PosteriorFamily
 from ffa_methods.gp_scale_kernel import FixedLocationGPKernel, FreeLocationGPKernel
 from ffa_methods.importance_sampling import (
@@ -21,9 +22,6 @@ from ffa_methods.importance_sampling import (
 )
 from ffa_methods.lognormal_posterior import PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
-from ffa_methods.shape_posterior import (
-    _ShapeKernel,  # pyright: ignore[reportPrivateUsage]  # checked inverse of existing zero-shape GEV
-)
 
 GUMBEL_COORDINATES = ("gumbel.location", "gumbel.log_scale")
 GP_COORDINATES = ("gp.log_scale",)
@@ -91,7 +89,7 @@ class ClassifiedAdditionalPosterior(ClassifiedFamilySource):
             msg = "finite free family parameters are required in the declared coordinate order"
             raise PosteriorBindingError(msg)
         if self.family == PosteriorFamily.GUMBEL:
-            return _ShapeKernel(GEV(values[0], values[1], 0.0))
+            return EstimatedShapeKernel(GEV(values[0], values[1], 0.0))
         if self.fixed_location is None or self.fixed_shape is None:
             msg = "GP location and shape must be fixed explicitly"
             raise PosteriorBindingError(msg)

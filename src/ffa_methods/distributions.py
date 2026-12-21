@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol, cast
 
@@ -506,17 +507,21 @@ class _GammaPearson3:
             return _gamma_endpoint_log_tail(self._shape, x, upper=upper)
         return result
 
+    def gamma_coordinates(self, value: float) -> tuple[float, float]:
+        """Return shape and argument for a direct gamma tail evaluation."""
+        return self._shape, self._arg(value)
+
     def cdf(self, value: float) -> float:
-        x = self._arg(value)
-        if self.skew > 0.0 and _prefer_lower_quadrature(self._shape, x):
-            return math.exp(_gamma_endpoint_log_tail(self._shape, x, upper=False))
+        shape, x = self.gamma_coordinates(value)
+        if self.skew > 0.0 and _prefer_lower_quadrature(shape, x):
+            return math.exp(_gamma_endpoint_log_tail(shape, x, upper=False))
         gam = self._gamma()
         return float(gam.cdf(x) if self.skew > 0.0 else gam.sf(x))
 
     def sf(self, value: float) -> float:
-        x = self._arg(value)
-        if self.skew < 0.0 and _prefer_lower_quadrature(self._shape, x):
-            return math.exp(_gamma_endpoint_log_tail(self._shape, x, upper=False))
+        shape, x = self.gamma_coordinates(value)
+        if self.skew < 0.0 and _prefer_lower_quadrature(shape, x):
+            return math.exp(_gamma_endpoint_log_tail(shape, x, upper=False))
         gam = self._gamma()
         return float(gam.sf(x) if self.skew > 0.0 else gam.cdf(x))
 
@@ -538,6 +543,28 @@ class _GammaPearson3:
         gam = self._gamma()
         arg = gam.isf(probability) if self.skew > 0.0 else gam.ppf(probability)
         return self._value(float(arg))
+
+
+def pearson3_probabilities(
+    laws: Sequence[_ContinuousLaw | GEV], values: NDArray[np.float64], *, survival: bool
+) -> NDArray[np.float64] | None:
+    """Pair each bounded-skew coordinate with its own scalar gamma transform."""
+    first = laws[0]
+    if not isinstance(first, _GammaPearson3):
+        return None
+    positive = first.skew > 0
+    upper = survival if positive else not survival
+    shapes = np.empty(len(values), dtype=np.float64)
+    arguments = np.empty_like(shapes)
+    for i, (law, z) in enumerate(zip(laws, values, strict=True)):
+        if not isinstance(law, _GammaPearson3) or (law.skew > 0) != positive:
+            return None
+        shape, x = law.gamma_coordinates(float(z))
+        if not upper and _prefer_lower_quadrature(shape, x):
+            return None
+        shapes[i], arguments[i] = shape, x
+    evaluate = gamma.sf if upper else gamma.cdf
+    return np.asarray(evaluate(arguments, shapes), dtype=np.float64)
 
 
 @dataclass(frozen=True, slots=True)

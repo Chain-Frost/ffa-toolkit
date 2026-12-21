@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
-from math import exp, inf, isfinite, isnan, log, ulp
+from math import exp, inf, isfinite, isnan, log, log1p, ulp
 from sys import float_info
 from typing import cast
 
@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 from scipy.stats import genextreme
 
 from ffa_methods.contracts import DistributionKernel, PosteriorBindingError
-from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII, gev_xi_to_scipy_c
+from ffa_methods.distributions import GEV, LogCoordinates, LogPearsonIII, gev_xi_to_scipy_c, pearson3_probabilities
 from ffa_methods.lognormal_coordinates import log_ratio
 
 Bounds = tuple[Fraction, Fraction]
@@ -36,14 +36,14 @@ class EstimatedScaleKernel:
     def __init__(self, raw: GEV | LogPearsonIII) -> None:
         self.raw = raw
         if isinstance(raw, GEV):
-            self._law = GEV(0.0, 0.0, raw.xi)
+            self.unit_law = GEV(0.0, 0.0, raw.xi)
             self._reference = None
             self._mean = raw.location
             self._eta = raw.log_scale
             self._slope = raw.xi
         else:
             unit = LogPearsonIII(LogCoordinates(0.0, 0.0), raw.skew)
-            self._law = unit.log_flow_law()
+            self.unit_law = unit.log_flow_law()
             self._reference = raw.log.reference_discharge
             self._mean = raw.log.mean
             self._eta = raw.log.log_sd
@@ -155,25 +155,25 @@ class EstimatedScaleKernel:
             # for an extreme interior score. Check the final log result;
             # do not turn an unresolved likelihood into exterior zero mass.
             with np.errstate(over="ignore"):
-                value = float(self._law.logpdf(z))
+                value = float(self.unit_law.logpdf(z))
             if not isfinite(value):
                 msg = "unresolved interior GEV log density: nonfinite result; review location, scale and shape"
                 raise PosteriorBindingError(msg)
         else:
-            value = float(self._law.logpdf(z))
+            value = float(self.unit_law.logpdf(z))
         return self._log_result(value - self._eta + jacobian)
 
     def logcdf(self, discharge: float) -> float:
         z = self._standardized(discharge)
         if not isfinite(z):
             return -inf if z < 0 else 0.0
-        return self._log_result(float(self._law.logcdf(z)))
+        return self._log_result(float(self.unit_law.logcdf(z)))
 
     def logsf(self, discharge: float) -> float:
         z = self._standardized(discharge)
         if not isfinite(z):
             return 0.0 if z < 0 else -inf
-        return self._log_result(float(self._law.logsf(z)))
+        return self._log_result(float(self.unit_law.logsf(z)))
 
     @staticmethod
     def _probability_result(value: float) -> float:
@@ -183,11 +183,21 @@ class EstimatedScaleKernel:
         return value
 
     @staticmethod
-    def _fixed_shape_law(kernels: Sequence[DistributionKernel]) -> GEV | LogPearsonIII | None:
-        """Return a representative law only for homogeneous, unspecialised components."""
-        if not kernels or type(kernels[0]) is not EstimatedScaleKernel:
+    def _batch_law(kernels: Sequence[DistributionKernel]) -> GEV | LogPearsonIII | None:
+        """Batch only the two exact kernel types with their known CDF and survival contracts."""
+        if not kernels:
             return None
-        raw = kernels[0].raw
+        first = kernels[0]
+        if type(first) is EstimatedShapeKernel:
+            raw = first.raw
+            if type(raw) in (GEV, LogPearsonIII) and all(
+                type(k) is EstimatedShapeKernel and type(k.raw) is type(raw) for k in kernels
+            ):
+                return raw
+            return None
+        if type(first) is not EstimatedScaleKernel:
+            return None
+        raw = first.raw
         if type(raw) is GEV and all(
             type(k) is EstimatedScaleKernel and type(k.raw) is GEV and k.raw.xi == raw.xi for k in kernels
         ):
@@ -199,11 +209,11 @@ class EstimatedScaleKernel:
         return None
 
     @staticmethod
-    def fixed_shape_probabilities(
+    def batch_probabilities(
         discharge: float, kernels: Sequence[DistributionKernel], *, survival: bool
     ) -> NDArray[np.float64] | None:
-        """Batch only ordinary fixed-shape GEV or LP3 draws. None delegates to scalar dispatch."""
-        raw = EstimatedScaleKernel._fixed_shape_law(kernels)
+        """Batch eligible GEV or LP3 draws in their original order. None delegates to scalar dispatch."""
+        raw = EstimatedScaleKernel._batch_law(kernels)
         if raw is None:
             return None
         draws = cast(Sequence[EstimatedScaleKernel], kernels)
@@ -218,13 +228,23 @@ class EstimatedScaleKernel:
         interior = np.isfinite(z)
         result = (z < 0 if survival else z > 0).astype(np.float64)
         if np.any(interior):
-            if isinstance(raw, GEV):
+            if type(draws[0]) is EstimatedShapeKernel:
+                laws = [k.unit_law for k, keep in zip(draws, interior, strict=True) if keep]
+                if isinstance(raw, GEV):
+                    shapes = np.fromiter(
+                        (gev_xi_to_scipy_c(cast(GEV, law).xi) for law in laws), dtype=np.float64, count=len(laws)
+                    )
+                    law = genextreme.sf if survival else genextreme.cdf
+                    values = np.asarray(law(z[interior], shapes), dtype=np.float64)
+                else:
+                    values = pearson3_probabilities(laws, z[interior], survival=survival)
+            elif isinstance(raw, GEV):
                 law = genextreme.sf if survival else genextreme.cdf
                 values = law(z[interior], gev_xi_to_scipy_c(raw.xi))
             else:
                 values = raw.standardized_probabilities(z[interior], survival=survival)
-                if values is None:
-                    return None
+            if values is None:
+                return None
             for value in values:
                 EstimatedScaleKernel._probability_result(float(value))
             result[interior] = values
@@ -234,16 +254,42 @@ class EstimatedScaleKernel:
         z = self._standardized(discharge)
         if not isfinite(z):
             return 0.0 if z < 0 else 1.0
-        return self._probability_result(float(self._law.cdf(z)))
+        return self._probability_result(float(self.unit_law.cdf(z)))
 
     def sf(self, discharge: float) -> float:
         z = self._standardized(discharge)
         if not isfinite(z):
             return 1.0 if z < 0 else 0.0
-        return self._probability_result(float(self._law.sf(z)))
+        return self._probability_result(float(self.unit_law.sf(z)))
 
     def ppf(self, non_exceedance_probability: float) -> float:
         return self.raw.ppf(non_exceedance_probability)
 
     def isf(self, survival_probability: float) -> float:
         return self.raw.isf(survival_probability)
+
+
+class EstimatedShapeKernel(EstimatedScaleKernel):
+    """Checked inverse used by bounded-shape posterior draws and the Gumbel limit."""
+
+    def _checked_inverse(self, discharge: float, probability: float, *, survival: bool) -> float:
+        if not 0 < probability < 1:
+            return discharge
+        if not isfinite(discharge) or (isinstance(self.raw, LogPearsonIII) and discharge <= 0):
+            msg = "interior design quantile is not representable in flow units"
+            raise PosteriorBindingError(msg)
+        use_sf = survival if probability <= 0.5 else not survival
+        log_target = log(probability) if probability <= 0.5 else log1p(-probability)
+        observed = self.logsf(discharge) if use_sf else self.logcdf(discharge)
+        if abs(observed - log_target) > 1e-8:
+            msg = "conditional design quantile does not resolve its requested tail probability"
+            raise PosteriorBindingError(msg)
+        return discharge
+
+    def ppf(self, non_exceedance_probability: float) -> float:
+        return self._checked_inverse(
+            self.raw.ppf(non_exceedance_probability), non_exceedance_probability, survival=False
+        )
+
+    def isf(self, survival_probability: float) -> float:
+        return self._checked_inverse(self.raw.isf(survival_probability), survival_probability, survival=True)
