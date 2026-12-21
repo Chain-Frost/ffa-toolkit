@@ -119,6 +119,7 @@
       "validation_required": [
         "Both skew signs",
         "Fixed-skew estimated-scale posterior CDF and survival batches against ordered scalar results, reflected Erlang tails, exceptional gamma quadrature, moving support and zero-weight draw failures (work/issue5-lp3-batch.md)",
+        "Bounded-skew CDF and survival batches against ordered scalar results with distinct gamma shapes and both skew signs (work/issue5-bounded-shape-batch.md)",
         "Zero-skew lognormal limit",
         "Jacobian and exact log-SD mapping",
         "Support and inverse probabilities",
@@ -153,6 +154,7 @@
       "documentation": "distribution-kernels.md",
       "validation_required": [
         "Analytic probabilities and quantiles",
+        "Zero-shape posterior component probabilities and predictive inverses against scalar results (work/issue5-bounded-shape-batch.md)",
         "GEV zero-shape limit",
         "Stable tails",
         "Legacy coordinate mapping"
@@ -184,6 +186,7 @@
       "documentation": "distribution-kernels.md",
       "validation_required": [
         "Fixed-shape estimated-scale predictive CDF and survival batches against ordered scalar calls, including moving support, unresolved interior tails and zero-weight draws",
+        "Bounded-shape predictive CDF and survival batches against ordered scalar results with per-draw EVT xi and support (work/issue5-bounded-shape-batch.md)",
         "Bounded and unbounded tails",
         "Gumbel limit",
         "Impossible observations distinguished from valid predictive points outside a component support",
@@ -276,6 +279,7 @@
         "Assignment K / #89 adds estimated log-SD with an explicit correlated Gaussian prior/proposal, independently checked two-dimensional mixed-exposure normalizer/moments, and preserved prepared likelihood. Original implementation and sources qualified; #152 merged with passing routine and installed acceptance (47170950885); applicable full two-seed acceptance remains separate.",
         "Issue #9 fixed or estimated log-SD lognormal CLI with sorted undated exact peaks, complete homogeneous measured detection and independently supplied reporting probabilities. See work/installed-classified-exposure.md, tests/test_marked_history.py and tests/test_marked_history_workflow.py for assignment enumeration, correlated-prior integration, units, divergent moments and source replay. No native mapping, rating or plotting.",
         "Issues #9/#63 classified lognormal exposure with disjoint regional Gaussian information uses one translated prior with all dated and counted terms. See tests/test_regional_exposure.py and work/issue-63-regional-prior.md.",
+        "Issues #9/#62 classified Gumbel and fixed-location fixed-shape annual-maximum GP combine disjoint known-year exposure and groups. See wp06-additional-family-posterior.md and tests/test_additional_exposure.py for quadrature, support, count factors and source replay.",
         "Fixed-shape GEV/LP3 estimated-scale exposure (#163; #8/#9/#63) reuses the prepared classified likelihood and existing family kernels/coordinates; independent reference and installed numerical example settings in work/installed-classified-exposure.md. Source routine/full science and coordinator independent review passed; composed acceptance tracked in #1. Native qualification remains unestablished."
       ],
       "evidence_gaps": [
@@ -414,6 +418,7 @@
         "Fixed-scale/fixed-shape GEV and LP3 location-only binding with independent density/censor and posterior quadrature regression cases",
         "Fixed-shape GEV and LP3 estimated log-scale: joint supplied Gaussian, six independent 2D references for evidence, means, covariance and expected AEP, moving support, tied years and unit/reference transforms",
         "Issue #63 installed fixed-location/fixed-shape GEV and LP3 scale-only supplied Gaussian, eight independent quadrature references, named log-scale and packaged examples (work/issue-63-scale-only.md); #152 merged with passing routine and installed acceptance; applicable full two-seed checks remain separate.",
+        "Fixed-location GEV and fixed log-mean LP3 with estimated log-scale and bounded physical shape (#63, #8). Supplied bivariate log-scale and logit law, separate Jacobian, independent quadrature and exact/censor checks. Numerical reports only, with unassessed output precision. See wp06-estimated-shape.md.",
         "Bounded estimated-shape GEV and LP3 with correlated scaled-logit prior, physical density Jacobian, 36 independent 3D posterior comparisons, CLI and clean installed-wheel evidence",
         "Gumbel and fixed-location/fixed-shape GP annual-maximum posterior bindings, explicit schema, direct one- and two-dimensional quadrature reference tests and installed-wheel example checks",
         "Positive free-location/fixed-shape GP annual maxima (PR #92, Refs #62): supplied joint Gaussian in log-location/log-scale, original-coordinate moving-support treatment, independent two-dimensional posterior and inverse references, installed estimator and exact-only report example. Bounded current-kernel two-seed scientific acceptance passed at 4aaabf5d; installed free-location reports and review verified; see work/issue-62-gp-free-parameters.md and #1.",
@@ -536,7 +541,8 @@
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
         "Applicable uncertainty and failure behavior",
-        "Reconcile selected-H bootstrap failure categories with all attempted refits, preserving publication gates"
+        "Reconcile selected-H bootstrap failure categories with all attempted refits, preserving publication gates",
+        "Distinguish rare-flow point error, interval availability and conditional coverage across record lengths"
       ],
       "scope": "mvp",
       "implementation_status": "partial_independent_core_with_explicit_fixed_h_cli",
@@ -576,6 +582,7 @@
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
         "Partial joint shared log-discharge-error scenario integration in src/ffa_methods/rating_errors.py, tested in tests/test_rating_errors.py",
+        "Issue #10/#62 systematic Gumbel and fixed-location, fixed-shape GP with rated annual measurements and supplied Gaussian priors. See methods/correlated-rating-error.md and tests/test_shared_rating_additional.py for joint support, censoring, true-flow quantiles, quadrature, output replay and refusals.",
         "Issue #10 systematic GEV/LP3 with fixed shape, estimated scale and shared epoch rating. See methods/correlated-rating-error.md and tests/test_shared_rating_family.py for independent correlated-prior quadrature, transformed censor bounds, exact Jacobians, units and support checks.",
         "Issue #10/#9 installed fixed-shape GEV/LP3 with estimated scale and shared rating for measured-frame grouped and known-year historical records assigned to whole epochs. See methods/correlated-rating-error.md and tests/test_shared_rating_family_exposure.py for joint-scenario quadrature, count constants, support, units, source replay and refusals.",
         "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",

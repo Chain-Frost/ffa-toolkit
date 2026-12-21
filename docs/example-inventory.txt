@@ -4,6 +4,8 @@ bayesian-censored-mcse-settings.json
 bayesian-censored-settings.json
 bayesian-estimated-settings.json
 bayesian-fixed-ams.csv
+bayesian-fixed-location-shape-gev.json
+bayesian-fixed-location-shape-lp3.json
 bayesian-fixed-settings.json
 bayesian-fixed-shape-ams.csv
 bayesian-fixed-shape-gev-estimated.json
@@ -35,6 +37,8 @@ bayesian-shape-ams.csv
 bayesian-shape-settings.json
 bayesian-shared-rating-ams.csv
 bayesian-shared-rating-gev.json
+bayesian-shared-rating-gp.json
+bayesian-shared-rating-gumbel.json
 bayesian-shared-rating-lp3.json
 bayesian-shared-rating-settings.json
 bayesian-zero-threshold-ams.csv
@@ -45,6 +49,8 @@ classified-censor-ranks.json
 classified-exposure-estimated-settings.json
 classified-exposure-gev-settings.json
 classified-exposure-gev.json
+classified-exposure-gp-settings.json
+classified-exposure-gumbel-settings.json
 classified-exposure-lp3-settings.json
 classified-exposure-lp3.json
 classified-exposure-regional-estimated-settings.json

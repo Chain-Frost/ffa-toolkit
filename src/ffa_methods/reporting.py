@@ -34,6 +34,7 @@ from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
 from ffa_methods.output_path import validate_output_path
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_SCHEMA,
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
     DETERMINISTIC_SCHEMAS,
@@ -337,6 +338,7 @@ def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
             BAYESIAN_SCHEMA,
             REGIONAL_EXPOSURE_SCHEMA,
             EXPOSURE_SETTINGS_SCHEMA,
+            ADDITIONAL_EXPOSURE_SCHEMA,
             EXPOSURE_FAMILY_SCHEMA,
             MARKED_HISTORY_SCHEMA,
             REGIONAL_LOGNORMAL_SCHEMA,
@@ -847,6 +849,7 @@ def _write_source_inputs(
         in (
             REGIONAL_EXPOSURE_SCHEMA,
             EXPOSURE_SETTINGS_SCHEMA,
+            ADDITIONAL_EXPOSURE_SCHEMA,
             EXPOSURE_FAMILY_SCHEMA,
             EXPOSURE_RATING_SCHEMA,
             FAMILY_EXPOSURE_RATING_SCHEMA,

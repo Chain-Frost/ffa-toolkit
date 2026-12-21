@@ -12,6 +12,7 @@ from re import fullmatch
 from typing import ClassVar
 
 from ffa_methods import __version__
+from ffa_methods.additional_posterior import ClassifiedAdditionalPosterior
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     CensorGroup,
@@ -23,7 +24,7 @@ from ffa_methods.contracts import (
     RunProvenance,
 )
 from ffa_methods.distributions import LogCoordinates, Lognormal
-from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, PosteriorFamily
+from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, ClassifiedFamilySource, PosteriorFamily
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
@@ -153,6 +154,21 @@ class ClassifiedLognormalExposure:
                 self.series, historical_periods=self.historical_periods, marked_periods=self.marked_periods
             ),
         )
+
+    def family_likelihood_for(self, model: ClassifiedFamilySource) -> PreparedLikelihood:
+        """Match the complete prepared evidence to the binding before family-specific validation."""
+        if self.marked_periods:
+            msg = "marked historical evidence is only admitted for lognormal fits"
+            raise PosteriorBindingError(msg)
+        if (
+            model.series != self.series
+            or model.source != self.source
+            or model.source_sha256 != self.source_sha256
+            or model.source_classification != self.source_classification
+        ):
+            msg = "family exposure source identity must match the prepared evidence"
+            raise PosteriorBindingError(msg)
+        return self.prepared_likelihood
 
     def evaluate(self, kernel: DistributionKernel) -> LikelihoodResult:
         """Retain the independent likelihood's annual, group and historical terms."""
@@ -307,18 +323,7 @@ class ClassifiedExposureFamilyPosterior(ClassifiedEstimatedScalePosterior):
         )
 
     def validate_source(self) -> None:
-        if self.evidence.marked_periods:
-            msg = "marked historical evidence is only admitted for lognormal fits"
-            raise PosteriorBindingError(msg)
-        if (
-            self.series != self.evidence.series
-            or self.source != self.evidence.source
-            or self.source_sha256 != self.evidence.source_sha256
-            or self.source_classification != self.evidence.source_classification
-        ):
-            msg = "family exposure source identity must match the prepared evidence"
-            raise PosteriorBindingError(msg)
-        object.__setattr__(self, "prepared_likelihood", self.evidence.prepared_likelihood)
+        object.__setattr__(self, "prepared_likelihood", self.evidence.family_likelihood_for(self))
 
     @property
     def method_version(self) -> str:
@@ -348,3 +353,32 @@ def validate_family_exposure_weights(result: IndependentSamplingResult) -> None:
         if not isfinite(prior) or (isfinite(likelihood) and weight == 0.0):
             msg = "a positive Gaussian prior or posterior weight was lost numerically"
             raise PosteriorBindingError(msg)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedAdditionalExposurePosterior(ClassifiedAdditionalPosterior):
+    """Gumbel or fixed-location, fixed-shape GP with counted and dated exposure."""
+
+    evidence: ClassifiedLognormalExposure
+    method_version: ClassVar[str] = "explicit-classified-exposure-gumbel-fixed-location-gp-posterior/1"
+
+    def validate_source(self) -> None:
+        object.__setattr__(self, "prepared_likelihood", self.evidence.family_likelihood_for(self))
+        # The inherited binding checks systematic observations. A zero count
+        # below a threshold at or below the GP location is admissible.
+        if self.family == PosteriorFamily.GP and self.fixed_location is not None:
+            self._check_gp_periods(self.fixed_location)
+
+    def _check_gp_periods(self, location: float) -> None:
+        for group in self.series.groups:
+            if group.threshold <= location and group.count_at_or_below:
+                msg = "GP grouped non-exceedances require a threshold above the fixed location"
+                raise PosteriorBindingError(msg)
+        for period in self.evidence.historical_periods:
+            if any(q <= location for _, q in period.known_exceedances):
+                msg = "known GP historical peaks must lie strictly above the fixed location"
+                raise PosteriorBindingError(msg)
+            years = period.end_year - period.start_year + 1
+            if period.threshold <= location and len(period.known_exceedances) + period.unmeasured_exceedances < years:
+                msg = "GP historical non-exceedances require a threshold above the fixed location"
+                raise PosteriorBindingError(msg)

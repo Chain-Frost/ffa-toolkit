@@ -4,7 +4,10 @@ Partial issue [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8), based o
 [PR #43](https://github.com/Chain-Frost/ffa-toolkit/pull/43) at
 `d23f5b25b00f6b377cb4eae47f89c5bc164ecce6`. Gumbel estimates location and log-scale. GP estimates log-scale
 with explicitly fixed nonnegative location and fixed nonsingular EVT shape.
-No historical/grouped, rating, zero-threshold or POT model is admitted.
+This original systematic schema excludes historical and grouped exposure, shared rating,
+zero-threshold and POT models. Separate schemas support [historical and grouped exposure](methods/censored-historical-likelihood.md#gumbel-and-fixed-location-gp-with-historical-exposure)
+or [systematic shared rating](methods/correlated-rating-error.md#systematic-gumbel-and-gp-with-shared-rating)
+for Gumbel and fixed-location, fixed-shape GP.
 No native prior, parameter mapping, default proposal or equivalence is inferred.
 
 ## Mathematical model
@@ -203,3 +206,62 @@ Classified systematic censor likelihood is supported for numerical
 reports, not the exact-only frequency plot. The distinct bounded
 estimated-shape bindings use [their own settings schema](wp08-bayesian-cli.md#bounded-estimated-shape-gp-annual-maxima-issue-62)
 and numerical reports only. Quantity-specific precision and native comparison remain separate.
+
+## Classified exposure for Gumbel and fixed GP
+
+Issues #9 and #62 extend the above fixed-shape bindings under
+`ffa-classified-exposure-gumbel-gp/1`. See the [worked CLI examples](methods/censored-historical-likelihood.md#gumbel-and-fixed-location-gp-with-historical-exposure).
+The existing [classified exposure contract](work/installed-classified-exposure.md)
+determines membership and count multiplicities. The source supplies only
+positive exact measurements and bounds. Gumbel still has support on the
+real line and left censoring uses its full CDF.
+
+A complete monitored period with k dated exceedances at q_i above T
+and b additional undated exceedances among the remaining r years contributes
+the product of k unconditional densities, multiplied by
+`choose(r,b) S(T)^b F(T)^(r-b)`. A counted group alone has k = 0.
+The dated peak already identifies an exceedance and carries no extra
+factor of S(T). Missing and excluded years supply no likelihood.
+The factors use the same parameter vector at every year.
+
+Both laws give positive likelihood on an open set of parameters. For GP
+the fixed location must lie strictly below all exact peaks, all censored
+upper bounds and each threshold with a positive non-exceedance count. One can then
+choose a sufficiently large finite scale for every required event to be
+interior, even when xi is negative. Thresholds at or below the location
+are admissible only for all-exceedance counts. The density bound above
+applies to all m exact peaks including the dated ones. All event and
+binomial probabilities are at most one. The likelihood is therefore
+bounded by a constant times exp(-m eta). The same Gaussian integration
+argument gives a proper posterior and finite polynomial moments of
+location, eta and exp(eta). The same design and raw predictive moment
+results apply. The supplied prior is defined directly on free coordinates.
+
+### Independent synthetic check
+
+At base `4306848e`, the shared ten-year source yields a likelihood
+`F(10)^5 f(13) f(8) f(6) f(3) f(15)`. The regression integrates over
+independent standard Normals u and v. For Gumbel take location = 5 + u
+and eta = ln(3) + 0.04u + sqrt(0.04 - 0.04^2)v. For GP take location 1,
+xi = 0.2 and eta = ln(7) + 0.2u. These are separate illustrative models
+of a synthetic sample. The results do not rank the models.
+
+| Quantity | Gumbel quadrature | Gumbel fitted | GP quadrature | GP fitted |
+| --- | ---: | ---: | ---: | ---: |
+| Posterior mean location | 5.179539 | 5.174050 | fixed 1 | fixed 1 |
+| Posterior mean eta | 1.126850 | 1.129164 | 1.880404 | 1.884966 |
+| Expected AEP at 10 m3/s | 0.194658 | 0.194804 | 0.298807 | 0.300180 |
+| Posterior mean 1% AEP design flow (m3/s) | 19.572690 | 19.613354 | 51.367363 | 51.561287 |
+| Expected AEP at fitted 1% predictive flow | 0.009807 | 0.010000 | 0.009919 | 0.010000 |
+
+The fitted predictive flows are 20.28247 and 52.81262 m3/s. The final row
+evaluates survival at these flows to check the mixture inversion.
+The [tests](../tests/test_additional_exposure.py) compare 48 and 80
+Gauss-Hermite nodes per independent coordinate. Each reported estimate
+must agree within six nominal sampling standard errors using
+`sqrt(E_prior[(L (g - M) / E_prior[L])^2] / 1600)` for likelihood L,
+quantity g and reference posterior mean M. This is a regression check
+for the prior proposal at seed 87, without a precision qualification.
+Separate mixed-record tests verify left, right and interval censoring,
+omissions and both count multiplicities under Gumbel and signed and
+zero GP shapes. Native settings and equivalence remain unqualified.

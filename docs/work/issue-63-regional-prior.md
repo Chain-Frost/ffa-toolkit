@@ -228,10 +228,10 @@ evaluation, not parameter inference.
 | Family | Supplied independent prior, systematic AMS | Regional systematic AMS | Historical/grouped; shared rating |
 | --- | --- | --- | --- |
 | LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L and LS with supplied regional prior and classified exposure. Rating requires a separate nonregional law. |
-| Gumbel | LS accepted; L or S pending | Pending | Pending #9/#10 |
-| GEV | L, LS, LSH accepted (bounded H where estimated); S, H, LH, SH pending | Pending shared contract acceptance | Pending #9/#10 |
-| LP3 | L, LS, LSH accepted (bounded H where estimated); S, H, LH, SH pending | Pending shared contract acceptance | Pending #9/#10 |
-| GP annual maxima | S accepted with fixed L/H; LS, SH, LSH owned by #62; L, H, LH at fixed S require separate scope/admission | Pending | Pending #9/#10 |
+| Gumbel | LS accepted; L or S pending | Pending | LS for classified exposure or systematic rating separately (#9/#10) |
+| GEV | L, LS, S, SH and LSH implemented with bounded H where estimated. H and LH pending | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
+| LP3 | L, LS, S, SH and LSH implemented with bounded H where estimated. H and LH pending | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
+| GP annual maxima | S, LS, SH and LSH implemented; L, H, LH at fixed S require separate scope/admission | Pending | S with fixed L/H for classified exposure or systematic rating separately (#9/#10) |
 
 For every additional row, explicit prior density, shape bounds, support,
 positive evidence, moment existence, quantity-specific precision and actual
@@ -239,9 +239,9 @@ posterior references are required. Regional priors with shared rating remain pen
 undated-history fits are separate workflows. Unmapped native controls remain
 unsupported. No POT exposure is inferred. Precision #5 and graphics #7 are distinct from model admission.
 
-### Prospective GEV/LP3 admissions
+### GEV/LP3 admissions
 
-First follow-up: fixed L and H, estimated S, one-coordinate Gaussian on S.
+The [scale-only binding](issue-63-scale-only.md) fixes L and H with a Gaussian prior on S.
 For admitted fixed shapes (GEV xi>-1; LP3 |g|<2 excluding the nonzero
 near-Normal band), standardized density has finite maximum. The same
 C exp(-n eta) bound gives finite evidence; at sufficiently large scale
@@ -254,8 +254,10 @@ Use the maintained estimated-scale kernel and its existing support checks,
 not a new endpoint approximation. The one-coordinate prior is
 explicitly supplied, not silently extracted from a larger prior.
 
-Shape-estimated, fixed-S (LH or H), and fixed-L estimated-S/H (SH) need
-a new explicitly normalized reduced-coordinate bounded-logit shape law.
+The [SH binding](../wp06-estimated-shape.md#fixed-location-with-estimated-log-scale-and-bounded-shape)
+fixes L with a supplied bivariate law in log-scale and logit shape fraction.
+The remaining shape-estimated, fixed-S cases (LH or H) need a separate
+admission.
 Retain the accepted shape limits, correlations and Jacobians; for H-only,
 both location and scale are fixed and one must establish that a nonempty
 shape interval has positive likelihood. Do not infer positive evidence

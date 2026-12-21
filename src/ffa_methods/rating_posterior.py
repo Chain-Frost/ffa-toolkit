@@ -13,6 +13,7 @@ from re import fullmatch
 from typing import Generic, TypeVar
 
 from ffa_methods import __version__
+from ffa_methods.additional_posterior import ClassifiedAdditionalPosterior
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import AnnualObservation, DistributionKernel, EvidenceStatus, ObservationKind, RunProvenance
 from ffa_methods.exposure_posterior import (
@@ -69,7 +70,22 @@ class RatingEpochMembership:
             raise PosteriorBindingError(msg)
 
 
-_Annual = TypeVar("_Annual", ClassifiedLognormalPosterior, ClassifiedEstimatedScalePosterior)
+class MeasuredAdditionalSource(ClassifiedAdditionalPosterior):
+    """Measured peaks have scenario-dependent GP support in the true-flow frame."""
+
+    __slots__ = ()
+
+    def _validate_gp_observations(self, location: float) -> None:
+        # Deferred until every measured row is bound to an epoch below.
+        pass
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        del values
+        msg = "measured observations require shared rating scenarios"
+        raise PosteriorBindingError(msg)
+
+
+_Annual = TypeVar("_Annual", ClassifiedLognormalPosterior, ClassifiedEstimatedScalePosterior, MeasuredAdditionalSource)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -200,6 +216,61 @@ class SharedRatingFamilyPosterior(_SharedRatingPosterior[ClassifiedEstimatedScal
         return self._prepared_likelihood.log_value(kernel)
 
 
+def _gp_epoch_supported(epoch: RatingEpoch, offset: float, location: float) -> bool:
+    """For a sufficiently broad scale, can this epoch contribute positive mass?"""
+    factor = exp(-offset)
+    supported = True
+    for row in epoch.series.annual:
+        if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+            continue
+        value = row.value if row.kind == ObservationKind.EXACT else row.upper_bound
+        if value is None:
+            continue
+        q = value * factor
+        if (offset and abs(q - location) <= 2 * ulp(q)) or (row.kind == ObservationKind.EXACT and q == location):
+            msg = "GP rating observation is unresolved at the fixed lower endpoint"
+            raise PosteriorBindingError(msg)
+        supported &= q > location
+    return supported
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SharedRatingAdditionalPosterior(_SharedRatingPosterior[MeasuredAdditionalSource]):
+    """True-flow Gumbel or fixed-location, fixed-shape GP with measured systematic evidence."""
+
+    _minimum_log_scale: float = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if type(self.annual_model) is not MeasuredAdditionalSource:
+            msg = "Gumbel/GP rating requires a measured systematic annual source"
+            raise PosteriorBindingError(msg)
+        epochs = self._prepare()
+        location = self.annual_model.fixed_location
+        if location is not None:
+            feasible = False
+            for scenario in self.scenarios:
+                offsets = dict(scenario.log_error_by_epoch)
+                # Check endpoint resolution in every epoch, even for zero-likelihood scenarios.
+                supported = [_gp_epoch_supported(e, offsets[e.identifier], location) for e in epochs]
+                feasible |= all(supported)
+            if not feasible:
+                msg = "no joint rating scenario supports all GP observations above the lower endpoint"
+                raise PosteriorBindingError(msg)
+        minimum = _minimum_rating_log_scale(self.annual_model.family, epochs, self.scenarios)
+        object.__setattr__(self, "_minimum_log_scale", minimum)
+
+    @property
+    def method_version(self) -> str:
+        return f"explicit-shared-rating-{self.annual_model.family.value}-posterior/1"
+
+    def log_likelihood(self, values: tuple[float, ...]) -> float:
+        kernel = self.kernel(values)
+        if values[-1] < self._minimum_log_scale:
+            msg = "rating transformation is unresolved at the conditional family scale"
+            raise PosteriorBindingError(msg)
+        return self._prepared_likelihood.log_value(kernel)
+
+
 def _measured_values(epoch: RatingEpoch) -> Iterator[float]:
     for row in epoch.series.annual:
         if row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
@@ -306,7 +377,7 @@ def _validate_transformed_row(row: AnnualObservation, factor: float) -> None:
 
 
 def execute_shared_rating_posterior(
-    model: SharedRatingLognormalPosterior | SharedRatingFamilyPosterior,
+    model: SharedRatingLognormalPosterior | SharedRatingFamilyPosterior | SharedRatingAdditionalPosterior,
     *,
     proposal: ExplicitNormalProposal,
     sampling: ExplicitSamplingControls,
@@ -316,7 +387,7 @@ def execute_shared_rating_posterior(
     if settings_sha256 is not None and fullmatch(r"[0-9a-f]{64}", settings_sha256) is None:
         msg = "settings SHA-256 must be a lowercase hexadecimal digest"
         raise PosteriorBindingError(msg)
-    return independent_importance_sample(
+    run = independent_importance_sample(
         proposal=proposal,
         target=model.target(),
         controls=sampling,
@@ -330,6 +401,9 @@ def execute_shared_rating_posterior(
             settings_sha256=settings_sha256,
         ),
     )
+    if isinstance(model, SharedRatingAdditionalPosterior):
+        validate_family_exposure_weights(run)
+    return run
 
 
 execute_shared_rating_lognormal_posterior = execute_shared_rating_posterior

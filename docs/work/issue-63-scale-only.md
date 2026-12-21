@@ -68,7 +68,8 @@ tolerances are 0.025 for eta mean, 0.012 for expected AEP at Q=4, and 0.25
 integration error guarantees. Unit/reference transformations are checked
 with the likelihood data-coordinate Jacobian and translated prior.
 
-Further shape-estimated reduced-coordinate combinations (H, LH, SH) require
+The separate [bounded-shape SH route](../wp06-estimated-shape.md#fixed-location-with-estimated-log-scale-and-bounded-shape) fixes only location.
+Further shape-estimated reduced-coordinate combinations (H, LH) require
 their own explicit proper bounded shape laws and independent support,
 propriety and moment qualification. They are not admitted by this schema.
 

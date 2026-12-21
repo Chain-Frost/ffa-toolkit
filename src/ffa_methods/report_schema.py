@@ -5,6 +5,7 @@ import json
 BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 FLAT_LOGNORMAL_SCHEMA = "ffa-lognormal-explicit-flat-prior/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
+FIXED_LOCATION_SHAPE_SCHEMA = "ffa-fixed-location-bounded-shape-bayesian/1"
 GP_SHAPE_SCHEMA = "ffa-gp-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
 ARR_POSITIVE_THRESHOLD_SCHEMA = "ffa-arr-positive-threshold-bayesian/1"
@@ -15,7 +16,9 @@ SCALE_ONLY_SCHEMA = "ffa-scale-only-family-bayesian/1"
 MARKED_HISTORY_SCHEMA = "ffa-marked-history-lognormal/1"
 REGIONAL_EXPOSURE_SCHEMA = "ffa-classified-exposure-regional-lognormal/1"
 EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
+ADDITIONAL_EXPOSURE_SCHEMA = "ffa-classified-exposure-gumbel-gp/1"
 EXPOSURE_FAMILY_SCHEMA = "ffa-classified-exposure-fixed-shape-family/1"
+ADDITIONAL_RATING_SCHEMA = "ffa-shared-rating-gumbel-gp/1"
 FAMILY_RATING_SCHEMA = "ffa-shared-rating-fixed-shape-family/1"
 SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
 FAMILY_EXPOSURE_RATING_SCHEMA = "ffa-classified-exposure-shared-rating-fixed-shape-family/1"
@@ -25,6 +28,7 @@ BAYESIAN_SCHEMAS = (
     BAYESIAN_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     SHAPE_SCHEMA,
+    FIXED_LOCATION_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
     ADDITIONAL_SCHEMA,
     FIXED_SHAPE_SCHEMA,
@@ -33,9 +37,11 @@ BAYESIAN_SCHEMAS = (
     REGIONAL_EXPOSURE_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     MARKED_HISTORY_SCHEMA,
+    ADDITIONAL_EXPOSURE_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
     SHARED_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
+    ADDITIONAL_RATING_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,

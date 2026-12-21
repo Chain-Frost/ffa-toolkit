@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
-from math import exp, fsum, hypot, inf, isclose, isfinite, log, log1p, nextafter, pi, sqrt, tanh, ulp
+from math import exp, fsum, hypot, inf, isclose, isfinite, log, nextafter, pi, sqrt, tanh, ulp
 from random import Random
 from sys import float_info
 from typing import ClassVar
@@ -26,7 +26,7 @@ from ffa_methods.contracts import (
     RunProvenance,
 )
 from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
-from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
+from ffa_methods.estimated_scale_kernel import EstimatedShapeKernel as _ShapeKernel
 from ffa_methods.family_posterior import (
     GEV_LOCATION,
     GEV_LOG_SCALE,
@@ -73,7 +73,14 @@ class BoundedShapePrior:
     _row_scales: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        families = (GEV_LATENT, LP3_LATENT, GP_FIXED_LOCATION_LATENT, GP_FREE_LOCATION_LATENT)
+        families = (
+            GEV_LATENT,
+            LP3_LATENT,
+            GEV_LATENT[1:],
+            LP3_LATENT[1:],
+            GP_FIXED_LOCATION_LATENT,
+            GP_FREE_LOCATION_LATENT,
+        )
         if self.coordinates not in families or not self.source.strip():
             msg = "supply the ordered latent family coordinates and prior source"
             raise PosteriorBindingError(msg)
@@ -201,40 +208,19 @@ class BoundedShapePrior:
         return value
 
 
-class _ShapeKernel(EstimatedScaleKernel):
-    def _checked_inverse(self, discharge: float, probability: float, *, survival: bool) -> float:
-        if not 0 < probability < 1:
-            return discharge
-        if not isfinite(discharge) or (isinstance(self.raw, LogPearsonIII) and discharge <= 0):
-            msg = "interior design quantile is not representable in flow units"
-            raise PosteriorBindingError(msg)
-        use_sf = survival if probability <= 0.5 else not survival
-        log_target = log(probability) if probability <= 0.5 else log1p(-probability)
-        observed = self.logsf(discharge) if use_sf else self.logcdf(discharge)
-        if abs(observed - log_target) > 1e-8:
-            msg = "conditional design quantile does not resolve its requested tail probability"
-            raise PosteriorBindingError(msg)
-        return discharge
-
-    def ppf(self, non_exceedance_probability: float) -> float:
-        return self._checked_inverse(
-            self.raw.ppf(non_exceedance_probability), non_exceedance_probability, survival=False
-        )
-
-    def isf(self, survival_probability: float) -> float:
-        return self._checked_inverse(self.raw.isf(survival_probability), survival_probability, survival=True)
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClassifiedShapePosterior(ClassifiedFamilySource):
     prior: BoundedShapePrior
     method_version: ClassVar[str] = METHOD_VERSION
 
     def __post_init__(self) -> None:
+        self._validate_family(GEV_LATENT, LP3_LATENT)
+
+    def _validate_family(self, gev: tuple[str, ...], lp3: tuple[str, ...]) -> None:
         self.validate_source()
         a, b = self.prior.bounds
         if self.family == PosteriorFamily.GEV:
-            if self.prior.coordinates != GEV_LATENT or self.reference_discharge is not None or a <= -1:
+            if self.prior.coordinates != gev or self.reference_discharge is not None or a <= -1:
                 msg = "GEV needs EVT shape bounds strictly above -1, ordered GEV coordinates and no log reference"
                 raise PosteriorBindingError(msg)
         elif self.family == PosteriorFamily.LP3:
@@ -242,7 +228,7 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
                 self.reference_discharge is None
                 or not isfinite(self.reference_discharge)
                 or self.reference_discharge <= 0
-                or self.prior.coordinates != LP3_LATENT
+                or self.prior.coordinates != lp3
             ):
                 msg = "LP3 requires a positive finite reference and ordered LP3 coordinates"
                 raise PosteriorBindingError(msg)
@@ -297,6 +283,30 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
             if p > cutoff
             else None
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFixedLocationShapePosterior(ClassifiedShapePosterior):
+    """A separately supplied two-coordinate law for log-scale and bounded shape."""
+
+    fixed_location: float
+    method_version: ClassVar[str] = "fixed-location-bounded-shape-posterior/1"
+
+    def __post_init__(self) -> None:
+        self._validate_family(GEV_LATENT[1:], LP3_LATENT[1:])
+        if not isfinite(self.fixed_location):
+            msg = "fixed location/log-flow mean must be finite"
+            raise PosteriorBindingError(msg)
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return GEV_COORDINATES[1:] if self.family == PosteriorFamily.GEV else LP3_COORDINATES[1:]
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        if len(values) != 2:
+            msg = "fixed-location shape model requires exactly log-scale and shape"
+            raise PosteriorBindingError(msg)
+        return ClassifiedShapePosterior.kernel(self, (self.fixed_location, *values))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -452,6 +462,8 @@ def execute_shape_posterior(
     )
     if isinstance(model, ClassifiedFixedLocationGPShapePosterior):
         source += f"; fixed annual-maximum location={model.fixed_location!r}"
+    elif isinstance(model, ClassifiedFixedLocationShapePosterior):
+        source += f"; fixed location/log-flow mean={model.fixed_location!r}"
     target = ExplicitPosteriorTarget(
         coordinates=model.coordinates,
         log_likelihood=model.log_likelihood,

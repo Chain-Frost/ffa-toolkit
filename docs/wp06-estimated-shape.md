@@ -171,3 +171,78 @@ The largest observed differences for the three cases were respectively 1.761, 1.
 reference standard errors. Run `python -m pytest tests/test_wp06_shape_reference.py tests/test_wp06_shape_contract.py`
 to reproduce the comparisons, independent density checks and rejection cases. These results apply to
 the stated cases. No controlled native comparison has been made.
+
+## Fixed location with estimated log-scale and bounded shape
+
+Issues #8 and #63, base `4306848`. The separate
+`ffa-fixed-location-bounded-shape-bayesian/1` settings bind a supplied finite
+`fixed_location`. For GEV it is location in discharge units. For LP3 it is
+the mean of ln(Q/r), with a positive discharge reference r. Use the same
+systematic source formats, physical shape restrictions and estimators as above.
+
+Supply a bivariate Normal directly on (eta,z) with two means and a positive
+diagonal, lower triangular 2 by 2 factor B. Its coordinate names are the
+last two latent names in the corresponding three-coordinate model. This is
+a separately specified law. The software never slices or conditions a
+three-dimensional prior. Only eta and physical shape enter the covariance
+report. The fixed location is an assumption in the saved settings.
+The prior density with respect to d(eta) d(s) is the bivariate standard
+Normal density of the innovations divided by det(B)(s-a)(b-s)/(b-a).
+The same Jacobian enters the scaled proposal, with its own normalized
+innovation density. No random location or corresponding Jacobian enters.
+The LP3 data Jacobian 1/Q still applies to every exact year.
+
+The finite-evidence and second-weight-moment bounds above only use
+L <= C exp(-n eta). At any fixed finite location, increasing eta still puts
+all finite observations and censor limits inside support on a compact
+interior shape interval. This gives positive evidence and preserves the
+lower bound used to show divergence of positive LP3 predictive moments
+and upper design means. The GEV predictive moment condition above still
+applies. Fixed location changes the sign possibilities of a GEV design
+quantile, so this route withholds its log10 moments without asserting that
+nonpositive discharge necessarily has positive probability.
+
+When changing discharge units by a factor c, multiply GEV location by c
+and add ln(c) to its log-scale prior mean. For LP3 scale both flows and
+reference together. If the reference alone changes from r to r', add
+ln(r/r') to the fixed log-flow mean. All exact raw-flow likelihoods acquire
+the factor c^(-n) under a unit change. The bounds and prior factor are
+unchanged. The new route refuses plots, regional priors, historical counts
+and rating error. Numerical precision remains `not_assessed`.
+
+### Independent reference design
+
+Use the original synthetic 1, 2, 4 m3/s example, GEV location 2 or LP3
+mean 0 with r=2. Set eta=0.10u and z=-0.15u+0.6v for independent standard
+Normals u,v. Map z to (-0.25,0.35) for xi or (0.55,1.25) for skew. Use
+48- and 80-node Gauss-Hermite integration per dimension with SciPy family
+densities and distribution functions. For the seed-87 prior proposal
+(gamma=1) and 1,024 draws, check each estimated posterior mean M of g
+against quadrature within six nominal standard errors. Use
+sqrt(E[L^2 (g-M)^2] / 1024) / E[L], with expectations under the prior,
+for eta, physical shape and expected AEP at 3 m3/s. Check the predictive
+quantile by substituting its reported discharge into the independent
+mixture CDF and checking the probability residual on the same basis.
+These regression checks do not assign numerical precision to a fitted
+engineering result.
+
+The [installed examples](methods/quantile-estimands.md#bounded-shape-at-fixed-gev-location-or-lp3-log-flow-mean)
+use the [same three observations](examples/ordinary-ams.csv). The [independent
+checks](../tests/test_issue63_fixed_location_shape.py) include both signs of
+shape in the mixed censor likelihood, reference and unit changes, density
+Jacobians and exact replay. Linux CPython 3.11.18, NumPy 2.4.6 and SciPy
+1.16.3 gave the following results.
+
+| Family | Quantity | Quadrature | Seed 87 |
+| --- | --- | ---: | ---: |
+| GEV | Mean log-scale | 0.006326 | 0.004673 |
+| GEV | Mean xi | 0.046817 | 0.048091 |
+| GEV | Expected AEP(3) | 0.314638 | 0.314363 |
+| GEV | CDF at predictive discharge 4.391225 m3/s | 0.899866 | 0.900000 |
+| LP3 | Mean log-SD | -0.021083 | -0.019359 |
+| LP3 | Mean skew | 0.905799 | 0.905929 |
+| LP3 | Expected AEP(3) | 0.294177 | 0.294428 |
+| LP3 | CDF at predictive discharge 7.458668 m3/s | 0.900216 | 0.900000 |
+
+The largest absolute discrepancy was 0.57 nominal standard errors. The two
+quadrature resolutions agreed within 0.01 standard errors on every target.
