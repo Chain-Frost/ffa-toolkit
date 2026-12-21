@@ -19,17 +19,17 @@ Chapter 2, *At-Site Flood Frequency Analysis*, is by George Kuczera and Stewart 
 | Scope and independent software | Chapter 2 section 2.1 |
 | Data suitability and annual/event series | Sections 2.2 and 2.3 |
 | Distribution choices and zeros | Sections 2.4.2 and 2.4.2.4 |
-| Different design quantile estimands | Section 2.5, equations 3.2.25â€“3.2.34 |
-| Probability plots and plotting-position limitations | Section 2.6.2, equations 3.2.35â€“3.2.36 |
-| Exact/censored likelihood and rating errors | Sections 2.6.3.1â€“2.6.3.4, equations 3.2.40â€“3.2.49 |
-| Regional priors | Section 2.6.3.5, equations 3.2.50â€“3.2.51; Chapter 3 section 3.9 |
-| Importance sampling | Section 2.6.3.6, equations 3.2.52â€“3.2.54, printed pp. 41â€“42 (PDF pp. 58â€“59) |
-| Weighted uncertainty and expected probability | Section 2.6.3.7, equations 3.2.55â€“3.2.56, printed p. 43 (PDF p. 60) |
-| Low-flow treatment | Sections 2.6.3.8â€“2.6.3.9 |
+| Different design quantile estimands | Section 2.5, equations 3.2.25–3.2.34 |
+| Probability plots and plotting-position limitations | Section 2.6.2, equations 3.2.35–3.2.36 |
+| Exact/censored likelihood and rating errors | Sections 2.6.3.1–2.6.3.4, equations 3.2.40–3.2.49 |
+| Regional priors | Section 2.6.3.5, equations 3.2.50–3.2.51; Chapter 3 section 3.9 |
+| Importance sampling | Section 2.6.3.6, equations 3.2.52–3.2.54, printed pp. 41–42 (PDF pp. 58–59) |
+| Weighted uncertainty and expected probability | Section 2.6.3.7, equations 3.2.55–3.2.56, printed p. 43 (PDF p. 60) |
+| Low-flow treatment | Sections 2.6.3.8–2.6.3.9 |
 | L-moments and LH-moments | Section 2.6.4, especially 2.6.4.5 |
 | Bootstrap uncertainty | Section 2.6.4.6 |
 | POT | Section 2.7 |
-| Worked numerical/software examples | Section 2.8, Examples 3â€“11 |
+| Worked numerical/software examples | Section 2.8, Examples 3–11 |
 | Legacy Flike LH family restriction | Section 2.8.10.3 |
 
 WP06 #47 uses the modal Taylor approximation and inverse negative Hessian on printed p. 42, with a separately specified local Newton search and adaptive central differences. The source recommends SCE as a search option; these numerical settings are not native defaults. See the [offline method explanation](methods/importance-sampling-reference.md).
@@ -46,31 +46,31 @@ The same edited volume series, [Book 1 Scope and Philosophy, Version 4.2](https:
 
 ### KUCZERA1999
 
-Kuczera, G. (1999). *Comprehensive at-site flood frequency analysis using Monte Carlo Bayesian inference*. Water Resources Research, 35(5), 1551â€“1557. [DOI 10.1029/1999WR900012](https://doi.org/10.1029/1999WR900012).
+Kuczera, G. (1999). *Comprehensive at-site flood frequency analysis using Monte Carlo Bayesian inference*. Water Resources Research, 35(5), 1551–1557. [DOI 10.1029/1999WR900012](https://doi.org/10.1029/1999WR900012).
 
 **Role:** Bayesian flood likelihood, gauged and censored data, expected probability and importance sampling. Equations (16)-(17), p. 1554, specify the inverse negative log-posterior Hessian and explicit proposal SD scaling. The ARR presentation supplies an additional mathematical foundation. Exact native priors, defaults and numerical controls require separate qualification evidence; no other detail is admitted by this scaling review.
 
 ### KUCZERA1996
 
-Kuczera, G. (1996). *Correlated rating curve error in flood frequency inference*. Water Resources Research, 32(7), 2119â€“2127. [DOI 10.1029/96WR00804](https://doi.org/10.1029/96WR00804).
+Kuczera, G. (1996). *Correlated rating curve error in flood frequency inference*. Water Resources Research, 32(7), 2119–2127. [DOI 10.1029/96WR00804](https://doi.org/10.1029/96WR00804).
 
 **Role:** correlated measurement error in rating extensions. Legacy rating-error behavior is required MVP scope under WP05 [development requirements](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/development.md). Qualification requires full-text review, the target's exact controls and matched acceptance cases; independent random jitter of peaks is not the specified shared-error model.
 
 ### HOSKING1990
 
-Hosking, J.R.M. (1990). *L-Moments: Analysis and Estimation of Distributions Using Linear Combinations of Order Statistics*. Journal of the Royal Statistical Society, Series B, 52(1), 105â€“124. [DOI 10.1111/j.2517-6161.1990.tb01775.x](https://doi.org/10.1111/j.2517-6161.1990.tb01775.x).
+Hosking, J.R.M. (1990). *L-Moments: Analysis and Estimation of Distributions Using Linear Combinations of Order Statistics*. Journal of the Royal Statistical Society, Series B, 52(1), 105–124. [DOI 10.1111/j.2517-6161.1990.tb01775.x](https://doi.org/10.1111/j.2517-6161.1990.tb01775.x).
 
 **Role:** L-moment foundations and estimator definitions. Publisher abstract inspected; ARR and library documentation provide additional accessible derivations. Full-text algorithm review is required where the implementation depends on details outside those sources.
 
 ### WANG1997
 
-Wang, Q.J. (1997). *LH moments for statistical analysis of extreme events*. Water Resources Research, 33(12), 2841â€“2848. [DOI 10.1029/97WR02134](https://doi.org/10.1029/97WR02134).
+Wang, Q.J. (1997). *LH moments for statistical analysis of extreme events*. Water Resources Research, 33(12), 2841–2848. [DOI 10.1029/97WR02134](https://doi.org/10.1029/97WR02134).
 
-**Role:** LH-moment estimator foundations. Legacy GEV LH-moments, including fixed H=1â€“4 and optimized H, are MVP scope under WP04 [development requirements](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/development.md). The publisher abstract and ARR treatment were inspected; full numerical formulations and target-build examples still require review before qualification.
+**Role:** LH-moment estimator foundations. Legacy GEV LH-moments, including fixed H=1–4 and optimized H, are MVP scope under WP04 [development requirements](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/development.md). The publisher abstract and ARR treatment were inspected; full numerical formulations and target-build examples still require review before qualification.
 
 ### WANG1998
 
-Wang, Q.J. (1998). *Approximate goodness-of-fit tests of fitted generalized extreme value distributions using LH moments*. Water Resources Research, 34(12), 3497â€“3502. [DOI 10.1029/98WR02364](https://doi.org/10.1029/98WR02364).
+Wang, Q.J. (1998). *Approximate goodness-of-fit tests of fitted generalized extreme value distributions using LH moments*. Water Resources Research, 34(12), 3497–3502. [DOI 10.1029/98WR02364](https://doi.org/10.1029/98WR02364).
 
 **Role:** statistical assessment used for a GEV LH procedure. The publisher abstract and ARR treatment were inspected. Review the full formulation and match the legacy optimized-H selection, applicable uncertainty and failure behavior under WP04 before qualification.
 
@@ -82,7 +82,7 @@ and the plotting coordinate within each band. [DOI 10.1029/WR023i004p00715](http
 
 ### COHN2013
 
-Cohn, T.A., England, J.F., Berenbrock, C.E., Mason, R.R., Stedinger, J.R. and Lamontagne, J.R. (2013). *A generalized Grubbs-Beck test statistic for detecting multiple potentially influential low outliers in flood series*. Water Resources Research, 49(8), 5047â€“5058. [DOI 10.1002/wrcr.20392](https://doi.org/10.1002/wrcr.20392).
+Cohn, T.A., England, J.F., Berenbrock, C.E., Mason, R.R., Stedinger, J.R. and Lamontagne, J.R. (2013). *A generalized Grubbs-Beck test statistic for detecting multiple potentially influential low outliers in flood series*. Water Resources Research, 49(8), 5047–5058. [DOI 10.1002/wrcr.20392](https://doi.org/10.1002/wrcr.20392).
 
 **Role:** multiple low-flow identification and censoring. Publisher full text inspected. Pin the target's precise algorithm variant and settings before coding. The [USGS MGBT reference implementation](https://code.usgs.gov/water/stats/MGBT/-/tree/v1.0.3) is a candidate independent comparison; record a verified version, licence and fixture outputs during qualification. The cited paper or comparator is not, by itself, evidence of the exact variant implemented by the pinned Flike build.
 
@@ -94,7 +94,7 @@ Micevski, T. and Kuczera, G. (2009). *Combining site and regional flood informat
 
 ### BULLETIN17C
 
-England, J.F. Jr. and others (2018; version 1.1, May 2019). *Guidelines for Determining Flood Flow Frequencyâ€”Bulletin 17C*. USGS Techniques and Methods, 4-B5. [Official publication page](https://www.usgs.gov/publications/guidelines-determining-flood-flow-frequency-bulletin-17c), [DOI 10.3133/tm4B5](https://doi.org/10.3133/tm4B5).
+England, J.F. Jr. and others (2018; version 1.1, May 2019). *Guidelines for Determining Flood Flow Frequency—Bulletin 17C*. USGS Techniques and Methods, 4-B5. [Official publication page](https://www.usgs.gov/publications/guidelines-determining-flood-flow-frequency-bulletin-17c), [DOI 10.3133/tm4B5](https://doi.org/10.3133/tm4B5).
 
 **Role:** a separately specified future US method profile, interval/censored data representation, EMA, MGBT and external numerical examples. The official summary was inspected; acquire and pin the full current document and Appendix 10 datasets before claiming conformance. EMA is not Bayesian inference. Reproducing a legacy low-flow test does not by itself establish Bulletin 17C conformance.
 
@@ -108,13 +108,13 @@ Talts, S., Betancourt, M., Simpson, D., Vehtari, A. and Gelman, A. *Validating B
 
 ### RHAT
 
-Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and BÃ¼rkner, P.-C. (2021). *Rank-normalization, folding, and localization: an improved R-hat for assessing convergence of MCMC*. Bayesian Analysis, 16(2), 667â€“718. [DOI 10.1214/20-BA1221](https://doi.org/10.1214/20-BA1221); [author preprint](https://arxiv.org/abs/1903.08008).
+Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and Bürkner, P.-C. (2021). *Rank-normalization, folding, and localization: an improved R-hat for assessing convergence of MCMC*. Bayesian Analysis, 16(2), 667–718. [DOI 10.1214/20-BA1221](https://doi.org/10.1214/20-BA1221); [author preprint](https://arxiv.org/abs/1903.08008).
 
 **Role:** appropriate MCMC convergence and quantile precision diagnostics. Applicability depends on the sampler and independent-chain structure. The abstract and official emcee diagnostic guidance were inspected; numerical gates require project qualification. Independent MCMC may support MVP verification; a production MCMC replacement is future scope and cannot silently replace legacy importance sampling.
 
 ### PSIS
 
-Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024). *Pareto Smoothed Importance Sampling*. Journal of Machine Learning Research, 25(72), 1â€“58. [Publication and open paper](https://www.jmlr.org/papers/v25/19-556.html).
+Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024). *Pareto Smoothed Importance Sampling*. Journal of Machine Learning Research, 25(72), 1–58. [Publication and open paper](https://www.jmlr.org/papers/v25/19-556.html).
 
 **Role:** a diagnostic foundation and possible future importance-sampling enhancement. Abstract inspected. Any smoothing changes the finite-sample calculation and must be specified and qualified separately from the legacy replication engine.
 
@@ -124,7 +124,7 @@ Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024). *Pareto Smoo
 
 Official documentation for [GEV](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.genextreme.html), [Pearson III](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearson3.html), [lognormal](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.lognorm.html), [Gumbel](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.gumbel_r.html), [GPD](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.genpareto.html), [CensoredData](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.CensoredData.html), [distribution fitting](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.rv_continuous.fit.html) and [sample L-moments](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.lmoment.html).
 
-**Role:** API and numerical behaviour, not hydrological method approval. All five legacy kernelsâ€”lognormal, LP3, Gumbel, GEV and GPâ€”belong to MVP WP03 [development requirements](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/development.md). GP kernel support does not establish a complete POT event/exposure workflow. The method documents explain the key sign, support, log transformation, censoring and interval distinctions. Pin the installed release and matching documentation before qualification; a library's fit defaults do not establish the legacy defaults.
+**Role:** API and numerical behaviour, not hydrological method approval. All five legacy kernels—lognormal, LP3, Gumbel, GEV and GP—belong to MVP WP03 [development requirements](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/development.md). GP kernel support does not establish a complete POT event/exposure workflow. The method documents explain the key sign, support, log transformation, censoring and interval distinctions. Pin the installed release and matching documentation before qualification; a library's fit defaults do not establish the legacy defaults.
 
 ### NUMPY
 
@@ -156,7 +156,7 @@ Owner-authorized identity-sanitized scenario derivatives. See [admission](sample
 
 ### RMC_VERIFICATION
 
-Smith, C.H. (2020). *Verification of the Bayesian Estimation and Fitting Software (RMC-BestFit)*. US Army Corps of Engineers, Risk Management Center, RMC-TR-2020-02. [Author-uploaded report](https://www.researchgate.net/publication/352414326_Verification_of_the_Bayesian_Estimation_and_Fitting_Software_RMC-BestFit), especially the Flike comparisons on printed pages 66â€“69.
+Smith, C.H. (2020). *Verification of the Bayesian Estimation and Fitting Software (RMC-BestFit)*. US Army Corps of Engineers, Risk Management Center, RMC-TR-2020-02. [Author-uploaded report](https://www.researchgate.net/publication/352414326_Verification_of_the_Bayesian_Estimation_and_Fitting_Software_RMC-BestFit), especially the Flike comparisons on printed pages 66–69.
 
 **Role:** a published external verification approach and candidate reference cases. Relevant comparison text was inspected. Reconcile the report's curve terminology and exact settings with the mathematical estimands before adopting numerical expectations.
 

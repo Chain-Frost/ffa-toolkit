@@ -130,11 +130,23 @@ def _ordered_probabilities(raw: object) -> tuple[float, ...]:
     return tuple(probabilities)
 
 
+def _settings_float(token: str) -> float:
+    """Preserve the distinction between structural zero and a lost nonzero input."""
+    value = float(token)
+    if value == 0 and any(digit in "123456789" for digit in token.lower().partition("e")[0]):
+        msg = "nonzero settings value underflows binary64"
+        raise ValueError(msg)
+    return value
+
+
 def _settings_object(data: bytes) -> dict[str, object]:
     """Read one settings object without duplicate keys or nonstandard constants."""
     try:
         raw: object = json.loads(
-            data.decode("utf-8-sig"), object_pairs_hook=_unique_object, parse_constant=_reject_constant
+            data.decode("utf-8-sig"),
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+            parse_float=_settings_float,
         )
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         msg = f"settings must be a valid UTF-8 JSON document: {exc}"
@@ -196,6 +208,11 @@ def _positive_exact_ams_records(data: bytes) -> tuple[GEVSupportObservation, ...
             msg = f"year {record.year} has a nonfinite/underflowed flow"
             raise ValueError(msg)
         values.append(GEVSupportObservation(record.year, flow))
+    # The CSV parser has already rejected duplicate years. Preserve source order.
+    years = [record.year for record in values]
+    if max(years) - min(years) + 1 != len(years):
+        msg = "complete annual maxima require consecutive systematic years; declare missing years in a classified workflow"
+        raise ValueError(msg)
     return tuple(values)
 
 
@@ -737,6 +754,10 @@ def _bootstrap_settings(raw: object) -> BootstrapSettings:
         or tolerance <= 0
     ):
         msg = "invalid bootstrap count, seed, confidence, failure fraction or endpoint tolerance"
+        raise ValueError(msg)
+    tail = (1 - confidence) / 2
+    if not 0 < tail < 1 - tail < 1:
+        msg = "bootstrap confidence requires distinct representable interior percentile levels"
         raise ValueError(msg)
     return BootstrapSettings(replications, seed, confidence, failures, tolerance)
 

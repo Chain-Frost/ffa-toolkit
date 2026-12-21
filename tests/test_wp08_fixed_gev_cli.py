@@ -142,6 +142,9 @@ def test_explicit_each_fixed_shift_is_mathematically_executable(tmp_path: Path, 
         (b"Year,AMS\n2000,5\n2001,6\n", "at least"),
         (b"Year,AMS\n2000,5\n2001,5\n2002,5\n2003,5\n", "nonconstant"),
         (b"Year,Q\n2000,5\n2001,6\n2002,7\n2003,8\n", "Year,AMS"),
+        (b'"Year,AMS\n', "Malformed CSV header"),
+        (b'"Year"x,AMS\n', "Malformed CSV header"),
+        (b"Year,AMS\n2000,5\n2002,6\n2003,7\n2004,8\n", "consecutive systematic years"),
         (b"FLIKE data file 310\n", "Year,AMS"),
         (b"Year,AMS\n2000,5\n2001,6\n2002,1e9999\n2003,8\n", "nonfinite/underflowed"),
     ],
@@ -232,3 +235,30 @@ def test_diagnostic_finiteness_and_point_summary_kind_are_validated(tmp_path: Pa
     )
     with pytest.raises(ValueError, match="posterior standard deviation"):
         report_document(bad_parameter, settings=settings)
+
+
+def test_complete_annual_record_can_be_unordered(tmp_path: Path) -> None:
+    header, *rows = _example("fixed-gev-ams.csv").splitlines()
+    ams, config = _fixture_files(tmp_path, csv_bytes=b"\n".join([header, *reversed(rows)]))
+    assert main(_fit_args(ams, config, tmp_path / "complete")) == 0
+
+
+@pytest.mark.parametrize("confidence", [1e-20, 0.9999999999999999])
+def test_unresolved_bootstrap_levels_are_refused(
+    tmp_path: Path, confidence: float, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = _settings()
+    settings["bootstrap"] = {
+        "replications": 200,
+        "seed": 1,
+        "confidence": confidence,
+        "maximum_failure_fraction": 0.2,
+        "endpoint_tolerance": 1000,
+    }
+    ams, config = _fixture_files(tmp_path, settings=settings)
+    output = tmp_path / "out"
+    with pytest.raises(SystemExit) as exc:
+        main(_fit_args(ams, config, output))
+    assert exc.value.code == 2
+    assert "interior percentile levels" in capsys.readouterr().err
+    assert not output.exists()
