@@ -1,5 +1,6 @@
 """Materialise deterministic release metadata in a disposable, full-history Actions checkout."""
 
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -12,13 +13,19 @@ SOURCE_VERSION = "0.1.0.dev0"
 def release_tag(history: list[str], expected_sha: str) -> str:
     """Count mainline commits after the protected first alpha, independent of tag creation order."""
     if not history or history[0] != expected_sha or ANCHOR not in history[1:]:
-        raise ValueError("Expected the exact CI commit descending from the first alpha on the first-parent chain")
+        msg = "Expected the exact CI commit descending from the first alpha on the first-parent chain"
+        raise ValueError(msg)
     return f"v0.1.0a{history.index(ANCHOR) + 1}"
 
 
 def stamp(root: Path, expected_sha: str) -> str:
     """Prepare the same version in build metadata, installed provenance and PyPI instructions."""
-    history = subprocess.check_output(["git", "rev-list", "--first-parent", "HEAD"], cwd=root, text=True).splitlines()
+    git = shutil.which("git")
+    if not git:
+        msg = "Git is required for release version generation"
+        raise RuntimeError(msg)
+    output = subprocess.check_output([git, "rev-list", "--first-parent", "HEAD"], cwd=root, text=True)
+    history = output.splitlines()
     tag = release_tag(history, expected_sha)
     project = root / "pyproject.toml"
     module = root / "src/ffa_methods/__init__.py"
@@ -33,10 +40,12 @@ def stamp(root: Path, expected_sha: str) -> str:
         or source.count(f'__version__ = "{SOURCE_VERSION}"') != 1
         or instructions.count("pip install --pre ffa-toolkit") != 1
     ):
-        raise ValueError("Unexpected source identity or installation instructions")
+        msg = "Unexpected source identity or installation instructions"
+        raise ValueError(msg)
     metadata = metadata.replace(f'version = "{SOURCE_VERSION}"', f'version = "{version}"')
     if tomllib.loads(metadata)["project"]["version"] != version:
-        raise ValueError("Generated version did not match the project version")
+        msg = "Generated version did not match the project version"
+        raise ValueError(msg)
     instructions = instructions.replace("pip install --pre ffa-toolkit", f'pip install "ffa-toolkit=={version}"')
     for path, content in (
         (project, metadata),
