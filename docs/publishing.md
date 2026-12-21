@@ -1,10 +1,13 @@
 # Publishing FFA Toolkit alphas
 
-[Initial release PR and publication record](https://github.com/Chain-Frost/ffa-toolkit/pull/178)
-covers [v0.1.0a1](https://github.com/Chain-Frost/ffa-toolkit/tree/v0.1.0a1) at
-`685005baff6dcb2e82a0e1d91da60327e0691d78`. Check the
-[publication run](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/50750858891)
-and [PyPI version](https://pypi.org/project/ffa-toolkit/0.1.0a1/) for the upload and verification status.
+[PR #178](https://github.com/Chain-Frost/ffa-toolkit/pull/178) shipped
+[0.1.0a1 on PyPI](https://pypi.org/project/ffa-toolkit/0.1.0a1/) from protected tag
+`v0.1.0a1` at `685005baff6dcb2e82a0e1d91da60327e0691d78`.
+The [release receipt](https://github.com/Chain-Frost/ffa-toolkit/releases/tag/v0.1.0a1)
+records the checksums and qualification. The [upload](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/50750858891/job/156612245634)
+succeeded before a PowerShell syntax error in the verification job.
+[Read-only recovery](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/50752710327)
+verified both original artifacts, signed attestations and separate PyPI installations without another upload.
 
 ## Release policy
 
@@ -17,7 +20,10 @@ and native Flike equivalence are outside this authorization. See the [supported 
 
 Only a successful **push** run of `.github/workflows/python-quality.yml` from this repository's main
 at the current SHA can initiate publication. The release workflow checks the associated merged PR and
-its base repository, branch and merge SHA. A manual dispatch only validates the selected revision.
+its base repository, branch and merge SHA. A manual dispatch with no input exercises the build on an eligible revision.
+For read-only recovery within the seven-day artifact retention period, set `verify_run` to the original
+main publishing run ID. This verifies that run's artifacts against the protected tag and PyPI.
+Neither manual path can create a tag or publish.
 The repository variable `PYPI_PUBLISH_ENABLED` must equal `true` for unattended releases.
 Set it to `false` to pause future publication. Check in-flight jobs separately before maintenance.
 
@@ -25,8 +31,7 @@ Set it to `false` to pause future publication. Check in-flight jobs separately b
 
 The full-history build checkout starts at source version `0.1.0.dev0`. The release number equals
 the first-parent distance from the immutable first alpha commit, counting #179 as the skipped
-cutover step. For example the next main merge after #179
-produces `0.1.0a2`. Repeating the same commit yields the same version. The development placeholder
+cutover step. The next main merge after #179 produces `0.1.0a2`. Repeating the same commit yields the same version. The development placeholder
 does not identify a published package. In a disposable checkout of an exact release SHA after #179,
 `python scripts/release_alpha.py <full-sha>` writes the matching project metadata, CLI version,
 installation pin and documentation links before the build. The tagged Git source retains the

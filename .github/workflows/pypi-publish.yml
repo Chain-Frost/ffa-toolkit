@@ -24,7 +24,7 @@ jobs:
   select:
     if: >-
       (github.event_name == 'workflow_dispatch' && !inputs.verify_run) ||
-      (github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -48,7 +48,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $repo = "repos/$env:GITHUB_REPOSITORY"
-          if ($env:GITHUB_EVENT_NAME -eq "workflow_run") {
+          if ($env:GITHUB_REF -ceq "refs/heads/main") {
             $tip = gh api "$repo/commits/refs/heads/main" --jq .sha
             if ($tip -ne $env:GITHUB_SHA) { throw 'Superseded main revision' }
             $prs = gh api "$repo/commits/$tip/pulls" | ConvertFrom-Json
