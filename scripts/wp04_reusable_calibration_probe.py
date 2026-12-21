@@ -114,16 +114,18 @@ def run_stream(n: int, h: int, seed: int) -> dict[str, object]:
             summary = summarize(ratios)
             result[mode] = (ratios, summary, perf_counter() - start)
         original, candidate = result["baseline"], result["candidate"]
-        rows.append({
-            "shape": k,
-            "baseline_seconds": original[2],
-            "candidate_seconds": candidate[2],
-            "equal_bits": bool(np.array_equal(original[0].view(np.uint64), candidate[0].view(np.uint64))),
-            "equal_summary": original[1] == candidate[1],
-            "fallback": fallback,
-            "original": original[1],
-            "candidate": candidate[1],
-        })
+        rows.append(
+            {
+                "shape": k,
+                "baseline_seconds": original[2],
+                "candidate_seconds": candidate[2],
+                "equal_bits": bool(np.array_equal(original[0].view(np.uint64), candidate[0].view(np.uint64))),
+                "equal_summary": original[1] == candidate[1],
+                "fallback": fallback,
+                "original": original[1],
+                "candidate": candidate[1],
+            }
+        )
     return {"n": n, "h": h, "seed": seed, "setup_seconds": setup, "cache_bytes": cache.nbytes, "rows": rows}
 
 
