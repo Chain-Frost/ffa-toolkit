@@ -1,5 +1,15 @@
 # Supported calculations and initial delivery acceptance
 
+## Scope of 0.1.0a1
+
+Select the family, estimator, record type and output together from the installed workflows below.
+The bundled `ordinary-settings.json` and `bayesian-fixed-settings.json` exercise separate fits.
+A distribution kernel alone does not admit arbitrary priors, censoring, historical exposure or
+rating models. Check reported diagnostics before interpreting results. Sampling precision describes
+numerical variability separately from flood uncertainty. Expected-parameter curves, posterior
+quantiles and predictive outputs answer different questions. This alpha leaves the remaining
+acceptance items open and makes no native Flike equivalence claim.
+
 **Numerical strategy:** Follow the [library-first numerical policy](work/library-first-numerics.md)
 and [#5]. The #104 repair retires the directed reference engine and `fixed_budget_reference/1`;
 ordinary workflows and the known-scale exact-record conjugate `fixed_budget` diagnostic remain.

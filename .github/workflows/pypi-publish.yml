@@ -8,6 +8,11 @@ on:
         type: boolean
         required: true
         default: false
+      approve_alpha:
+        description: "Confirm separate owner approval for 0.1.0a1 only"
+        type: boolean
+        required: true
+        default: false
       release_tag:
         description: "For approved publishing only: existing vVERSION tag at the main workflow commit"
         type: string
@@ -48,11 +53,12 @@ jobs:
       - name: Validate explicitly approved release identity
         if: ${{ inputs.publish }}
         env:
+          APPROVE_ALPHA: ${{ inputs.approve_alpha }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_SHA: ${{ github.sha }}
         shell: bash
         run: |
-          python - <<'PY'
+          python -E - <<'PY'
           import os
           import subprocess
           import tomllib
@@ -61,7 +67,12 @@ jobs:
           metadata = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
           version = Version(metadata["version"])
           assert metadata["name"] == "ffa-toolkit"
-          assert not version.is_devrelease and not version.is_prerelease, "A stable release version is required"
+          assert metadata["version"] == str(version) and version.local is None
+          assert not version.is_devrelease
+          if version.is_prerelease:
+              assert str(version) == "0.1.0a1" and os.environ["APPROVE_ALPHA"] == "true", "Unapproved prerelease"
+          else:
+              assert os.environ["APPROVE_ALPHA"] == "false", "Alpha approval cannot authorize a stable release"
           assert os.environ["RELEASE_TAG"] == f"v{version}", "Tag must match package version"
           tagged = subprocess.check_output(
               ["git", "rev-parse", "--verify", f"refs/tags/{os.environ['RELEASE_TAG']}^{{commit}}"], text=True
@@ -92,5 +103,68 @@ jobs:
         with:
           name: pypi-distributions
           path: dist
+      - name: Recheck main and tag after environment approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          for ref in heads/main "tags/$RELEASE_TAG"; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/$ref" --jq .sha)" = "$GITHUB_SHA"
+          done
       - name: Publish validated distributions using trusted publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          attestations: true
+
+  verify-published:
+    needs: publish
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: pypi-distributions
+          path: dist
+      - name: Verify PyPI files and install outside the checkout
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = $env:RELEASE_TAG.Substring(1)
+          $dist = (Resolve-Path dist).Path
+          Set-Location $env:RUNNER_TEMP
+          python -m pip install pypi-attestations==0.0.32
+          $release = Invoke-RestMethod "https://pypi.org/pypi/ffa-toolkit/$version/json" -MaximumRetryCount 6 -RetryIntervalSec 10
+          if ($release.info.name -cne 'ffa-toolkit' -or $release.info.version -cne $version -or
+              $release.info.license_expression -cne 'LicenseRef-SUL-1.0' -or $release.urls.Count -ne 2) {
+            throw 'Unexpected PyPI metadata'
+          }
+          foreach ($file in Get-ChildItem $dist -File) {
+            $remote = @($release.urls | Where-Object filename -CEQ $file.Name)
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+            if ($remote.Count -ne 1 -or $remote[0].yanked -or $remote[0].digests.sha256 -ne $hash) {
+              throw "Unexpected PyPI file $file"
+            }
+            $url = $remote[0].url
+            Write-Output "$url SHA256 $hash"
+            pypi-attestations verify pypi --repository "https://github.com/$env:GITHUB_REPOSITORY" $url
+            $bundle = Invoke-RestMethod "https://pypi.org/integrity/ffa-toolkit/$version/$($file.Name)/provenance"
+            $publisher = $bundle.attestation_bundles[0].publisher
+            if ($publisher.kind -cne 'GitHub' -or $publisher.repository -ne $env:GITHUB_REPOSITORY -or
+                $publisher.workflow -cne 'pypi-publish.yml' -or $publisher.environment -cne 'pypi') {
+              throw 'Unexpected Trusted Publisher'
+            }
+            $venv = Join-Path $env:RUNNER_TEMP "install-$($file.Extension.TrimStart('.'))"
+            python -m venv $venv
+            $bin = Join-Path $venv Scripts
+            & "$bin/python.exe" -m pip install --no-cache-dir "$url#sha256=$hash"
+            & "$bin/python.exe" -m pip check
+            & "$bin/python.exe" -I -c "import ffa_methods; assert ffa_methods.__version__ == '$version'"
+            if ((& "$bin/ffa.exe" --version) -cnotlike "ffa $version *") { throw 'Unexpected CLI version' }
+            & "$bin/ffa.exe" --help
