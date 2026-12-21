@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ffa-toolkit"
-version = "0.0.0.dev0"
+version = "0.1.0a1"
 description = "FFA Toolkit: independent flood frequency analysis CLI"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,14 +12,11 @@ license = "LicenseRef-SUL-1.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Chain-Frost" }]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
-  "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Hydrology",
     "Typing :: Typed",
 ]
@@ -30,6 +27,8 @@ dependencies = [
 ]
 
 [project.urls]
+Changelog = "https://github.com/Chain-Frost/ffa-toolkit/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/initial-delivery-matrix.md"
 Repository = "https://github.com/Chain-Frost/ffa-toolkit"
 Issues = "https://github.com/Chain-Frost/ffa-toolkit/issues"
 

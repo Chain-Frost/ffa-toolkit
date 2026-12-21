@@ -1,10 +1,16 @@
-# PyPI preparation — publishing disabled
+# Publishing FFA Toolkit
 
-The distribution is `ffa-toolkit`, the CLI is `ffa`, and the internal namespace is `ffa_methods`.
-The package remains development version `0.0.0.dev0` under Sustainable Use License 1.0.
-Renaming or making the repository public does not publish a Python package or establish native equivalence.
+The first candidate is `ffa-toolkit==0.1.0a1` under Sustainable Use License 1.0.
+The command is `ffa` and the internal namespace is `ffa_methods`. See the
+[changelog](../CHANGELOG.md) and [supported calculations](initial-delivery-matrix.md).
+The alpha covers the documented subset. Remaining work in issues #1 and #5 stays open.
+No native Flike equivalence is claimed.
 
-The owner-configured pending PyPI trusted publisher must match these exact values:
+## Preflight
+
+Confirm the pending entry in the [owner's PyPI account](https://pypi.org/manage/account/publishing/).
+Re-register if missing. A pending publisher [does not reserve a name](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
+Check both the name and the publisher immediately before release. Stop on an unexpected registration.
 
 | Field | Value |
 | --- | --- |
@@ -14,29 +20,31 @@ The owner-configured pending PyPI trusted publisher must match these exact value
 | Workflow filename | `pypi-publish.yml` |
 | GitHub environment | `pypi` |
 
-The workflow has only a manual dispatch trigger. Its `publish` input defaults to false and the
-repository variable `PYPI_PUBLISH_ENABLED` is false. Pushes, tags and GitHub releases never trigger
-this workflow. A manual preparation run builds, tests and smoke-installs only on Windows CPython 3.11
-without uploading to PyPI or TestPyPI. Artifacts stay in GitHub for seven days.
+## Owner-controlled release
 
-The publishing job requires both a deliberately selected publish input and the separately enabled
-repository gate, plus successful validation. Only that job receives OIDC `id-token: write`; it consumes
-validated artifacts from the same run, uses the protected `pypi` environment and requires no PyPI token.
-Publishing also requires a non-development stable version and an existing matching `vVERSION` tag at
-that exact main commit. Environment deployment is restricted to main with owner review required.
+1. Keep `PYPI_PUBLISH_ENABLED=false` during preparation. Obtain independent review on the
+   final PR commit, green required Windows CPython 3.11 CI and manual full Python quality
+   qualification (both comparator seeds). Record the runs and explicit owner acceptance of
+   this limited scope. Keep the licence, notices and admission checks intact.
+2. After approval, merge the reviewed PR. Confirm the resulting main SHA, tree and successful
+   push checks. Protect `v0.1.0a1` against update and deletion before tagging that SHA.
+   Verify the remote tag resolves to the approved main commit.
+3. Check that the `pypi` environment allows only the main branch, requires Chain-Frost review
+   and disallows administrator bypass. Check for other active dispatches. Enable the repository
+   gate for this run only. Dispatch `pypi-publish.yml` on main with `publish=true`,
+   `approve_alpha=true` and `release_tag=v0.1.0a1`. The only admitted prerelease is this
+   exact alpha. Stable releases require the alpha switch off. Both switches default to false.
+4. Review validation logs and both file hashes before owner deployment approval. Validation
+   runs full pytest, build, distribution verification and clean installed CLI smoke on Windows
+   Python 3.11. Only the upload job receives OIDC write permission. It rechecks main and tag,
+   then publishes the same run's artifacts with attestations. Restore the gate to false on
+   completion, cancellation or failure. Never upload a dummy package or use a personal token.
+5. Check the read-only Windows verification job for both SHA-256 matches, publisher identity,
+   signed attestations and separate wheel and sdist installs. Record the version, tag, SHA,
+   PR, reviews, CI and publishing runs, PyPI links, file hashes, provenance and limitations
+   in the GitHub receipt. Link that receipt here after publication. If verification fails,
+   inspect PyPI before taking action. Never blindly rerun an upload or move a released tag.
 
-## Future owner-approved release
-
-This setup does not authorize a release. Before enabling the publishing gate: complete the supported
-scope, scientific/user documentation and release acceptance, obtain independent review and successful
-current hosted qualification on Windows Python 3.11, choose the version and approved tag,
-confirm PyPI pending-publisher details, and obtain explicit owner release approval. Keep build/test
-jobs without OIDC permissions. Do not create a dummy upload to activate the pending PyPI project.
-
-After that separate approval, an owner may enable the repository variable, dispatch an explicitly
-approved publish run on main with its matching tag, approve the environment deployment, and restore
-the gate to false. Pending registration remains pending until the first actual upload; authentication
-cannot be certified end-to-end without that future authorized publishing operation.
-
-References: [PyPI trusted publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/)
-and [publisher configuration](https://docs.pypi.org/trusted-publishers/adding-a-publisher/).
+Pushes, tags and releases do not dispatch publishing. A manual run with `publish=false` on
+main performs validation only and retains the distributions for seven days. It cannot confirm
+PyPI authentication. See [Trusted Publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/).
