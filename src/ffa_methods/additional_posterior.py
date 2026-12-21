@@ -72,6 +72,9 @@ class ClassifiedAdditionalPosterior(ClassifiedFamilySource):
         if shape is None or not isfinite(shape) or shape <= -1 or 0 < abs(shape) < float_info.min:
             msg = "GP requires an explicitly fixed nonsingular EVT xi > -1, zero or normal binary64"
             raise PosteriorBindingError(msg)
+        self._validate_gp_observations(location)
+
+    def _validate_gp_observations(self, location: float) -> None:
         for row in self.series.annual:
             if row.kind == ObservationKind.EXACT and row.value is not None and row.value <= location:
                 msg = "GP exact observations must lie strictly above the fixed annual-maximum lower endpoint"

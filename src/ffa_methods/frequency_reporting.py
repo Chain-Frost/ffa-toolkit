@@ -33,6 +33,7 @@ from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import (
     ADDITIONAL_EXPOSURE_SCHEMA,
+    ADDITIONAL_RATING_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
@@ -121,7 +122,7 @@ def validate_frequency_schema(schema: object) -> None:
         kind = "zero" if schema == ARR_THRESHOLD_SCHEMA else "positive"
         msg = f"frequency report is not admitted for ARR {kind}-threshold annual maxima"
         raise ValueError(msg)
-    if schema in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA):
+    if schema in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA, ADDITIONAL_RATING_SCHEMA):
         msg = "frequency reports cannot mix measured observations and true-discharge family fits"
         raise ValueError(msg)
     if schema in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):

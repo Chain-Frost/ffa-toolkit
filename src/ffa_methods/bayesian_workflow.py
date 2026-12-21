@@ -92,7 +92,9 @@ from ffa_methods.rating_posterior import (
     MEASURED_THRESHOLD_FRAME,
     MEASUREMENT_LAW,
     ExposureRatingEpochMembership,
+    MeasuredAdditionalSource,
     RatingEpochMembership,
+    SharedRatingAdditionalPosterior,
     SharedRatingExposureFamilyPosterior,
     SharedRatingExposureLognormalPosterior,
     SharedRatingFamilyPosterior,
@@ -103,6 +105,7 @@ from ffa_methods.rating_posterior import (
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
     ADDITIONAL_EXPOSURE_SCHEMA,
+    ADDITIONAL_RATING_SCHEMA,
     ADDITIONAL_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
@@ -649,7 +652,7 @@ def calculate_bayesian(
         return _calculate_exposure(
             raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
         )
-    if values.get("schema_version") in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA):
+    if values.get("schema_version") in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA, ADDITIONAL_RATING_SCHEMA):
         return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
         return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -1078,7 +1081,7 @@ def _calculate_shape(
     )
 
 
-def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditionalPosterior:
+def _additional_model(data: bytes, v: dict[str, object], *, measured: bool = False) -> ClassifiedAdditionalPosterior:
     estimator = _text(v["estimator"], name="estimator")
     families = {
         "gumbel_bayesian": PosteriorFamily.GUMBEL,
@@ -1103,7 +1106,9 @@ def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditional
     else:
         msg = "unsupported annual-maximum Bayesian source format"
         raise ValueError(msg)
-    model_type: type[ClassifiedAdditionalPosterior] = ClassifiedAdditionalPosterior
+    model_type: type[ClassifiedAdditionalPosterior] = (
+        MeasuredAdditionalSource if measured else ClassifiedAdditionalPosterior
+    )
     if estimator == "gp_free_location_annual_maxima_bayesian":
         coordinates = GP_FREE_LOCATION_COORDINATES
         model_type = ClassifiedFreeLocationGPPosterior
@@ -1119,6 +1124,25 @@ def _additional_model(data: bytes, v: dict[str, object]) -> ClassifiedAdditional
         fixed_location=_optional_number(v["fixed_location"], name="fixed location"),
         fixed_shape=_optional_number(v["fixed_shape"], name="fixed EVT shape"),
         prior=_prior(v["prior"], coordinates, family_label=family.value),
+    )
+
+
+def _additional_quantiles(
+    model: ClassifiedAdditionalPosterior, outputs: OutputSettings, particles: ImportanceParticles
+) -> tuple[QuantileOutputs, ...]:
+    gumbel = model.family == PosteriorFamily.GUMBEL
+    return tuple(
+        quantile_outputs(
+            particles,
+            p,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            direct_upper_tail=True,
+            log_undefined_reason="the population assigns positive mass to nonpositive Gumbel design quantiles"
+            if gumbel
+            else None,
+        )
+        for p in outputs.probabilities
     )
 
 
@@ -1250,24 +1274,11 @@ def _calculate_additional(
     run = execute_additional_posterior(
         model, sampling=_sampling(values["sampling"]), settings_sha256=sha256(raw_settings).hexdigest()
     )
-    gumbel = model.family == PosteriorFamily.GUMBEL
     result = wp06_output_analysis_result(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,
         discharge_unit=model.series.discharge_unit,
-        quantiles=tuple(
-            quantile_outputs(
-                run.particles,
-                p,
-                model.kernel,
-                interval_mass=outputs.interval_mass,
-                direct_upper_tail=True,
-                log_undefined_reason="the population assigns positive mass to nonpositive Gumbel design quantiles"
-                if gumbel
-                else None,
-            )
-            for p in outputs.probabilities
-        ),
+        quantiles=_additional_quantiles(model, outputs, run.particles),
         probabilities=_additional_probabilities(model, outputs, run.particles),
         warnings=_additional_warnings(model, exposure=exposure is not None),
     )
@@ -1901,9 +1912,10 @@ class _SystematicRatingSettings(TypedDict):
     scenarios: tuple[JointRatingScenario, ...]
 
 
-def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPosterior | SharedRatingFamilyPosterior:
-    family = v["schema_version"] == FAMILY_RATING_SCHEMA
-    if not family and v["estimator"] != "shared_rating_lognormal_bayesian":
+def _rating_model(
+    data: bytes, v: dict[str, object]
+) -> SharedRatingLognormalPosterior | SharedRatingFamilyPosterior | SharedRatingAdditionalPosterior:
+    if v["schema_version"] == SHARED_RATING_SCHEMA and v["estimator"] != "shared_rating_lognormal_bayesian":
         msg = "explicit shared_rating_lognormal_bayesian estimator is required"
         raise ValueError(msg)
     if v["source_sha256"] != sha256(data).hexdigest():
@@ -1924,7 +1936,17 @@ def _rating_model(data: bytes, v: dict[str, object]) -> SharedRatingLognormalPos
         scenario_ids=tuple(identifier for identifier, _ in named),
         scenarios=tuple(scenario for _, scenario in named),
     )
-    if family:
+    if v["schema_version"] == ADDITIONAL_RATING_SCHEMA:
+        estimator = _text(v["estimator"], name="estimator")
+        if estimator not in ("shared_rating_gumbel_bayesian", "shared_rating_gp_annual_maxima_bayesian"):
+            msg = "expected shared_rating_gumbel_bayesian or shared_rating_gp_annual_maxima_bayesian"
+            raise ValueError(msg)
+        measured = _additional_model(data, {**v, "estimator": estimator.removeprefix("shared_rating_")}, measured=True)
+        if not isinstance(measured, MeasuredAdditionalSource):
+            msg = "expected a measured systematic Gumbel or fixed-location GP model"
+            raise ValueError(msg)
+        return SharedRatingAdditionalPosterior(annual_model=measured, **settings)
+    if v["schema_version"] == FAMILY_RATING_SCHEMA:
         estimator = _text(v["estimator"], name="estimator")
         if (
             estimator not in ("shared_rating_gev_bayesian", "shared_rating_lp3_bayesian")
@@ -1967,6 +1989,20 @@ def _family_rating_warnings(family: ClassifiedEstimatedScalePosterior) -> list[s
     return warnings
 
 
+def _additional_rating_warnings(annual: MeasuredAdditionalSource) -> list[str]:
+    shape = annual.fixed_shape
+    if shape is None:
+        return ["Gumbel discharge can be nonpositive. Log-design moments are undefined."]
+    warnings = [
+        f"Annual-maximum GP with fixed true location {annual.fixed_location} and EVT xi {shape}. No POT conversion."
+    ]
+    if shape >= 1.0:
+        warnings.append("The raw posterior predictive mean and variance diverge. Interior quantiles remain finite.")
+    elif shape >= 0.5:
+        warnings.append("The raw posterior predictive variance diverges. Interior quantiles remain finite.")
+    return warnings
+
+
 def _calculate_shared_rating(
     data: bytes,
     raw_settings: bytes,
@@ -1977,6 +2013,8 @@ def _calculate_shared_rating(
     fields = _FIELDS | {"source_sha256", "rating"}
     if values.get("schema_version") == FAMILY_RATING_SCHEMA:
         fields = (fields - {"fixed_log_sd"}) | {"fixed_shape", "fixed_log_scale"}
+    if values.get("schema_version") == ADDITIONAL_RATING_SCHEMA:
+        fields = (fields - {"fixed_log_sd"}) | {"fixed_shape", "fixed_location"}
     v = _object(values, fields, name="shared rating Bayesian settings")
     model = _rating_model(data, v)
     if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
@@ -1991,7 +2029,13 @@ def _calculate_shared_rating(
     annual = model.annual_model
     assumptions: dict[str, object]
     warnings: list[str] = []
-    if isinstance(model, SharedRatingFamilyPosterior):
+    if isinstance(model, SharedRatingAdditionalPosterior):
+        additional = model.annual_model
+        quantiles = _additional_quantiles(additional, outputs, run.particles)
+        probabilities = _additional_probabilities(additional, outputs, run.particles)
+        assumptions = {"fixed_location": additional.fixed_location, "fixed_shape": additional.fixed_shape}
+        warnings.extend(_additional_rating_warnings(additional))
+    elif isinstance(model, SharedRatingFamilyPosterior):
         family = model.annual_model
         reasons = tuple(family.raw_mean_undefined_reason(p) for p in outputs.probabilities)
         probabilities, quantiles = _fixed_shape_outputs(family, run.particles, outputs, reasons)

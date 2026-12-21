@@ -1,7 +1,7 @@
 # Shared log-multiplicative rating epochs
 
 **Method ID:** `correlated-rating-error`. Independent explicitly configured
-systematic GEV and LP3 shared-rating fits and fixed or estimated-log-SD lognormal posterior, lognormal versions `explicit-shared-rating-lognormal-posterior/1`
+systematic GEV, LP3, Gumbel and GP shared-rating fits and fixed or estimated-log-SD lognormal posterior, lognormal versions `explicit-shared-rating-lognormal-posterior/1`
 and `explicit-shared-rating-lognormal-posterior/2` respectively.
 Native Flike compatibility is not established.
 
@@ -138,7 +138,7 @@ KUCZERA1996` and the source repository WP05 specification. The finite
 joint epoch log-offset law here is a declared independent mathematical
 model, not an identification of the native anchored discharge-zone
 multiplier. Native grouping/anchors/defaults, settings-matched validation,
-other families, broader historical/grouped rating laws and precision acceptance remain
+additional parameter combinations, broader historical/grouped rating laws and precision acceptance remain
 outstanding under #10, #9, #5 and native qualification. The bounded combined fixed- and
 estimated-scale cases are described below.
 
@@ -257,6 +257,92 @@ For 4,000 draws the tests allow absolute differences of 0.020, 0.018 and
 0.012 respectively from the 72-node targets. Output precision remains
 unassessed. Historical/grouped exposure, threshold mass, fitted shape,
 mixed measured/true plots and native defaults are outside this binding.
+
+## Systematic Gumbel and GP with shared rating
+
+For measured annual maxima choose `ffa-shared-rating-gumbel-gp/1`.
+Use the same explicit sources, year membership and scenario declarations
+as the systematic cases above. The two settings files use the same three
+measured annual peaks. All flood-frequency results describe true flow.
+
+```console
+ffa examples --output inputs
+ffa fit --ams inputs/bayesian-shared-rating-ams.csv --settings inputs/bayesian-shared-rating-gumbel.json --output rated-gumbel
+ffa fit --ams inputs/bayesian-shared-rating-ams.csv --settings inputs/bayesian-shared-rating-gp.json --output rated-gp
+```
+
+| Estimator | Ordered free coordinates | Explicit assumptions |
+| --- | --- | --- |
+| `shared_rating_gumbel_bayesian` | `gumbel.location`, `gumbel.log_scale` | Null `fixed_location` and `fixed_shape`. The law is untruncated. |
+| `shared_rating_gp_annual_maxima_bayesian` | `gp.log_scale` | `fixed_location` is the nonnegative true-flow lower endpoint. `fixed_shape` is a fixed EVT xi > -1, zero or a normal binary64 number. |
+
+Use null `reference_discharge`, the supplied Gaussian prior and an explicit
+Normal proposal on the declared coordinates. Since the prior already uses
+log-scale eta, no additional scale Jacobian enters. Explicitly choose
+`not_assessed` precision. Keep the original annual CSV and settings hashes.
+To replay, pass the saved `source-ams.csv` and `source-settings.json` to
+`ffa fit` with a new output directory. This binding excludes historical
+and grouped data, regional priors, threshold mass, frequency plots, GP
+event rates and free GP location or shape.
+
+### Support and moments
+
+Apply the measurement law above to every exact, left-, right- and
+interval-censored row. The GP fixed endpoint L is in true-flow units.
+For example, a measured value of 0.4 m3/s in an epoch with b = -0.35
+corresponds to a true value above L = 0.5 m3/s. Testing the measured
+value directly against L would wrongly reject this record.
+
+Require at least one **joint** scenario in which all transformed exact
+values and finite upper censor bounds exceed L. All years keep their
+assigned epoch, including missing and excluded years. The latter two kinds
+supply no density or probability factors. A scenario outside support has
+zero likelihood and retains its declared weight. The upper endpoint for
+xi < 0 is L - exp(eta)/xi, checked separately at each draw. As in the
+annual source model, refuse an exact value at the lower endpoint. With
+a nonzero rating offset, refuse transformed exact values and finite upper
+bounds within two floating-point spacings of L. The systematic GEV
+scale-resolution check also applies to both raw-flow families.
+
+The unit-scale Gumbel density is bounded by 1/e. On its support the
+standard GP density decreases from 1 when xi > -1. For n included exact
+peaks the whole-record likelihood is therefore bounded by C exp(-n eta)
+for a finite constant C depending on the scenario offsets. Censor
+probabilities are at most one. Gumbel gives positive likelihood on an
+open set. GP feasibility above gives positive likelihood for sufficiently
+large scales even when xi < 0. A proper nonsingular Gaussian prior thus
+gives positive finite evidence and preserves finite source-coordinate
+moments and positive powers of scale.
+
+For each interior F the design flow is location plus exp(eta) times a
+fixed standard quantile. The raw design mean and variance exist in both
+cases. Gumbel has support on the real line, so log-design moments are
+undefined. GP predictive moments of order h > 0 require h xi < 1.
+For true-flow q <= L the GP AEP and return period are exactly 1.
+
+### Independent numerical check
+
+The examples use 1,600 supplied-prior proposal draws. In
+`tests/test_shared_rating_additional.py` the reference forms the measured
+law directly by multiplying both true location and scale by exp(b) for
+each epoch. It combines the two complete record densities with weights
+0.35 and 0.65 before integration. Independent SciPy Gumbel and GP
+evaluations use 48 and 80 Gauss-Hermite nodes per prior dimension.
+The table uses 80 nodes and inverts the posterior predictive CDF at F = 0.9.
+Discharges are in m3/s.
+
+| Family | Posterior mean location or fixed L | Mean eta | Expected AEP at 2 | Mean design Q(0.9) | Predictive Q(0.9) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gumbel | 1.080281 | -0.489092 | 0.208714 | 2.476939 | 2.521163 |
+| GP | 0.5 fixed | -0.038342 | 0.261108 | 3.395669 | 3.411754 |
+
+The regression compares coordinate means, expected AEP, mean design
+flow and the predictive CDF at the reported inverse to independent
+integrals. With likelihood ratio r = likelihood / prior-average likelihood
+and reference expectation M for quantity g, the nominal sampling SE is
+the square root of the prior average of (r (g - M))^2 divided by draw count
+inside the root. The six-SE criterion tests the synthetic implementation.
+It provides no numerical precision guarantee or native qualification.
 
 ## Bounded classified exposure and shared rating
 
@@ -665,7 +751,8 @@ sampler regression only. They do not measure hydrological uncertainty.
   groups spanning exactly two known epochs. Regional priors, larger pooled
   partitions, undated magnitudes, true-frame detection and zero-threshold
   laws remain unsupported for this rating model.
-- GEV and LP3 beyond the systematic and whole-period cases above, Gumbel and GP annual maxima: the conditional density/Jacobian
+- Gumbel and fixed-location, fixed-shape GP admit systematic rated records only.
+- For GEV, LP3, Gumbel or GP beyond the cases above, the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is
   established, but family-specific priors, moving endpoints, nonpositive
   support, exact-density singularities, moment existence and actual posterior

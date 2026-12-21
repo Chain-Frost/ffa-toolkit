@@ -372,6 +372,15 @@ coordinates. Estimated-scale settings and multiple-threshold examples are provid
 same [source/settings contract](work/installed-classified-exposure.md). The byte-exact
 source snapshot is named `source-exposure.json`.
 
+## Systematic shared rating for Gumbel and GP (issues #10 and #62)
+
+Use `ffa-shared-rating-gumbel-gp/1` with the measured annual CSV, its SHA-256
+and declared joint epoch scenarios. Supply a Gaussian prior and Normal proposal
+for Gumbel location and log-scale, or GP log-scale at fixed location and shape.
+See the [settings and independent checks](methods/correlated-rating-error.md#systematic-gumbel-and-gp-with-shared-rating).
+Reports use unshifted true discharge. Measured-source plots and combined
+historical or grouped rating are outside these two bindings.
+
 ## Shared-rating lognormal schema (issue #10)
 
 The separate `ffa-shared-rating-lognormal-bayesian/1` schema binds a fixed- or estimated-log-SD

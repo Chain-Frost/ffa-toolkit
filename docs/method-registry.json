@@ -581,6 +581,7 @@
       "implementation_documentation": "wp05-likelihood-priors-rating.md",
       "implementation_evidence": [
         "Partial joint shared log-discharge-error scenario integration in src/ffa_methods/rating_errors.py, tested in tests/test_rating_errors.py",
+        "Issue #10/#62 systematic Gumbel and fixed-location, fixed-shape GP with rated annual measurements and supplied Gaussian priors. See methods/correlated-rating-error.md and tests/test_shared_rating_additional.py for joint support, censoring, true-flow quantiles, quadrature, output replay and refusals.",
         "Issue #10 systematic GEV/LP3 with fixed shape, estimated scale and shared epoch rating. See methods/correlated-rating-error.md and tests/test_shared_rating_family.py for independent correlated-prior quadrature, transformed censor bounds, exact Jacobians, units and support checks.",
         "Issue #10/#9 installed fixed-shape GEV/LP3 with estimated scale and shared rating for measured-frame grouped and known-year historical records assigned to whole epochs. See methods/correlated-rating-error.md and tests/test_shared_rating_family_exposure.py for joint-scenario quadrature, count constants, support, units, source replay and refusals.",
         "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",

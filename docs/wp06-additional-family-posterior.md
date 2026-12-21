@@ -4,7 +4,10 @@ Partial issue [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8), based o
 [PR #43](https://github.com/Chain-Frost/ffa-toolkit/pull/43) at
 `d23f5b25b00f6b377cb4eae47f89c5bc164ecce6`. Gumbel estimates location and log-scale. GP estimates log-scale
 with explicitly fixed nonnegative location and fixed nonsingular EVT shape.
-No historical/grouped, rating, zero-threshold or POT model is admitted.
+This original systematic schema excludes historical and grouped exposure, shared rating,
+zero-threshold and POT models. Separate schemas support [historical and grouped exposure](methods/censored-historical-likelihood.md#gumbel-and-fixed-location-gp-with-historical-exposure)
+or [systematic shared rating](methods/correlated-rating-error.md#systematic-gumbel-and-gp-with-shared-rating)
+for Gumbel and fixed-location, fixed-shape GP.
 No native prior, parameter mapping, default proposal or equivalence is inferred.
 
 ## Mathematical model
