@@ -11,11 +11,11 @@ SOURCE_VERSION = "0.1.0.dev0"
 
 
 def release_tag(history: list[str], expected_sha: str) -> str:
-    """Count mainline commits after the protected first alpha, independent of tag creation order."""
-    if not history or history[0] != expected_sha or ANCHOR not in history[1:]:
+    """Count from a1, leaving the first merge (automation cutover #179) unnumbered."""
+    if not history or history[0] != expected_sha or ANCHOR not in history[2:]:
         msg = "Expected the exact CI commit descending from the first alpha on the first-parent chain"
         raise ValueError(msg)
-    return f"v0.1.0a{history.index(ANCHOR) + 1}"
+    return f"v0.1.0a{history.index(ANCHOR)}"
 
 
 def stamp(root: Path, expected_sha: str) -> str:

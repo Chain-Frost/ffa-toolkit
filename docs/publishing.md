@@ -8,7 +8,7 @@ and [PyPI version](https://pypi.org/project/ffa-toolkit/0.1.0a1/) for the upload
 
 ## Release policy
 
-The owner approved automatic alpha publication for each merged PR on protected main, including
+PR #179 enables automation without publishing its own merge. The owner approved automatic alpha publication for each merged PR on protected main, including
 documentation changes. The merge authorizes the next alpha. Review the release impact before merging.
 Keep the existing independent review requirement and required Windows CPython 3.11 quality check.
 Space merges so each release completes before the next merge. As in ryan-tools, a newer tip supersedes
@@ -23,10 +23,11 @@ Set it to `false` to pause future publication. Check in-flight jobs separately b
 
 ## Reproducing a release
 
-The full-history build checkout starts at source version `0.1.0.dev0`. The release number is one plus
-the first-parent distance from the immutable first alpha commit. For example the next main merge
+The full-history build checkout starts at source version `0.1.0.dev0`. The release number equals
+the first-parent distance from the immutable first alpha commit, counting #179 as the skipped
+cutover step. For example the next main merge after #179
 produces `0.1.0a2`. Repeating the same commit yields the same version. The development placeholder
-does not identify a published package. In a disposable checkout of an exact release SHA after a1,
+does not identify a published package. In a disposable checkout of an exact release SHA after #179,
 `python scripts/release_alpha.py <full-sha>` writes the matching project metadata, CLI version,
 installation pin and documentation links before the build. The tagged Git source retains the
 placeholder. The sdist includes the generated metadata and can be installed without Git.

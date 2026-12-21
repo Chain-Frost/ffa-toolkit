@@ -9,16 +9,16 @@ from scripts.release_alpha import ANCHOR, release_tag, stamp
 
 
 def test_version_follows_main_history_and_rejects_stale_or_unrelated_heads() -> None:
-    assert release_tag(["A", ANCHOR], "A") == "v0.1.0a2"
-    assert release_tag(["B", "A", ANCHOR], "B") == "v0.1.0a3"
-    for history in ([], [ANCHOR], ["B", "A", ANCHOR], ["A", "B"]):
+    assert release_tag(["A", "cutover", ANCHOR], "A") == "v0.1.0a2"
+    assert release_tag(["B", "A", "cutover", ANCHOR], "B") == "v0.1.0a3"
+    for history in ([], [ANCHOR], ["A", ANCHOR], ["B", "A", "cutover", ANCHOR], ["A", "B"]):
         with pytest.raises(ValueError, match="first-parent"):
             release_tag(history, "A")
 
 
 def test_stamp_aligns_project_cli_and_installation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def history(*_args: object, **_kwargs: object) -> str:
-        return f"A\n{ANCHOR}\n"
+        return f"A\ncutover\n{ANCHOR}\n"
 
     monkeypatch.setattr("scripts.release_alpha.subprocess.check_output", history)
     project = tmp_path / "pyproject.toml"
