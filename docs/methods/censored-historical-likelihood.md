@@ -75,6 +75,50 @@ training assumptions and independent reference calculations. No regional
 fitting, shared rating, undated peak model, precision audit, plot or native
 qualification is included in this combination.
 
+## Gumbel and fixed-location GP with historical exposure
+
+Use `ffa-classified-exposure-gumbel-gp/1` with a disjoint
+`ffa-classified-exposure/1` source. The source and SHA-256 identify the
+annual observations, counted groups and dated historical peaks used together.
+The measurements must represent annual maxima. The GP location is the
+lower endpoint of the annual law. A historical perception threshold
+describes the observation process. Neither defines a peaks-over-threshold
+sample or event rate.
+
+After exporting the synthetic examples, run these commands in the exported directory.
+
+```console
+ffa fit --ams classified-exposure.json --settings classified-exposure-gumbel-settings.json --output gumbel-history
+ffa fit --ams classified-exposure.json --settings classified-exposure-gp-settings.json --output gp-history
+```
+
+- `classified_exposure_gumbel_bayesian` estimates location and log-scale with
+  a joint Gaussian prior. Set both fixed fields to `null`. The law allows
+  negative discharge, so log-discharge design summaries are undefined.
+- `classified_exposure_gp_annual_maxima_bayesian` estimates log-scale only.
+  Supply a fixed nonnegative location and fixed EVT shape xi > -1, with
+  xi = -ARR kappa. As in the systematic fit, a nonzero xi must be a normal
+  binary64 value. Every exact annual or dated historical peak must exceed
+  the location. At or below that endpoint every annual peak exceeds the
+  threshold almost surely. Any non-exceedance count there contradicts
+  the model. A negative xi also gives a moving upper endpoint.
+- Both require `reference_discharge` set to `null`, a supplied Gaussian
+  prior in the named coordinates and that same proposal with gamma 1.
+  The posterior design means exist. For GP a positive raw predictive
+  moment of order h exists exactly when h times xi is less than 1.
+
+For the ten-year example, four systematic peaks and the 1991 peak supply
+five densities. The remaining three historical and two grouped years
+supply five factors of F(10). Inspect the likelihood ledger at the posterior
+mean coordinates and retain both source snapshots. The illustrative
+1% AEP results depend on family, prior and support assumptions.
+A short record does not establish which upper tail is appropriate.
+
+These fits provide numerical reports with unassessed integration precision.
+They exclude frequency plots, shared rating, undated measured peaks and
+regional priors. See the [mathematical checks](../wp06-additional-family-posterior.md#classified-exposure-for-gumbel-and-fixed-gp)
+and ARR Book 3 sections 2.6.3.1 to 2.6.3.3 for the observation model.
+
 ## Plotting, uncertainty and current status
 
 ARR Book 3 §2.6.2 equations 3.2.35–3.2.36 give the plotting starting point, **not permission to re-rank a reduced uncensored sample**. Historical perception duration, excluded years and distinct count groups change the available ranking evidence. A later report must identify input provenance, accepted count structure, nonoverlap check, likelihood model, posterior or bootstrap uncertainty as applicable, plus integration error separately. The installed classified-exposure lognormal workflow admits explicitly disjoint systematic records, counted groups and declared historical periods with fixed or estimated log-SD and a supplied Gaussian prior. The single-threshold frequency report is available for its admitted exposure/rank contract; wider threshold, censor, family and rating combinations remain separately specified. See [installed classified exposure](../work/installed-classified-exposure.md) and the [supported-calculation matrix](../initial-delivery-matrix.md). The prepared likelihood implementation reuses validated evidence and constants during sampling, with the same contributions used for explicit ledger reporting; this changes execution, not the observation law or its native qualification.

@@ -47,6 +47,8 @@ classified-censor-ranks.json
 classified-exposure-estimated-settings.json
 classified-exposure-gev-settings.json
 classified-exposure-gev.json
+classified-exposure-gp-settings.json
+classified-exposure-gumbel-settings.json
 classified-exposure-lp3-settings.json
 classified-exposure-lp3.json
 classified-exposure-regional-estimated-settings.json

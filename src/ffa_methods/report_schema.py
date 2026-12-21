@@ -16,6 +16,7 @@ SCALE_ONLY_SCHEMA = "ffa-scale-only-family-bayesian/1"
 MARKED_HISTORY_SCHEMA = "ffa-marked-history-lognormal/1"
 REGIONAL_EXPOSURE_SCHEMA = "ffa-classified-exposure-regional-lognormal/1"
 EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
+ADDITIONAL_EXPOSURE_SCHEMA = "ffa-classified-exposure-gumbel-gp/1"
 EXPOSURE_FAMILY_SCHEMA = "ffa-classified-exposure-fixed-shape-family/1"
 FAMILY_RATING_SCHEMA = "ffa-shared-rating-fixed-shape-family/1"
 SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
@@ -35,6 +36,7 @@ BAYESIAN_SCHEMAS = (
     REGIONAL_EXPOSURE_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
     MARKED_HISTORY_SCHEMA,
+    ADDITIONAL_EXPOSURE_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
     SHARED_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,

@@ -49,6 +49,7 @@ from ffa_methods.exposure_inputs import (
     parse_exposure_source,
 )
 from ffa_methods.exposure_posterior import (
+    ClassifiedAdditionalExposurePosterior,
     ClassifiedExposureFamilyPosterior,
     ClassifiedExposureLognormalPosterior,
     execute_exposure_family_posterior,
@@ -101,6 +102,7 @@ from ffa_methods.rating_posterior import (
 )
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_SCHEMA,
     ADDITIONAL_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
@@ -653,7 +655,7 @@ def calculate_bayesian(
         return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (SHAPE_SCHEMA, GP_SHAPE_SCHEMA, FIXED_LOCATION_SHAPE_SCHEMA):
         return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") == ADDITIONAL_SCHEMA:
+    if values.get("schema_version") in (ADDITIONAL_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA):
         return _calculate_additional(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (FIXED_SHAPE_SCHEMA, SCALE_ONLY_SCHEMA):
         return _calculate_fixed_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -1149,35 +1151,59 @@ def _additional_probabilities(
     return tuple(result)
 
 
-def _calculate_additional(
-    data: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _additional_inputs(
+    data: bytes, v: dict[str, object]
+) -> tuple[ClassifiedAdditionalPosterior, ExposureSource | None]:
     fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_location", "fixed_shape"}
-    v = _object(values, fields, name="Gumbel/GP Bayesian settings")
-    model = _additional_model(data, v)
-    prop = _object(v["proposal"], frozenset({"law", "gamma"}), name="additional family proposal")
-    if prop["law"] != "supplied_prior" or _number(prop["gamma"], name="proposal gamma") != 1.0:
-        msg = "this binding requires the explicitly supplied prior proposal with gamma=1"
+    if v["schema_version"] == ADDITIONAL_SCHEMA:
+        return _additional_model(data, _object(v, fields, name="Gumbel/GP Bayesian settings")), None
+
+    fields = (fields - {"source", "source_classification", "discharge_unit", "year_definition"}) | {"source_sha256"}
+    _object(v, fields, name="classified Gumbel/GP exposure settings")
+    families = {
+        "classified_exposure_gumbel_bayesian": PosteriorFamily.GUMBEL,
+        "classified_exposure_gp_annual_maxima_bayesian": PosteriorFamily.GP,
+    }
+    estimator = _text(v["estimator"], name="estimator")
+    if estimator not in families or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
+        msg = "explicit Gumbel or fixed-location GP estimator and classified exposure JSON are required"
         raise ValueError(msg)
-    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
-        msg = "Gumbel/GP output precision must be not_assessed"
-        raise ValueError(msg)
-    outputs = _outputs(v["outputs"])
-    run = execute_additional_posterior(
-        model, sampling=_sampling(v["sampling"]), settings_sha256=sha256(raw_settings).hexdigest()
+    family = families[estimator]
+    gumbel = family == PosteriorFamily.GUMBEL
+    source = parse_exposure_source(data, _text(v["source_sha256"], name="source_sha256"), unbounded_left=gumbel)
+    evidence = source.evidence
+    model = ClassifiedAdditionalExposurePosterior(
+        evidence=evidence,
+        family=family,
+        series=evidence.series,
+        source=evidence.source,
+        source_sha256=evidence.source_sha256,
+        source_classification=evidence.source_classification,
+        reference_discharge=_optional_number(v["reference_discharge"], name="reference discharge"),
+        fixed_location=_optional_number(v["fixed_location"], name="fixed location"),
+        fixed_shape=_optional_number(v["fixed_shape"], name="fixed EVT shape"),
+        prior=_prior(v["prior"], GUMBEL_COORDINATES if gumbel else GP_COORDINATES, family_label=family.value),
     )
-    gumbel = model.family == PosteriorFamily.GUMBEL
+    return model, source
+
+
+def _additional_warnings(model: ClassifiedAdditionalPosterior, *, exposure: bool) -> list[str]:
     warnings = [
         "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
         "The supplied Gaussian prior is the proposal (gamma=1); no native optimized proposal is inferred.",
     ]
-    if not gumbel:
+    if exposure:
+        warnings.extend(
+            (
+                "Explicit classified exposure. Units, year definition and physical classification are caller assertions.",
+                "Unmeasured exceedances are counts. Missing and excluded observations supply no likelihood.",
+            )
+        )
+    if model.family == PosteriorFamily.GP:
         warnings.append(
-            "GP fitted directly to systematic annual maxima; no POT event selection, event rate or annualization."
+            "GP fitted directly to annual maxima with classified exposure. No POT event selection or annualization."
+            if exposure
+            else "GP fitted directly to systematic annual maxima; no POT event selection, event rate or annualization."
         )
         if isinstance(model, ClassifiedFreeLocationGPPosterior):
             warnings.append(
@@ -1194,6 +1220,37 @@ def _calculate_additional(
                 warnings.append("The raw posterior predictive variance diverges; interior quantiles remain finite.")
         else:
             warnings.append(f"GP location {model.fixed_location} and EVT xi {model.fixed_shape} are fixed assumptions.")
+
+            if exposure and model.fixed_shape is not None:
+                if model.fixed_shape >= 1:
+                    warnings.append(
+                        "The raw posterior predictive mean and variance diverge. Interior quantiles remain finite."
+                    )
+                elif model.fixed_shape >= 0.5:
+                    warnings.append("The raw posterior predictive variance diverges. Interior quantiles remain finite.")
+    return warnings
+
+
+def _calculate_additional(
+    data: bytes,
+    raw_settings: bytes,
+    values: dict[str, object],
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
+    model, exposure = _additional_inputs(data, values)
+    prop = _object(values["proposal"], frozenset({"law", "gamma"}), name="additional family proposal")
+    if prop["law"] != "supplied_prior" or _number(prop["gamma"], name="proposal gamma") != 1.0:
+        msg = "this binding requires the explicitly supplied prior proposal with gamma=1"
+        raise ValueError(msg)
+    if _object(values["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+        msg = "Gumbel/GP output precision must be not_assessed"
+        raise ValueError(msg)
+    outputs = _outputs(values["outputs"])
+    run = execute_additional_posterior(
+        model, sampling=_sampling(values["sampling"]), settings_sha256=sha256(raw_settings).hexdigest()
+    )
+    gumbel = model.family == PosteriorFamily.GUMBEL
     result = wp06_output_analysis_result(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,
@@ -1212,34 +1269,48 @@ def _calculate_additional(
             for p in outputs.probabilities
         ),
         probabilities=_additional_probabilities(model, outputs, run.particles),
-        warnings=warnings,
+        warnings=_additional_warnings(model, exposure=exposure is not None),
     )
     diag = (
         *_weight_diagnostics(run.moments),
         *_covariance_diagnostics(run.moments, model.coordinates),
     )
     settings: dict[str, object] = {
-        "schema_version": ADDITIONAL_SCHEMA,
-        "estimator": _text(v["estimator"], name="estimator"),
+        "schema_version": values["schema_version"],
+        "estimator": _text(values["estimator"], name="estimator"),
         "source": model.source,
-        "source_format": _text(v["source_format"], name="source format"),
+        "source_format": _text(values["source_format"], name="source format"),
         "source_classification": model.source_classification,
         "year_definition": model.series.year_definition,
         "discharge_unit": model.series.discharge_unit,
         "reference_discharge": model.reference_discharge,
         "fixed_location": model.fixed_location,
         "fixed_shape": model.fixed_shape,
-        "prior": _json(v["prior"]),
+        "prior": _json(values["prior"]),
         "proposal": _json(prop),
-        "sampling": _json(v["sampling"]),
-        "outputs": v["outputs"],
+        "sampling": _json(values["sampling"]),
+        "outputs": values["outputs"],
         "precision_status": "not_assessed",
-        **_replay_settings(run.particles),
+        **_replay_settings(run.particles, source_file="source-exposure.json" if exposure else "source-ams.csv"),
     }
+    observations = model.series.annual
+    if exposure is not None:
+        mean = tuple(parameter.mean for parameter in run.moments.parameters)
+        evaluation = exposure.evidence.evaluate(model.kernel(mean))
+        settings.update(
+            source_sha256=model.source_sha256,
+            declared_year_count=exposure.declared_year_count,
+            informative_year_count=exposure.informative_year_count,
+            likelihood_ledger_coordinate=_json(mean),
+            likelihood_ledger_coordinate_names=_json(model.coordinates),
+            likelihood_ledger_at_posterior_mean_coordinate=_json(_exposure_ledger(exposure, evaluation)),
+            posterior_coordinate_covariance=_json(run.moments.covariance),
+        )
+        observations = tuple(row.annual() for row in exposure.observations)
     return apply_discharge_advisories(
         replace(result, diagnostics=diag),
         settings,
-        exact_annual_discharges(model.series.annual),
+        exact_annual_discharges(observations),
         threshold=warning_threshold,
     )
 

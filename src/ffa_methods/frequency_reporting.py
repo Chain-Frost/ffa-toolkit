@@ -32,6 +32,7 @@ from ffa_methods.frequency_quantiles import (
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
@@ -106,6 +107,9 @@ def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
     if schema == FIXED_LOCATION_SHAPE_SCHEMA:
         msg = "frequency reports are not admitted for fixed-location bounded-shape GEV or LP3"
+        raise ValueError(msg)
+    if schema == ADDITIONAL_EXPOSURE_SCHEMA:
+        msg = "frequency reports are not admitted for classified Gumbel/GP exposure"
         raise ValueError(msg)
     if schema == REGIONAL_EXPOSURE_SCHEMA:
         msg = "frequency reports are not admitted for classified exposure with regional priors"
