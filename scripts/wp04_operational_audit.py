@@ -334,7 +334,9 @@ def ledger_errors(settings: Json, ledger: list[Json], failed: int, count: int) -
     return errors
 
 
-def publication_errors(report: Json, exit_status: int, status: object, tolerance: float) -> list[str]:
+def publication_errors(
+    report: Json, exit_status: int, status: object, tolerance: float, *, probability: float = 0.9
+) -> list[str]:
     sides = [point["probability_limit_side"] for point in points(report)]
     if status == "refused":
         return (
@@ -350,13 +352,13 @@ def publication_errors(report: Json, exit_status: int, status: object, tolerance
     errors: list[str] = []
     for side, point in zip(("lower", "upper"), points(report)[1:], strict=True):
         estimate = cast(float, point["value"])
-        lo, hi = (diag[f"bootstrap_f=0.9_{side}_mc_{bound}"] for bound in ("lower", "upper"))
-        if max(abs(estimate - lo), abs(estimate - hi)) > tolerance:
+        lo, hi = (diag[f"bootstrap_f={probability}_{side}_mc_{bound}"] for bound in ("lower", "upper"))
+        if not lo <= estimate <= hi or max(estimate - lo, hi - estimate) > tolerance:
             errors.append(f"{side} endpoint precision exceeded")
     return errors
 
 
-def bootstrap_audit(run: Run, count: int, tolerance: float) -> Json:
+def bootstrap_audit(run: Run, count: int, tolerance: float, *, probability: float = 0.9) -> Json:
     if run.report is None:
         return {"status": "outer_refusal", "reason": run.stderr, "errors": [] if run.status == 2 else ["bad exit"]}
     report = run.report
@@ -365,7 +367,11 @@ def bootstrap_audit(run: Run, count: int, tolerance: float) -> Json:
     if status == "unavailable_without_selected_fit":
         errors = (
             []
-            if settings["bootstrap_attempted"] == 0 and not points(report) and run.status == 0
+            if run.status == 2
+            and settings["lh_shift"] is None
+            and settings["bootstrap_attempted"] == settings["bootstrap_failed"] == settings["bootstrap_successful"] == 0
+            and not bootstrap_ledger(report)
+            and not points(report)
             else ["bad no-pass report"]
         )
         return {"status": "no_pass", "errors": errors}
@@ -377,7 +383,7 @@ def bootstrap_audit(run: Run, count: int, tolerance: float) -> Json:
     if settings["bootstrap_successful"] != count - failed:
         errors.append("inconsistent successful count")
     errors.extend(ledger_errors(settings, ledger, failed, count))
-    errors.extend(publication_errors(report, run.status, status, tolerance))
+    errors.extend(publication_errors(report, run.status, status, tolerance, probability=probability))
     return {
         "status": status,
         "refusal_code": settings.get("bootstrap_refusal_code"),
