@@ -205,7 +205,9 @@ recorded in [issue-62-gp-free-parameters.md](work/issue-62-gp-free-parameters.md
 Classified systematic censor likelihood is supported for numerical
 reports, not the exact-only frequency plot. The distinct bounded
 estimated-shape bindings use [their own settings schema](wp08-bayesian-cli.md#bounded-estimated-shape-gp-annual-maxima-issue-62)
-and numerical reports only. Quantity-specific precision and native comparison remain separate.
+and allow frequency reports for complete, consecutive positive exact `Year,AMS`
+records with requested quantiles. Classified estimated-shape fits remain
+numerical only. Quantity-specific precision and native comparison remain separate.
 
 ## Classified exposure for Gumbel and fixed GP
 
