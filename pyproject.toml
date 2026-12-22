@@ -55,6 +55,7 @@ packages = ["src/ffa_methods"]
 # A single authoritative documentation register is kept under docs/.
 # Hatchling embeds these exact files inside the wheel; it does NOT include reference/.
 [tool.hatch.build.targets.wheel.force-include]
+"AGENT_USAGE.md" = "ffa_methods/resources/AGENT_USAGE.md"
 "docs/example-inventory.txt" = "ffa_methods/resources/example-inventory.txt"
 "docs/method-registry.json" = "ffa_methods/resources/method-registry.json"
 "docs/references.md" = "ffa_methods/resources/references.md"
@@ -107,6 +108,7 @@ include = [
     "/docs/method-registry.json",
     "/docs/references.md",
     "/README.md",
+    "/AGENT_USAGE.md",
     "/LICENSE",
     "/pyproject.toml",
 ]

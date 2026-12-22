@@ -23,7 +23,8 @@ from ffa_methods.exposure_inputs import (
     _years,  # pyright: ignore[reportPrivateUsage]
 )
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION, ClassifiedLognormalExposure
-from ffa_methods.likelihood import MarkedHistoricalPeriod
+from ffa_methods.likelihood import MarkedHistoricalPeriod, MarkedObservations, exposure_intervals
+from ffa_methods.lognormal_posterior import _check_row  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.report_schema import compact_json
 
 MARKED_ESTIMATOR = "marked_history_lognormal_bayesian"
@@ -45,12 +46,12 @@ def _undated(value: object) -> tuple[str, float]:
 
 @dataclass(frozen=True, slots=True)
 class _Period:
-    evidence: MarkedHistoricalPeriod
+    evidence: MarkedObservations
     dated: tuple[SourceObservation, ...]
     undated: tuple[tuple[str, float], ...]
 
 
-def _parse_period(value: object, threshold: Decimal, probabilities: tuple[float, float, float]) -> _Period:
+def _parse_period(value: object, threshold: Decimal) -> _Period:
     v = _object(value, "id start_year end_year dated undated eligible_years count_only count_at_or_below")
     start, end, years = _span(v)
     dated = tuple(_known(item, threshold) for item in _items(v["dated"]))
@@ -63,7 +64,7 @@ def _parse_period(value: object, threshold: Decimal, probabilities: tuple[float,
     if _integer(v["count_at_or_below"]) + count + len(undated) != len(eligible):
         msg = "undated peaks and both counts must account for every eligible year"
         raise ValueError(msg)
-    evidence = MarkedHistoricalPeriod(
+    evidence = MarkedObservations(
         source_record=_text(v["id"]),
         start_year=start,
         end_year=end,
@@ -71,16 +72,24 @@ def _parse_period(value: object, threshold: Decimal, probabilities: tuple[float,
         dated=tuple((row.year, float(row.value)) for row in dated if row.value is not None),
         undated=tuple(flow for _, flow in undated),
         count_only=count,
-        reporting_probabilities=probabilities,
     )
     return _Period(evidence, dated, undated)
 
 
-def parse_marked_source(raw: bytes, digest: str, reporting: object) -> MarkedSource:
-    """Bind all observed marks to one independently supplied reporting law."""
-    if sha256(raw).hexdigest() != digest:
-        msg = "marked historical source bytes do not match the declared SHA-256"
-        raise ValueError(msg)
+@dataclass(frozen=True, slots=True)
+class MarkedRecords:
+    """Structurally validated source records without imputed years or reporting probabilities."""
+
+    fields: dict[str, object]
+    series: ObservationSeries
+    periods: tuple[MarkedObservations, ...]
+    observations: tuple[SourceObservation, ...]
+    terms: tuple[str, ...]
+    undated: tuple[tuple[str, float], ...]
+
+
+def parse_marked_records(raw: bytes) -> MarkedRecords:
+    """Read the measured record even when no reporting law has been supplied."""
     v = _object(
         json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant),
         "schema_version source source_classification discharge_unit year_definition annual detection threshold periods plotting",
@@ -93,19 +102,9 @@ def parse_marked_source(raw: bytes, digest: str, reporting: object) -> MarkedSou
     ):
         msg = "marked history requires complete measured detection, disjoint classification and null plotting"
         raise ValueError(msg)
-    law = _object(reporting, "law source discharge_unit year_definition dated undated count_only")
-    if (
-        law["law"] != "independent_of_year_and_magnitude_given_exceedance"
-        or law["discharge_unit"] != v["discharge_unit"]
-        or law["year_definition"] != v["year_definition"]
-    ):
-        msg = "independent reporting marks require matching discharge units and year definition"
-        raise ValueError(msg)
-    _text(law["source"])
-    probabilities = (float(_decimal(law["dated"])), float(_decimal(law["undated"])), float(_decimal(law["count_only"])))
     annual = tuple(_annual(item) for item in _items(v["annual"]))
     threshold = _threshold(v["threshold"])
-    periods = tuple(_parse_period(item, threshold, probabilities) for item in _items(v["periods"]))
+    periods = tuple(_parse_period(item, threshold) for item in _items(v["periods"]))
     undated = tuple(peak for period in periods for peak in period.undated)
     if not undated:
         msg = "marked history requires at least one undated measured peak"
@@ -116,29 +115,70 @@ def parse_marked_source(raw: bytes, digest: str, reporting: object) -> MarkedSou
     if any(name.strip() != name for name in identities) or len(set(identities)) != len(identities):
         msg = "all marked history source identities must be unique and trimmed"
         raise ValueError(msg)
+    _text(v["source"])
+    series = ObservationSeries(
+        discharge_unit=_text(v["discharge_unit"]),
+        year_definition=_text(v["year_definition"]),
+        annual=tuple(row.annual() for row in annual),
+    )
+    if series.discharge_unit.strip() in {"years", "probability"}:
+        msg = "discharge_unit must name a physical flow unit"
+        raise ValueError(msg)
+    for row in series.annual:
+        _check_row(row)
+    measured = tuple(period.evidence for period in periods)
+    exposure_intervals(series, measured)
+    return MarkedRecords(v, series, measured, (*annual, *known), terms, undated)
+
+
+def parse_marked_source(raw: bytes, digest: str, reporting: object) -> MarkedSource:
+    """Bind all observed marks to one independently supplied reporting law."""
+    if sha256(raw).hexdigest() != digest:
+        msg = "marked historical source bytes do not match the declared SHA-256"
+        raise ValueError(msg)
+    records = parse_marked_records(raw)
+    v = records.fields
+    law = _object(reporting, "law source discharge_unit year_definition dated undated count_only")
+    if (
+        law["law"] != "independent_of_year_and_magnitude_given_exceedance"
+        or law["discharge_unit"] != v["discharge_unit"]
+        or law["year_definition"] != v["year_definition"]
+    ):
+        msg = "independent reporting marks require matching discharge units and year definition"
+        raise ValueError(msg)
+    _text(law["source"])
+    probabilities = (float(_decimal(law["dated"])), float(_decimal(law["undated"])), float(_decimal(law["count_only"])))
     evidence = ClassifiedLognormalExposure(
-        series=ObservationSeries(
-            discharge_unit=_text(v["discharge_unit"]),
-            year_definition=_text(v["year_definition"]),
-            annual=tuple(row.annual() for row in annual),
-        ),
+        series=records.series,
         historical_periods=(),
-        marked_periods=tuple(period.evidence for period in periods),
+        marked_periods=tuple(
+            MarkedHistoricalPeriod(
+                source_record=period.source_record,
+                start_year=period.start_year,
+                end_year=period.end_year,
+                threshold=period.threshold,
+                dated=period.dated,
+                undated=period.undated,
+                count_only=period.count_only,
+                reporting_probabilities=probabilities,
+            )
+            for period in records.periods
+        ),
         source=_text(v["source"]),
         source_sha256=digest,
         source_classification=EXPOSURE_CLASSIFICATION,
     )
     declared = sum(end - start + 1 for start, end in evidence.prepared_likelihood.intervals)
-    skipped = sum(row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in annual)
+    skipped = sum(row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in records.series.annual)
     return MarkedSource(
         evidence=evidence,
-        term_identities=terms,
-        observations=(*annual, *known),
+        term_identities=records.terms,
+        observations=records.observations,
         memberships=(),
         positions=None,
         declared_year_count=declared,
         informative_year_count=declared - skipped,
-        undated=undated,
+        undated=records.undated,
         report_fields={
             "reporting": compact_json(law),
             "detection": _text(v["detection"]),

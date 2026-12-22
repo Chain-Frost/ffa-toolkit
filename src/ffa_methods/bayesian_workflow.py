@@ -282,7 +282,7 @@ def _csv_flow(token: str, *, retained_excluded: bool = False, allow_zero: bool =
     return value
 
 
-def _classified_rows(
+def parse_classified_rows(
     data: bytes, *, retain_excluded_value: bool = False, allow_threshold_zero: bool = False
 ) -> tuple[AnnualObservation, ...]:
     """Strict explicit per-year classifications; never interpret native flags."""
@@ -362,7 +362,7 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
         msg = "unsupported Bayesian source format"
         raise ValueError(msg)
     return ClassifiedLognormalPosterior(
-        series=ObservationSeries(discharge_unit=unit, annual=_classified_rows(data), year_definition=year),
+        series=ObservationSeries(discharge_unit=unit, annual=parse_classified_rows(data), year_definition=year),
         source=source,
         source_sha256=sha256(data).hexdigest(),
         source_classification=SOURCE_CLASSIFICATION,
@@ -738,7 +738,7 @@ def _family_series(data: bytes, v: dict[str, object]) -> ObservationSeries:
     year = _text(v["year_definition"], name="year definition")
     if v["source_format"] == "classified_systematic_csv":
         return ObservationSeries(
-            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
+            discharge_unit=unit, year_definition=year, annual=parse_classified_rows(data, retain_excluded_value=True)
         )
     if v["source_format"] == "year_ams_csv":
         return exact_family_series(data, unit, year)
@@ -2186,7 +2186,7 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
         family=family,
         series=ObservationSeries(
             discharge_unit=unit,
-            annual=_classified_rows(raw_ams, retain_excluded_value=True, allow_threshold_zero=True),
+            annual=parse_classified_rows(raw_ams, retain_excluded_value=True, allow_threshold_zero=True),
             zero_threshold=parse_number(v[threshold_key], name=threshold_key),
             year_definition=_text(v["year_definition"], name="year_definition"),
             source_file_version="ffa-classified-threshold-annual/1",
