@@ -70,6 +70,11 @@ on 64 heavy-tailed 20-year samples, increasing the refit budget from 48 to 192
 yielded 22 intervals instead of eight. Only one of those 22 covered the known
 1% AEP flow. Check model sensitivity before adopting a design discharge.
 
+The model choice also matters. In the 40-year synthetic example in `ffa manual`,
+Gumbel, GEV and LP3 estimates span 218–224 m³/s at 10% AEP and 348–440 m³/s
+at 1% AEP. This spread measures sensitivity to the choice of model. It is
+separate from uncertainty within any one model.
+
 ### Choosing an example
 
 Run `ffa examples --output examples` and change into `examples`. Each row below pairs a synthetic
@@ -88,6 +93,10 @@ with the filenames in that row. Use a fresh output directory each time.
 | Annual-maximum GP with combined exposure and rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-gp.json` |
 | Gumbel with classified exposure | `classified-exposure.json` | `classified-exposure-gumbel-settings.json` |
 | Annual-maximum GP with classified exposure | `classified-exposure.json` | `classified-exposure-gp-settings.json` |
+| Gumbel historical thresholds | `classified-multiple-thresholds.json` | `classified-history-gumbel-multiple.json` |
+| GP historical thresholds | `classified-multiple-thresholds.json` | `classified-history-gp-multiple.json` |
+| Gumbel censor ranks | `classified-informative-ranks.json` | `classified-informative-ranks-gumbel.json` |
+| GP censor ranks | `classified-informative-ranks.json` | `classified-informative-ranks-gp.json` |
 | Gumbel with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gumbel.json` |
 | Annual-maximum GP with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gp.json` |
 | Lognormal numerical standard errors | `bayesian-censored-ams.csv` | `bayesian-censored-mcse-settings.json` |
@@ -105,7 +114,9 @@ with the filenames in that row. Use a fresh output directory each time.
 | Regional location prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-fixed-settings.json` |
 | Joint regional prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-estimated-settings.json` |
 
-Add `--frequency-report` to the historical GEV example for positions of measured peaks.
+Add `--frequency-report` to a historical threshold example for positions of measured
+peaks or to a censor rank example for the range of possible ranks. The Gumbel
+and GP examples use the plotting declaration stored with the source.
 For the censored LP3 example the same option plots rank bounds for four informative years.
 The two omitted years stay in the source ledger. Neither is assigned a rank.
 Known-year historical plots also support lognormal and fixed-skew LP3 fits with an explicit
@@ -166,7 +177,7 @@ without changing the scientific contracts. The #109 selected-H stream cache pass
 benchmark (2.0524× median speedup for the retained 24-refit workload, with identical reports and attempts).
 See the matrix for admissions and limitations.
 
-Further GP/free-parameter and family/prior bindings, broader exposure/rating combinations,
+Further family and prior bindings, broader exposure and rating combinations,
 practical numerical accuracy, general censored reports, operational reliability and genuinely
 matched published-result comparisons remain active requirements. Unspecified native prior,
 threshold and unknown-year historical laws remain unsupported pending explicit disposition.
