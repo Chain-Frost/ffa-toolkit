@@ -180,11 +180,15 @@ DETERMINISTIC_SCHEMAS = tuple(item.schema for item in WORKFLOWS if item.method =
 BAYESIAN_PLOT_SCHEMAS = tuple(item.schema for item in WORKFLOWS if item.method == "bayesian" and not item.plot_refusal)
 
 
+class UnsupportedWorkflowError(ValueError):
+    """The requested fit workflow is not present in this installation."""
+
+
 def workflow_for(schema: object) -> WorkflowSpec:
     """Look up an explicitly admitted workflow."""
     if not isinstance(schema, str) or schema not in _BY_SCHEMA:
         msg = f"unsupported fit schema_version: {schema!r}"
-        raise ValueError(msg)
+        raise UnsupportedWorkflowError(msg)
     return _BY_SCHEMA[schema]
 
 

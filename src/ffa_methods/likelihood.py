@@ -62,13 +62,8 @@ class HistoricalPeriod:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class MarkedHistoricalPeriod:
-    """Complete iid exposure with independent reporting marks above one threshold.
-
-    Each exceedance is reported as dated exact, undated exact or count-only,
-    in that probability order. Undated exact flows are order statistics.
-    This is an internal observation law, never a default for incomplete data.
-    """
+class MarkedObservations:
+    """Measured marks and exposure, independent of a reporting probability model."""
 
     source_record: str
     start_year: int
@@ -77,7 +72,6 @@ class MarkedHistoricalPeriod:
     dated: tuple[tuple[int, float], ...]
     undated: tuple[float, ...]
     count_only: int
-    reporting_probabilities: tuple[float, float, float]
 
     def __post_init__(self) -> None:
         """Keep every undated peak eligible for every remaining year, exactly once."""
@@ -102,7 +96,6 @@ class MarkedHistoricalPeriod:
             msg = "marked exceedance totals exceed historical exposure"
             raise LikelihoodEvidenceError(msg)
         self._validate_measurements()
-        self._validate_probabilities()
 
     @property
     def mark_counts(self) -> tuple[int, int, int]:
@@ -122,6 +115,22 @@ class MarkedHistoricalPeriod:
         if len(set(flows)) != len(flows) or any(a >= b for a, b in pairwise(self.undated)):
             msg = "exact marked flows must be distinct and undated flows in increasing order"
             raise LikelihoodEvidenceError(msg)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MarkedHistoricalPeriod(MarkedObservations):
+    """Complete iid exposure with independent reporting marks above one threshold.
+
+    Each exceedance is reported as dated exact, undated exact or count-only,
+    in that probability order. Undated exact flows are order statistics.
+    This is an internal observation law, never a default for incomplete data.
+    """
+
+    reporting_probabilities: tuple[float, float, float]
+
+    def __post_init__(self) -> None:
+        MarkedObservations.__post_init__(self)
+        self._validate_probabilities()
 
     def _validate_probabilities(self) -> None:
         probabilities = self.reporting_probabilities
@@ -289,7 +298,7 @@ class PreparedPooledCount:
 
 
 def exposure_intervals(
-    series: ObservationSeries, historical_periods: tuple[HistoricalPeriod | MarkedHistoricalPeriod, ...] = ()
+    series: ObservationSeries, historical_periods: tuple[HistoricalPeriod | MarkedObservations, ...] = ()
 ) -> tuple[tuple[int, int], ...]:
     """Check disjoint exposure without materialising large historical year sets."""
     intervals = [(row.year, row.year) for row in series.annual]

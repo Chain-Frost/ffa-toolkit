@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterator
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import cast
 
@@ -44,10 +45,10 @@ def capabilities(distribution: str | None, method: str | None, *, as_json: bool)
     return "\n".join([*lines, "Run ffa validate with your source and settings to check input eligibility."])
 
 
-def _example_distribution(settings: dict[str, object], spec: WorkflowSpec) -> str:
+def fit_distribution(settings: dict[str, object], spec: WorkflowSpec) -> str:
     if len(spec.distributions) == 1:
         return spec.distributions[0]
-    tokens = str(settings.get("family", settings["estimator"])).replace("lognormal", "ln").split("_")
+    tokens = str(settings.get("family") or settings.get("estimator")).replace("lognormal", "ln").split("_")
     for name in spec.distributions:
         if name in tokens:
             return name
@@ -82,12 +83,24 @@ def _csv_example(spec: WorkflowSpec, name: str, settings: dict[str, object]) -> 
     return f"{stem}-ams.csv"
 
 
-def example_pairs(
-    examples: dict[str, bytes], distribution: str | None, method: str | None
-) -> Iterator[tuple[str, str]]:
-    """Yield each runnable fit with its original input, excluding templates and decisions."""
-    by_hash = {sha256(data).hexdigest(): name for name, data in examples.items()}
-    for name, data in examples.items():
+@dataclass(frozen=True, slots=True)
+class Template:
+    source: str
+    settings: str
+    workflow: str
+    distribution: str
+    method: str
+    estimator: str
+
+
+def available_templates(
+    files: dict[str, bytes], *, workflow: str | None, distribution: str | None, method: str | None
+) -> list[Template]:
+    if workflow is not None:
+        workflow_for(workflow)
+    templates: list[Template] = []
+    by_hash = {sha256(data).hexdigest(): name for name, data in files.items()}
+    for name, data in files.items():
         if not name.endswith(".json") or name.endswith("-template.json"):
             continue
         raw: object = json.loads(data)
@@ -98,13 +111,23 @@ def example_pairs(
         if "estimator" not in settings:
             continue
         spec = workflow_for(settings.get("schema_version"))
-        if (method and spec.method != method) or (
-            distribution and _example_distribution(settings, spec) != distribution
-        ):
+        if workflow and workflow != spec.schema:
+            continue
+        family = fit_distribution(settings, spec)
+        if (method and spec.method != method) or (distribution and family != distribution):
             continue
         digest = settings.get("source_sha256")
         source = by_hash.get(str(digest)) if digest is not None else _csv_example(spec, name, settings)
-        if source is None or source not in examples:
+        if source is None or source not in files:
             msg = f"missing source for bundled example {name}"
             raise ValueError(msg)
-        yield source, name
+        templates.append(Template(source, name, spec.schema, family, spec.method, str(settings["estimator"])))
+    return templates
+
+
+def example_pairs(
+    examples: dict[str, bytes], distribution: str | None, method: str | None
+) -> Iterator[tuple[str, str]]:
+    """Return compatible input and settings names for each selected template."""
+    for t in available_templates(examples, workflow=None, distribution=distribution, method=method):
+        yield t.source, t.settings

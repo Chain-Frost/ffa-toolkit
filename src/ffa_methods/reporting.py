@@ -273,7 +273,7 @@ def _result_interpretation(meaning: ResultMeaning, method_id: str) -> str:
     return RESULT_MEANINGS[meaning]
 
 
-def _point(point: ResultPoint, *, method_id: str) -> dict[str, object]:
+def result_record(point: ResultPoint, *, method_id: str) -> dict[str, object]:
     """Reject incomplete quantity labels before any JSON, CSV or prose export."""
     value = _number(point.value, label="result value")
     if (
@@ -597,7 +597,7 @@ def report_document(result: AnalysisResult, *, settings: Mapping[str, object]) -
         raise ValueError(msg)
     parameters = [_parameter(parameter) for parameter in result.parameters]
     diagnostics = [_diagnostic(diagnostic) for diagnostic in result.diagnostics]
-    points = [_point(point, method_id=method_id) for point in result.values]
+    points = [result_record(point, method_id=method_id) for point in result.values]
     if settings_data.get("schema_version") in BAYESIAN_SCHEMAS:
         _precision_labels(result, points, parameters)
     warnings = [_text(warning, label="warning") for warning in result.warnings]

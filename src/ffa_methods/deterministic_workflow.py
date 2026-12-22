@@ -141,7 +141,7 @@ def _settings_float(token: str) -> float:
     return value
 
 
-def _settings_object(data: bytes) -> dict[str, object]:
+def parse_fit_settings(data: bytes) -> dict[str, object]:
     """Read one settings object without duplicate keys or nonstandard constants."""
     try:
         raw: object = json.loads(
@@ -161,7 +161,7 @@ def _settings_object(data: bytes) -> dict[str, object]:
 
 def load_fixed_gev_settings(data: bytes) -> FixedGEVSettings:
     """Read mathematical settings, validating the optional report-only advisory threshold."""
-    values = _settings_object(data)
+    values = parse_fit_settings(data)
     pop_warning_threshold(values)
     return _fixed_gev_settings(values)
 
@@ -287,7 +287,7 @@ def calculate_fixed_gev_from_files(ams_path: Path, settings_path: Path) -> tuple
     """Fit the admitted independent mathematical model and return typed report inputs."""
     raw_ams = ams_path.read_bytes()
     raw_settings = settings_path.read_bytes()
-    values = _settings_object(raw_settings)
+    values = parse_fit_settings(raw_settings)
     warning_threshold = pop_warning_threshold(values)
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
     return _calculate_fixed_gev(
@@ -874,14 +874,14 @@ def _with_bootstrap(
 
 
 def _prepare_settings(
-    raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool
+    raw_ams: bytes, values: dict[str, object], *, frequency_report: bool
 ) -> tuple[
     FixedGEVSettings | SelectedGEVSettings | OrdinarySettings | dict[str, object],
     BootstrapSettings | None,
     float | None,
 ]:
     """Use the same input and settings admission for validation and calculation."""
-    values = _settings_object(raw_settings)
+    values = values.copy()
     if frequency_report:
         validate_frequency_request(raw_ams, values)
     warning_threshold = pop_warning_threshold(values)
@@ -901,7 +901,12 @@ def _prepare_settings(
 
 def validate_from_bytes(raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool = False) -> tuple[int, int]:
     """Return declared and informative year counts without fitting or simulating."""
-    config, _, _ = _prepare_settings(raw_ams, raw_settings, frequency_report=frequency_report)
+    return validate_request(raw_ams, parse_fit_settings(raw_settings), frequency_report=frequency_report)
+
+
+def validate_request(raw_ams: bytes, values: dict[str, object], *, frequency_report: bool = False) -> tuple[int, int]:
+    """Validate parsed settings without mutating metadata used for CLI diagnostics."""
+    config, _, _ = _prepare_settings(raw_ams, values, frequency_report=frequency_report)
     if isinstance(config, dict):
         return validate_bayesian(raw_ams, config, frequency_report=frequency_report)
     flows = tuple(row.discharge for row in exact_maxima(raw_ams))
@@ -925,7 +930,9 @@ def calculate_from_bytes(
     raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool = False
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
-    config, bootstrap, warning_threshold = _prepare_settings(raw_ams, raw_settings, frequency_report=frequency_report)
+    config, bootstrap, warning_threshold = _prepare_settings(
+        raw_ams, parse_fit_settings(raw_settings), frequency_report=frequency_report
+    )
     if isinstance(config, dict):
         return calculate_bayesian(
             raw_ams, raw_settings, config, frequency_report=frequency_report, warning_threshold=warning_threshold

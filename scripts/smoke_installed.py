@@ -1575,6 +1575,46 @@ def _check_exposure_and_selection(console: Path, output: Path, env: dict[str, st
     _check_selected_h_installed(console, output, env)
 
 
+@_timed
+def _check_agent_commands(console: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise discovery, template validation and comparison using the installed wheel."""
+
+    def read(*args: str, status: int = 0) -> dict[str, Any]:
+        return json.loads(_invoke([str(console), *args], cwd=output, env=env, expected_code=status).stdout)
+
+    workflow = "ffa-ordinary-lmoments/1"
+    guide = _invoke([str(console), "agent-usage"], cwd=output, env=env, expected_code=0)
+    schema = read("schema", "--workflow", workflow, "--unified")
+    template = read(
+        "init", "--example", "ordinary-settings.json", "--unified", "--output", "starter", "--format", "json"
+    )
+    source = read("inspect", "--ams", "starter/ordinary-ams.csv", "--format", "json")
+    receipt = read(
+        "validate",
+        "--ams",
+        "starter/ordinary-ams.csv",
+        "--settings",
+        "starter/ordinary-settings.json",
+        "--format",
+        "json",
+    )
+    comparison = read("compare", "gumbel-frequency-report", "ln2-frequency-report", "--format", "json")
+    bad = read("validate", "--format", "json", status=2)
+    if (
+        not guide.stdout.strip()
+        or schema["properties"]["workflow"]["const"] != workflow
+        or template["workflow"] != workflow
+        or workflow not in source["candidate_workflows"]
+        or source["source_sha256"] != receipt["input_sha256"]
+        or receipt["fit_performed"] is not False
+        or comparison["input_sha256"] != receipt["input_sha256"]
+        or len(comparison["rows"]) != 2
+        or bad["error"]["code"] != "invalid_arguments"
+    ):
+        msg = "installed agent commands disagree on the ordinary example"
+        raise RuntimeError(msg)
+
+
 def smoke_installed(dist_dir: Path) -> None:
     """Check version/help/rejection, import origin and offline packaged resources."""
     wheels = sorted(dist_dir.glob("ffa_toolkit-*.whl"))
@@ -1727,6 +1767,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
             independent = worker.submit(_check_exposure_and_selection, console, second, env)
             _check_ordinary_walkthrough(console, output, env)
             _check_ordinary_installed(console, output, env)
+            _check_agent_commands(console, output, env)
             _check_gev_support_report(console, output, env)
             _check_bayesian_installed(console, output, env)
             _check_regional_installed(console, output, env)
