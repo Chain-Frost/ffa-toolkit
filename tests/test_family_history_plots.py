@@ -1,4 +1,4 @@
-"""Synthetic threshold examples with estimated-scale GEV and LP3 posterior reports."""
+"""Synthetic threshold examples with estimated-scale GEV, LP3, GP and Gumbel posterior reports."""
 
 import csv
 import json
@@ -51,10 +51,12 @@ def _verify_peaks(folder: Path, kind: str, observed: list[dict[str, str]], svg: 
 
 
 @pytest.mark.parametrize("kind", ["single", "multiple"])
-@pytest.mark.parametrize("family", ["gev", "lp3"])
+@pytest.mark.parametrize("family", ["gev", "lp3", "gp", "gumbel"])
 def test_historical_family_report_preserves_numerical_outputs(tmp_path: Path, family: str, kind: str) -> None:
     source = EXAMPLES / SOURCES[kind]
     config = EXAMPLES / f"classified-history-{family}-{kind}.json"
+    if family in ("gp", "gumbel") and kind == "single":
+        config = EXAMPLES / f"classified-exposure-{family}-settings.json"
     args = ["fit", "--ams", str(source), "--settings", str(config), "--output"]
     plain, plot = tmp_path / "plain", tmp_path / "plot"
     assert main([*args, str(plain)]) == 0
@@ -65,23 +67,25 @@ def test_historical_family_report_preserves_numerical_outputs(tmp_path: Path, fa
     assert (plot / "source-settings.json").read_bytes() == config.read_bytes()
     svg = (plot / "frequency.svg").read_text(encoding="utf-8")
     html = (plot / "report.html").read_text(encoding="utf-8")
-    assert (
-        "GEV Bayesian fit, fixed EVT xi=0.12"
-        if family == "gev"
-        else "Log-Pearson III Bayesian fit, fixed log-flow skew=0.2"
-    ) in svg
+    labels = {
+        "gev": "GEV Bayesian fit, fixed EVT xi=0.12",
+        "lp3": "Log-Pearson III Bayesian fit, fixed log-flow skew=0.2",
+        "gp": "GP Bayesian annual maxima (not POT), fixed location=1.0, EVT xi=0.2",
+        "gumbel": "Gumbel Bayesian fit, estimated location and log-scale",
+    }
+    assert labels[family] in svg
     assert f"Observed {kind}-threshold positions" in svg
     assert "10 declared years" in html
     assert ("Historical threshold risk sets" in html) == (kind == "multiple")
     coordinates = _csv(plot / "frequency-coordinates.csv")
     _verify_peaks(plot, kind, [row for row in coordinates if row["series"] == "observed"], svg)
-    _verify_quantiles(plot, family, [row for row in coordinates if row["series"] != "observed"])
+    _verify_quantiles(plot, family, kind, [row for row in coordinates if row["series"] != "observed"])
 
 
-def _verify_quantiles(plot: Path, family: str, rows: list[dict[str, str]]) -> None:
+def _verify_quantiles(plot: Path, family: str, kind: str, rows: list[dict[str, str]]) -> None:
     document = cast(dict[str, object], json.loads((plot / "results.json").read_bytes()))
     canonical = cast(list[dict[str, object]], document["results"])
-    assert len(rows) == (12 if family == "gev" else 11)
+    assert len(rows) == (11 if family == "lp3" else 12)
     for row in rows:
         record = canonical[int(row["result_row"]) - 1]
         assert row["meaning"] == record["meaning"]
@@ -89,7 +93,8 @@ def _verify_quantiles(plot: Path, family: str, rows: list[dict[str, str]]) -> No
         assert float(row["AEP"]) == record["input_annual_exceedance_probability"]
         assert row["precision_state"] == record["precision_state"] == "not_assessed"
     means = [float(row["F"]) for row in rows if row["meaning"] == "posterior_mean_quantile"]
-    assert means == ([0.5, 0.9] if family == "gev" else [0.5])
+    upper = 0.99 if family in ("gumbel", "gp") and kind == "single" else 0.9
+    assert means == ([0.5] if family == "lp3" else [0.5, upper])
 
 
 def test_family_history_refuses_mislabelling_and_stale_plot_declarations(tmp_path: Path) -> None:

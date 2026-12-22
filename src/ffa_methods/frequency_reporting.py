@@ -8,7 +8,7 @@ from html import escape
 from io import StringIO
 from itertools import pairwise
 from math import ceil, isfinite, log10
-from typing import Self
+from typing import Self, cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA, ExposureSource, parse_exposure_source
@@ -114,9 +114,6 @@ def validate_frequency_schema(schema: object) -> None:
     if schema == FIXED_LOCATION_SHAPE_SCHEMA:
         msg = "frequency reports are not admitted for fixed-location bounded-shape GEV or LP3"
         raise ValueError(msg)
-    if schema == ADDITIONAL_EXPOSURE_SCHEMA:
-        msg = "frequency reports are not admitted for classified Gumbel/GP exposure"
-        raise ValueError(msg)
     if schema == REGIONAL_EXPOSURE_SCHEMA:
         msg = "frequency reports are not admitted for classified exposure with regional priors"
         raise ValueError(msg)
@@ -139,7 +136,11 @@ def validate_frequency_request(raw_ams: bytes, settings: Mapping[str, object]) -
     """Check systematic plot inputs before fitting. Exposure models validate their own source ledger."""
     schema = settings.get("schema_version")
     validate_frequency_schema(schema)
-    if schema in BAYESIAN_PLOT_SCHEMAS and schema not in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA):
+    if schema in BAYESIAN_PLOT_SCHEMAS and schema not in (
+        EXPOSURE_SETTINGS_SCHEMA,
+        EXPOSURE_FAMILY_SCHEMA,
+        ADDITIONAL_EXPOSURE_SCHEMA,
+    ):
         validate_systematic_plot_settings(settings)
         _systematic_rows(raw_ams)
 
@@ -243,7 +244,7 @@ def _support_notice(result: AnalysisResult) -> str:
 
 
 def _additional_fit_label(settings: Mapping[str, object]) -> str:
-    if settings["estimator"] == "gumbel_bayesian":
+    if settings["estimator"] in ("gumbel_bayesian", "classified_exposure_gumbel_bayesian"):
         return "Gumbel Bayesian fit, estimated location and log-scale"
     if settings["estimator"] == "gp_free_location_annual_maxima_bayesian":
         return (
@@ -311,7 +312,7 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
             "estimated log-location" if location is None else f"fixed location={location} {settings['discharge_unit']}"
         )
         return f"GP annual maxima (not POT), {location_label}, estimated log-scale and bounded EVT xi"
-    if settings["schema_version"] == ADDITIONAL_PLOT_SCHEMA:
+    if settings["schema_version"] in (ADDITIONAL_PLOT_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA):
         return _additional_fit_label(settings)
     msg = "unsupported Bayesian frequency fit label"
     raise ValueError(msg)
@@ -1017,8 +1018,8 @@ class RankGeometry:
     def svg(self, bounds: CensorRankBounds) -> str:
         x0, x1, y0, y1 = self.x_at_aep_min, self.x_at_aep_max, self.y_lower, self.y_upper
         lower = "unspecified" if y0 is None else str(bounds.discharge_lower)
-        if bounds.discharge_lower == 0:
-            lower = "0 (display limit)"
+        if bounds.observation.kind == ObservationKind.LEFT_CENSORED and bounds.discharge_lower is not None:
+            lower = f"{bounds.discharge_lower} (display limit)"
         title = (
             f"Year {bounds.observation.year}, {bounds.observation.kind.value}: "
             f"rank {bounds.rank_min} to {bounds.rank_max}; Q lower {lower}, "
@@ -1135,13 +1136,16 @@ def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -
     left_note = ""
     if any(b.discharge_lower is None for b in source.censor_rank_bounds):
         left_note = (
-            "A left-censored GEV maximum has an upper bound only. Down arrows indicate no supplied "
-            "lower bound. The fitted support depends on the parameters. No zero cutoff is imposed. "
+            "A left-censored maximum has an upper bound only. Down arrows indicate no supplied "
+            "lower bound. No zero cutoff is imposed. "
         )
-    elif any(b.observation.kind == ObservationKind.LEFT_CENSORED for b in source.censor_rank_bounds):
+    elif left := next(
+        (b for b in source.censor_rank_bounds if b.observation.kind == ObservationKind.LEFT_CENSORED), None
+    ):
+        lower = "zero" if left.discharge_lower == 0 else f"the fixed GP location {left.discharge_lower} {escape(unit)}"
         left_note = (
-            "A left-censored maximum lies above zero and at or below its upper bound. The dashed envelope touches "
-            "zero only as a display limit. No zero flow is inferred. "
+            f"A left-censored maximum lies above {lower} and at or below its upper bound. The dashed envelope touches "
+            f"{lower} only as a display limit. No zero flow is inferred. "
         )
     return (
         f"<h2>Systematic censor rank bounds</h2><p>{source.declared_year_count} fully accounted consecutive years; "
@@ -1214,10 +1218,15 @@ def _render_censor_frequency(
 
 def _validate_family_plot_source(source: ExposureSource, settings: Mapping[str, object]) -> None:
     source.require_family_plot()
-    if (
+    # Gumbel/GP retain their numerical schema. The byte-pinned source itself
+    # declares the position method, without a second flag in the fit report.
+    mismatch = settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA and (
         settings.get("single_threshold_plot_admitted") is not (source.has_historical_positions and not source.risk_sets)
         or settings.get("multiple_threshold_plot_admitted", False) is not bool(source.risk_sets)
         or settings.get("systematic_censor_rank_plot_admitted", False) is not bool(source.censor_rank_bounds)
+    )
+    if (
+        mismatch
         or settings.get("source") != source.evidence.source
         or settings.get("declared_year_count") != source.declared_year_count
         or settings.get("informative_year_count") != source.informative_year_count
@@ -1237,16 +1246,20 @@ def _render_extended_frequency(
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> dict[str, str]:
     exposure = None
-    if settings.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA):
+    if settings.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA):
         digest = result.provenance.input_sha256
         if digest is None:
             msg = "classified exposure plotting requires source-byte provenance"
             raise ValueError(msg)
-        family = settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA
-        gev = family and settings.get("estimator") == "classified_exposure_gev_bayesian"
-        exposure = parse_exposure_source(raw_ams, digest, unbounded_left=gev)
-        if family:
+        unbounded = settings.get("estimator") in (
+            "classified_exposure_gev_bayesian",
+            "classified_exposure_gumbel_bayesian",
+        )
+        exposure = parse_exposure_source(raw_ams, digest, unbounded_left=unbounded)
+        if settings.get("schema_version") != EXPOSURE_SETTINGS_SCHEMA:
             _validate_family_plot_source(exposure, settings)
+        if settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA:
+            exposure = exposure.for_additional_plot(cast(float | None, settings["fixed_location"]))
         if (
             exposure.evidence.series.discharge_unit != unit
             or exposure.evidence.series.year_definition != year_definition

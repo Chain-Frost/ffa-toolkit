@@ -72,9 +72,13 @@ classified-exposure-shared-rating.json
 classified-exposure.json
 classified-history-gev-multiple.json
 classified-history-gev-single.json
+classified-history-gp-multiple.json
+classified-history-gumbel-multiple.json
 classified-history-lp3-multiple.json
 classified-history-lp3-single.json
 classified-informative-ranks-gev.json
+classified-informative-ranks-gp.json
+classified-informative-ranks-gumbel.json
 classified-informative-ranks-lp3.json
 classified-informative-ranks-settings.json
 classified-informative-ranks.json

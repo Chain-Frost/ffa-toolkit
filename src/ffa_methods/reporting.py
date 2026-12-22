@@ -891,7 +891,11 @@ def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, o
             raise ValueError(msg)
         fields += ("fixed_log_sd", "discharge_unit", "year_definition")
     else:
-        fields += ("fixed_shape",)
+        fields += (
+            ("fixed_shape", "fixed_location")
+            if settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA
+            else ("fixed_shape",)
+        )
     if any(
         key not in settings or key not in saved or settings[key] != saved[key] or isinstance(settings[key], bool)
         for key in fields
@@ -920,7 +924,12 @@ def write_report_bundle(
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
-        if settings.get("schema_version") in (EXPOSURE_FAMILY_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA, FLAT_LOGNORMAL_SCHEMA):
+        if settings.get("schema_version") in (
+            ADDITIONAL_EXPOSURE_SCHEMA,
+            EXPOSURE_FAMILY_SCHEMA,
+            REGIONAL_LOGNORMAL_SCHEMA,
+            FLAT_LOGNORMAL_SCHEMA,
+        ):
             _check_family_plot_snapshot(result, settings, source_inputs[1])
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.

@@ -1,12 +1,12 @@
 """Byte-pinned, explicit annual exposure input; no native flags or inferred years."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from math import isfinite
 from re import fullmatch
-from typing import cast
+from typing import Self, cast
 
 from ffa_methods import report_schema
 from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
@@ -211,10 +211,37 @@ class ExposureSource:
         """Both preflight and report replay must see an explicit, admissible source declaration."""
         if not (self.has_historical_positions or self.censor_rank_bounds):
             msg = (
-                "GEV/LP3 exposure plots require a matching known-year historical threshold declaration "
+                "Family exposure plots require a matching known-year historical threshold declaration "
                 "or systematic censor rank bounds"
             )
             raise ValueError(msg)
+
+    def for_additional_plot(self, fixed_location: float | None) -> Self:
+        """Apply GP support to the display only, keeping the original bounds and ranks."""
+        self.require_family_plot()
+        if fixed_location is None:  # Gumbel has no finite lower bound.
+            return self
+        if any(float(m.threshold) <= fixed_location for m in self.memberships):
+            msg = "GP plotting thresholds must lie strictly above the fixed location"
+            raise ValueError(msg)
+        for row in self.observations:
+            if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+                continue
+            if any(q is not None and float(q) <= fixed_location for q in (row.value, row.lower, row.upper)):
+                msg = "GP plotted observations and supplied censor bounds must lie strictly above the fixed location"
+                raise ValueError(msg)
+        # Every supplied informative value exceeds m. Moving the common lower
+        # display limit from zero to m preserves all endpoint orderings and ties.
+        endpoint = Decimal(str(fixed_location))
+        return replace(
+            self,
+            censor_rank_bounds=tuple(
+                replace(bound, discharge_lower=endpoint)
+                if bound.observation.kind == PlotObservationKind.LEFT_CENSORED
+                else bound
+                for bound in self.censor_rank_bounds
+            ),
+        )
 
 
 def _validate_decimal_bounds(row: SourceObservation) -> None:

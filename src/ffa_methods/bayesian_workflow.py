@@ -672,7 +672,9 @@ def calculate_bayesian(
     ):
         return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (ADDITIONAL_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA):
-        return _calculate_additional(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
+        return _calculate_additional(
+            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
+        )
     if values.get("schema_version") in (FIXED_SHAPE_SCHEMA, SCALE_ONLY_SCHEMA):
         return _calculate_fixed_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     return _calculate_lognormal(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -1307,6 +1309,7 @@ def _calculate_additional(
     raw_settings: bytes,
     values: dict[str, object],
     *,
+    frequency_report: bool = False,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     model, exposure = _additional_inputs(data, values)
@@ -1318,6 +1321,11 @@ def _calculate_additional(
         msg = "Gumbel/GP output precision must be not_assessed"
         raise ValueError(msg)
     outputs = _outputs(values["outputs"])
+    if frequency_report and exposure is not None:
+        exposure.for_additional_plot(model.fixed_location)
+        if not outputs.probabilities:
+            msg = "Gumbel/GP exposure plots require a requested design quantile"
+            raise ValueError(msg)
     run = execute_additional_posterior(
         model, sampling=_sampling(values["sampling"]), settings_sha256=sha256(raw_settings).hexdigest()
     )

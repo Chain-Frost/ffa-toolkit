@@ -180,9 +180,13 @@ def test_refuse_incompatible_inputs(family: str, tmp_path: Path) -> None:
     for change, reason in changes:
         with pytest.raises(ValueError, match=reason):
             calculate_from_bytes(raw, json.dumps({**base, **change}).encode())
+    # The numerical model remains valid without a plotting declaration.
+    source, config = tmp_path / "exposure.json", tmp_path / "settings.json"
+    source.write_bytes(json.dumps({**json.loads(raw), "plotting": None}).encode())
+    config.write_bytes(json.dumps({**base, "source_sha256": sha256(source.read_bytes()).hexdigest()}).encode())
     refused = tmp_path / "plot"
     with pytest.raises(SystemExit) as error:
-        main(["fit", "--ams", str(SOURCE), "--settings", str(path), "--output", str(refused), "--frequency-report"])
+        main(["fit", "--ams", str(source), "--settings", str(config), "--output", str(refused), "--frequency-report"])
     assert error.value.code == 2
     assert not refused.exists()
 
