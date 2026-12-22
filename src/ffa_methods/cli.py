@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ffa_methods import __version__
+from ffa_methods.discovery import DISTRIBUTIONS, METHODS, capabilities, example_pairs
 from ffa_methods.guidance import explain, method_manual, read_examples, references
 from ffa_methods.output_path import validate_output_path
 
@@ -18,19 +19,8 @@ def make_parser() -> argparse.ArgumentParser:
         description="FFA Toolkit: independent flood frequency analysis CLI.",
         epilog=(
             "Explicit settings for complete positive annual maxima support fixed-H GEV and ordinary L-moment fits, "
-            "selected-H GEV and parametric bootstrap. Explicit lognormal and fixed- or bounded-shape GEV/LP3 "
-            "Bayesian fits are available, including fixed-location/fixed-shape GEV/LP3 scale-only fits. "
-            "GEV and LP3 allow fixed or estimated scale and location with bounded estimated shape. "
-            "Gumbel and fixed-location, fixed-shape annual-maximum GP support classified exposure and "
-            "shared rating separately or together for measured periods within one epoch each. Systematic GP fits also allow estimated location or shape. "
-            "Fixed- or estimated-log-SD lognormal fits support explicit classified historical/grouped exposure "
-            "or systematic shared rating, including combined measured exposure and shared rating with complete epoch "
-            "membership. Fixed-shape estimated-scale GEV/LP3 support shared rating with systematic or classified exposure. "
-            "Undated historical peaks require explicit complete detection and reporting probabilities with fixed or estimated log-SD. "
-            "Disjoint regional Gaussian priors support fixed- and estimated-scale lognormal fits "
-            "with systematic or classified exposure. Explicit ARR zero-threshold and positive-threshold fixed-log-SD LN/LP3 fits are available. "
-            "Exact positive systematic lognormal records admit explicitly named analytic flat-prior fits. "
-            "Low-flow screening and analyst-approved censor adoption are separate commands."
+            "selected-H GEV and parametric bootstrap. Use ffa capabilities for Bayesian and deterministic "
+            "options, ffa examples for inputs and ffa validate to check a request before fitting."
         ),
     )
     parser.add_argument(
@@ -51,6 +41,13 @@ def make_parser() -> argparse.ArgumentParser:
     examples_parser = commands.add_parser(
         "examples", allow_abbrev=False, help="List or export the bundled synthetic examples and templates"
     )
+    catalogue = commands.add_parser(
+        "capabilities", allow_abbrev=False, help="List supported fit workflows and plot eligibility"
+    )
+    catalogue.add_argument("--format", choices=("text", "json"), default="text")
+    for command in (catalogue, examples_parser):
+        command.add_argument("--distribution", choices=DISTRIBUTIONS, type=str.lower)
+        command.add_argument("--method", choices=METHODS, type=str.lower)
     examples_parser.add_argument(
         "--output", type=Path, metavar="NEW_DIRECTORY", help="Copy exact example bytes into a new directory"
     )
@@ -66,18 +63,24 @@ def make_parser() -> argparse.ArgumentParser:
         help="Fit explicit deterministic or configured Bayesian mathematics (unqualified)",
         description="Requires explicit JSON settings and admitted annual observations; see ffa explain quantile-estimands.",
     )
-    fit_parser.add_argument("--ams", required=True, type=Path, metavar="ANNUAL_OBSERVATIONS_SOURCE")
-    fit_parser.add_argument(
-        "--settings",
-        required=True,
-        type=Path,
-        metavar="SETTINGS_JSON",
-        help="Explicit fit settings; optional low_discharge_warning_threshold in declared units (default 0.001 m3/s).",
+    validate = commands.add_parser(
+        "validate", allow_abbrev=False, help="Check fit inputs without inference or file creation"
     )
     fit_parser.add_argument("--output", required=True, type=Path, metavar="NEW_REPORT_DIRECTORY")
-    fit_parser.add_argument(
-        "--frequency-report", action="store_true", help="Add static frequency SVG, coordinate CSV and HTML report"
-    )
+    for command in (fit_parser, validate):
+        command.add_argument("--ams", required=True, type=Path, metavar="ANNUAL_OBSERVATIONS_SOURCE")
+        command.add_argument(
+            "--settings",
+            required=True,
+            type=Path,
+            metavar="SETTINGS_JSON",
+            help="Explicit fit settings; optional low_discharge_warning_threshold in declared units (default 0.001 m3/s).",
+        )
+        command.add_argument(
+            "--frequency-report",
+            action="store_true",
+            help="Request static frequency SVG, coordinate CSV and HTML report checks",
+        )
     screen_parser = commands.add_parser(
         "screen-low-flow", allow_abbrev=False, help="Run independent advisory low-flow screening"
     )
@@ -96,6 +99,18 @@ def make_parser() -> argparse.ArgumentParser:
 def _run_examples(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     try:
         examples = read_examples()
+        if args.method or args.distribution:
+            pairs = list(example_pairs(examples, args.distribution, args.method))
+            if not pairs:
+                parser.error("no matching fit examples")
+            if args.output is None:
+                for source, settings in pairs:
+                    print(
+                        f"ffa fit --ams {source} --settings {settings} --output {settings.removesuffix('.json')}-report"
+                    )
+                return 0
+            selected = {name for pair in pairs for name in pair}
+            examples = {name: data for name, data in examples.items() if name in selected}
         if args.output is None:
             print("Bundled synthetic example files (not engineering defaults):")
             for name in examples:
@@ -109,7 +124,7 @@ def _run_examples(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
                 with (target / name).open("xb") as stream:
                     stream.write(content)
             print(f"Exported {len(examples)} example files to {target}. Templates require analyst input.")
-    except (ValueError, FileExistsError) as exc:
+    except (ValueError, TypeError, FileExistsError) as exc:
         parser.error(str(exc))
     except OSError as exc:
         print(f"ffa: example I/O failure: {exc}", file=sys.stderr)
@@ -121,6 +136,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 2 for invalid inputs, 1 for IO/broken resources."""
     parser = make_parser()
     args = parser.parse_args(argv)
+    if args.command == "capabilities":
+        print(capabilities(args.distribution, args.method, as_json=args.format == "json"))
+        return 0
     if args.command == "examples":
         return _run_examples(args, parser)
     if args.command == "manual":
@@ -144,11 +162,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"ffa: failed to read packaged method guidance: {exc}", file=sys.stderr)
             return 1
         return 0
-    if args.command in ("fit", "screen-low-flow", "adopt-low-flow"):
+    if args.command in ("fit", "validate", "screen-low-flow", "adopt-low-flow"):
         from ffa_methods import cli_calculations  # noqa: PLC0415 - keep offline commands independent of SciPy startup
 
-        if args.command == "fit":
-            return cli_calculations.run_fit(args, parser)
-        return cli_calculations.run_low_flow(args, parser)
+        handler = {
+            "validate": cli_calculations.run_validate,
+            "fit": cli_calculations.run_fit,
+        }.get(args.command, cli_calculations.run_low_flow)
+        return handler(args, parser)
     parser.error("no command selected; use --help")
     return 2  # Unreachable: parser.error raises SystemExit.

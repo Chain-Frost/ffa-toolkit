@@ -30,6 +30,27 @@ def _positive(value: float, label: str) -> float:
     return value
 
 
+def flat_input_logs(flows: tuple[float, ...], reference: float, fixed_log_sd: float | None) -> tuple[float, ...]:
+    """Check flat-prior data and moment requirements before evaluating an analytic posterior."""
+    n = len(flows)
+    if not n:
+        msg = "flat location requires at least one exact observation"
+        raise ValueError(msg)
+    _positive(reference, "reference discharge")
+    anchor = _positive(flows[0], "first peak")
+    logs = tuple(log_ratio(_positive(flow, "annual peak"), anchor) for flow in flows)
+    if fixed_log_sd is None:
+        if n < 2 or min(logs) == max(logs):
+            msg = "flat location and log-SD posterior is improper without two or more nonconstant observations"
+            raise ValueError(msg)
+        if n < 4:
+            msg = "posterior is proper but parameter means and covariance require at least four annual peaks"
+            raise ValueError(msg)
+    else:
+        _positive(exp(fixed_log_sd), "known log-flow SD")
+    return logs
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FlatLognormalPosterior:
     """P1 uses known log-flow SD. P2 uses sample SD and the inverse-chi posterior.
@@ -52,27 +73,16 @@ class FlatLognormalPosterior:
 
     @classmethod
     def fit(cls, flows: tuple[float, ...], reference: float, fixed_log_sd: float | None) -> "FlatLognormalPosterior":
-        n = len(flows)
-        if not n:
-            msg = "flat location requires at least one exact observation"
-            raise ValueError(msg)
-        _positive(reference, "reference discharge")
-        anchor = _positive(flows[0], "first peak")
-        logs = tuple(log_ratio(_positive(flow, "annual peak"), anchor) for flow in flows)
+        logs = flat_input_logs(flows, reference, fixed_log_sd)
+        n, anchor = len(logs), flows[0]
         centre = fsum(logs) / n
         location = fsum((log_ratio(anchor, reference), centre))
         if fixed_log_sd is not None:
-            scale = _positive(exp(fixed_log_sd), "known log-flow SD")
+            scale = exp(fixed_log_sd)
             eta, eta_sd = fixed_log_sd, 0.0
             mean_scale, scale_sd = scale, 0.0
             second = scale * scale
         else:
-            if n < 2 or min(logs) == max(logs):
-                msg = "flat location and log-SD posterior is improper without two or more nonconstant observations"
-                raise ValueError(msg)
-            if n < 4:
-                msg = "posterior is proper but parameter means and covariance require at least four annual peaks"
-                raise ValueError(msg)
             nu = n - 1
             scale = stdev(logs)
             eta = log(scale) + 0.5 * (log(nu / 2) - float(digamma(nu / 2)))

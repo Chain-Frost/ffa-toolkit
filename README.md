@@ -15,6 +15,7 @@ Install the latest published alpha and try the bundled synthetic examples. Recor
 python -m pip install --pre ffa-toolkit
 ffa --version
 ffa --help
+ffa capabilities --distribution gev
 ffa explain lh-moments-gev
 ffa explain l-moments --format markdown
 ffa manual > method-manual.html
@@ -77,42 +78,26 @@ separate from uncertainty within any one model.
 
 ### Choosing an example
 
-Run `ffa examples --output examples` and change into `examples`. Each row below pairs a synthetic
-source with a settings file. Run `ffa fit --ams SOURCE --settings SETTINGS --output NEW_DIRECTORY`
-with the filenames in that row. Use a fresh output directory each time.
+Use `ffa capabilities --format json` for the installed fit catalogue. Filter either
+`capabilities` or `examples` by distribution (`ln`, `lp3`, `gev`, `gp`, `gumbel`) and
+method (`bayesian`, `deterministic`). With a filter, `examples` prints runnable
+commands or exports the matching settings and source files together. Without
+filters it retains the full inventory, including templates.
 
-| Calculation | Source | Settings |
-| --- | --- | --- |
-| GEV with fixed location, estimated scale and bounded shape | `ordinary-ams.csv` | `bayesian-fixed-location-shape-gev.json` |
-| LP3 with fixed log-flow mean, estimated scale and bounded skew | `ordinary-ams.csv` | `bayesian-fixed-location-shape-lp3.json` |
-| GEV shape only at fixed location and scale | `ordinary-ams.csv` | `bayesian-shape-only-gev.json` |
-| LP3 skew only at fixed log-flow mean and log-SD | `ordinary-ams.csv` | `bayesian-shape-only-lp3.json` |
-| GEV location and shape at fixed scale | `ordinary-ams.csv` | `bayesian-location-shape-gev.json` |
-| LP3 log-flow mean and skew at fixed log-SD | `ordinary-ams.csv` | `bayesian-location-shape-lp3.json` |
-| Gumbel with combined exposure and rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-gumbel.json` |
-| Annual-maximum GP with combined exposure and rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-gp.json` |
-| Gumbel with classified exposure | `classified-exposure.json` | `classified-exposure-gumbel-settings.json` |
-| Annual-maximum GP with classified exposure | `classified-exposure.json` | `classified-exposure-gp-settings.json` |
-| Gumbel historical thresholds | `classified-multiple-thresholds.json` | `classified-history-gumbel-multiple.json` |
-| GP historical thresholds | `classified-multiple-thresholds.json` | `classified-history-gp-multiple.json` |
-| Gumbel censor ranks | `classified-informative-ranks.json` | `classified-informative-ranks-gumbel.json` |
-| GP censor ranks | `classified-informative-ranks.json` | `classified-informative-ranks-gp.json` |
-| Gumbel with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gumbel.json` |
-| Annual-maximum GP with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gp.json` |
-| Lognormal numerical standard errors | `bayesian-censored-ams.csv` | `bayesian-censored-mcse-settings.json` |
-| Positive-threshold LP3 | `bayesian-positive-threshold-ams.csv` | `bayesian-positive-threshold-lp3-settings.json` |
-| Historical GEV with two or more threshold strata | `classified-multiple-thresholds.json` | `classified-history-gev-multiple.json` |
-| LP3 with measured-frame historical exposure and shared rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-lp3.json` |
-| Censored LP3 with explicit informative-year ranks | `classified-informative-ranks.json` | `classified-informative-ranks-lp3.json` |
-| Lognormal with a flat prior on location and fixed log-SD | `bayesian-flat-ams.csv` | `bayesian-flat-fixed.json` |
-| Lognormal with a flat prior on location and log-SD | `bayesian-flat-ams.csv` | `bayesian-flat-estimated.json` |
-| Undated historical peaks, fixed log-SD | `marked-history.json` | `marked-history-settings.json` |
-| Undated historical peaks, estimated log-SD | `marked-history.json` | `marked-history-estimated-settings.json` |
-| Fixed log-SD with a regional location prior | `bayesian-regional-exact-ams.csv` | `bayesian-regional-fixed-settings.json` |
-| Fixed log-SD with a count spanning two rating epochs | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-pooled.json` |
-| Estimated log-SD with a count spanning two rating epochs | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-pooled-estimated.json` |
-| Regional location prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-fixed-settings.json` |
-| Joint regional prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-estimated-settings.json` |
+For example, check a GEV fit before running it.
+
+```console
+ffa examples --distribution gev --method bayesian --output gev-examples
+cd gev-examples
+ffa examples --distribution gev --method bayesian
+ffa validate --ams ordinary-ams.csv --settings bayesian-location-shape-gev.json
+ffa fit --ams ordinary-ams.csv --settings bayesian-location-shape-gev.json --output gev-result
+```
+
+Validation reports declared and informative years without fitting or writing files.
+Include `--frequency-report` during validation to check plot eligibility. Numerical
+convergence, support of the fitted model and report publication are checked during
+the actual fit. A preflight pass says nothing about hydrological reliability.
 
 Add `--frequency-report` to a historical threshold example for positions of measured
 peaks or to a censor rank example for the range of possible ranks. The Gumbel
@@ -176,6 +161,36 @@ bounded selected-H/bootstrap operational evidence are integrated through #70; #8
 without changing the scientific contracts. The #109 selected-H stream cache passed the paired installed
 benchmark (2.0524× median speedup for the retained 24-refit workload, with identical reports and attempts).
 See the matrix for admissions and limitations.
+
+### Settings shared by all fit workflows
+
+Existing settings files continue to work. The optional `ffa-fit/2` format separates
+the calculation from the requested outputs. Set `workflow` to the exact schema
+listed by `ffa capabilities`. Put the original estimator, source declarations and
+all remaining model, prior, sampling and precision settings in `model`. Preserve
+Bayesian `outputs` unchanged. For deterministic fits, move
+`non_exceedance_probabilities` into `outputs`. For example, the following request
+uses `ordinary-ams.csv` and returns the 50% and 10% AEP quantiles.
+
+```json
+{
+  "schema_version": "ffa-fit/2",
+  "workflow": "ffa-ordinary-lmoments/1",
+  "model": {
+    "estimator": "gumbel_lmoments",
+    "discharge_unit": "m3/s",
+    "year_definition": "synthetic_calendar_year",
+    "source_classification": "caller_asserted_complete_exact_positive_annual_maxima"
+  },
+  "outputs": {"non_exceedance_probabilities": [0.5, 0.9]}
+}
+```
+
+The report identifies the resolved workflow. Provenance uses the original input
+bytes, so changing the settings format changes the settings hash. No estimator,
+prior or observation classification is inferred.
+
+### Scope and qualification
 
 Further family and prior bindings, broader exposure and rating combinations,
 practical numerical accuracy, general censored reports, operational reliability and genuinely

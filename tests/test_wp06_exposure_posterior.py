@@ -8,7 +8,7 @@ from statistics import NormalDist
 import pytest
 
 from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_methods.contracts import CensorGroup, ExposureKind, ObservationKind, ObservationSeries
 from ffa_methods.exposure_posterior import (
     EXPOSURE_CLASSIFICATION,
     ClassifiedExposureLognormalPosterior,
@@ -19,30 +19,13 @@ from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamp
 from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, exposure_intervals
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from tests.posterior_inputs import annual_row as _row
 
 REFERENCE = 2.0
 
 
 def _flow(value: float) -> float:
     return REFERENCE * exp(value)
-
-
-def _row(
-    year: int,
-    kind: ObservationKind,
-    *,
-    value: float | None = None,
-    lower: float | None = None,
-    upper: float | None = None,
-) -> AnnualObservation:
-    return AnnualObservation(
-        year=year,
-        kind=kind,
-        exposure=ExposureKind.SYSTEMATIC,
-        value=value,
-        lower_bound=lower,
-        upper_bound=upper,
-    )
 
 
 def _model() -> ClassifiedExposureLognormalPosterior:

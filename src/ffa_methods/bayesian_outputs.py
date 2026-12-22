@@ -554,16 +554,69 @@ def quantile_outputs(
     direct_upper_tail: bool = False,
 ) -> QuantileOutputs:
     """Compute separate posterior quantile estimands and explicit log10 warnings."""
-    _level(non_exceedance)
+    return quantile_series(
+        particles,
+        (non_exceedance,),
+        factory,
+        interval_mass=interval_mass,
+        mean_undefined_reasons=(mean_undefined_reason,),
+        log_undefined_reason=log_undefined_reason,
+        direct_upper_tail=direct_upper_tail,
+    )[0]
+
+
+def quantile_series(
+    particles: ImportanceParticles,
+    levels: tuple[float, ...],
+    factory: KernelFactory,
+    *,
+    interval_mass: float,
+    mean_undefined_reasons: tuple[str | None, ...] | None = None,
+    log_undefined_reason: str | None = None,
+    direct_upper_tail: bool = False,
+) -> tuple[QuantileOutputs, ...]:
+    """Reuse only the components and parameter means of this fitted posterior."""
+    if not levels:
+        return ()
+    for level in levels:
+        _level(level)
     _interval_mass(interval_mass)
     weights = np.asarray(particles.weights, dtype=np.float64)
     kernels = _kernels(particles, factory)
+    means = tuple(p.mean for p in posterior_moments(particles).parameters)
+    expected = factory(means)
+    reasons = (None,) * len(levels) if mean_undefined_reasons is None else mean_undefined_reasons
+    return tuple(
+        _quantile_at_level(
+            kernels,
+            weights,
+            expected,
+            level,
+            interval_mass=interval_mass,
+            mean_undefined_reason=reason,
+            log_undefined_reason=log_undefined_reason,
+            direct_upper_tail=direct_upper_tail,
+        )
+        for level, reason in zip(levels, reasons, strict=True)
+    )
+
+
+def _quantile_at_level(
+    kernels: tuple[DistributionKernel, ...],
+    weights: FloatArray,
+    expected: DistributionKernel,
+    non_exceedance: float,
+    *,
+    interval_mass: float,
+    mean_undefined_reason: str | None,
+    log_undefined_reason: str | None,
+    direct_upper_tail: bool,
+) -> QuantileOutputs:
     quantiles = np.fromiter((k.ppf(non_exceedance) for k in kernels), dtype=np.float64, count=len(kernels))
     if not np.all(np.isfinite(quantiles)):
         msg = "a posterior component produced a non-finite quantile"
         raise ValueError(msg)
-    means = tuple(p.mean for p in posterior_moments(particles).parameters)
-    at_expected = factory(means).ppf(non_exceedance)
+    at_expected = expected.ppf(non_exceedance)
     if not isfinite(at_expected):
         msg = "expected-parameter quantile is not finite"
         raise ValueError(msg)

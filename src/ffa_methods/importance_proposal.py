@@ -404,6 +404,28 @@ def _scaled_covariance(covariance: Matrix, gamma: float) -> Matrix:
     return tuple(tuple(scale(value) for value in row) for row in covariance)
 
 
+def validate_curvature_inputs(
+    target_coordinates: tuple[str, ...],
+    starting_point: tuple[tuple[str, float], ...],
+    controls: CurvatureControls,
+    gamma: float,
+) -> tuple[Vector, float]:
+    """Check the supplied local proposal settings without evaluating or optimizing a target."""
+    gamma = _validate_gamma(gamma)
+    coordinates = tuple(name for name, _ in starting_point)
+    start = tuple(value for _, value in starting_point)
+    if (
+        coordinates != target_coordinates
+        or not 1 <= len(coordinates) <= 8
+        or len(controls.scales) != len(coordinates)
+        or any(not name.strip() for name in coordinates)
+        or any(not isfinite(value) for value in start)
+    ):
+        msg = "one to eight finite named start coordinates and matching scales are required in target order"
+        raise ProposalConstructionError(msg)
+    return start, gamma
+
+
 def build_curvature_proposal(
     *,
     target: ExplicitPosteriorTarget,
@@ -417,18 +439,7 @@ def build_curvature_proposal(
     only to the admitted source-coordinate covariance, never to the target or
     curvature used by the local optimizer.
     """
-    gamma = _validate_gamma(gamma)
-    coordinates = tuple(name for name, _ in starting_point)
-    start = tuple(value for _, value in starting_point)
-    if (
-        coordinates != target.coordinates
-        or not 1 <= len(coordinates) <= 8
-        or len(controls.scales) != len(coordinates)
-        or any(not name.strip() for name in coordinates)
-        or any(not isfinite(value) for value in start)
-    ):
-        msg = "one to eight finite named start coordinates and matching scales are required in target order"
-        raise ProposalConstructionError(msg)
+    start, gamma = validate_curvature_inputs(target.coordinates, starting_point, controls, gamma)
     try:
         result = _construct(target, start, controls)
         covariance = _scaled_covariance(result.proposal.covariance, gamma)

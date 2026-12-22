@@ -7,7 +7,7 @@ from hashlib import sha256
 from io import StringIO
 from math import exp
 
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries, ResultMeaning
+from ffa_methods.contracts import ObservationKind, ObservationSeries, ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import (
     GEV_LOCATION,
@@ -20,28 +20,11 @@ from ffa_methods.importance_proposal import CurvatureControls
 from ffa_methods.importance_sampling import IndependentSamplingResult
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from tests.posterior_inputs import annual_row
 
 
 def synthetic_flow(family: PosteriorFamily, value: float) -> float:
     return 3.0 + value if family == PosteriorFamily.GEV else 2.0 * exp(value)
-
-
-def annual_row(
-    year: int,
-    kind: ObservationKind,
-    *,
-    value: float | None = None,
-    lower: float | None = None,
-    upper: float | None = None,
-) -> AnnualObservation:
-    return AnnualObservation(
-        year=year,
-        kind=kind,
-        exposure=ExposureKind.SYSTEMATIC,
-        value=value,
-        lower_bound=lower,
-        upper_bound=upper,
-    )
 
 
 def synthetic_model(family: PosteriorFamily, shape: float) -> ClassifiedFixedFamilyPosterior:

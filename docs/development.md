@@ -17,15 +17,9 @@ No independent software acceptance establishes native qualification.
 - Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
 - Simplify numerical components using maintained statistical libraries, verify practical output-specific
   accuracy and representative end-to-end engineering runtime (#5); see [library-first numerical policy](work/library-first-numerics.md).
-- Extend remaining GP/family/parameter, supplied-prior, exposure and rating combinations
-  (#62/#63/#8/#9/#10). Bounded free-location and estimated-shape GP annual maxima were integrated
-  through #92/#156 at 7effc9b8. The bounded FFA3 workflows for historical exposure/plots,
-  low-flow screening and explicit adoption, estimated systematic rating, regional priors and
-  scale-only families were integrated in #152. Post-merge routine and installed-wheel acceptance
-  passed in run 47170950885; applicable full scientific acceptance receipts are recorded separately in #1.
-  Bounded regional and scale-only exact-record plots and fixed-log-SD combined exposure/rating
-  workflow extend those installed bindings. The bounded estimated-scale combined increment uses
-  the same prepared likelihood and sampler; see tracker #1 and #10 for exact-head acceptance.
+- Extend the remaining family, prior, exposure and rating combinations under #63, #8, #9
+  and #10. See the [delivery matrix](initial-delivery-matrix.md) for completed workflows
+  including GP (#62), and tracker #1 for historical checks and integration receipts.
 - Extend general historical/censored and other supported reports (#7); preserve the explicit
   analyst approval and source/likelihood conservation requirements (#84).
 - Preserve the five accepted independent synthetic comparators and publication-data lineage;
@@ -41,6 +35,20 @@ Native executable/settings custody, unknown vendor defaults, controlled referenc
 and final compatibility admission remain separately managed restricted qualification work. Native gaps
 must not be misrepresented as missing mathematical implementation or as passing native acceptance.
 New production methods and WMAwater additions remain future scope.
+
+## Changing a fit workflow
+
+Register its schema, route, family choices, source type, output encoding and any
+unconditional plot refusal in `src/ffa_methods/report_schema.py`. The catalogue
+also supplies `ffa capabilities`. Keep record-dependent checks in the workflow.
+The shared preflight must return counts before optimisation, sampling or fitting.
+Keep the original settings bytes for provenance and normalize only parsed values.
+
+Add a paired example to the existing inventory and test the numerical contract
+independently. Where supplied, the source digest binds the example to its input.
+Use `tests/test_workflow_catalogue.py` to check both settings formats, filtered
+exports and report snapshots. The installed smoke log prints elapsed time for
+each invocation so expensive cases can be investigated individually.
 
 ## Setup and validation
 

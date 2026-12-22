@@ -10,13 +10,9 @@ import pytest
 from ffa_methods import importance_precision
 from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.contracts import (
-    AnnualObservation,
-    EvidenceStatus,
-    ExposureKind,
     ObservationKind,
     ObservationSeries,
     ResultMeaning,
-    RunProvenance,
 )
 from ffa_methods.importance_moment_domain import MomentState, assess_lognormal_moments
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
@@ -32,25 +28,14 @@ from ffa_methods.lognormal_posterior import (
     ClassifiedLognormalPosterior,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from tests.posterior_inputs import annual_row as _row
+from tests.posterior_inputs import reference_provenance as _provenance
 
 _NORMAL = NormalDist()
 _UPPER_Z = _NORMAL.inv_cdf(0.9)
 _LOWER_Z = _NORMAL.inv_cdf(0.2)
 _DRAWS = 4000
 _SEEDS = (51, 52, 53)
-
-
-def _row(
-    year: int,
-    kind: ObservationKind,
-    *,
-    value: float | None = None,
-    lower: float | None = None,
-    upper: float | None = None,
-) -> AnnualObservation:
-    return AnnualObservation(
-        year=year, kind=kind, exposure=ExposureKind.SYSTEMATIC, value=value, lower_bound=lower, upper_bound=upper
-    )
 
 
 def _model(*, free: bool) -> ClassifiedLognormalPosterior:
@@ -90,17 +75,6 @@ def _proposal(model: ClassifiedLognormalPosterior) -> ExplicitNormalProposal:
         means=(0.0, -0.0288) if model.fixed_log_sd is None else (0.0,),
         covariance=model.prior.covariance,
         source="explicit Gaussian reference proposal, no curvature default",
-    )
-
-
-def _provenance(model: ClassifiedLognormalPosterior) -> RunProvenance:
-    return RunProvenance(
-        compatibility_profile="independent synthetic model",
-        method_id="importance-sampling-reference",
-        method_version="test",
-        package_version="test",
-        evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
-        input_sha256=model.source_sha256,
     )
 
 

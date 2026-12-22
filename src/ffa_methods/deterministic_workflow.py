@@ -18,7 +18,7 @@ from typing import Literal, cast
 import scipy
 
 from ffa_methods import __version__
-from ffa_methods.bayesian_workflow import BAYESIAN_SCHEMAS, calculate_bayesian
+from ffa_methods.bayesian_workflow import calculate_bayesian, validate_bayesian
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
     AnalysisResult,
@@ -32,20 +32,23 @@ from ffa_methods.contracts import (
 )
 from ffa_methods.discharge_advisory import apply_discharge_advisories, pop_warning_threshold
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
-from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh
+from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh, prepare_gev_sample
 from ffa_methods.estimators.gev_lh_calibration import (
     LHCalibrationStreams,
     LHDomainError,
     LHNumericalError,
     LHPrecisionError,
     evaluate_candidate_h,
+    validate_selection_inputs,
 )
 from ffa_methods.estimators.ordinary_lmoments import (
+    OrdinaryFamily,
     OrdinaryLMomentFit,
     fit_gp_lmoments,
     fit_gumbel_lmoments,
     fit_lognormal_lmoments,
     fit_lp3_lmoments,
+    prepare_ordinary_sample,
 )
 from ffa_methods.estimators.parametric_bootstrap import (
     BootstrapEndpoint,
@@ -57,15 +60,13 @@ from ffa_methods.estimators.parametric_bootstrap import (
 )
 from ffa_methods.frequency_reporting import validate_frequency_request
 from ffa_methods.gev_support import GEVFittedSupport, GEVSupportObservation, diagnose_gev_support
-from ffa_methods.legacy.models import ObservationKind
-from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
-from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA
+from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA, normalize_fit_settings, workflow_for
 from ffa_methods.report_schema import settings_text as _source_text
+from ffa_methods.systematic_input import EXACT_ASSERTION, exact_maxima
 
 RECORD_CAUTION_PREFIX = "Record caution."
 SELECTION_FAILURE_PREFIX = "Selected-H bootstrap failures"
-EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
 ALGORITHM_VERSION = "arr-wang-gev-fixed-h/2"
 _FIELDS = frozenset(
     {
@@ -155,7 +156,7 @@ def _settings_object(data: bytes) -> dict[str, object]:
     if not isinstance(raw, dict):
         msg = "settings JSON root must be an object"
         raise TypeError(msg)
-    return cast(dict[str, object], raw)
+    return normalize_fit_settings(cast(dict[str, object], raw))
 
 
 def load_fixed_gev_settings(data: bytes) -> FixedGEVSettings:
@@ -165,6 +166,19 @@ def load_fixed_gev_settings(data: bytes) -> FixedGEVSettings:
     return _fixed_gev_settings(values)
 
 
+def _exact_record_metadata(values: dict[str, object]) -> tuple[str, str]:
+    """Validate the shared source assertions for ordinary and LH moments."""
+    if values["source_classification"] != EXACT_ASSERTION:
+        msg = "caller must explicitly assert complete exact positive annual maxima; no missing/zero/censored admission"
+        raise ValueError(msg)
+    unit = _source_text(values["discharge_unit"], name="discharge_unit")
+    if unit in {"years", "probability"}:
+        msg = "discharge_unit must name a physical flow unit"
+        raise ValueError(msg)
+    definition = _source_text(values["year_definition"], name="year_definition")
+    return unit, definition
+
+
 def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
     if set(values) != set(_FIELDS):
         msg = f"settings keys must match the fixed-H schema exactly; missing={sorted(_FIELDS - set(values))}, unknown={sorted(set(values) - _FIELDS)}"
@@ -172,18 +186,11 @@ def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
     if values["schema_version"] != SETTINGS_SCHEMA or values["estimator"] != "gev_lh_fixed_h":
         msg = "settings require explicit schema_version='ffa-gev-fixed-h/1' and estimator='gev_lh_fixed_h'"
         raise ValueError(msg)
-    if values["source_classification"] != EXACT_ASSERTION:
-        msg = "caller must explicitly assert complete exact positive annual maxima; no missing/zero/censored admission"
-        raise ValueError(msg)
     shift = values["lh_shift"]
     if type(shift) is not int or shift not in range(5):
         msg = "lh_shift must be an integer H=0,1,2,3,4 for the fixed-H schema"
         raise ValueError(msg)
-    unit = _source_text(values["discharge_unit"], name="discharge_unit")
-    if unit in {"years", "probability"}:
-        msg = "discharge_unit must name a physical flow unit"
-        raise ValueError(msg)
-    definition = _source_text(values["year_definition"], name="year_definition")
+    unit, definition = _exact_record_metadata(values)
     return FixedGEVSettings(
         lh_shift=shift,
         discharge_unit=unit,
@@ -193,28 +200,7 @@ def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
 
 
 def _positive_exact_ams_records(data: bytes) -> tuple[GEVSupportObservation, ...]:
-    """Refuse non-exact, zero, missing or unrepresentable records; never drop rows."""
-    observations = parse_ams_csv(data)
-    values: list[GEVSupportObservation] = []
-    for record in observations:
-        if record.kind != ObservationKind.EXACT or record.value is None or record.value <= 0:
-            msg = f"year {record.year} is {record.kind}; only complete exact strictly positive maxima are supported"
-            raise ValueError(msg)
-        try:
-            flow = float(record.value)
-        except (OverflowError, ValueError) as exc:
-            msg = f"year {record.year} has a discharge not representable as binary64"
-            raise ValueError(msg) from exc
-        if not isfinite(flow) or flow <= 0:
-            msg = f"year {record.year} has a nonfinite/underflowed flow"
-            raise ValueError(msg)
-        values.append(GEVSupportObservation(record.year, flow))
-    # The CSV parser has already rejected duplicate years. Preserve source order.
-    years = [record.year for record in values]
-    if max(years) - min(years) + 1 != len(years):
-        msg = "complete annual maxima require consecutive systematic years; declare missing years in a classified workflow"
-        raise ValueError(msg)
-    return tuple(values)
+    return tuple(GEVSupportObservation(row.year, row.discharge) for row in exact_maxima(data))
 
 
 def _record_advisories(
@@ -418,14 +404,14 @@ def _selection_failures(report: AnalysisResult, failures: Counter[str], failed: 
     return replace(report, diagnostics=(*report.diagnostics, *diagnostics), warnings=(*report.warnings, message))
 
 
-def _calculate_selected_gev(
-    raw_ams: bytes,
-    raw_settings: bytes,
-    settings: dict[str, object],
-    bootstrap: BootstrapSettings | None,
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+@dataclass(frozen=True, slots=True)
+class SelectedGEVSettings:
+    base: FixedGEVSettings
+    critical_z: float
+    seed: int
+
+
+def _selected_gev_settings(settings: dict[str, object]) -> SelectedGEVSettings:
     if (
         frozenset(settings) != (_FIELDS - {"lh_shift"}) | {"critical_z", "calibration_seed"}
         or settings.get("estimator") != "gev_lh_selected_h"
@@ -440,6 +426,18 @@ def _calculate_selected_gev(
     fixed_settings = {key: val for key, val in settings.items() if key in _FIELDS}
     fixed_settings.update(schema_version=SETTINGS_SCHEMA, estimator="gev_lh_fixed_h", lh_shift=0)
     config = _fixed_gev_settings(fixed_settings)
+    return SelectedGEVSettings(config, critical_z, seed)
+
+
+def _calculate_selected_gev(
+    raw_ams: bytes,
+    raw_settings: bytes,
+    settings: SelectedGEVSettings,
+    bootstrap: BootstrapSettings | None,
+    *,
+    warning_threshold: float | None = None,
+) -> tuple[AnalysisResult, dict[str, object]]:
+    config, critical_z, seed = settings.base, settings.critical_z, settings.seed
     records = _positive_exact_ams_records(raw_ams)
     values = tuple(record.discharge for record in records)
     candidates, selected = evaluate_candidate_h(values, critical_z=critical_z, seed=seed)
@@ -558,7 +556,12 @@ def _calculate_selected_gev(
 
 
 _ORDINARY_FIELDS = _FIELDS - {"lh_shift"}
-_ORDINARY_ESTIMATORS = frozenset({"gumbel_lmoments", "lognormal_lmoments", "lp3_lmoments", "gp_lmoments"})
+_ORDINARY_ESTIMATORS: dict[str, OrdinaryFamily] = {
+    "gumbel_lmoments": "gumbel",
+    "lognormal_lmoments": "lognormal",
+    "lp3_lmoments": "lp3",
+    "gp_lmoments": "generalized-pareto",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -612,13 +615,7 @@ def _ordinary_settings(values: dict[str, object]) -> OrdinarySettings:
     if frozenset(values) != expected:
         msg = f"ordinary settings keys must match exactly; missing={sorted(expected - set(values))}, unknown={sorted(set(values) - expected)}"
         raise ValueError(msg)
-    if values["source_classification"] != EXACT_ASSERTION:
-        msg = "caller must explicitly assert complete exact positive annual maxima; no missing/zero/censored admission"
-        raise ValueError(msg)
-    unit = _source_text(values["discharge_unit"], name="discharge_unit")
-    if unit in {"years", "probability"}:
-        msg = "discharge_unit must name a physical flow unit"
-        raise ValueError(msg)
+    unit, definition = _exact_record_metadata(values)
     reference = (
         _finite_setting(values["reference_discharge"], field="reference_discharge")
         if "reference_discharge" in values
@@ -630,7 +627,7 @@ def _ordinary_settings(values: dict[str, object]) -> OrdinarySettings:
     return OrdinarySettings(
         estimator=estimator,
         discharge_unit=unit,
-        year_definition=_source_text(values["year_definition"], name="year_definition"),
+        year_definition=definition,
         probabilities=_ordered_probabilities(values["non_exceedance_probabilities"]),
         reference_discharge=reference,
         gp_location_mode=cast(str | None, values.get("gp_location_mode")),
@@ -876,25 +873,65 @@ def _with_bootstrap(
     )
 
 
-def calculate_from_bytes(
-    raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool = False
-) -> tuple[AnalysisResult, dict[str, object]]:
-    """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
+def _prepare_settings(
+    raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool
+) -> tuple[
+    FixedGEVSettings | SelectedGEVSettings | OrdinarySettings | dict[str, object],
+    BootstrapSettings | None,
+    float | None,
+]:
+    """Use the same input and settings admission for validation and calculation."""
     values = _settings_object(raw_settings)
     if frequency_report:
         validate_frequency_request(raw_ams, values)
     warning_threshold = pop_warning_threshold(values)
-    if values.get("schema_version") in BAYESIAN_SCHEMAS:
-        return calculate_bayesian(
-            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
-        )
+    spec = workflow_for(values.get("schema_version"))
+    if spec.method == "bayesian":
+        return values, None, warning_threshold
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
-    if values.get("schema_version") == ORDINARY_SCHEMA:
-        return _calculate_ordinary(
-            raw_ams, raw_settings, _ordinary_settings(values), bootstrap, warning_threshold=warning_threshold
+    if spec.route == "ordinary":
+        return _ordinary_settings(values), bootstrap, warning_threshold
+    if spec.route == "selected_gev":
+        return _selected_gev_settings(values), bootstrap, warning_threshold
+    if spec.route == "fixed_gev":
+        return _fixed_gev_settings(values), bootstrap, warning_threshold
+    msg = f"unsupported deterministic workflow: {spec.schema}"
+    raise ValueError(msg)
+
+
+def validate_from_bytes(raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool = False) -> tuple[int, int]:
+    """Return declared and informative year counts without fitting or simulating."""
+    config, _, _ = _prepare_settings(raw_ams, raw_settings, frequency_report=frequency_report)
+    if isinstance(config, dict):
+        return validate_bayesian(raw_ams, config, frequency_report=frequency_report)
+    flows = tuple(row.discharge for row in exact_maxima(raw_ams))
+    if isinstance(config, OrdinarySettings):
+        prepare_ordinary_sample(flows, family=_ORDINARY_ESTIMATORS[config.estimator], location=config.gp_location)
+        if max(flows) == min(flows):
+            msg = "ordinary L-moment fit requires positive second L-moment"
+            raise ValueError(msg)
+        if config.gp_location is not None and config.gp_location > min(flows):
+            msg = "GP L-moment fit has observations below its lower support endpoint"
+            raise ValueError(msg)
+    elif isinstance(config, SelectedGEVSettings):
+        validate_selection_inputs(len(flows), critical_z=config.critical_z, seed=config.seed)
+        prepare_gev_sample(flows, shift=0)
+    else:
+        prepare_gev_sample(flows, shift=config.lh_shift)
+    return len(flows), len(flows)
+
+
+def calculate_from_bytes(
+    raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool = False
+) -> tuple[AnalysisResult, dict[str, object]]:
+    """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
+    config, bootstrap, warning_threshold = _prepare_settings(raw_ams, raw_settings, frequency_report=frequency_report)
+    if isinstance(config, dict):
+        return calculate_bayesian(
+            raw_ams, raw_settings, config, frequency_report=frequency_report, warning_threshold=warning_threshold
         )
-    if values.get("schema_version") == SELECTED_SCHEMA:
-        return _calculate_selected_gev(raw_ams, raw_settings, values, bootstrap, warning_threshold=warning_threshold)
-    return _calculate_fixed_gev(
-        raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap, warning_threshold=warning_threshold
-    )
+    if isinstance(config, OrdinarySettings):
+        return _calculate_ordinary(raw_ams, raw_settings, config, bootstrap, warning_threshold=warning_threshold)
+    if isinstance(config, SelectedGEVSettings):
+        return _calculate_selected_gev(raw_ams, raw_settings, config, bootstrap, warning_threshold=warning_threshold)
+    return _calculate_fixed_gev(raw_ams, raw_settings, config, bootstrap, warning_threshold=warning_threshold)

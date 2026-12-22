@@ -490,6 +490,14 @@ class ExecutedShapePosterior:
     log_evidence: float
 
 
+def validate_shape_gamma(gamma: float) -> None:
+    """Check the scaled innovation variance before constructing or sampling the proposal."""
+    # sqrt(0.5) rounds above the exact threshold in binary64.
+    if not isfinite(gamma) or gamma < sqrt(0.5) or not isfinite(gamma * gamma):
+        msg = "proposal requires finite innovation variance and 2 gamma squared > 1 for the second-weight-moment bound"
+        raise PosteriorBindingError(msg)
+
+
 def execute_shape_posterior(
     model: ClassifiedShapePosterior,
     *,
@@ -497,10 +505,7 @@ def execute_shape_posterior(
     sampling: ExplicitSamplingControls,
     settings_sha256: str | None = None,
 ) -> ExecutedShapePosterior:
-    # sqrt(0.5) rounds above the exact threshold in binary64.
-    if not isfinite(gamma) or gamma < sqrt(0.5) or not isfinite(gamma * gamma):
-        msg = "proposal requires finite innovation variance and 2 gamma squared > 1 for the second-weight-moment bound"
-        raise PosteriorBindingError(msg)
+    validate_shape_gamma(gamma)
     variance = gamma * gamma
     dimension = len(model.coordinates)
     normal = ExplicitNormalProposal(
