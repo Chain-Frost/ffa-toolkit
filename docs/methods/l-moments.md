@@ -31,6 +31,12 @@ ffa fit --ams ordinary-ams.csv --settings ordinary-settings.json --output gumbel
 ~~~
 
 The three discharges [1,2,4] give raw sample L1=7/3 and L2=1.
+At 10% AEP, three independent stationary years give a 72.9% chance of
+no exceedance of the true 10% AEP flood (`0.9^3`). The Gumbel estimate also
+exceeds the largest observation. The record caution flags these two
+conditions separately. A fitted discharge within the observed range can
+still be poorly constrained. Compare the same AEP across plausible families
+and assess the influence of the highest annual flow before using an estimate.
 Keep the same CSV and substitute the settings file and output directory for each fit.
 
 | Settings file | Estimator | Additional required fields |

@@ -120,6 +120,9 @@ def test_category_counts_follow_ledger_with_or_without_refusal(
     ledger = json.loads(str(settings["bootstrap_attempts"]))
     assert settings["bootstrap_attempted"] == len(ledger) == 24
     assert settings["bootstrap_successful"] == 18
+    summary = next(w for w in cast(list[str], result["warnings"]) if "18 of 24 bootstrap refits succeeded" in w)
+    assert ("intervals refused" in summary) == (status == 2)
+    assert ("conditional on successful refits" in summary) == (status == 0)
     assert settings["bootstrap_failed"] == 6
     assert [row["failure_reason"] for row in ledger[:4]] == ["one", "two", "three", "four"]
     assert all(row["selected_h"] == 0 for row in ledger[6:])

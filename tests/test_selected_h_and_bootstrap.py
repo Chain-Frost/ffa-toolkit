@@ -241,6 +241,8 @@ def test_cli_candidate_and_bootstrap_reports(
     assert main(args) == 0
     report = cast(dict[str, object], json.loads((target / "results.json").read_text(encoding="utf-8")))
     values = cast(list[dict[str, object]], report["results"])
+    warnings = cast(list[str], report["warnings"])
+    assert any("50 informative years (1951-2000)" in w for w in warnings)
     if schema == "ffa-gev-selected-h/1":
         candidate_support = cast(dict[str, object], report["candidate_gev_support"])
         assert set(candidate_support) == set("01234")
@@ -292,6 +294,8 @@ def test_cli_candidate_and_bootstrap_reports(
         assert saved["candidate_gev_support"] == report["candidate_gev_support"]
         assert saved["settings"]["bootstrap_attempted"] == 0
         assert saved["settings"]["bootstrap_status"] == "unavailable_without_selected_fit"
+        assert not any("Record caution." in w for w in saved["warnings"])
+        assert any("Zero attempts" in w for w in saved["warnings"])
     else:
         with (target / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
             plotted = [row for row in csv.DictReader(stream) if row["series"] != "observed"]

@@ -15,7 +15,12 @@ from ffa_methods.bayesian_workflow import (
     SHAPE_SCHEMA,
     SHARED_RATING_SCHEMA,
 )
-from ffa_methods.deterministic_workflow import ORDINARY_SCHEMA, SELECTION_FAILURE_PREFIX, calculate_from_bytes
+from ffa_methods.deterministic_workflow import (
+    ORDINARY_SCHEMA,
+    RECORD_CAUTION_PREFIX,
+    SELECTION_FAILURE_PREFIX,
+    calculate_from_bytes,
+)
 from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
@@ -57,7 +62,7 @@ def run_low_flow(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
 
 def _print_fit_advisories(warnings: Sequence[str]) -> None:
     for warning in warnings:
-        if warning.startswith((WARNING_PREFIX, SELECTION_FAILURE_PREFIX)):
+        if warning.startswith((WARNING_PREFIX, SELECTION_FAILURE_PREFIX, RECORD_CAUTION_PREFIX)):
             print(f"ffa: {warning}", file=sys.stderr)
 
 
