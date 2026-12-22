@@ -1,0 +1,138 @@
+"""Comparison identity, provenance and refusal checks using actual fit outputs."""
+
+import json
+from hashlib import sha256
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from ffa_methods.comparison import compare_reports, render_comparison
+from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_methods.reporting import report_document
+
+_EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
+_Record = dict[str, object]
+
+
+def _fit(stem: str, source: str = "ordinary") -> _Record:
+    result, settings = calculate_from_bytes(
+        (_EXAMPLES / f"{source}-ams.csv").read_bytes(), (_EXAMPLES / f"{stem}.json").read_bytes()
+    )
+    return report_document(result, settings=settings)
+
+
+def _write(directory: Path, data: _Record) -> Path:
+    directory.mkdir()
+    path = directory / "results.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _rows(data: _Record, key: str = "results") -> list[_Record]:
+    return cast(list[_Record], data[key])
+
+
+def test_ordinary_distributions_align_by_exact_probability(tmp_path: Path) -> None:
+    gumbel = _fit("ordinary-settings")
+    ln = _fit("ordinary-ln2-settings")
+    lp3 = _fit("ordinary-lp3-settings")
+    first, second = _rows(gumbel)
+    third, fourth = _rows(ln)
+    _rows(ln).reverse()
+    _rows(lp3).pop()
+    paths = [_write(tmp_path / "gumbel", gumbel), _write(tmp_path / "ln", ln), _write(tmp_path / "lp3", lp3)]
+    report = compare_reports([paths[0].parent, *paths[1:]])
+    a, b = _rows(report, "rows")
+    assert a["match"] == "complete"
+    assert b["match"] == "partial"
+    assert a["values"] == [first["value"], third["value"], _rows(lp3)[0]["value"]]
+    assert b["values"] == [second["value"], fourth["value"], None]
+    assert b["differences_from_first"] == [0.0, cast(float, fourth["value"]) - cast(float, second["value"]), None]
+    assert report["input_sha256"] == sha256((_EXAMPLES / "ordinary-ams.csv").read_bytes()).hexdigest()
+    for metadata, path in zip(_rows(report, "reports"), paths, strict=True):
+        assert metadata["report_sha256"] == sha256(path.read_bytes()).hexdigest()
+    assert _rows(report, "reports")[1]["provenance"] == ln["provenance"]
+    assert [fit["family"] for fit in _rows(report, "reports")] == ["gumbel", "ln", "lp3"]
+    text = render_comparison(report)
+    assert "lognormal_lmoments" in text
+    assert "AEP 10%" in text
+    assert "partial" in text
+    assert json.loads(json.dumps(report, allow_nan=False)) == report
+
+
+def test_flat_prior_intervals_and_undefined_means(tmp_path: Path) -> None:
+    reports = [
+        _write(tmp_path / mode, _fit(f"bayesian-flat-{mode}", "bayesian-flat")) for mode in ("fixed", "estimated")
+    ]
+    rows = _rows(compare_reports(reports), "rows")
+    means = [x for x in rows if x["meaning"] == "posterior_mean_quantile"]
+    assert len(means) == 3
+    assert all(x["match"] == "unmatched" and x["differences_from_first"] == [0, None] for x in means)
+    limits = [x for x in rows if x["meaning"] == "quantile_analytic_probability_limit"]
+    assert len(limits) == 12
+    assert all(x["match"] == "unmatched" for x in limits)
+    assert {x["probability_limit_side"] for x in limits} == {"lower", "upper"}
+    expected = [x for x in rows if x["meaning"] == "expected_annual_exceedance_probability"]
+    assert [x["input_discharge"] for x in expected] == [1, 2]
+    assert all(x["precision_states"] == ["not_assessed", "not_assessed"] for x in expected)
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "value"),
+    [
+        ("settings", "year_definition", "different"),
+        ("settings", "discharge_unit", "cfs"),
+        ("settings", "schema_version", "unknown"),
+        ("settings", "schema_version", "ffa-shared-rating-lognormal-bayesian/1"),
+        ("provenance", "input_sha256", "a" * 64),
+        ("provenance", "settings_sha256", None),
+        ("result", "value", True),
+        ("result", "value", float("nan")),
+        ("result", "input_annual_exceedance_probability", 0.75),
+        ("result", "unit", "years"),
+        ("result", "meaning", "bogus"),
+        ("result", "reported_probability_level", 0.95),
+        ("result", "precision_state", "approximate_mcse"),
+    ],
+)
+def test_incompatible_or_invalid_reports_refused(tmp_path: Path, section: str, key: str, value: object) -> None:
+    data = _fit("ordinary-settings")
+    good = _write(tmp_path / "original", data)
+    item = _rows(data)[0] if section == "result" else cast(_Record, data[section])
+    item[key] = value
+    other = _write(tmp_path / "other", data)
+    with pytest.raises((ValueError, TypeError)):
+        compare_reports([good, other])
+
+
+def test_missing_or_ambiguous_results_refused(tmp_path: Path) -> None:
+    document = _fit("ordinary-settings")
+    good = _write(tmp_path / "original", document)
+    with pytest.raises(ValueError, match="at least two"):
+        compare_reports([good])
+    _rows(document).append(_rows(document)[0])
+    with pytest.raises(ValueError, match="duplicate result"):
+        compare_reports([good, _write(tmp_path / "duplicated", document)])
+    document["results"] = []
+    with pytest.raises(ValueError, match="nonempty"):
+        compare_reports([good, _write(tmp_path / "empty", document)])
+    bad = tmp_path / "malformed.json"
+    bad.write_bytes(b'{"results": [], "results": []}')
+    with pytest.raises(ValueError, match="duplicate report key"):
+        compare_reports([good, bad])
+
+
+@pytest.mark.parametrize("state", [None, "fully_qualified", "approximate_mcse"])
+def test_invalid_precision_rejected(tmp_path: Path, state: str | None) -> None:
+    report = _fit("bayesian-flat-fixed", "bayesian-flat")
+    good = _write(tmp_path / "original", report)
+    quantile = next(row for row in _rows(report) if row["meaning"] == "posterior_median_quantile")
+    if state is None:
+        del quantile["precision_state"]
+    else:
+        quantile["precision_state"] = state
+        if state == "approximate_mcse":
+            quantile["approximate_mcse"] = 1
+    with pytest.raises(ValueError, match=r"precision|MCSE"):
+        compare_reports([good, _write(tmp_path / "invalid", report)])

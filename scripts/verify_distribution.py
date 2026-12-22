@@ -8,6 +8,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESOURCE_FILES: tuple[tuple[str, str], ...] = (
+    ("AGENT_USAGE.md", "ffa_methods/resources/AGENT_USAGE.md"),
     ("docs/example-inventory.txt", "ffa_methods/resources/example-inventory.txt"),
     ("docs/method-registry.json", "ffa_methods/resources/method-registry.json"),
     ("docs/references.md", "ffa_methods/resources/references.md"),

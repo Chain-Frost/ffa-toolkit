@@ -4,6 +4,10 @@ Independent flood frequency analysis software, delivered as the `ffa` command-li
 Alpha software under Sustainable Use License 1.0; not OSI-approved open source.
 FFA Toolkit is not affiliated with or endorsed by TUFLOW, BMT or WMAwater.
 
+For automation, see [AGENT_USAGE.md](https://github.com/Chain-Frost/ffa-toolkit/blob/main/AGENT_USAGE.md)
+or run `ffa agent-usage` offline. The guide covers source inspection, JSON Schema export,
+template selection, validation, fit receipts, error handling and comparing reports.
+
 ## Install and run
 
 The alpha covers the [documented CLI workflows](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/initial-delivery-matrix.md).

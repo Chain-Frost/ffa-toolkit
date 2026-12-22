@@ -21,9 +21,16 @@ def _resource_path(resource_name: str) -> Traversable | Path:
         return resource
     source_root = Path(__file__).resolve().parents[2]
     if (source_root / "pyproject.toml").is_file() and (source_root / "src/ffa_methods/guidance.py").is_file():
-        return source_root / "docs" / resource_name
+        return (
+            source_root / resource_name if resource_name == "AGENT_USAGE.md" else source_root / "docs" / resource_name
+        )
     msg = f"required packaged reference resource is absent: {resource_name}"
     raise FileNotFoundError(msg)
+
+
+def agent_usage() -> str:
+    """Read the same agent guide shipped in the distribution."""
+    return _read_resource("AGENT_USAGE.md")
 
 
 def _read_resource(resource_name: str) -> str:
