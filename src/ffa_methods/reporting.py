@@ -38,7 +38,10 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMAS,
     DETERMINISTIC_SCHEMAS,
     EXPOSURE_FAMILY_SCHEMA,
+    FIXED_LOCATION_SHAPE_SCHEMA,
+    FIXED_SCALE_SHAPE_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
     normalize_fit_settings,
@@ -837,6 +840,16 @@ def _write_source_inputs(
     (staging / "source-settings.json").write_bytes(settings)
 
 
+_FAMILY_SNAPSHOT_FIELDS = {
+    ADDITIONAL_EXPOSURE_SCHEMA: ("source_sha256", "fixed_shape", "fixed_location"),
+    EXPOSURE_FAMILY_SCHEMA: ("source_sha256", "fixed_shape"),
+    REGIONAL_LOGNORMAL_SCHEMA: ("source_sha256", "fixed_log_sd", "discharge_unit", "year_definition"),
+    REGIONAL_EXPOSURE_SCHEMA: ("source_sha256", "fixed_log_sd"),
+    FIXED_LOCATION_SHAPE_SCHEMA: ("fixed_location", "discharge_unit", "year_definition"),
+    FIXED_SCALE_SHAPE_SCHEMA: ("fixed_location", "fixed_log_scale", "discharge_unit", "year_definition"),
+}
+
+
 def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, object], raw: bytes) -> None:
     """Keep the plotted family and fixed assumptions bound to the original fit."""
     if sha256(raw).hexdigest() != result.provenance.settings_sha256:
@@ -847,7 +860,8 @@ def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, o
         msg = "family plot requires original settings"
         raise TypeError(msg)
     saved = normalize_fit_settings(cast(dict[str, object], original))
-    fields = ("schema_version", "estimator", "source_format", "source_sha256", "reference_discharge")
+    schema = settings.get("schema_version")
+    fields = ("schema_version", "estimator", "source_format", "reference_discharge")
     if settings.get("schema_version") == FLAT_LOGNORMAL_SCHEMA:
         # Match the normalized advisory and the two serialized settings from the analytic workflow.
         if (threshold := pop_warning_threshold(saved)) is not None:
@@ -859,17 +873,12 @@ def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, o
             msg = "analytic plot assumptions must match the original settings"
             raise ValueError(msg)
         return
-    if settings.get("schema_version") == REGIONAL_LOGNORMAL_SCHEMA:
-        if settings.get("regional_prior_source") != compact_json(saved.get("prior")):
-            msg = "regional plot prior must match the original settings"
-            raise ValueError(msg)
-        fields += ("fixed_log_sd", "discharge_unit", "year_definition")
-    else:
-        fields += (
-            ("fixed_shape", "fixed_location")
-            if settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA
-            else ("fixed_shape",)
-        )
+    if schema in (REGIONAL_LOGNORMAL_SCHEMA, REGIONAL_EXPOSURE_SCHEMA) and settings.get(
+        "regional_prior_source"
+    ) != compact_json(saved.get("prior")):
+        msg = "regional plot prior must match the original settings"
+        raise ValueError(msg)
+    fields += _FAMILY_SNAPSHOT_FIELDS[str(schema)]
     if any(
         key not in settings or key not in saved or settings[key] != saved[key] or isinstance(settings[key], bool)
         for key in fields
@@ -898,11 +907,9 @@ def write_report_bundle(
         if source_inputs is None:
             msg = "frequency report requires immutable source inputs"
             raise ValueError(msg)
-        if settings.get("schema_version") in (
-            ADDITIONAL_EXPOSURE_SCHEMA,
-            EXPOSURE_FAMILY_SCHEMA,
-            REGIONAL_LOGNORMAL_SCHEMA,
-            FLAT_LOGNORMAL_SCHEMA,
+        if (
+            settings.get("schema_version") == FLAT_LOGNORMAL_SCHEMA
+            or str(settings.get("schema_version")) in _FAMILY_SNAPSHOT_FIELDS
         ):
             _check_family_plot_snapshot(result, settings, source_inputs[1])
         # The plotted precision states must be the canonical numerical report states,

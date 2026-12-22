@@ -15,7 +15,7 @@ from ffa_methods.cli import main
 from ffa_methods.contracts import AnalysisResult
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.frequency_quantiles import BAYESIAN_SERIES, POSTERIOR_LIMIT, bayesian_quantile_rows
-from ffa_methods.reporting import report_document
+from ffa_methods.reporting import report_document, write_report_bundle
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 
@@ -247,3 +247,22 @@ def test_scale_only_plot_retains_signed_quantiles(tmp_path: Path) -> None:
     assert any(float(row["discharge"]) < 0.0 for row in rows if row["result_row"])
     assert "Negative model discharges are nonphysical" in svg
     _check_pixel_coordinates(rows, svg)
+
+
+@pytest.mark.parametrize(
+    ("source", "config", "field", "value"),
+    [
+        ("ordinary-ams.csv", "bayesian-fixed-location-shape-lp3.json", "reference_discharge", 1.0),
+        ("ordinary-ams.csv", "bayesian-shape-only-gev.json", "fixed_log_scale", 0.5),
+        ("classified-exposure.json", "classified-exposure-regional-fixed-settings.json", "regional_prior_source", "{}"),
+    ],
+)
+def test_plot_rejects_changed_assumption(tmp_path: Path, source: str, config: str, field: str, value: object) -> None:
+    raw, original = (EXAMPLES / source).read_bytes(), (EXAMPLES / config).read_bytes()
+    result, settings = calculate_from_bytes(raw, original)
+    dest = tmp_path / "invalid"
+    with pytest.raises(ValueError, match="plot"):
+        write_report_bundle(
+            result, dest, settings=settings | {field: value}, source_inputs=(raw, original), frequency_report=True
+        )
+    assert not dest.exists()
