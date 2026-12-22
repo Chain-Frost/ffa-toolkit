@@ -8,7 +8,7 @@ from io import StringIO
 from itertools import pairwise
 from math import isfinite
 from re import fullmatch
-from typing import TypedDict, cast
+from typing import TypedDict, TypeVar, cast
 
 from ffa_methods import __version__, report_schema
 from ffa_methods.additional_posterior import (
@@ -92,6 +92,7 @@ from ffa_methods.rating_posterior import (
     MEASURED_THRESHOLD_FRAME,
     MEASUREMENT_LAW,
     ExposureRatingEpochMembership,
+    MeasuredAdditionalExposureSource,
     MeasuredAdditionalSource,
     RatingEpochMembership,
     SharedRatingAdditionalPosterior,
@@ -104,6 +105,7 @@ from ffa_methods.rating_posterior import (
 )
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ADDITIONAL_EXPOSURE_SCHEMA,
     ADDITIONAL_RATING_SCHEMA,
     ADDITIONAL_SCHEMA,
@@ -654,7 +656,11 @@ def calculate_bayesian(
         )
     if values.get("schema_version") in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA, ADDITIONAL_RATING_SCHEMA):
         return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
+    if values.get("schema_version") in (
+        EXPOSURE_RATING_SCHEMA,
+        FAMILY_EXPOSURE_RATING_SCHEMA,
+        ADDITIONAL_EXPOSURE_RATING_SCHEMA,
+    ):
         return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (SHAPE_SCHEMA, GP_SHAPE_SCHEMA, FIXED_LOCATION_SHAPE_SCHEMA):
         return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -1195,8 +1201,20 @@ def _additional_inputs(
     family = families[estimator]
     gumbel = family == PosteriorFamily.GUMBEL
     source = parse_exposure_source(data, _text(v["source_sha256"], name="source_sha256"), unbounded_left=gumbel)
+    return _additional_exposure_model(source, v, family, ClassifiedAdditionalExposurePosterior), source
+
+
+_AdditionalExposure = TypeVar(
+    "_AdditionalExposure", ClassifiedAdditionalExposurePosterior, MeasuredAdditionalExposureSource
+)
+
+
+def _additional_exposure_model(
+    source: ExposureSource, v: dict[str, object], family: PosteriorFamily, binding: type[_AdditionalExposure]
+) -> _AdditionalExposure:
     evidence = source.evidence
-    model = ClassifiedAdditionalExposurePosterior(
+    gumbel = family == PosteriorFamily.GUMBEL
+    return binding(
         evidence=evidence,
         family=family,
         series=evidence.series,
@@ -1208,7 +1226,6 @@ def _additional_inputs(
         fixed_shape=_optional_number(v["fixed_shape"], name="fixed EVT shape"),
         prior=_prior(v["prior"], GUMBEL_COORDINATES if gumbel else GP_COORDINATES, family_label=family.value),
     )
-    return model, source
 
 
 def _additional_warnings(model: ClassifiedAdditionalPosterior, *, exposure: bool) -> list[str]:
@@ -2173,6 +2190,21 @@ def _exposure_rating_model(
         scenario_ids=tuple(identifier for identifier, _ in named),
         scenarios=tuple(scenario for _, scenario in named),
     )
+    if v["schema_version"] == ADDITIONAL_EXPOSURE_RATING_SCHEMA:
+        families = {
+            "classified_exposure_shared_rating_gumbel_bayesian": PosteriorFamily.GUMBEL,
+            "classified_exposure_shared_rating_gp_annual_maxima_bayesian": PosteriorFamily.GP,
+        }
+        estimator = _text(v["estimator"], name="estimator")
+        if estimator not in families:
+            msg = (
+                "combined rating requires an explicit Gumbel or fixed-location, fixed-shape annual-maximum GP estimator"
+            )
+            raise ValueError(msg)
+        return SharedRatingExposureFamilyPosterior(
+            exposure_model=_additional_exposure_model(source, v, families[estimator], MeasuredAdditionalExposureSource),
+            **settings,
+        )
     if v["schema_version"] == FAMILY_EXPOSURE_RATING_SCHEMA:
         families = {
             "classified_exposure_shared_rating_gev_bayesian": PosteriorFamily.GEV,
@@ -2209,7 +2241,8 @@ def _calculate_exposure_rating(
     *,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
-    rated_family = values.get("schema_version") == FAMILY_EXPOSURE_RATING_SCHEMA
+    additional = values.get("schema_version") == ADDITIONAL_EXPOSURE_RATING_SCHEMA
+    rated_family = additional or values.get("schema_version") == FAMILY_EXPOSURE_RATING_SCHEMA
     v = _object(
         values,
         frozenset(
@@ -2220,6 +2253,7 @@ def _calculate_exposure_rating(
                 "source_sha256",
                 "reference_discharge",
                 "fixed_shape" if rated_family else "fixed_log_sd",
+                *({"fixed_location"} if additional else set()),
                 "prior",
                 "proposal",
                 "sampling",
@@ -2238,7 +2272,11 @@ def _calculate_exposure_rating(
     if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "combined exposure rating output precision must be not_assessed"
         raise ValueError(msg)
-    source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"))
+    source = parse_exposure_source(
+        raw_source,
+        _text(v["source_sha256"], name="source_sha256"),
+        unbounded_left=v["estimator"] == "classified_exposure_shared_rating_gumbel_bayesian",
+    )
     model = _exposure_rating_model(source, v)
     proposal = _rating_proposal(v["proposal"], model.coordinates)
     sampling = _sampling(v["sampling"])
@@ -2251,11 +2289,18 @@ def _calculate_exposure_rating(
     if isinstance(model, SharedRatingExposureFamilyPosterior):
         family = model.exposure_model
         estimated = True
-        scale_label = f"fixed-shape {family.family.value.upper()}"
-        assumptions = {"fixed_shape": family.fixed_shape, "fixed_log_scale": None}
-        shape_warnings = _family_rating_warnings(family)
-        reasons = tuple(family.raw_mean_undefined_reason(p) for p in outputs.probabilities)
-        probabilities, quantiles = _fixed_shape_outputs(family, run.particles, outputs, reasons)
+        if isinstance(family, MeasuredAdditionalExposureSource):
+            scale_label = "Gumbel" if family.family == PosteriorFamily.GUMBEL else "fixed-location, fixed-shape GP"
+            assumptions = {"fixed_location": family.fixed_location, "fixed_shape": family.fixed_shape}
+            shape_warnings = _additional_rating_warnings(family)
+            probabilities = _additional_probabilities(family, outputs, run.particles)
+            quantiles = _additional_quantiles(family, outputs, run.particles)
+        else:
+            scale_label = f"fixed-shape {family.family.value.upper()}"
+            assumptions = {"fixed_shape": family.fixed_shape, "fixed_log_scale": None}
+            shape_warnings = _family_rating_warnings(family)
+            reasons = tuple(family.raw_mean_undefined_reason(p) for p in outputs.probabilities)
+            probabilities, quantiles = _fixed_shape_outputs(family, run.particles, outputs, reasons)
     else:
         fixed = model.exposure_model.fixed_log_sd
         estimated = fixed is None

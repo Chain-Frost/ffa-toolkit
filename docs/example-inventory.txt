@@ -58,6 +58,8 @@ classified-exposure-regional-fixed-settings.json
 classified-exposure-settings.json
 classified-exposure-shared-rating-estimated-settings.json
 classified-exposure-shared-rating-gev.json
+classified-exposure-shared-rating-gp.json
+classified-exposure-shared-rating-gumbel.json
 classified-exposure-shared-rating-lp3.json
 classified-exposure-shared-rating-pooled-estimated.json
 classified-exposure-shared-rating-pooled.json

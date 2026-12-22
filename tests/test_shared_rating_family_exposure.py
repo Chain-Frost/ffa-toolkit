@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 from scipy.special import roots_hermitenorm
-from scipy.stats import genextreme, pearson3
+from scipy.stats import genextreme, genpareto, gumbel_r, pearson3
 
 from ffa_methods.bayesian_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect the same target that the CLI samples
@@ -21,7 +21,7 @@ from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.exposure_inputs import parse_exposure_source
 from ffa_methods.rating_errors import JointRatingScenario
-from ffa_methods.rating_posterior import SharedRatingExposureFamilyPosterior
+from ffa_methods.rating_posterior import MeasuredAdditionalExposureSource, SharedRatingExposureFamilyPosterior
 from ffa_methods.reporting import write_report_bundle
 from tests.numeric_assertions import near
 
@@ -48,11 +48,19 @@ def _components(name: str, mu: Array, scale: Array, a: float, b: float) -> tuple
     def cdf(log_y: float, offset: float) -> Array:
         if name == "gev":
             return np.asarray(genextreme.cdf(exp(log_y - offset), 0.2, loc=mu, scale=scale))
+        if name == "gumbel":
+            return np.asarray(gumbel_r.cdf(exp(log_y), loc=mu * exp(offset), scale=scale * exp(offset)))
+        if name == "gp":
+            return np.asarray(genpareto.cdf(exp(log_y), 0.2, loc=mu * exp(offset), scale=scale * exp(offset)))
         return np.asarray(pearson3.cdf(log_y - offset, 1.0, loc=mu, scale=scale))
 
     def density(log_y: float) -> Array:
         if name == "gev":
             return np.asarray(genextreme.pdf(exp(log_y - a), 0.2, loc=mu, scale=scale)) * exp(-a)
+        if name == "gumbel":
+            return np.asarray(gumbel_r.pdf(exp(log_y), loc=mu * exp(a), scale=scale * exp(a)))
+        if name == "gp":
+            return np.asarray(genpareto.pdf(exp(log_y), 0.2, loc=mu * exp(a), scale=scale * exp(a)))
         return np.asarray(pearson3.pdf(log_y - a, 1.0, loc=mu, scale=scale)) / exp(log_y)
 
     annual = density(0.2) * (1 - cdf(0.7, a))
@@ -62,46 +70,77 @@ def _components(name: str, mu: Array, scale: Array, a: float, b: float) -> tuple
     return annual * density(0.8) * 2 * history * (1 - history), 2 * group * (1 - group)
 
 
-def _reference(name: str, order: int) -> tuple[tuple[float, float], ...]:
+def _reference(name: str, order: int, predictive: float) -> tuple[tuple[float, float], ...]:
     """Normal quadrature over the prior, also the proposal, with ratio-estimator variances."""
     nodes, weights = roots_hermitenorm(order)
-    x, z = np.meshgrid(nodes, nodes)
-    mu = (1.1 if name == "gev" else 0.25) + 0.25 * x
-    eta = -0.45 + 0.072 * x + sqrt(0.0256 - 0.072**2) * z
+    if name == "gp":
+        mu = np.full_like(nodes, 0.5)
+        eta = 0.25 * nodes
+        prior = weights
+        columns = [eta]
+    else:
+        x, z = np.meshgrid(nodes, nodes)
+        mu = (0.25 if name == "lp3" else 1.1) + 0.25 * x
+        eta = -0.45 + 0.072 * x + sqrt(0.0256 - 0.072**2) * z
+        prior = np.outer(weights, weights)
+        columns = [mu, eta]
     scale = np.exp(eta)
-    prior = np.outer(weights, weights)
     prior /= prior.sum()
     likelihood = np.zeros_like(mu)
     for weight, a, b in SCENARIOS:
         left, right = _components(name, mu, scale, a, b)
         likelihood += weight * left * right
     ratio = likelihood / (prior * likelihood).sum()
-    true_sf = (
-        genextreme.sf(2.0, 0.2, loc=mu, scale=scale)
-        if name == "gev"
-        else pearson3.sf(log(2.0), 1.0, loc=mu, scale=scale)
-    )
+    if name == "gp":
+        columns.extend(
+            [
+                np.asarray(genpareto.sf(2, 0.2, loc=mu, scale=scale)),
+                np.asarray(genpareto.ppf(0.9, 0.2, loc=mu, scale=scale)),
+                np.asarray(genpareto.cdf(predictive, 0.2, loc=mu, scale=scale)),
+            ]
+        )
+    elif name == "gumbel":
+        columns.extend(
+            [
+                np.asarray(gumbel_r.sf(2, loc=mu, scale=scale)),
+                np.asarray(gumbel_r.ppf(0.9, loc=mu, scale=scale)),
+                np.asarray(gumbel_r.cdf(predictive, loc=mu, scale=scale)),
+            ]
+        )
+    elif name == "gev":
+        columns.append(np.asarray(genextreme.sf(2.0, 0.2, loc=mu, scale=scale)))
+    else:
+        columns.append(np.asarray(pearson3.sf(log(2.0), 1.0, loc=mu, scale=scale)))
     pairs: list[tuple[float, float]] = []
-    for column in (mu, eta, true_sf):
+    for column in columns:
         mean = float((prior * ratio * column).sum())
         variance = float((prior * (ratio * (column - mean)) ** 2).sum())
         pairs.append((mean, sqrt(variance / 1600)))
     return tuple(pairs)
 
 
-@pytest.mark.parametrize("name", ["gev", "lp3"])
+@pytest.mark.parametrize("name", ["gev", "lp3", "gp", "gumbel"])
 def test_integrated_classified_rating_reference(name: str, tmp_path: Path) -> None:
     result, settings = calculate_from_bytes(SOURCE, _settings(name))
-    points = {point.meaning: point.value for point in result.values}
-    actual = (
-        result.parameters[0].mean,
-        result.parameters[1].mean,
-        points[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY],
-    )
-    for value, (mean, se), (coarse, _) in zip(actual, _reference(name, 72), _reference(name, 48), strict=True):
+    points = {point.meaning: point.value for point in result.values if point.input_discharge != 0.5}
+    actual = [p.mean for p in result.parameters]
+    actual.append(points[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY])
+    predictive = points[ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE]
+    if name in ("gp", "gumbel"):
+        actual.extend([points[ResultMeaning.POSTERIOR_MEAN_QUANTILE], 0.9])
+        assert json.loads(str(settings["joint_marginal_likelihood_coordinate_names"])) == [
+            p.name for p in result.parameters
+        ]
+    if name == "gp":
+        structural = {point.meaning: point.value for point in result.values if point.input_discharge == 0.5}
+        assert structural[ResultMeaning.EXPECTED_NON_EXCEEDANCE_PROBABILITY] == 0
+        assert structural[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY] == 1
+    for value, (mean, se), (coarse, _) in zip(
+        actual, _reference(name, 72, predictive), _reference(name, 48, predictive), strict=True
+    ):
         assert abs(mean - coarse) < 1e-5
         assert abs(value - mean) < 6 * se
-    assert (ResultMeaning.POSTERIOR_MEAN_QUANTILE in points) == (name == "gev")
+    assert (ResultMeaning.POSTERIOR_MEAN_QUANTILE in points) == (name != "lp3")
     assert settings["declared_year_count"] == 8
     assert settings["informative_year_count"] == 7
     assert settings["counted_years_above"] == settings["counted_years_at_or_below"] == 2
@@ -113,7 +152,7 @@ def test_integrated_classified_rating_reference(name: str, tmp_path: Path) -> No
     assert result.provenance.settings_sha256 == sha256(_settings(name)).hexdigest()
     log_likelihood = settings["joint_marginal_log_likelihood_at_posterior_mean"]
     assert isinstance(log_likelihood, float)
-    assert near(log_likelihood, _model(name).log_likelihood(actual[:2]), rel_tol=1e-12)
+    assert near(log_likelihood, _model(name).log_likelihood(tuple(p.mean for p in result.parameters)), rel_tol=1e-12)
     snapshots = (SOURCE, _settings(name))
     dest = tmp_path / "report"
     write_report_bundle(result, dest, settings=settings, source_inputs=snapshots)
@@ -125,13 +164,14 @@ def test_integrated_classified_rating_reference(name: str, tmp_path: Path) -> No
     assert not refused.exists()
 
 
-@pytest.mark.parametrize("name", ["gev", "lp3"])
+@pytest.mark.parametrize("name", ["gev", "lp3", "gp", "gumbel"])
 def test_conditional_counts_correlation_and_no_error(name: str) -> None:
     model = _model(name)
     point = model.exposure_model.prior.means
     joint = left = right = 0.0
+    loc = 0.5 if name == "gp" else point[0]
     for w, a, b in SCENARIOS:
-        first, second = _components(name, np.array([point[0]]), np.array([exp(point[1])]), a, b)
+        first, second = _components(name, np.array([loc]), np.array([exp(point[-1])]), a, b)
         left += w * float(first[0])
         right += w * float(second[0])
         joint += w * float(first[0] * second[0])
@@ -142,13 +182,23 @@ def test_conditional_counts_correlation_and_no_error(name: str) -> None:
     assert abs(joint - left * right) > 1e-6
     zero = JointRatingScenario(weight=1, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
     plain = replace(model, scenarios=(zero,), scenario_ids=("unshifted",))
-    assert near(plain.log_likelihood(point), model.exposure_model.log_likelihood(point), rel_tol=1e-12)
-    assert model.log_likelihood((-10 if name == "gev" else 10, -0.5)) == -float("inf")
+    source = model.exposure_model
+    if isinstance(source, MeasuredAdditionalExposureSource):
+        with pytest.raises(ValueError, match="require shared rating"):
+            source.log_likelihood(point)
+        assert near(
+            plain.log_likelihood(point),
+            source.evidence.prepared_likelihood.log_value(model.kernel(point)),
+            rel_tol=1e-12,
+        )
+    else:
+        assert near(plain.log_likelihood(point), source.log_likelihood(point), rel_tol=1e-12)
+        assert model.log_likelihood((-10 if name == "gev" else 10, -0.5)) == -float("inf")
     with pytest.raises(ValueError, match="unresolved"):
-        model.log_likelihood((point[0], -30))
+        model.log_likelihood((*point[:-1], -30))
 
 
-@pytest.mark.parametrize("name", ["gev", "lp3"])
+@pytest.mark.parametrize("name", ["gev", "lp3", "gp", "gumbel"])
 def test_exposure_units_two_exact_jacobians(name: str) -> None:
     model = _model(name)
     point = model.exposure_model.prior.means
@@ -164,7 +214,12 @@ def test_exposure_units_two_exact_jacobians(name: str) -> None:
         assert raw.count(token) == 1
         raw = raw.replace(token, token + b"e3")
     converted = _model(name, raw)
-    if name == "lp3":
+    coords: tuple[float, ...]
+    if name == "gp":
+        assert isinstance(converted.exposure_model, MeasuredAdditionalExposureSource)
+        converted = replace(converted, exposure_model=replace(converted.exposure_model, fixed_location=500))
+        coords = (point[0] + log(1000),)
+    elif name == "lp3":
         converted = replace(converted, exposure_model=replace(converted.exposure_model, reference_discharge=1000))
         coords = point
     else:
@@ -208,3 +263,57 @@ def test_no_ambiguous_membership_or_frames(tmp_path: Path, old: bytes, new: byte
         main(["fit", "--ams", str(source), "--settings", str(settings), "--output", str(dest)])
     assert exc.value.code == 2
     assert not dest.exists()
+
+
+def test_gp_support_is_joint_across_periods() -> None:
+    # Only the first scenario supports a non-exceedance in the historical period.
+    history = SOURCE.replace(b"1.2840254166877414", b"0.4")
+    model = _model("gp", history)
+    first = replace(model, scenarios=(replace(model.scenarios[0], weight=1.0),), scenario_ids=("first",))
+    assert near(model.log_likelihood((0.0,)), log(0.35) + first.log_likelihood((0.0,)), rel_tol=1e-12)
+    # Group B now needs scenario two. Both epochs are feasible alone, never together.
+    conflict = history.replace(b"1.1051709180756477", b"0.4")
+    with pytest.raises(ValueError, match="no joint rating scenario"):
+        _model("gp", conflict)
+    # If neither count requires non-exceedances, both thresholds can lie below L.
+    all_above = conflict.replace(b'"count_at_or_below":1,"count_above":1', b'"count_at_or_below":0,"count_above":2')
+    assert _model("gp", all_above).log_likelihood((0.0,)) > -float("inf")
+    source = model.exposure_model
+    assert isinstance(source, MeasuredAdditionalExposureSource)
+    moving = replace(model, exposure_model=replace(source, fixed_shape=-0.25))
+    assert moving.log_likelihood((-5.0,)) == -float("inf")
+    assert moving.log_likelihood((0.0,)) > -float("inf")
+
+
+def test_known_peak_and_count_threshold_support_checked_separately() -> None:
+    raw = SOURCE.replace(b"1.2840254166877414", b"0.2").replace(
+        b'"count_at_or_below":1,"count_above":1', b'"count_at_or_below":0,"count_above":2'
+    )
+    # Peak exceeds the historical threshold in both scenarios but misses L in both.
+    with pytest.raises(ValueError, match="no joint rating scenario"):
+        _model("gp", raw.replace(b"2.225540928492468", b"0.3"))
+    boundary = str(0.5 * exp(-0.35)).encode()
+    with pytest.raises(ValueError, match="fixed lower endpoint"):
+        _model("gp", raw.replace(b"2.225540928492468", boundary))
+    with pytest.raises(ValueError, match="fixed lower endpoint"):
+        _model("gp", SOURCE.replace(b"1.2840254166877414", boundary))
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "match"),
+    [
+        ("fixed_location", None, "fixed finite nonnegative"),
+        ("fixed_shape", -1, "EVT xi"),
+        ("fixed_log_scale", None, "keys"),
+        ("estimator", "classified_exposure_shared_rating_gev_bayesian", "explicit Gumbel"),
+        ("estimator", "classified_exposure_shared_rating_gp_free_location_bayesian", "explicit Gumbel"),
+        ("reference_discharge", 1.0, "raw discharge"),
+        ("source_sha256", "0" * 64, "SHA-256"),
+        ("precision", {"mode": "audit"}, "precision"),
+    ],
+)
+def test_combined_gp_refuses_unsupported_settings(field: str, value: object, match: str) -> None:
+    cfg = cast(dict[str, object], json.loads(_settings("gp")))
+    cfg[field] = value
+    with pytest.raises(ValueError, match=match):
+        calculate_from_bytes(SOURCE, json.dumps(cfg).encode())

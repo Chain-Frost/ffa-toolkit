@@ -32,6 +32,7 @@ from ffa_methods.frequency_quantiles import (
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ADDITIONAL_EXPOSURE_SCHEMA,
     ADDITIONAL_RATING_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
@@ -125,7 +126,7 @@ def validate_frequency_schema(schema: object) -> None:
     if schema in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA, ADDITIONAL_RATING_SCHEMA):
         msg = "frequency reports cannot mix measured observations and true-discharge family fits"
         raise ValueError(msg)
-    if schema in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA):
+    if schema in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA, ADDITIONAL_EXPOSURE_RATING_SCHEMA):
         msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
         raise ValueError(msg)
 

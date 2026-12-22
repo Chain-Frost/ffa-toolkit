@@ -19,6 +19,7 @@ from ffa_methods.contracts import AnnualObservation, DistributionKernel, Evidenc
 from ffa_methods.exposure_posterior import (
     ClassifiedExposureFamilyPosterior,
     ClassifiedExposureLognormalPosterior,
+    ClassifiedLognormalExposure,
     validate_family_exposure_weights,
 )
 from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, PosteriorFamily
@@ -83,6 +84,16 @@ class MeasuredAdditionalSource(ClassifiedAdditionalPosterior):
         del values
         msg = "measured observations require shared rating scenarios"
         raise PosteriorBindingError(msg)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MeasuredAdditionalExposureSource(MeasuredAdditionalSource):
+    """Bind period identity now, deferring GP support checks to the joint scenarios."""
+
+    evidence: ClassifiedLognormalExposure
+
+    def validate_source(self) -> None:
+        object.__setattr__(self, "prepared_likelihood", self.evidence.family_likelihood_for(self))
 
 
 _Annual = TypeVar("_Annual", ClassifiedLognormalPosterior, ClassifiedEstimatedScalePosterior, MeasuredAdditionalSource)
@@ -216,22 +227,51 @@ class SharedRatingFamilyPosterior(_SharedRatingPosterior[ClassifiedEstimatedScal
         return self._prepared_likelihood.log_value(kernel)
 
 
+def _gp_constraints(epoch: RatingEpoch) -> Iterator[tuple[float, bool]]:
+    """Yield exact peaks and upper bounds requiring positive mass above the GP endpoint."""
+    for row in epoch.series.annual:
+        if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+            continue
+        exact = row.kind == ObservationKind.EXACT
+        value = row.value if exact else row.upper_bound
+        if value is not None:
+            yield value, exact
+    for group in epoch.series.groups:
+        if group.count_at_or_below:
+            yield group.threshold, False
+    for period in epoch.historical_periods:
+        for _, peak in period.known_exceedances:
+            yield peak, True
+        years = period.end_year - period.start_year + 1
+        if len(period.known_exceedances) + period.unmeasured_exceedances < years:
+            yield period.threshold, False
+
+
 def _gp_epoch_supported(epoch: RatingEpoch, offset: float, location: float) -> bool:
     """For a sufficiently broad scale, can this epoch contribute positive mass?"""
     factor = exp(-offset)
     supported = True
-    for row in epoch.series.annual:
-        if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
-            continue
-        value = row.value if row.kind == ObservationKind.EXACT else row.upper_bound
-        if value is None:
-            continue
+    for value, exact in _gp_constraints(epoch):
         q = value * factor
-        if (offset and abs(q - location) <= 2 * ulp(q)) or (row.kind == ObservationKind.EXACT and q == location):
+        if (offset and abs(q - location) <= 2 * ulp(q)) or (exact and q == location):
             msg = "GP rating observation is unresolved at the fixed lower endpoint"
             raise PosteriorBindingError(msg)
         supported &= q > location
     return supported
+
+
+def _validate_gp_scenarios(
+    location: float, epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]
+) -> None:
+    feasible = False
+    for scenario in scenarios:
+        offsets = dict(scenario.log_error_by_epoch)
+        # Check endpoint resolution in every epoch, even for zero-likelihood scenarios.
+        supported = [_gp_epoch_supported(e, offsets[e.identifier], location) for e in epochs]
+        feasible |= all(supported)
+    if not feasible:
+        msg = "no joint rating scenario supports all GP observations above the lower endpoint"
+        raise PosteriorBindingError(msg)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -247,15 +287,7 @@ class SharedRatingAdditionalPosterior(_SharedRatingPosterior[MeasuredAdditionalS
         epochs = self._prepare()
         location = self.annual_model.fixed_location
         if location is not None:
-            feasible = False
-            for scenario in self.scenarios:
-                offsets = dict(scenario.log_error_by_epoch)
-                # Check endpoint resolution in every epoch, even for zero-likelihood scenarios.
-                supported = [_gp_epoch_supported(e, offsets[e.identifier], location) for e in epochs]
-                feasible |= all(supported)
-            if not feasible:
-                msg = "no joint rating scenario supports all GP observations above the lower endpoint"
-                raise PosteriorBindingError(msg)
+            _validate_gp_scenarios(location, epochs, self.scenarios)
         minimum = _minimum_rating_log_scale(self.annual_model.family, epochs, self.scenarios)
         object.__setattr__(self, "_minimum_log_scale", minimum)
 
@@ -436,7 +468,8 @@ class ExposureRatingEpochMembership:
             raise PosteriorBindingError(msg)
 
 
-_Exposure = TypeVar("_Exposure", ClassifiedExposureLognormalPosterior, ClassifiedExposureFamilyPosterior)
+_FamilyExposure = ClassifiedExposureFamilyPosterior | MeasuredAdditionalExposureSource
+_Exposure = TypeVar("_Exposure", ClassifiedExposureLognormalPosterior, _FamilyExposure)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -619,14 +652,17 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[ClassifiedExposureFamilyPosterior]):
-    """Fixed-shape, estimated-scale GEV/LP3 with whole measured-frame periods."""
+class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[_FamilyExposure]):
+    """Estimated-scale Gumbel or fixed-shape GEV, LP3 or GP with whole measured periods."""
 
     _minimum_log_scale: float = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         epochs = self._prepare()
-        minimum = _minimum_rating_log_scale(self.exposure_model.family, epochs, self.scenarios)
+        model = self.exposure_model
+        if isinstance(model, MeasuredAdditionalExposureSource) and model.fixed_location is not None:
+            _validate_gp_scenarios(model.fixed_location, epochs, self.scenarios)
+        minimum = _minimum_rating_log_scale(model.family, epochs, self.scenarios)
         object.__setattr__(self, "_minimum_log_scale", minimum)
 
     @property
@@ -635,7 +671,7 @@ class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[Classif
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
         kernel = self.kernel(values)
-        if values[1] < self._minimum_log_scale:
+        if values[-1] < self._minimum_log_scale:
             msg = "rating transformation is unresolved at the conditional family scale"
             raise PosteriorBindingError(msg)
         return self._prepared_likelihood.log_value(kernel)

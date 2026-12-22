@@ -34,6 +34,7 @@ from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
 from ffa_methods.output_path import validate_output_path
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ADDITIONAL_EXPOSURE_SCHEMA,
     BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
@@ -853,6 +854,7 @@ def _write_source_inputs(
             EXPOSURE_FAMILY_SCHEMA,
             EXPOSURE_RATING_SCHEMA,
             FAMILY_EXPOSURE_RATING_SCHEMA,
+            ADDITIONAL_EXPOSURE_RATING_SCHEMA,
             MARKED_HISTORY_SCHEMA,
         )
         else "source-ams.csv"
