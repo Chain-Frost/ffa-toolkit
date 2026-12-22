@@ -621,7 +621,7 @@ as for whole periods apply. Use `not_assessed` output precision.
 
 For each joint scenario, replace only the contribution of the grouped
 count. At measured threshold T and epoch log-offset b_i, compute
-F_i = F_Q(T exp(−b_i)) and S_i = 1 − F_i using the supplied family.
+F_i = F_Q(T exp(-b_i)) and S_i = 1 - F_i using the supplied family.
 The conditional probability of k exceedances is the coefficient of z^k in
 the product of (F_i + z S_i) raised to each epoch's year count. Multiply
 this probability by all other record terms before summing scenarios.
@@ -646,8 +646,8 @@ six-standard-error criterion as the whole-period comparison above.
 
 | Family | Location | Log-scale | Expected true AEP at 2 m³/s | Seed 87 AEP, 1,600 draws |
 | --- | ---: | ---: | ---: | ---: |
-| GEV | 0.980076 | −0.489797 | 0.135983 | 0.136526 |
-| LP3 | 0.182969 | −0.465022 | 0.195251 | 0.195146 |
+| GEV | 0.980076 | -0.489797 | 0.135983 | 0.136526 |
+| LP3 | 0.182969 | -0.465022 | 0.195251 | 0.195146 |
 
 Undated magnitudes, true-frame detection, estimated shape, regional priors
 for these families and mixed-frame frequency plots remain unsupported.

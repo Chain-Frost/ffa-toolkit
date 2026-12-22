@@ -53,3 +53,30 @@ limits and their numerical bounds to 1e-8 m³/s absolute, as in the earlier
 operational replay. A refit failure takes precedence under this design.
 The replay does not independently reselect H on each bootstrap sample
 or estimate coverage from a censored subset of successful draws.
+
+## Results on the prespecified eight pairs
+
+All eight original selections gave H=0 and reproduced the fixed point
+estimate exactly. Median absolute error at 1% AEP was 0.3611 m³/s.
+Of 384 selected-H refits, 350 selected H=0, 12 selected H=1, four
+selected H=2, ten failed the cutoff and eight failed a domain check.
+Every paired successful H=0 replay agreed across the two methods.
+
+| Outcome | Fixed H=0 | Selected H |
+| --- | ---: | ---: |
+| Intervals issued | 5/8 | 0/8 |
+| Withheld for refit failure | 0/8 | 8/8 |
+| Withheld for endpoint precision | 3/8 | 0/8 |
+| Covered among issued intervals | 2/5 | Undefined |
+| Issued and covered among all records | 2/8 | 0/8 |
+
+Each selected fit encountered at least one failed attempt. The strict
+gate therefore withheld every selected interval despite 366 successful
+refits overall. The other three issued fixed intervals ended below the
+true flow. Eight records cannot establish general coverage or a minimum
+record length. No calibration, tolerance or publication rule changed.
+
+The Linux CPython 3.11.18 run used NumPy 2.4.6 and SciPy 1.16.3.
+After the first selected fit exhausted memory, the same input was
+retried using memory maps of five byte-verified production calibration
+arrays. The audit covered all 16 fits and 768 attempts.

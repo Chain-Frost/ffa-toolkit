@@ -485,7 +485,8 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
 
     All known magnitudes and detection thresholds are expressed in the measured
     discharge frame. Unallocated grouped counts may span multiple explicit epochs
-    only for lognormal fits. No true-frame threshold or count split is inferred.
+    for lognormal and fixed-shape GEV and LP3 fits. No true-frame threshold or
+    count split is inferred.
     """
 
     exposure_model: _Exposure

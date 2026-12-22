@@ -863,10 +863,10 @@ Let N be all covered years, M the number of measured peaks above the threshold
 (including gauged peaks), and U the number of additional exceedances known
 only by count. The empirical threshold exceedance fraction is p = (M+U)/N.
 A measured exceedance with descending measured rank r can have any integer
-rank j from r to r+U. For each such j the position is p(j−0.4)/(M+U+0.2).
+rank j from r to r+U. For each such j the position is p(j-0.4)/(M+U+0.2).
 These marginal ranges share the same unknown events. Their endpoints cannot
 in general be chosen independently. For the B measured gauged peaks below
-the threshold use p + (1−p)(r−0.4)/(B+0.2) with ranks within that stratum.
+the threshold use p + (1-p)(r-0.4)/(B+0.2) with ranks within that stratum.
 Counted non-exceedances contribute to N only.
 
 For a worked example, copy `classified-exposure.json` and change the historical

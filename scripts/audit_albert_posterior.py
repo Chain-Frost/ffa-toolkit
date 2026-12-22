@@ -69,7 +69,11 @@ def check(values: list[Decimal]) -> dict[str, float | int]:
     """Use sequence labels only. No reconstruction of water years or historical run settings."""
     source = ("Year,AMS\n" + "".join(f"{i},{q}\n" for i, q in enumerate(values, 1900))).encode()
     template = Path(__file__).resolve().parents[1] / "docs/examples/bayesian-flat-estimated.json"
-    cfg = json.loads(template.read_bytes())
+    settings = template.read_bytes().replace(b"\r\n", b"\n")
+    if sha256(settings).hexdigest() != "c47131b4bfd117b905d5da93e16731ffb81cce25ab60034000e6a6411d555561":
+        msg = "unverified flat lognormal prior template"
+        raise ValueError(msg)
+    cfg = json.loads(settings)
     cfg.update(
         source="Bromfleet numerical benchmark only",
         year_definition="synthetic sequence index",
