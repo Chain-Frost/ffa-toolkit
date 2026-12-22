@@ -210,8 +210,8 @@ The `ffa-classified-exposure-regional-lognormal/1` settings keep
 proposal of the classified workflow. Use the regional prior fields above,
 `precision: null` and the SHA-256 of the exact source bytes. Reports preserve
 the original regional law, translated prior, source and settings files,
-year counts and individual likelihood terms. Plots and undated peak reporting
-are excluded. The [installed examples](../methods/censored-historical-likelihood.md#regional-priors-for-classified-lognormal-exposure)
+year counts and individual likelihood terms. Unrated exposure fits admit
+frequency reports for eligible plotting inputs. Undated peaks are excluded. The [installed examples](../methods/censored-historical-likelihood.md#regional-priors-for-classified-lognormal-exposure)
 show both commands.
 
 ## Original family inventory with updated regional lognormal scope
@@ -227,7 +227,7 @@ evaluation, not parameter inference.
 
 | Family | Supplied independent prior, systematic AMS | Regional systematic AMS | Historical/grouped; shared rating |
 | --- | --- | --- | --- |
-| LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L and LS with supplied regional prior and classified exposure. Rating requires a separate nonregional law. |
+| LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L and LS with supplied regional prior and classified exposure. Measured shared rating admits regional priors with explicit independent training. |
 | Gumbel | LS accepted; L or S pending | Pending | LS for classified exposure or systematic rating separately (#9/#10) |
 | GEV | L, S, H, LS, LH, SH and LSH implemented with bounded H where estimated. | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
 | LP3 | L, S, H, LS, LH, SH and LSH implemented with bounded H where estimated. | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
@@ -235,7 +235,7 @@ evaluation, not parameter inference.
 
 For every additional row, explicit prior density, shape bounds, support,
 positive evidence, moment existence, quantity-specific precision and actual
-posterior references are required. Regional priors with shared rating remain pending. The independently specified threshold and
+posterior references are required. The [shared rating workflow](../methods/correlated-rating-error.md#regional-training-and-multiple-rating-epochs) requires a separate independence assertion. The independently specified threshold and
 undated-history fits are separate workflows. Unmapped native controls remain
 unsupported. No POT exposure is inferred. Precision #5 and graphics #7 are distinct from model admission.
 

@@ -1,4 +1,4 @@
-"""Single-run numerical standard errors for systematic lognormal predictive outputs."""
+"""Single-run numerical standard errors for lognormal and fixed-shape exposure predictive outputs."""
 
 from dataclasses import replace
 from math import exp, fsum, hypot, isclose, isfinite, log
@@ -9,18 +9,21 @@ from scipy.special import logsumexp
 
 from ffa_methods.bayesian_outputs import ImportanceParticles
 from ffa_methods.contracts import AnalysisResult, DistributionKernel, ObservationKind, ResultMeaning, ResultPoint
+from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior
 from ffa_methods.importance_sampling import ExplicitNormalProposal
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
 
 MCSE_MODE = "approximate_mcse"
 
 
-def check_mcse_proposal(model: ClassifiedLognormalPosterior, proposal: ExplicitNormalProposal) -> None:
+def check_mcse_proposal(
+    model: ClassifiedLognormalPosterior | ClassifiedEstimatedScalePosterior, proposal: ExplicitNormalProposal
+) -> None:
     """Check a sufficient second-moment condition for bounded CDF/SF integrands."""
     # All censor factors are bounded by one. For known scale include the
     # Gaussian curvature contributed by exact log flows in the upper envelope.
     envelope = np.asarray(model.prior.covariance)
-    if model.fixed_log_sd is not None:
+    if isinstance(model, ClassifiedLognormalPosterior) and model.fixed_log_sd is not None:
         count = sum(row.kind == ObservationKind.EXACT for row in model.series.annual)
         if count:
             log_precision = float(np.logaddexp(-log(envelope[0, 0]), log(count) - 2 * model.fixed_log_sd))
@@ -90,12 +93,22 @@ def _estimate(point: ResultPoint, kernels: tuple[DistributionKernel, ...], weigh
     return replace(point, approximate_mcse=error)
 
 
-def with_lognormal_mcse(
-    result: AnalysisResult, model: ClassifiedLognormalPosterior, particles: ImportanceParticles
+def with_predictive_mcse(
+    result: AnalysisResult,
+    model: ClassifiedLognormalPosterior | ClassifiedEstimatedScalePosterior,
+    particles: ImportanceParticles,
 ) -> AnalysisResult:
     """Reuse the fit's actual draws and normalized weights without resampling."""
-    if min(particles.weights) <= 0:
-        msg = "approximate MCSE unavailable for unresolved lognormal importance weights"
+    active = tuple(
+        (draw, w)
+        for draw, w, ll in zip(particles.draws, particles.weights, particles.log_likelihood, strict=True)
+        if ll != -float("inf")
+    )
+    if any(w <= 0 for _, w in active) or (
+        isinstance(model, ClassifiedLognormalPosterior) and min(particles.weights) <= 0
+    ):
+        msg = "approximate MCSE unavailable for unresolved importance weights"
         raise ValueError(msg)
-    kernels = tuple(model.kernel(draw) for draw in particles.draws)
-    return replace(result, values=tuple(_estimate(point, kernels, particles.weights) for point in result.values))
+    kernels = tuple(model.kernel(draw) for draw, _ in active)
+    weights = tuple(w for _, w in active)
+    return replace(result, values=tuple(_estimate(point, kernels, weights) for point in result.values))

@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from hashlib import sha1, sha256
@@ -146,6 +147,25 @@ def group_series(table: FloodTable) -> dict[str, list[tuple[int, Decimal | None]
     return grouped
 
 
+def maximum_multiplicities(table: FloodTable) -> dict[str, dict[int, int]]:
+    """Screen complete source vectors for tied GEV upper endpoints, without inferring fit membership."""
+    full: Counter[int] = Counter()
+    omitted: Counter[int] = Counter()
+    if table.duplicates:
+        msg = "duplicate site/year in maximum screen"
+        raise ValueError(msg)
+    for rows in group_series(table).values():
+        peaks = tuple(q for _, q in rows if q is not None and q.is_finite() and q > 0)
+        if len(peaks) != len(rows) or len(peaks) < 2:
+            msg = "maximum screen requires at least two positive finite peaks per site and no missing values"
+            raise ValueError(msg)
+        full[peaks.count(max(peaks))] += 1
+        for i in range(len(peaks)):
+            remaining = peaks[:i] + peaks[i + 1 :]
+            omitted[remaining.count(max(remaining))] += 1
+    return {"full": dict(sorted(full.items())), "omit_one": dict(sorted(omitted.items()))}
+
+
 def describe(table: FloodTable) -> dict[str, object]:
     grouped = group_series(table)
     counts: dict[str, int] = {}
@@ -286,6 +306,7 @@ def audit(directory: Path) -> bool:
         "uncensored_member": first_name,
         "uncensored_csv_sha256": sha256(first_bytes).hexdigest(),
         "uncensored": describe(first),
+        "raw_peak_maximum_multiplicity": maximum_multiplicities(first),
         "censored_member": second_name,
         "censored_csv_sha256": sha256(second_bytes).hexdigest(),
         "censored": describe(second),

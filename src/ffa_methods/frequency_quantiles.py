@@ -12,6 +12,8 @@ from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SC
 from ffa_methods.exposure_posterior import (
     ESTIMATED_METHOD_VERSION,
     EXPOSURE_CLASSIFICATION,
+    REGIONAL_ESTIMATED_VERSION,
+    REGIONAL_FIXED_VERSION,
     ClassifiedAdditionalExposurePosterior,
     ClassifiedExposureFamilyPosterior,
 )
@@ -25,16 +27,26 @@ from ffa_methods.report_schema import (
     BAYESIAN_SCHEMA,
     DETERMINISTIC_SCHEMAS,
     EXPOSURE_FAMILY_SCHEMA,
+    FIXED_LOCATION_SHAPE_SCHEMA,
+    FIXED_SCALE_SHAPE_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     SELECTED_SCHEMA,
     SHAPE_SCHEMA,
     compact_json,
 )
-from ffa_methods.shape_posterior import GP_FIXED_LOCATION_COORDINATES, GP_FREE_LOCATION_COORDINATES
+from ffa_methods.shape_posterior import (
+    GEV_COORDINATES,
+    GP_FIXED_LOCATION_COORDINATES,
+    GP_FREE_LOCATION_COORDINATES,
+    LP3_COORDINATES,
+    ClassifiedFixedLocationShapePosterior,
+    ClassifiedFixedScaleShapePosterior,
+)
 
 BAYESIAN_PLOT_SCHEMA = BAYESIAN_SCHEMA
 BOUNDED_SHAPE_SCHEMA = SHAPE_SCHEMA
@@ -256,12 +268,34 @@ def _check_gp_shape_plot_identity(result: AnalysisResult, settings: Mapping[str,
         raise ValueError(msg)
 
 
+def _check_constrained_shape(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    schema = settings["schema_version"]
+    fixed_scale = schema == FIXED_SCALE_SHAPE_SCHEMA
+    location = settings.get("fixed_location")
+    if "fixed_location" not in settings or ("fixed_log_scale" in settings) != fixed_scale:
+        msg = "bounded plot requires explicit location and matching scale settings"
+        raise ValueError(msg)
+    values = [location] if location is not None or not fixed_scale else []
+    if fixed_scale:
+        values.append(settings["fixed_log_scale"])
+    if any(type(v) not in (int, float) or not isfinite(cast(float, v)) for v in values):
+        msg = "bounded plot requires finite fixed parameters"
+        raise ValueError(msg)
+    loc, scale, shape = GEV_COORDINATES if settings["estimator"] == "gev_bayesian" else LP3_COORDINATES
+    expected = ((loc,) if location is None else ()) + (() if fixed_scale else (scale,)) + (shape,)
+    if tuple(p.coordinate for p in result.parameters) != expected:
+        msg = "bounded plot requires matching estimated parameters"
+        raise ValueError(msg)
+
+
 def _check_issue63_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
     schema = settings.get("schema_version")
     if schema == BAYESIAN_PLOT_SCHEMA and settings.get("prior_mode") == "regional":
         msg = "regional plot requires the regional settings schema"
         raise ValueError(msg)
-    if schema == REGIONAL_LOGNORMAL_SCHEMA:
+    if schema in (FIXED_LOCATION_SHAPE_SCHEMA, FIXED_SCALE_SHAPE_SCHEMA):
+        _check_constrained_shape(result, settings)
+    if schema in (REGIONAL_LOGNORMAL_SCHEMA, REGIONAL_EXPOSURE_SCHEMA):
         fixed = settings.get("fixed_log_sd")
         coordinates = (MEAN_COORDINATE, LOG_SD_COORDINATE) if fixed is None else (MEAN_COORDINATE,)
         if (
@@ -316,6 +350,8 @@ def _flat_plot_construction(
 
 
 def _check_exposure_plot_identity(result: AnalysisResult, settings: Mapping[str, object]) -> None:
+    if settings.get("schema_version") == REGIONAL_EXPOSURE_SCHEMA:
+        return
     if settings.get("schema_version") == EXPOSURE_SETTINGS_SCHEMA:
         if (settings.get("fixed_log_sd") is None) != (result.provenance.method_version == ESTIMATED_METHOD_VERSION):
             msg = "classified exposure plot scale setting and method identity must agree"
@@ -383,6 +419,10 @@ def bayesian_quantile_rows(
                 "gp_free_location_estimated_shape_annual_maxima_bayesian",
                 "gp-free-location-bounded-shape-posterior/1",
             ),
+            (FIXED_LOCATION_SHAPE_SCHEMA, "gev_bayesian", ClassifiedFixedLocationShapePosterior.method_version),
+            (FIXED_LOCATION_SHAPE_SCHEMA, "lp3_bayesian", ClassifiedFixedLocationShapePosterior.method_version),
+            (FIXED_SCALE_SHAPE_SCHEMA, "gev_bayesian", ClassifiedFixedScaleShapePosterior.method_version),
+            (FIXED_SCALE_SHAPE_SCHEMA, "lp3_bayesian", ClassifiedFixedScaleShapePosterior.method_version),
             (BOUNDED_SHAPE_SCHEMA, "gev_bayesian", "bounded-shape-posterior/1"),
             (BOUNDED_SHAPE_SCHEMA, "lp3_bayesian", "bounded-shape-posterior/1"),
             (ADDITIONAL_PLOT_SCHEMA, "gumbel_bayesian", "gumbel-fixed-location-gp-posterior/1"),
@@ -405,6 +445,11 @@ def bayesian_quantile_rows(
             settings.get("schema_version") in (EXPOSURE_FAMILY_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA)
             or identity
             in (
+                (
+                    REGIONAL_EXPOSURE_SCHEMA,
+                    EXPOSURE_ESTIMATOR,
+                    REGIONAL_ESTIMATED_VERSION if settings.get("fixed_log_sd") is None else REGIONAL_FIXED_VERSION,
+                ),
                 (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION),
                 (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, ESTIMATED_METHOD_VERSION),
             )
@@ -454,6 +499,8 @@ def bayesian_quantile_rows(
             settings.get("schema_version")
             in (
                 ADDITIONAL_PLOT_SCHEMA,
+                FIXED_LOCATION_SHAPE_SCHEMA,
+                FIXED_SCALE_SHAPE_SCHEMA,
                 FIXED_SHAPE_PLOT_SCHEMA,
                 FLAT_LOGNORMAL_SCHEMA,
                 GP_SHAPE_SCHEMA,
@@ -464,8 +511,18 @@ def bayesian_quantile_rows(
         ):
             msg = "Fixed-shape, Gumbel/GP, regional, analytic and scale-only plot precision must remain unassessed"
             raise ValueError(msg)
-        if exposure and row.precision_state != "not_assessed":
-            msg = "classified exposure plot precision must remain unassessed"
+        if (
+            exposure
+            and row.precision_state != "not_assessed"
+            and not (
+                settings["schema_version"] == EXPOSURE_FAMILY_SCHEMA
+                and settings.get("precision_status") == "approximate_mcse"
+                and point.meaning == ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE
+                and point.approximate_mcse is not None
+                and row.precision_state == "approximate_mcse"
+            )
+        ):
+            msg = "classified exposure plot precision must match a supported estimate"
             raise ValueError(msg)
         groups[row.f].append(row)
     for f, rows in groups.items():

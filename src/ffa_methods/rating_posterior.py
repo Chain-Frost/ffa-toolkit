@@ -34,6 +34,7 @@ from ffa_methods.likelihood import PreparedPooledCount
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior, PosteriorBindingError
 from ffa_methods.rating_errors import (
     JointRatingScenario,
+    PooledCounts,
     PreparedSharedRatingLikelihood,
     RatingEpoch,
     prepare_shared_rating_likelihood,
@@ -477,7 +478,7 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
     """Measured thresholds and explicitly partitioned periods.
 
     All known magnitudes and detection thresholds are expressed in the measured
-    discharge frame. Unallocated grouped counts may span two explicit epochs
+    discharge frame. Unallocated grouped counts may span multiple explicit epochs
     only for lognormal fits. No true-frame threshold or count split is inferred.
     """
 
@@ -502,15 +503,15 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
         if pooled:
             for scenario in self.scenarios:
                 offsets = dict(scenario.log_error_by_epoch)
-                for i, j, count in pooled:
-                    for index in (i, j):
+                for indices, count in pooled:
+                    for index in indices:
                         _validate_positive_transform(count.threshold, exp(-offsets[epochs[index].identifier]))
             prepared = replace(prepared, pooled_counts=pooled)
         object.__setattr__(self, "_prepared_likelihood", prepared)
         return epochs
 
-    def _pooled_counts(self, whole: set[str]) -> tuple[tuple[int, int, PreparedPooledCount], ...]:
-        """Check every year once before reducing membership to two stratum sizes."""
+    def _pooled_counts(self, whole: set[str]) -> PooledCounts:
+        """Check every year once before reducing membership to stratum sizes."""
         group_years = [(year, i) for i, epoch in enumerate(self.membership) for year in epoch.pooled_group_years]
         if not group_years:
             return ()
@@ -521,7 +522,7 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
         if len(owners) != len(group_years):
             msg = "pooled group years must be assigned exactly once"
             raise PosteriorBindingError(msg)
-        result: list[tuple[int, int, PreparedPooledCount]] = []
+        result: list[tuple[tuple[int, ...], PreparedPooledCount]] = []
         for group in self.exposure_model.evidence.series.groups:
             if group.source_record in whole:
                 continue
@@ -537,17 +538,17 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
             except KeyError as exc:
                 msg = "incomplete pooled group years"
                 raise PosteriorBindingError(msg) from exc
-            if len(sizes) != 2:
-                msg = "each pooled group must span exactly two rating epochs"
+            if len(sizes) < 2:
+                msg = "each pooled group must span at least two rating epochs"
                 raise PosteriorBindingError(msg)
-            i, j = sizes
-            result.append((i, j, PreparedPooledCount.prepare(group, sizes[i], sizes[j])))
+            first, second, *rest = sizes.values()
+            result.append((tuple(sizes), PreparedPooledCount.prepare(group, first, second, *rest)))
         if owners:
             msg = "pooled group years cannot overlap whole periods or include other years"
             raise PosteriorBindingError(msg)
         return tuple(result)
 
-    def _partition(self) -> tuple[tuple[RatingEpoch, ...], tuple[tuple[int, int, PreparedPooledCount], ...]]:
+    def _partition(self) -> tuple[tuple[RatingEpoch, ...], PooledCounts]:
         evidence = self.exposure_model.evidence
         if evidence.marked_periods:
             msg = "shared rating does not admit undated historical peaks"
@@ -626,9 +627,11 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
 class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[ClassifiedExposureLognormalPosterior]):
     """Complete classified exposure with fixed or estimated log-SD."""
 
+    independent_regional_training: bool = False
+
     def __post_init__(self) -> None:
-        if self.exposure_model.regional_evidence is not None:
-            msg = "shared rating does not admit regional exposure priors"
+        if self.independent_regional_training is not (self.exposure_model.regional_evidence is not None):
+            msg = "regional exposure priors require explicit independence from local rating calibration"
             raise PosteriorBindingError(msg)
         self._prepare()
         if self.exposure_model.fixed_log_sd is not None:
@@ -636,6 +639,11 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
 
     @property
     def method_version(self) -> str:
+        if self.independent_regional_training or self.multi_epoch_pool:
+            scale = "estimated" if self.exposure_model.fixed_log_sd is None else "fixed"
+            prior = "regional" if self.independent_regional_training else "supplied"
+            grouping = "pooled" if self._prepared_likelihood.pooled_counts else "whole"
+            return f"explicit-{prior}-{grouping}-shared-rating-{scale}-lognormal-posterior/1"
         if self._prepared_likelihood.pooled_counts:
             if self.exposure_model.fixed_log_sd is None:
                 return ESTIMATED_POOLED_EXPOSURE_METHOD_VERSION
@@ -643,6 +651,10 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
         if self.exposure_model.fixed_log_sd is None:
             return ESTIMATED_EXPOSURE_METHOD_VERSION
         return EXPOSURE_METHOD_VERSION
+
+    @property
+    def multi_epoch_pool(self) -> bool:
+        return any(len(indices) > 2 for indices, _ in self._prepared_likelihood.pooled_counts)
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
         kernel = self.kernel(values)

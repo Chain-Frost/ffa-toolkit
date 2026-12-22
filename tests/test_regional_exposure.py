@@ -63,7 +63,11 @@ def test_regional_exposure_reference_and_replay(scale: str, tmp_path: Path) -> N
     raw, settings = dest / "source-exposure.json", dest / "source-settings.json"
     assert raw.read_bytes() == SOURCE.read_bytes()
     assert settings.read_bytes() == _settings(scale).read_bytes()
-    assert main(["fit", "--ams", str(raw), "--settings", str(settings), "--output", str(replay)]) == 0
+    assert (
+        main(["fit", "--ams", str(raw), "--settings", str(settings), "--output", str(replay), "--frequency-report"])
+        == 0
+    )
+    assert "supplied regional prior" in (replay / "frequency.svg").read_text(encoding="utf-8")
     for path in dest.iterdir():
         assert path.read_bytes() == (replay / path.name).read_bytes()
 
@@ -76,7 +80,7 @@ def test_regional_exposure_reference_and_replay(scale: str, tmp_path: Path) -> N
     assert json.loads(saved["prior_covariance"]) == prior["covariance"]
     assert saved["source_sha256"] == sha256(raw.read_bytes()).hexdigest()
     assert report["provenance"]["settings_sha256"] == sha256(settings.read_bytes()).hexdigest()
-    assert saved["single_threshold_plot_admitted"] is False
+    assert saved["single_threshold_plot_admitted"] is True
     assert saved["declared_year_count"] == saved["informative_year_count"] == 10
     ledger = json.loads(saved["likelihood_ledger_at_posterior_mean_coordinate"])
     assert [entry["source_id"] for entry in ledger] == [
@@ -191,8 +195,15 @@ def test_refuse_unspecified_combinations_and_stale_sources(tmp_path: Path) -> No
     for change, message in changes:
         with pytest.raises(ValueError, match=message):
             calculate_from_bytes(raw, json.dumps({**base, **change}).encode())
+    unmarked = tmp_path / "no-plot-source.json"
+    unmarked.write_text(json.dumps(json.loads(raw) | {"plotting": None}), encoding="utf-8")
+    base["source_sha256"] = sha256(unmarked.read_bytes()).hexdigest()
+    settings = tmp_path / "no-plot-settings.json"
+    settings.write_text(json.dumps(base), encoding="utf-8")
     refused = tmp_path / "plot"
     with pytest.raises(SystemExit) as exc:
-        main(["fit", "--ams", str(SOURCE), "--settings", str(settings), "--output", str(refused), "--frequency-report"])
+        main(
+            ["fit", "--ams", str(unmarked), "--settings", str(settings), "--output", str(refused), "--frequency-report"]
+        )
     assert exc.value.code == 2
     assert not refused.exists()

@@ -1,14 +1,16 @@
 """Selected-H audit denominators, attempt classifications and publication gates."""
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import cast
 from unittest.mock import patch
 
 import pytest
+from scipy.stats import genextreme
 
 from ffa_methods.cli import main
+from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.estimators.gev_lh_calibration import (
     LHCalibrationStreams,
     LHCandidate,
@@ -120,6 +122,7 @@ def test_category_counts_follow_ledger_with_or_without_refusal(
     ledger = json.loads(str(settings["bootstrap_attempts"]))
     assert settings["bootstrap_attempted"] == len(ledger) == 24
     assert settings["bootstrap_successful"] == 18
+    assert [diagnostics(result)[f"bootstrap_successful_h{h}"] for h in range(5)] == [18, 0, 0, 0, 0]
     summary = next(w for w in cast(list[str], result["warnings"]) if "18 of 24 bootstrap refits succeeded" in w)
     assert ("intervals refused" in summary) == (status == 2)
     assert ("conditional on successful refits" in summary) == (status == 0)
@@ -133,3 +136,63 @@ def test_category_counts_follow_ledger_with_or_without_refusal(
     }
     assert counts == dict.fromkeys(("domain", "cutoff", "variance", "numerical", "no_pass", "other"), 1)
     assert len(points(result)) == (3 if status == 0 else 1)
+
+
+@pytest.mark.parametrize("passing", [(1, 3, 4), (2,), ()])
+def test_sensitivity_only_compares_passing_shifts_at_rarest_requested_flow(
+    outer_fit: tuple[tuple[LHCandidate, ...], int | None], passing: tuple[int, ...]
+) -> None:
+    settings = read_json(EXAMPLES / "selected-h-settings.json")
+    del settings["bootstrap"]
+    settings["non_exceedance_probabilities"] = [0.9, 0.99]
+    candidates = tuple(replace(c, z=0.0 if c.fit.shift in passing else 3.0) for c in outer_fit[0])
+    selected = next(iter(passing), None)
+    with patch("ffa_methods.deterministic_workflow.evaluate_candidate_h", return_value=(candidates, selected)):
+        report, metadata = calculate_from_bytes(SOURCE.read_bytes(), json.dumps(settings).encode())
+    assert metadata["lh_shift"] == selected
+    assert len(report.values) == (2 if passing else 0)
+    comparison = {d.name: d.value for d in report.diagnostics if "_passing_quantile_" in d.name}
+    if len(passing) < 2:
+        assert not comparison
+        return
+    expected: dict[str, float] = {}
+    for h in passing:
+        fit = candidates[h].fit
+        expected[f"h{h}_passing_quantile_f=0.99"] = float(
+            genextreme.isf(0.01, fit.shape, loc=fit.location, scale=fit.scale)
+        )
+    assert comparison.keys() == expected.keys()
+    for name, value in expected.items():
+        assert abs(comparison[name] - value) <= 1e-10
+    assert report.values[1].value == comparison[f"h{selected}_passing_quantile_f=0.99"]
+
+
+def test_quantile_failure_after_reselection_does_not_count_as_a_success(
+    tmp_path: Path, outer_fit: tuple[tuple[LHCandidate, ...], int | None]
+) -> None:
+    candidates = outer_fit[0]
+    overflow = replace(candidates[2], fit=replace(candidates[2].fit, scale=1.79e308))
+    bad = (*candidates[:2], overflow, *candidates[3:])
+    calls = [outer_fit, (candidates, 3), (bad, 2), (candidates, 4)]
+    with patch("ffa_methods.deterministic_workflow.evaluate_candidate_h", side_effect=calls):
+        result = _cli(tmp_path, {"replications": 3, "maximum_failure_fraction": 0}, 2)
+    ledger = json.loads(str(report_settings(result)["bootstrap_attempts"]))
+    assert ledger[1]["failure_stage"] == "quantiles"
+    assert ledger[1]["selected_h"] == 2
+    assert [diagnostics(result)[f"bootstrap_successful_h{h}"] for h in range(5)] == [0, 0, 0, 1, 1]
+
+
+def test_nonfinite_alternative_withholds_comparison_and_keeps_original_fit(
+    outer_fit: tuple[tuple[LHCandidate, ...], int | None],
+) -> None:
+    settings = read_json(EXAMPLES / "selected-h-settings.json")
+    del settings["bootstrap"]
+    candidates = tuple(replace(c, z=0.0) for c in outer_fit[0])
+    overflow = replace(candidates[2], fit=replace(candidates[2].fit, scale=1.79e308))
+    bad = (*candidates[:2], overflow, *candidates[3:])
+    with patch("ffa_methods.deterministic_workflow.evaluate_candidate_h", return_value=(bad, 0)):
+        report, metadata = calculate_from_bytes(SOURCE.read_bytes(), json.dumps(settings).encode())
+    assert metadata["lh_shift"] == 0
+    assert report.values[0].value == candidates[0].fit.quantile(0.9)
+    assert not any("_passing_quantile_" in d.name for d in report.diagnostics)
+    assert any("nonfinite alternative" in message for message in report.warnings)

@@ -142,6 +142,26 @@ minimum record length. Check the attempt ledger and sensitivity to plausible
 tail assumptions. Do not change the fit or precision controls after the fact
 to force the software to print an interval.
 
+### Sensitivity to the choice of H
+
+When several shifts pass, compare their discharges at the smallest requested
+AEP. For example, `h2_passing_quantile_f=0.99` gives the H=2 value at 1% AEP.
+The numerical report lists each passing value for that probability and
+summarises their range. This diagnostic leaves the lowest passing H in place.
+The range describes variation across those fits and has no confidence
+level. Review each candidate's fitted support alongside the discharge.
+If any alternative overflows, the report withholds the entire comparison.
+Zero or one passing shift provides no comparison.
+
+For each selected-H bootstrap with attempts, the diagnostics
+`bootstrap_successful_h0` through `bootstrap_successful_h4` count successful
+refits by shift, even when the interval is withheld. Their sum equals
+`bootstrap_successful`. An attempt that selects H but fails to evaluate a
+requested quantile contributes only to the failure count. Compare the counts
+with the original H and review the failed attempts before interpreting how
+often the selected shift changes. These frequencies depend on the fitted
+parent and the stated simulation controls.
+
 ### Interpreting selected-H bootstrap failures
 
 When attempts fail, the CLI prints a summary on standard error. The report

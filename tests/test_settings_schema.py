@@ -88,3 +88,18 @@ def test_numerical_controls_have_physical_bounds() -> None:
     budget = next(_properties(v) for v in alternatives if "audit_seeds" in _properties(v))
     for key in ("maximum_total_draws", "maximum_scalar_evaluations", "minimum_side_count"):
         assert budget[key]["minimum"] == 1
+
+
+def test_mixed_exposure_precision_and_independent_training() -> None:
+    exposure = _properties(settings_schema(catalog.EXPOSURE_FAMILY_SCHEMA))
+    choices = cast(list[dict[str, object]], exposure["precision"]["oneOf"])
+    assert {"type": "null"} in choices
+    assert any(_properties(item)["mode"] == {"const": "approximate_mcse"} for item in choices if "properties" in item)
+    rated = settings_schema(catalog.EXPOSURE_RATING_SCHEMA)
+    branches = cast(list[dict[str, object]], rated["oneOf"])
+    for branch in branches:
+        properties = _properties(branch)
+        regional = _properties(properties["prior"])["mode"] == {"const": "regional"}
+        assert ("independent_regional_training" in cast(list[str], branch["required"])) == regional
+        if regional:
+            assert properties["independent_regional_training"] == {"const": True}

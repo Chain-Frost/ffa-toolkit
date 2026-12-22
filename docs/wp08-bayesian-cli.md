@@ -514,3 +514,31 @@ also requires agreement with its direct smaller tail to relative tolerance
 2e-11, the existing continuous inverse regression criterion. An individual
 rounded probability need not imply saturation of the mixture. Ordinary fits
 remain available with `not_assessed` if their own checks pass.
+
+### Fixed-shape GEV and LP3 exposure
+
+For `ffa-classified-exposure-fixed-shape-family/1` change `"precision": null` to
+`"precision": {"mode": "approximate_mcse"}` in either
+`classified-exposure-gev-settings.json` or `classified-exposure-lp3-settings.json`.
+Fit against the corresponding classified exposure JSON, retaining its source hash.
+The default null setting leaves numerical precision unassessed.
+
+These models estimate location and log-scale together. At fixed EVT shape
+xi > −1 the standard GEV density is bounded. For LP3 the admitted absolute
+skew below two implies a gamma shape above one, also with bounded density.
+For any fixed positive measured flow the LP3 transformation adds a constant
+Jacobian. Each exact or dated density thus contributes at most a constant
+times exp(−eta), where eta is log-scale. Count and censor probabilities are
+bounded by one. The same Gaussian envelope check above therefore applies
+using the prior covariance. Continuity and the same integrable local bound
+on density justify the mixture derivative at a regular predictive root.
+Exclude zero likelihood draws from the sums, retaining the original
+normalisation. Refuse underflow of positive weights, saturated probabilities,
+unresolved roots or a nonpositive numerical standard error.
+
+[Independent regressions](../tests/test_wp06_family_exposure.py) reconstruct
+the proposed samples, mixed likelihood, conditional tails and densities
+from scalar GEV and Erlang laws with both signs of shape. They check the
+1% AEP predictive discharge and expected AEP at 18 m³/s separately.
+Agreement checks the calculation for these samples. A single standard error
+does not establish repeated-sampling coverage or identify missing tail mass.

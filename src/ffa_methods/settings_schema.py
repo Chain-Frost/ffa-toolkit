@@ -104,6 +104,8 @@ def _proposal(spec: catalog.WorkflowSpec) -> _Schema:
 
 
 def _precision(spec: catalog.WorkflowSpec) -> _Schema:
+    if spec.schema == catalog.EXPOSURE_FAMILY_SCHEMA:
+        return {"oneOf": [_NULL, _obj(mode=_const("approximate_mcse"))]}
     if spec.route in ("exposure", "family_exposure"):
         return _NULL
     if spec.schema != catalog.BAYESIAN_SCHEMA:
@@ -356,6 +358,14 @@ def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
         else:
             fields["outputs"] = _outputs(spec)
     variants = _variants(spec)
+    if spec.schema == catalog.EXPOSURE_RATING_SCHEMA:
+        supplied = fields.pop("prior")
+        regional = _prior(catalog.workflow_for(catalog.REGIONAL_EXPOSURE_SCHEMA))
+        variants = [
+            {**variant, **law}
+            for variant in variants
+            for law in ({"prior": supplied}, {"prior": regional, "independent_regional_training": _const(True)})
+        ]
     if len(variants) == 1:
         fields.update(variants[0])
         return {**_obj(**fields), "properties": {**fields, **optional}}

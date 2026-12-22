@@ -61,14 +61,12 @@ WORKFLOWS = (
         "shape",
         _FAMILY,
         "fixed-location bounded-shape GEV/LP3 Bayesian",
-        plot_refusal="frequency reports are not admitted for fixed-location bounded-shape GEV or LP3",
     ),
     WorkflowSpec(
         FIXED_SCALE_SHAPE_SCHEMA,
         "shape",
         _FAMILY,
         "fixed-scale bounded-shape GEV/LP3 Bayesian",
-        plot_refusal="frequency reports are not admitted for fixed-scale bounded-shape GEV or LP3",
     ),
     WorkflowSpec(GP_SHAPE_SCHEMA, "shape", ("gp",), "bounded-shape GP annual-maximum Bayesian"),
     WorkflowSpec(ADDITIONAL_SCHEMA, "additional", _ADDITIONAL, "Gumbel/GP annual-maximum Bayesian"),
@@ -84,7 +82,6 @@ WORKFLOWS = (
         "regional-prior classified exposure lognormal Bayesian",
         exposure=True,
         flat_outputs=True,
-        plot_refusal="frequency reports are not admitted for classified exposure with regional priors",
     ),
     WorkflowSpec(
         EXPOSURE_SETTINGS_SCHEMA,

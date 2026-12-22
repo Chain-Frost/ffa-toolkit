@@ -429,6 +429,32 @@ def _selected_gev_settings(settings: dict[str, object]) -> SelectedGEVSettings:
     return SelectedGEVSettings(config, critical_z, seed)
 
 
+def _passing_shift_sensitivity(
+    passing: tuple[GEVLHFit, ...], probability: float, unit: str
+) -> tuple[tuple[RunDiagnostic, ...], tuple[str, ...]]:
+    """Compare the rarest requested flow only when more than one H passes."""
+    if len(passing) < 2:
+        return (), ()
+    # A numerical limit for an alternative must not invalidate the selected fit
+    # or leave a misleading range computed on a subset of passing candidates.
+    try:
+        flows = tuple(fit.quantile(probability) for fit in passing)
+    except OverflowError:
+        flows = ()
+    if not flows or not all(isfinite(q) for q in flows):
+        return (), (f"Passing-H comparison at F={probability} unavailable due to a nonfinite alternative.",)
+    diagnostics = tuple(
+        RunDiagnostic(name=f"h{fit.shift}_passing_quantile_f={probability}", value=q, unit=unit)
+        for fit, q in zip(passing, flows, strict=True)
+    )
+    message = (
+        f"At F={probability} the {len(passing)} shifts passing the cutoff give flows from "
+        f"{min(flows):.8g} to {max(flows):.8g} {unit}. This range measures sensitivity to H alone. "
+        "It has no confidence level. Check each candidate's fitted support."
+    )
+    return diagnostics, (message,)
+
+
 def _calculate_selected_gev(
     raw_ams: bytes,
     raw_settings: bytes,
@@ -494,12 +520,17 @@ def _calculate_selected_gev(
         selection="lowest_passing_h" if selected is not None else "no_pass",
     )
     selected_support = None if selected is None else support[selected]
+    comparison, notices = _passing_shift_sensitivity(
+        tuple(candidate.fit for candidate in candidates if abs(candidate.z) <= critical_z),
+        config.probabilities[-1],
+        config.discharge_unit,
+    )
     report = replace(
         report,
         provenance=replace(report.provenance, method_version="wang-direct-lh-selected-h/2"),
         parameters=() if selected is None else report.parameters,
         values=() if selected is None else report.values,
-        diagnostics=tuple(diagnostics),
+        diagnostics=(*diagnostics, *comparison),
         fitted_gev_support=selected_support,
         candidate_gev_support=tuple(support),
         warnings=(
@@ -509,6 +540,7 @@ def _calculate_selected_gev(
             if selected_support is None
             else f"Lowest passing shift H={selected}.",
             *(_support_warnings(selected_support) if selected_support is not None else ()),
+            *notices,
         ),
     )
     if bootstrap is not None:
@@ -834,6 +866,13 @@ def _with_bootstrap(
         bootstrap_interval_target="conditional_on_successful_refits",
     )
     refits = f"{settings.replications - failed} of {len(outcome.attempts)} bootstrap refits succeeded."
+    if report_settings["schema_version"] == SELECTED_SCHEMA:
+        # A shift chosen before a failed quantile evaluation is not a successful refit.
+        counts = Counter(attempt.selected_h for attempt in outcome.attempts if attempt.failure_stage is None)
+        shifts = tuple(
+            RunDiagnostic(name=f"bootstrap_successful_h{h}", value=float(counts[h]), unit="count") for h in range(5)
+        )
+        report = replace(report, diagnostics=(*report.diagnostics, *shifts))
     if isinstance(outcome, BootstrapRefusalError):
         report_settings.update(bootstrap_refusal_code=outcome.code, bootstrap_refusal_detail=str(outcome))
         return replace(report, warnings=(*report.warnings, f"{refits} Bootstrap intervals refused. {outcome}"))
@@ -867,7 +906,9 @@ def _with_bootstrap(
             *(warning for warning in report.warnings if "fit only" not in warning),
             (
                 f"{refits} Bootstrap sampling intervals are conditional on successful refits. "
-                "Endpoint Monte Carlo brackets describe simulation error."
+                "Endpoint Monte Carlo brackets describe simulation error. "
+                "Passing the precision check does not establish nominal coverage. "
+                "Intervals that pass can systematically miss rare floods."
             ),
         ),
     )

@@ -207,7 +207,7 @@ and add ln(c) to its log-scale prior mean. For LP3 scale both flows and
 reference together. If the reference alone changes from r to r', add
 ln(r/r') to the fixed log-flow mean. All exact raw-flow likelihoods acquire
 the factor c^(-n) under a unit change. The bounds and prior factor are
-unchanged. The new route refuses plots, regional priors, historical counts
+unchanged. Exact systematic records support plots. The route refuses regional priors, historical counts
 and rating error. Numerical precision remains `not_assessed`.
 
 ### Independent reference design

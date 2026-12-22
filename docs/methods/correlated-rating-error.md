@@ -369,7 +369,7 @@ A true-discharge detection threshold would instead use F_Q(T), and an exact
 measured peak would additionally require scenario-specific true-flow support
 above T; that different observation law is not admitted. Unallocated counts
 spanning distinct offsets need a Poisson-binomial/convolution law and an
-identified detection process. The [two-epoch estimator](#one-grouped-count-across-two-rating-epochs)
+identified detection process. The [pooled estimator](#one-grouped-count-across-two-rating-epochs)
 implements this case for complete measured-frame groups at fixed or estimated log-SD.
 
 Independent synthetic reference: use the same fixed scale, prior, proposal,
@@ -533,7 +533,7 @@ ffa fit --ams classified-exposure-shared-rating.json --settings classified-expos
 The source membership, scenario declarations and immutable replay are identical
 to the fixed-scale example. The example requests F=0.2, 0.5 and 0.9 to expose
 the finite versus divergent raw design mean distinction. No optional frequency
-plot, regional prior, other family or different detection law is admitted.
+plot or different detection law is admitted. For a regional prior see [independent training](#regional-training-and-multiple-rating-epochs).
 
 ## Fixed-shape GEV and LP3 with combined exposure and rating
 
@@ -676,7 +676,7 @@ Use `ffa-classified-exposure-shared-rating-lognormal/1` with the explicit
 estimator `pooled_group_shared_rating_lognormal_bayesian` and the existing
 joint scenario vectors. Supply a Gaussian prior and Normal proposal in the
 same ordered free coordinates. The value of `fixed_log_sd` selects one of
-two fits.
+two fits. The versions below describe the supplied-prior two-epoch case.
 
 | `fixed_log_sd` | Coordinates | Reported method version |
 | --- | --- | --- |
@@ -695,7 +695,7 @@ Each epoch must supply three disjoint membership lists.
   periods. Historical periods with known peaks must stay whole.
 - `pooled_group_years` lists the individual years of the remaining complete
   count-only groups. Each year appears exactly once. A group assigned this
-  way must span exactly two epochs, with at least one year in each. Leave
+  way must span at least two epochs, with at least one year in each. Leave
   its ID out of `period_source_records`. The disjoint source spans identify
   the group for every listed year.
 
@@ -800,6 +800,34 @@ the prior, divide by 4,000 and take the square root. Use products centered
 at the reference means for covariance and variance. These checks assess
 sampler regression only. They do not measure hydrological uncertainty.
 
+## Regional training and multiple rating epochs
+
+For either lognormal exposure estimator, use the full [regional prior
+object](../work/issue-63-regional-prior.md) and set the top-level field
+`independent_regional_training` to `true` only if training is independent of
+the local record and rating calibration. This is an explicit caller assertion.
+The regional reference shift and covariance are applied once to the true-flow
+parameters, outside the joint scenario mixture. Omit this field for the
+original supplied prior. An overlapping or unidentified training set is refused.
+
+For more than two epochs, the measured count likelihood is the coefficient
+of z^k in the product of (f_i + p_i z)^n_i over all participating epochs.
+Compute the coefficient in log space using the smaller of the two counts as
+the polynomial index, interchanging f and p when counting non-exceedances.
+At large estimated log-SD every p_i tends to one half, so the same moment
+restrictions apply with n1+n2 replaced by the total exposure. Membership
+and scenario requirements are unchanged. A bundled three-epoch example
+combines both extensions.
+
+```console
+ffa fit --ams classified-exposure-three-epochs.json --settings classified-exposure-three-epochs-regional.json --output regional-rated
+```
+
+The reported method for these extensions identifies the prior, whole or pooled
+membership and fixed or estimated scale. Check the original regional prior,
+translated means, covariance, year counts and joint rating inputs in the
+report before interpreting the true-discharge outputs.
+
 ## Remaining measurement-law and graphical admissions
 
 - LN systematic exact and positive censor rows: fixed/estimated scale with
@@ -807,8 +835,8 @@ sampler regression only. They do not measure hydrological uncertainty.
   regional-prior, zero-mass or native anchored-law admission.
 - LN combined exposure: fixed or estimated scale in the explicit measured-frame
   whole-period case and the pooled estimator for complete count-only
-  groups spanning exactly two known epochs. Regional priors, larger pooled
-  partitions, undated magnitudes, true-frame detection and zero-threshold
+  groups spanning two or more known epochs. Undated magnitudes,
+  true-frame detection and zero-threshold
   laws remain unsupported for this rating model.
 - Gumbel and fixed-location, fixed-shape GP admit systematic rated records and
   whole measured periods assigned individually to a single epoch.

@@ -131,7 +131,7 @@ def test_mixed_likelihood_support_and_coordinates(family: str, shape: float) -> 
 
 
 @pytest.mark.parametrize("family", ["gev", "lp3"])
-def test_refuse_assumed_other_prior_and_unsupported_plot(family: str, tmp_path: Path) -> None:
+def test_refuse_assumed_other_prior_and_check_plot(family: str, tmp_path: Path) -> None:
     settings = json.loads(_settings(family).read_bytes())
     source = SOURCE.read_bytes()
     full = json.loads((EXAMPLES / f"bayesian-{family}-plot.json").read_bytes())
@@ -150,22 +150,17 @@ def test_refuse_assumed_other_prior_and_unsupported_plot(family: str, tmp_path: 
             calculate_from_bytes(source, json.dumps(settings | fields).encode())
     with pytest.raises(ValueError, match="coordinates"):
         calculate_from_bytes(source, json.dumps(full | {"prior": settings["prior"]}).encode())
-    dest = tmp_path / "unsupported"
-    with pytest.raises(SystemExit) as error:
-        main(
-            [
-                "fit",
-                "--ams",
-                str(SOURCE),
-                "--settings",
-                str(_settings(family)),
-                "--output",
-                str(dest),
-                "--frequency-report",
-            ]
-        )
-    assert error.value.code == 2
-    assert not dest.exists()
+    args = ["fit", "--ams", str(SOURCE), "--settings", str(_settings(family)), "--output"]
+    plain, plot = tmp_path / "plain", tmp_path / "plot"
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plot), "--frequency-report"]) == 0
+    for file in plain.iterdir():
+        assert file.read_bytes() == (plot / file.name).read_bytes()
+    svg = (plot / "frequency.svg").read_text(encoding="utf-8")
+    assert ("bounded shape" if family == "gev" else "bounded skew") in svg
+    assert "fixed " in svg
+    if family == "lp3":
+        assert "r=2.0 m3/s" in svg
 
 
 @pytest.mark.parametrize("family", ["gev", "lp3"])

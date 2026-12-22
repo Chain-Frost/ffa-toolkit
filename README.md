@@ -11,7 +11,7 @@ template selection, validation, fit receipts, error handling and comparing repor
 ## Install and run
 
 The alpha covers the [documented CLI workflows](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/initial-delivery-matrix.md).
-Use a clean Python 3.11 environment. Hosted qualification targets Windows CPython 3.11.
+Python 3.11–3.14 are supported. Hosted qualification targets Windows CPython 3.11.
 For a source checkout use `python -m pip install .` from the repository root.
 Install the latest published alpha and try the bundled synthetic examples. Record the version for reproducibility.
 
@@ -111,7 +111,7 @@ The two omitted years stay in the source ledger. Neither is assigned a rank.
 Known-year historical plots also support lognormal and fixed-skew LP3 fits with an explicit
 plotting declaration.
 
-The fixed-scale estimated-shape and shared-rating examples produce numerical reports only. For the [fixed-location
+Use `--frequency-report` for bounded-shape GEV and LP3 on complete, consecutive, positive exact records, including fixed scale or location. For the [fixed-location
 fits](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/quantile-estimands.md#bounded-shape-at-fixed-gev-location-or-lp3-log-flow-mean),
 GEV location is a discharge and LP3 location is the mean of the natural log
 of the flow relative to the stated reference. Gumbel and GP admit historical
@@ -123,13 +123,14 @@ Shared-rating fits report true discharge. They refuse plots that mix measured ob
 with true-discharge predictions. Normally each period belongs to one rating epoch. The
 [pooled count example](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/correlated-rating-error.md) lists the years belonging
 to each of two epochs. It sums over the possible allocations of the exceedance count.
-This works with fixed or estimated log-SD and requires no guessed exceedance dates.
+The same calculation accepts three or more epochs and fixed or estimated log-SD.
+Regional training must be disjoint from the site and independent of rating calibration.
 
 The [positive-threshold model](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/legacy-zero-threshold.md) requires an explicit
 decision to group observations at or below the threshold. It retains the original measurements.
 The [numerical standard errors](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/wp08-bayesian-cli.md#single-run-monte-carlo-standard-errors)
 estimate simulation noise in expected AEP and predictive discharge for eligible systematic
-lognormal fits. They do not measure hydrological uncertainty.
+lognormal fits and fixed-shape GEV or LP3 classified exposure. They do not measure hydrological uncertainty.
 
 The [analytic lognormal fits](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/quantile-estimands.md#analytic-lognormal-fits-with-an-explicit-flat-prior)
 require an explicit prior measure. Add `--frequency-report` to either flat-prior
@@ -145,7 +146,7 @@ prior with fixed scale, supply the location prior directly and identify the trai
 
 The [regional exposure examples](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/work/issue-63-regional-prior.md) combine counted
 groups and dated historical peaks with a supplied prior. The training gauges must exclude
-the analysed site. Both examples produce numerical reports only.
+the analysed site. Both support `--frequency-report` with the declared historical positions.
 
 Systematic regional-prior lognormal and scale-only GEV/LP3 support optional frequency reports
 for complete consecutive positive exact annual maxima only.

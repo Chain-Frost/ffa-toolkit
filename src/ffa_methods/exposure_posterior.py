@@ -54,6 +54,8 @@ from ffa_methods.regional_prior import RegionalPriorEvidence
 
 EXPOSURE_CLASSIFICATION = "caller_asserted_disjoint_classified_annual_maximum_exposure"
 METHOD_VERSION = "explicit-classified-exposure-lognormal-posterior/1"
+REGIONAL_ESTIMATED_VERSION = "explicit-classified-exposure-regional-estimated-scale-lognormal-posterior/1"
+REGIONAL_FIXED_VERSION = "explicit-classified-exposure-regional-lognormal-posterior/1"
 ESTIMATED_METHOD_VERSION = "explicit-classified-exposure-estimated-scale-lognormal-posterior/1"
 
 
@@ -214,8 +216,8 @@ class ClassifiedExposureLognormalPosterior:
     def method_version(self) -> str:
         if self.regional_evidence is not None:
             if self.fixed_log_sd is None:
-                return "explicit-classified-exposure-regional-estimated-scale-lognormal-posterior/1"
-            return "explicit-classified-exposure-regional-lognormal-posterior/1"
+                return REGIONAL_ESTIMATED_VERSION
+            return REGIONAL_FIXED_VERSION
         if self.evidence.marked_periods:
             if self.fixed_log_sd is None:
                 return "explicit-marked-history-estimated-scale-lognormal-posterior/1"

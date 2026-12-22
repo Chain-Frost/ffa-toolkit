@@ -151,7 +151,7 @@ def _reference() -> tuple[float, float, float, float]:
     return (*summary(mu), *summary([NormalDist().cdf((m - log(2)) / 0.6) for m in mu]))
 
 
-def _estimated_reference(order: int) -> tuple[tuple[float, float], ...]:
+def _estimated_reference(order: int, *, third_epoch: bool = False) -> tuple[tuple[float, float], ...]:
     """Independent bivariate Gaussian integration of the labelled outcomes."""
     nodes, weights = roots_legendre(order)
     u, v = np.meshgrid(10 * nodes, 10 * nodes)
@@ -161,12 +161,15 @@ def _estimated_reference(order: int) -> tuple[tuple[float, float], ...]:
     eta = log(0.6) + 0.05 * u + sqrt(0.12) * v
     sd = np.exp(eta)
     likelihood = np.zeros_like(mu)
-    for w, a, b in SCENARIOS:
+    for (w, a, b), c in zip(SCENARIOS, (-0.2, 0.25), strict=True):
         first = norm(loc=mu + a, scale=sd)
         second = norm(loc=mu + b, scale=sd)
         annual = first.pdf(0.2) / exp(0.2) * first.sf(0.7)
         history = first.pdf(0.8) / exp(0.8) * 2 * first.cdf(0.25) * first.sf(0.25)
         pooled = first.sf(0.1) * second.cdf(0.1) + first.cdf(0.1) * second.sf(0.1)
+        if third_epoch:
+            third = norm(loc=mu + c, scale=sd)
+            pooled = pooled * third.cdf(0.1) + first.cdf(0.1) * second.cdf(0.1) * third.sf(0.1)
         likelihood += w * annual * history * pooled
     normalizer = float((prior * likelihood).sum())
     ratio = likelihood / normalizer
@@ -300,7 +303,7 @@ def test_bad_membership_or_law(case: str, reason: str) -> None:
 
 
 @pytest.mark.parametrize("config", [SETTINGS, ESTIMATED])
-def test_pooled_group_must_span_exactly_two_epochs(config: Path) -> None:
+def test_pooled_group_requires_multiple_epochs_and_complete_scenarios(config: Path) -> None:
     raw = (
         SOURCE.read_bytes()
         .replace(b'"end_year":1999', b'"end_year":2000')
@@ -330,9 +333,9 @@ def test_pooled_group_must_span_exactly_two_epochs(config: Path) -> None:
     epoch_a, epoch_b = model.membership
     # Reassign the known year 2000 to C, leaving the count allocation unknown.
     epoch_c = replace(epoch_b, identifier="C", source_record="survey-C", pooled_group_years=(2000,))
-    with pytest.raises(ValueError, match="exactly two"):
+    with pytest.raises(ValueError, match="name every epoch"):
         replace(model, membership=(replace(epoch_a, pooled_group_years=(1998,)), epoch_b, epoch_c))
-    with pytest.raises(ValueError, match="exactly two"):
+    with pytest.raises(ValueError, match="at least two"):
         replace(
             model,
             membership=(
@@ -347,3 +350,93 @@ def test_non_lognormal_model_cannot_inherit_pooled_membership() -> None:
     family["rating"] = json.loads(SETTINGS.read_bytes())["rating"]
     with pytest.raises(ValueError, match="keys must match"):
         calculate_from_bytes(SOURCE.read_bytes(), json.dumps(family).encode())
+
+
+@pytest.mark.parametrize("k", range(8))
+def test_count_across_four_epochs_against_labelled_outcomes(k: int) -> None:
+    group = CensorGroup(threshold=1, exposure=ExposureKind.HISTORICAL, count_above=k, count_at_or_below=7 - k)
+    sizes = (1, 2, 1, 3)
+    count = PreparedPooledCount.prepare(group, *sizes)
+    exposure = replace(_model(SOURCE.read_bytes()).exposure_model, fixed_log_sd=0.0)
+    means = (0.8, -1.1, -0.2, 0.7)
+    probabilities = [NormalDist().cdf(mu) for n, mu in zip(sizes, means, strict=True) for _ in range(n)]
+    expected = fsum(
+        prod(p if above else 1 - p for p, above in zip(probabilities, pattern, strict=True))
+        for pattern in product((0, 1), repeat=7)
+        if sum(pattern) == k
+    )
+    assert near(exp(count.log_value(*(exposure.kernel((m,)) for m in means))), expected, rel_tol=2e-13, abs_tol=0)
+
+
+def test_multiple_epochs_preserve_rare_count_log_likelihood() -> None:
+    group = CensorGroup(threshold=1, exposure=ExposureKind.HISTORICAL, count_above=3, count_at_or_below=0)
+    exposure = replace(_model(SOURCE.read_bytes()).exposure_model, fixed_log_sd=0.0)
+    means = (-25.0, -26.0, -27.0)
+    count = PreparedPooledCount.prepare(group, 1, 1, 1)
+    actual = count.log_value(*(exposure.kernel((m,)) for m in means))
+    assert near(actual, fsum(float(log_ndtr(m)) for m in means), rel_tol=1e-13)
+
+
+THREE_SOURCE = EXAMPLES / "classified-exposure-three-epochs.json"
+THREE_SETTINGS = EXAMPLES / "classified-exposure-three-epochs-regional.json"
+
+
+def test_three_epoch_regional_reference(tmp_path: Path) -> None:
+    out = tmp_path / "fit"
+    assert main(["fit", "--ams", str(THREE_SOURCE), "--settings", str(THREE_SETTINGS), "--output", str(out)]) == 0
+    result = json.loads((out / "results.json").read_bytes())
+    saved = result["settings"]
+    original = json.loads(THREE_SETTINGS.read_bytes())
+    assert saved["pooled_count_law"] == "multi_epoch_conditional_binomial_convolution"
+    assert saved["pooled_group_year_count"] == saved["epoch_count"] == 3
+    assert (saved["declared_year_count"], saved["informative_year_count"]) == (9, 8)
+    assert saved["independent_regional_training"] is True
+    assert json.loads(saved["regional_prior_source"]) == original["prior"]
+    np.testing.assert_allclose(json.loads(saved["prior_means"]), [0.1, log(0.6)], rtol=1e-14)
+    assert json.loads(saved["prior_covariance"]) == original["prior"]["covariance"]
+    assert (out / "source-settings.json").read_bytes() == THREE_SETTINGS.read_bytes()
+    assert (out / "source-exposure.json").read_bytes() == THREE_SOURCE.read_bytes()
+    mu, eta = (p["mean"] for p in result["parameters"])
+    cov = json.loads(saved["posterior_coordinate_covariance"])
+    aep = next(x["value"] for x in result["results"] if x["meaning"] == "expected_annual_exceedance_probability")
+    actual = mu, eta, cov[0][0], cov[0][1], cov[1][1], aep
+    for value, (ref, se), (coarse, _) in zip(
+        actual, _estimated_reference(240, third_epoch=True), _estimated_reference(160, third_epoch=True), strict=True
+    ):
+        assert abs(ref - coarse) < 1e-5
+        assert abs(value - ref) <= 6 * se
+
+
+@pytest.mark.parametrize("pooled", [False, True])
+def test_fixed_scale_regional_identity_and_units(pooled: bool) -> None:
+    config = SETTINGS if pooled else EXAMPLES / "classified-exposure-shared-rating-settings.json"
+    v = json.loads(config.read_bytes())
+    source = parse_exposure_source(SOURCE.read_bytes(), v["source_sha256"])
+    supplied = _exposure_rating_model(source, v)
+    prior = json.loads(THREE_SETTINGS.read_bytes())["prior"]
+    prior.update(
+        coordinates=v["prior"]["coordinates"],
+        means=[v["prior"]["means"][0] - log(2)],
+        covariance=v["prior"]["covariance"],
+    )
+    v.update(prior=prior, independent_regional_training=True)
+    regional = _exposure_rating_model(source, v)
+    for point in ((-0.5,), (0.0,), (0.6,)):
+        assert near(supplied.target().log_prior(point), regional.target().log_prior(point), abs_tol=1e-14)
+        assert supplied.log_likelihood(point) == regional.log_likelihood(point)
+    prior["discharge_unit"] = "L/s"
+    with pytest.raises(ValueError, match="identical discharge units"):
+        _exposure_rating_model(source, v)
+
+
+@pytest.mark.parametrize("case", ["missing", "unknown", "overlap", "boolean"])
+def test_regional_rating_needs_independent_training(case: str) -> None:
+    v = json.loads(THREE_SETTINGS.read_bytes())
+    if case == "missing":
+        v.pop("independent_regional_training")
+    elif case == "overlap":
+        v["prior"]["training_gauges"].append(v["prior"]["analysed_gauge"])
+    else:
+        v["independent_regional_training"] = 1 if case == "boolean" else False
+    with pytest.raises(ValueError, match=r"prior|overlapping"):
+        calculate_from_bytes(THREE_SOURCE.read_bytes(), json.dumps(v).encode())

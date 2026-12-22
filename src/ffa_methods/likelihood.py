@@ -255,25 +255,39 @@ def _log_choose(n: int, k: int) -> float:
 
 @dataclass(frozen=True, slots=True)
 class PreparedPooledCount:
-    """A complete measured count with known membership of two exposure strata."""
+    """A measured count pooled across known, disjoint exposure strata."""
 
     threshold: float
-    # Above and below counts for stratum 1, then stratum 2, then log multiplicity.
+    # Keep the original two-epoch evaluation order for replay.
     allocations: tuple[tuple[int, int, int, int, float], ...]
+    strata: tuple[tuple[tuple[int, int, float], ...], ...] = ()
+    target: int = 0
 
     @classmethod
-    def prepare(cls, group: CensorGroup, n1: int, n2: int) -> "PreparedPooledCount":
+    def prepare(cls, group: CensorGroup, n1: int, n2: int, *others: int) -> "PreparedPooledCount":
         k = group.count_above
+        below = group.count_at_or_below
+        sizes = (n1, n2, *others)
         if (
-            type(n1) is not int
-            or type(n2) is not int
-            or min(n1, n2) < 1
+            any(type(n) is not int or n < 1 for n in sizes)
             or type(k) is not int
-            or type(group.count_at_or_below) is not int
-            or k + group.count_at_or_below != n1 + n2
+            or type(below) is not int
+            or min(k, below) < 0
+            or k + below != sum(sizes)
         ):
-            msg = "two nonempty strata must account for the complete pooled count"
+            msg = "nonempty strata must account for the complete pooled count"
             raise LikelihoodEvidenceError(msg)
+        if others:
+            # Index the polynomial by the less frequent outcome to limit memory.
+            target = min(k, below)
+            strata = tuple(
+                tuple(
+                    (j, n - j, _log_choose(n, j)) if k <= below else (n - j, j, _log_choose(n, j))
+                    for j in range(min(target, n) + 1)
+                )
+                for n in sizes
+            )
+            return cls(group.threshold, (), strata, target)
         return cls(
             group.threshold,
             tuple(
@@ -282,8 +296,23 @@ class PreparedPooledCount:
             ),
         )
 
-    def log_value(self, first: DistributionKernel, second: DistributionKernel) -> float:
-        """Marginalize the unknown allocation, including both binomial coefficients."""
+    def log_value(self, *kernels: DistributionKernel) -> float:
+        """Sum allocations in log space, including binomial multiplicities."""
+        if self.strata:
+            # Multiplying the conditional count polynomials in probability space
+            # can underflow even when the requested log likelihood is finite.
+            coefficients = np.zeros(1, dtype=np.float64)
+            for kernel, stratum in zip(kernels, self.strata, strict=True):
+                sf, cdf = kernel.logsf(self.threshold), kernel.logcdf(self.threshold)
+                size = min(len(coefficients) + len(stratum) - 1, self.target + 1)
+                updated = np.full(size, -np.inf, dtype=np.float64)
+                for j, (above, below, log_choose) in enumerate(stratum):
+                    term = log_choose + _log_power(sf, above) + _log_power(cdf, below)
+                    part = updated[j : j + len(coefficients)]
+                    np.logaddexp(part, coefficients[: len(part)] + term, out=part)
+                coefficients = updated
+            return float(coefficients[self.target])
+        first, second = kernels
         s1, f1 = first.logsf(self.threshold), first.logcdf(self.threshold)
         s2, f2 = second.logsf(self.threshold), second.logcdf(self.threshold)
         terms = np.fromiter(

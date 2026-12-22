@@ -825,3 +825,24 @@ GEV quantiles, when present, retain their sign and a nonphysical warning.
 The 90% posterior quantile limits describe parameter uncertainty. Numerical
 precision remains unassessed. The report does not change the likelihood,
 reconstruct missing years or classify these records as a historical survey.
+
+## Fixed constraints and supplied regional information
+
+For bounded-shape GEV or LP3 the same exact-record positions apply when
+location, scale or both are fixed. The legend identifies the constraints.
+For LP3 the fixed scale coordinate is the natural logarithm of the standard
+deviation of natural log flow. Only reported values and limits enter the plot.
+
+A disjoint regional prior changes the fitted distribution without adding years
+to the local record. The regional exposure examples use the same monitored and
+gauged years as the local threshold example. Declared historical positions or
+systematic censor ranks remain mandatory. Shared-rating fits still lack a
+common measured and true-flow plotting frame.
+
+Run these commands from the exported examples directory.
+
+```console
+ffa fit --ams ordinary-ams.csv --settings bayesian-shape-only-gev.json --frequency-report --output fixed-both
+ffa fit --ams ordinary-ams.csv --settings bayesian-fixed-location-shape-lp3.json --frequency-report --output fixed-location
+ffa fit --ams classified-exposure.json --settings classified-exposure-regional-estimated-settings.json --frequency-report --output regional-history
+```

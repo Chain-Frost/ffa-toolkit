@@ -1,9 +1,11 @@
 """Synthetic controls only. Keep the actual hydrometric records external."""
 
 import hashlib
+import math
 from pathlib import Path
 
 import pytest
+from scipy.stats import genextreme
 
 from scripts import compare_published_gev as audit
 from scripts.wp04_operational_audit import Run, fixed_settings, points, run_case
@@ -50,3 +52,21 @@ def test_independent_point_checks_and_probability_identity(tmp_path: Path, h: in
 def test_refusals_and_errors_are_separate() -> None:
     for status, category in [(1, "execution_error"), (2, "refusal")]:
         assert audit.score(Run(status, 0.0, "", None), (), 0, {}, ()) == {"status": category}
+
+
+@pytest.mark.parametrize(("h", "k"), [(0, -167497149 / 2662000000), (4, 1158867146029 / 2367967251600)])
+def test_arr_cubic_is_separate_from_exact_fit(tmp_path: Path, h: int, k: float) -> None:
+    # Squared ranks give exact L-skew 253/1210 and LH-skew (253/54)/(737/14).
+    # Evaluate ARR Table 3.2.5 over these rationals, then check the flow with SciPy.
+    record = tuple(float(i * i) for i in range(1, 22))
+    fit = audit.wang_diagnostic(record, h)
+    assert math.isclose(fit["shape_k"], k, abs_tol=1e-13, rel_tol=0)
+    expected = float(genextreme.isf(0.01, k, loc=fit["location"], scale=fit["scale"]))
+    assert math.isclose(fit["q1pct"], expected, rel_tol=1e-12)
+    settings = fixed_settings(False)
+    settings.update(lh_shift=h, non_exceedance_probabilities=list(audit.LEVELS))
+    run = run_case(tmp_path / "fit", record, settings, mode="warm")
+    result = audit.score(run, record, h, {"shape_k": k}, (6,))
+    assert result["cubic_diagnostic_mismatches"] == []
+    assert result["printed_mismatches"] == ["shape_k"]
+    assert result["independent_mismatches"] == []
