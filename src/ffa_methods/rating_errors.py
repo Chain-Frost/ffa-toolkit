@@ -156,13 +156,16 @@ def validate_shared_rating_evidence(
     return identifiers
 
 
+PooledCounts = tuple[tuple[tuple[int, ...], PreparedPooledCount], ...]
+
+
 @dataclass(frozen=True, slots=True)
 class PreparedSharedRatingLikelihood:
     """Prepared disjoint epoch terms and complete weighted scenario vectors."""
 
     _epochs: tuple[PreparedLikelihood, ...]
     _scenarios: tuple[tuple[float, tuple[float, ...]], ...]
-    pooled_counts: tuple[tuple[int, int, PreparedPooledCount], ...] = ()
+    pooled_counts: PooledCounts = ()
 
     def log_value(self, kernel: DistributionKernel) -> float:
         components = tuple(
@@ -172,10 +175,8 @@ class PreparedSharedRatingLikelihood:
                 for epoch, offset in zip(self._epochs, offsets, strict=True)
             )
             + fsum(
-                count.log_value(
-                    LogMultiplicativeKernel(kernel, offsets[i]), LogMultiplicativeKernel(kernel, offsets[j])
-                )
-                for i, j, count in self.pooled_counts
+                count.log_value(*(LogMultiplicativeKernel(kernel, offsets[i]) for i in indices))
+                for indices, count in self.pooled_counts
             )
             for log_weight, offsets in self._scenarios
         )

@@ -14,6 +14,7 @@ from scripts.audit_pyflood2022 import (
     describe,
     flood_table,
     independent_l_moments,
+    maximum_multiplicities,
     pair_audit,
     selected_cases,
     verify_asset,
@@ -29,6 +30,15 @@ def _zip(name: str, data: bytes) -> bytes:
 
 def _csv(rows: str) -> bytes:
     return f"# synthetic data\nSITEID,WATERYEAR,{PEAK}\n{rows}".encode()
+
+
+def test_maximum_screen_keeps_ties_and_exposes_new_ties_after_omission() -> None:
+    source = "a,1998,5\na,1999,5.0\na,2000,6\nb,1998,2\nb,1999,2\nb,2000,2\n"
+    assert maximum_multiplicities(flood_table(_csv(source))) == {"full": {1: 1, 3: 1}, "omit_one": {1: 2, 2: 4}}
+    with pytest.raises(ValueError, match="duplicate"):
+        maximum_multiplicities(flood_table(_csv(source + "b,2000,3\n")))
+    with pytest.raises(ValueError, match="missing"):
+        maximum_multiplicities(flood_table(_csv(source + "a,2002,\n")))
 
 
 def test_verify_exact_git_object(tmp_path: Path) -> None:

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Compare rare flood estimates across passing LH shifts and inspect successful bootstrap reselections.
+- Request numerical standard errors for expected AEP and predictive flow in fixed-shape GEV and LP3 exposure fits.
+- Combine independent regional priors with measured lognormal rating scenarios and pool complete counts across multiple epochs.
+- Plot bounded-shape GEV and LP3 with location or scale fixed and regional lognormal exposure with declared plotting positions.
+- Check published GEV approximations independently while preserving the fitted estimator.
+
 ## Changes since 0.1.0a1
 
 - Check rare-flow extrapolation and bootstrap availability in the deterministic reports.

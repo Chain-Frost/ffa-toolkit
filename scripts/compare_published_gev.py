@@ -49,6 +49,22 @@ def independent(record: Row, shift: int) -> dict[str, float]:
 
     # Bracket for the published series only, not a proposed domain for general fits.
     shape = float(bisect(residual, -0.8, 0.8))
+    return _at_shape(first, second, third, shift, shape)
+
+
+def wang_diagnostic(record: Row, shift: int) -> dict[str, float]:
+    """Test ARR Book 3 equation 3.2.73 and Table 3.2.5 only at the two published shifts."""
+    a, b, c, d = {
+        0: (0.2849, -1.8213, 0.8140, -0.2835),
+        4: (0.7113, -2.5383, 0.5142, -0.1027),
+    }[shift]
+    first, second, third, _ = rank_moments(record, shift)
+    ratio = third / second
+    shape = a + ratio * (b + ratio * (c + ratio * d))
+    return _at_shape(first, second, third, shift, shape)
+
+
+def _at_shape(first: float, second: float, third: float, shift: int, shape: float) -> dict[str, float]:
     u1, u2, _, _ = population_moments(shape, shift)
     scale = second / u2
     location = first - scale * u1
@@ -121,11 +137,13 @@ def score(run: Run, record: Row, shift: int, printed: dict[str, float], decimals
         model = GEV(actual["location"], math.log(actual["scale"]), -actual["shape_k"])
         actual["maximum_period"] = 1 / model.sf(max(record))
         alternative = hosking_diagnostic(record)
-        result["quadratic_diagnostic_mismatches"] = [
-            key
-            for key, ref in printed.items()
-            if not math.isclose(alternative[key], ref, rel_tol=0, abs_tol=radii[key])
-        ]
+        diagnostic = "quadratic_diagnostic_mismatches"
+    else:
+        alternative = wang_diagnostic(record, shift)
+        diagnostic = "cubic_diagnostic_mismatches"
+    result[diagnostic] = [
+        key for key, ref in printed.items() if not math.isclose(alternative[key], ref, rel_tol=0, abs_tol=radii[key])
+    ]
     result["printed_mismatches"] = [
         key for key, ref in printed.items() if not math.isclose(actual[key], ref, rel_tol=0, abs_tol=radii[key])
     ]

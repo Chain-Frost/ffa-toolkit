@@ -112,8 +112,9 @@ four read-only fits to published series. On the Linux Python 3.11.18 wheel
 built from `e371a847d15eb81e0ce88b2ce25c0827e0d059ef` with NumPy 2.4.6
 and SciPy 1.16.3, all **44 independent mathematical checks** passed.
 Only **6 of 18 printed values** matched literally. Keep the two comparisons
-separate. The UK result has an identifiable shape approximation and the
-Australian discrepancies remain unresolved.
+separate. Shape approximations explain the UK and Styx results. The
+[Albert input sensitivity and posterior evidence screen](work/ffa-f3.md)
+identify remaining source questions.
 
 | Published source and direct fit | Printed cells within half a final unit | Independent checks passed |
 | --- | ---: | ---: |
@@ -183,8 +184,10 @@ differ. Exact ratio inversion gives k ≈ −0.215935. Varying the displayed
 second and third moments by half a final unit in opposite directions
 gives endpoint solutions −0.215942 and −0.215922. The quadratic formula
 below gives about −0.216778 from the actual series. Neither explains the
-printed shape. The underlying calculation precision and fitting steps
-would be needed for a stronger conclusion.
+printed shape. The cubic in ARR equation 3.2.73 and Table 3.2.5
+does explain all three printed parameters. The comparator reports
+this separately under `cubic_diagnostic_mismatches` without changing the
+point estimator or the pass criteria.
 
 **Albert.** Both shapes and the 10% LH flow agree. The 2% LH estimate
 printed in the table falls below the 10% estimate and its own lower
@@ -196,7 +199,9 @@ sum the absolute rank weights times half the last displayed unit of each
 ordered peak. Refit at all eight corners of the resulting moment box.
 The 1% and 0.2% results moved less than 0.04 m³/s each in these trials.
 These trials diagnose sensitivity without bounding it. No observations or published
-targets were repaired. Neither case establishes a Toolkit defect.
+targets were repaired. The ARR cubic also misses the same three LH flows
+on the pinned series. A [transposition sensitivity check](work/ffa-f3.md)
+accounts for two of these differences but cannot establish original inputs.
 
 ### UK Flood Estimation
 

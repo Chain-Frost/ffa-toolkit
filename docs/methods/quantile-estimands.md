@@ -160,7 +160,7 @@ scale and physical shape to estimate AEP at 3 m3/s. Expect about 0.314 for GEV a
 mean design discharge at F=0.9 diverges even with its log-flow mean held
 fixed. Use the median design discharge or the predictive quantile to
 answer the corresponding question. This route omits GEV log10 design moments. This schema accepts exact or classified systematic records.
-Plots, regional priors, historical counts and shared rating are excluded.
+Complete consecutive exact positive records support frequency plots. Regional priors, historical counts and shared rating are excluded.
 
 ## Bounded shape at fixed scale
 
@@ -182,7 +182,7 @@ ffa fit --ams ordinary-ams.csv --settings bayesian-location-shape-lp3.json --out
 ```
 
 Scale uncertainty is excluded from the intervals. The three-year record illustrates the
-calculation only. Use exact or classified systematic records. Frequency plots, regional
+calculation only. Use exact or classified systematic records. Complete consecutive exact positive records support frequency plots. Regional
 priors, historical exposure and rating uncertainty are unsupported here. Output precision
 remains unassessed. Fixed-scale LP3 admits the raw posterior mean design quantile at F=0.9.
 The separate predictive quantile includes variability of a future annual maximum.

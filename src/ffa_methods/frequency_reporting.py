@@ -34,8 +34,11 @@ from ffa_methods.report_schema import (
     ADDITIONAL_EXPOSURE_SCHEMA,
     BAYESIAN_PLOT_SCHEMAS,
     EXPOSURE_FAMILY_SCHEMA,
+    FIXED_LOCATION_SHAPE_SCHEMA,
+    FIXED_SCALE_SHAPE_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     workflow_for,
@@ -211,9 +214,24 @@ def _lognormal_fit_label(settings: Mapping[str, object]) -> str:
         scale = "estimated log SD" if fixed is None else f"fixed log SD={fixed}"
         return f"Lognormal Bayesian fit, supplied regional prior, {scale}"
     scale = "estimated log SD" if fixed is None else f"fixed log SD = {fixed}"
+    if settings["schema_version"] == REGIONAL_EXPOSURE_SCHEMA:
+        return f"Classified exposure lognormal Bayesian fit, supplied regional prior, {scale}"
     if settings["schema_version"] == EXPOSURE_SETTINGS_SCHEMA:
         return f"Classified exposure lognormal Bayesian fit, {scale}"
     return f"Lognormal Bayesian fit, {scale}"
+
+
+def _constrained_label(settings: Mapping[str, object]) -> str:
+    gev = settings["estimator"] == "gev_bayesian"
+    family, location, scale = ("GEV", "location", "log-scale") if gev else ("LP3", "mean ln(Q/r)", "ln SD[ln(Q/r)]")
+    fixed: list[str] = []
+    if settings["fixed_location"] is not None:
+        fixed.append(f"{location}={settings['fixed_location']}")
+    if "fixed_log_scale" in settings:
+        fixed.append(f"{scale}={settings['fixed_log_scale']}")
+    if not gev:
+        fixed.append(f"r={settings['reference_discharge']} {settings['discharge_unit']}")
+    return f"{family} Bayesian fit, bounded {'shape' if gev else 'skew'}, fixed " + ", ".join(fixed)
 
 
 def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
@@ -221,6 +239,7 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
         BAYESIAN_PLOT_SCHEMA,
         FLAT_LOGNORMAL_SCHEMA,
         REGIONAL_LOGNORMAL_SCHEMA,
+        REGIONAL_EXPOSURE_SCHEMA,
         EXPOSURE_SETTINGS_SCHEMA,
     ):
         return _lognormal_fit_label(settings)
@@ -238,6 +257,8 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
             f"{family} Bayesian fit, fixed {location}={settings['fixed_location']}, "
             f"fixed {shape}={settings['fixed_shape']}, estimated log-scale"
         )
+    if settings["schema_version"] in (FIXED_LOCATION_SHAPE_SCHEMA, FIXED_SCALE_SHAPE_SCHEMA):
+        return _constrained_label(settings)
     if settings["schema_version"] == BOUNDED_SHAPE_SCHEMA:
         return (
             "GEV Bayesian fit, estimated bounded shape"
@@ -1160,7 +1181,12 @@ def _render_extended_frequency(
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> dict[str, str]:
     exposure = None
-    if settings.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_FAMILY_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA):
+    if settings.get("schema_version") in (
+        REGIONAL_EXPOSURE_SCHEMA,
+        EXPOSURE_SETTINGS_SCHEMA,
+        EXPOSURE_FAMILY_SCHEMA,
+        ADDITIONAL_EXPOSURE_SCHEMA,
+    ):
         digest = result.provenance.input_sha256
         if digest is None:
             msg = "classified exposure plotting requires source-byte provenance"
@@ -1170,7 +1196,7 @@ def _render_extended_frequency(
             "classified_exposure_gumbel_bayesian",
         )
         exposure = parse_exposure_source(raw_ams, digest, unbounded_left=unbounded)
-        if settings.get("schema_version") != EXPOSURE_SETTINGS_SCHEMA:
+        if settings.get("schema_version") not in (EXPOSURE_SETTINGS_SCHEMA, REGIONAL_EXPOSURE_SCHEMA):
             _validate_family_plot_source(exposure, settings)
         if settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA:
             exposure = exposure.for_additional_plot(cast(float | None, settings["fixed_location"]))

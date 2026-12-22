@@ -92,7 +92,7 @@ from ffa_methods.importance_sampling import (
     independent_importance_sample,
 )
 from ffa_methods.likelihood import LikelihoodResult
-from ffa_methods.lognormal_mcse import MCSE_MODE, check_mcse_proposal, with_lognormal_mcse
+from ffa_methods.lognormal_mcse import MCSE_MODE, check_mcse_proposal, with_predictive_mcse
 from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
@@ -163,6 +163,13 @@ from ffa_methods.zero_threshold_posterior import (
 
 BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
+_MCSE_NOTE = (
+    "Approximate Monte Carlo standard errors measure numerical sampling variability for expected AEP "
+    "and posterior predictive discharge in each result's units. Other outputs remain unassessed. "
+    "These single-run estimates can miss rare contributions. They provide no accuracy guarantee, "
+    "hydrological uncertainty interval or native qualification."
+)
+
 EXPOSURE_RATING_ESTIMATOR = "classified_exposure_shared_rating_lognormal_bayesian"
 POOLED_RATING_ESTIMATOR = "pooled_group_shared_rating_lognormal_bayesian"
 _FIELDS = frozenset(
@@ -648,14 +655,9 @@ def _calculate_lognormal(request: _Request) -> _Counts | _FitResult:
         "Conditional audit acceptance is not posterior uncertainty or native qualification."
     )
     if mcse_requested:
-        result = with_lognormal_mcse(result, model, run.particles)
+        result = with_predictive_mcse(result, model, run.particles)
         precision_status = MCSE_MODE
-        precision_note = (
-            "Approximate Monte Carlo standard errors measure numerical sampling variability for expected AEP "
-            "and posterior predictive discharge in each result's units. Other outputs remain unassessed. "
-            "These single-run estimates can miss rare contributions. They provide no accuracy guarantee, "
-            "hydrological uncertainty interval or native qualification."
-        )
+        precision_note = _MCSE_NOTE
     result = replace(
         result,
         diagnostics=(
@@ -1527,9 +1529,9 @@ def _calculate_exposure(request: _Request) -> _Counts | _FitResult:
         "informative_year_count": source.informative_year_count,
         "likelihood_ledger_coordinate": mean[0] if fixed is not None else _json(mean),
         "likelihood_ledger_at_posterior_mean_coordinate": _json(ledger),
-        "single_threshold_plot_admitted": regional is None and source.positions is not None and not source.risk_sets,
-        **({"multiple_threshold_plot_admitted": True} if regional is None and source.risk_sets else {}),
-        **({"systematic_censor_rank_plot_admitted": True} if regional is None and source.censor_rank_bounds else {}),
+        "single_threshold_plot_admitted": source.positions is not None and not source.risk_sets,
+        **({"multiple_threshold_plot_admitted": True} if source.risk_sets else {}),
+        **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
         **(source.report_fields if isinstance(source, MarkedSource) else {}),
         "precision_status": "not_assessed",
         **_replay_settings(run.particles, values["schema_version"]),
@@ -1590,8 +1592,13 @@ def _calculate_family_exposure(request: _Request) -> _Counts | _FitResult:
         "classified_exposure_lp3_bayesian": PosteriorFamily.LP3,
     }
     estimator = _text(v["estimator"], name="estimator")
-    if estimator not in families or v["source_format"] != EXPOSURE_SOURCE_FORMAT or v["precision"] is not None:
-        msg = "explicit fixed-shape GEV/LP3 classified exposure and null (unassessed) precision are required"
+    mcse = v["precision"] == {"mode": MCSE_MODE}
+    if (
+        estimator not in families
+        or v["source_format"] != EXPOSURE_SOURCE_FORMAT
+        or (v["precision"] is not None and not mcse)
+    ):
+        msg = "explicit fixed-shape GEV/LP3 classified exposure and null or approximate_mcse precision are required"
         raise ValueError(msg)
     family = families[estimator]
     is_gev = family == PosteriorFamily.GEV
@@ -1600,6 +1607,8 @@ def _calculate_family_exposure(request: _Request) -> _Counts | _FitResult:
         source.require_family_plot()
     model = _family_exposure_model(source, v, family)
     proposal = parse_exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
+    if mcse:
+        check_mcse_proposal(model, proposal)
     sampling = parse_sampling(v["sampling"])
     outputs = parse_outputs(v["outputs"])
     if request.frequency_report and not outputs.probabilities:
@@ -1619,7 +1628,9 @@ def _calculate_family_exposure(request: _Request) -> _Counts | _FitResult:
         f"{shape_name}={model.fixed_shape} is a fixed assumption, not an estimated parameter.",
         "Missing and excluded observations are retained, not counted as threshold non-events.",
         "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
-        "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
+        _MCSE_NOTE
+        if mcse
+        else "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
     ]
     if not is_gev:
         warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
@@ -1633,6 +1644,8 @@ def _calculate_family_exposure(request: _Request) -> _Counts | _FitResult:
         probabilities=probabilities,
         warnings=warnings,
     )
+    if mcse:
+        result = with_predictive_mcse(result, model, run.particles)
     mean = tuple(parameter.mean for parameter in run.moments.parameters)
     ledger = _exposure_ledger(source, model.evaluate(mean))
     settings: dict[str, object] = {
@@ -1660,7 +1673,7 @@ def _calculate_family_exposure(request: _Request) -> _Counts | _FitResult:
         "single_threshold_plot_admitted": source.has_historical_positions and not source.risk_sets,
         **({"multiple_threshold_plot_admitted": True} if source.has_historical_positions and source.risk_sets else {}),
         **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
-        "precision_status": "not_assessed",
+        "precision_status": MCSE_MODE if mcse else "not_assessed",
         **_replay_settings(run.particles, values["schema_version"]),
     }
     return apply_discharge_advisories(
@@ -1973,12 +1986,26 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _Exp
         msg = "pooled rating requires explicit pooled group years"
         raise ValueError(msg)
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
+    reference = parse_number(v["reference_discharge"], name="reference_discharge")
+    regional = None
+    if "independent_regional_training" in v:
+        if v["independent_regional_training"] is not True:
+            msg = "regional prior requires explicit independent_regional_training=true"
+            raise ValueError(msg)
+        regional = _regional_prior(v["prior"])
+        prior = regional.lognormal_prior(
+            reference_discharge=reference, discharge_unit=source.evidence.series.discharge_unit, coordinates=coordinates
+        )
+    else:
+        prior = _prior(v["prior"], coordinates)
     return SharedRatingExposureLognormalPosterior(
+        independent_regional_training=regional is not None,
         exposure_model=ClassifiedExposureLognormalPosterior(
             evidence=source.evidence,
-            reference_discharge=parse_number(v["reference_discharge"], name="reference_discharge"),
+            reference_discharge=reference,
             fixed_log_sd=fixed,
-            prior=_prior(v["prior"], coordinates),
+            prior=prior,
+            regional_evidence=regional,
         ),
         **settings,
     )
@@ -2005,6 +2032,11 @@ def _calculate_exposure_rating(request: _Request) -> _Counts | _FitResult:
                 "outputs",
                 "precision",
                 "rating",
+                *(
+                    {"independent_regional_training"}
+                    if not rated_family and "independent_regional_training" in values
+                    else set()
+                ),
             }
         ),
         name="combined exposure rating settings",
@@ -2058,6 +2090,16 @@ def _calculate_exposure_rating(request: _Request) -> _Counts | _FitResult:
             if estimated
             else []
         )
+        if model.independent_regional_training:
+            assumptions.update(_prior_metadata(model.exposure_model.prior))
+            assumptions.update(
+                independent_regional_training=True,
+                prior_mode=LegacyPriorMode.REGIONAL.value,
+                regional_prior_source=_json(v["prior"]),
+            )
+            shape_warnings.append(
+                "The caller asserts regional training is independent of local exposure and rating calibration."
+            )
         quantiles = quantile_series(
             run.particles,
             outputs.probabilities,
@@ -2135,7 +2177,11 @@ def _calculate_exposure_rating(request: _Request) -> _Counts | _FitResult:
     }
     if pooled:
         settings["pooled_group_year_count"] = sum(len(item.pooled_group_years) for item in model.membership)
-        settings["pooled_count_law"] = "two_epoch_conditional_binomial_convolution"
+        settings["pooled_count_law"] = (
+            "multi_epoch_conditional_binomial_convolution"
+            if isinstance(model, SharedRatingExposureLognormalPosterior) and model.multi_epoch_pool
+            else "two_epoch_conditional_binomial_convolution"
+        )
     if estimated:
         settings["joint_marginal_likelihood_coordinate_names"] = _json(model.coordinates)
         settings["posterior_coordinate_covariance"] = _json(run.moments.covariance)

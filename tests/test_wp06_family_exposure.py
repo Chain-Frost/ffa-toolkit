@@ -3,15 +3,17 @@
 import json
 from dataclasses import dataclass, replace
 from hashlib import sha256
-from math import exp, expm1, fsum, inf, isclose, log, pi, sqrt
+from math import exp, expm1, fsum, inf, isclose, log, pi, prod, sqrt
 from pathlib import Path
+from random import Random
 from typing import cast
 
 import pytest
 
 from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
 from ffa_methods.cli import main
-from ffa_methods.contracts import AnnualObservation
+from ffa_methods.contracts import AnnualObservation, ResultMeaning
+from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.exposure_inputs import parse_exposure_source
 from ffa_methods.exposure_posterior import ClassifiedExposureFamilyPosterior, execute_exposure_family_posterior
 from ffa_methods.family_posterior import (
@@ -388,3 +390,46 @@ def test_installed_family_exposure_refusals(tmp_path: Path, family: str, defect:
         main(["fit", "--ams", str(source), "--settings", str(configuration), "--output", str(destination)])
     assert exc.value.code == 2
     assert not destination.exists()
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_mixed_tail_mcse_against_independent_laws(case: Case) -> None:
+    """Reproduce the iid proposal and two influence functions without using production kernels."""
+
+    stem = f"classified-exposure-{case.family.value}"
+    raw = (EXAMPLES / f"{stem}.json").read_bytes()
+    config = json.loads((EXAMPLES / f"{stem}-settings.json").read_bytes())
+    config["source_sha256"] = sha256(raw).hexdigest()
+    config["fixed_shape"] = case.shape
+    config["precision"] = {"mode": "approximate_mcse"}
+    config["sampling"].update(draw_count=512, minimum_effective_size=40, maximum_single_weight=0.08)
+    config["outputs"].update(non_exceedance_probabilities=[0.99], discharges=[18])
+    result, settings = calculate_from_bytes(raw, json.dumps(config).encode())
+    assert settings["precision_status"] == "approximate_mcse"
+    rng = Random(87)  # noqa: S311
+    cells: list[tuple[float, float, float]] = []
+    for _ in range(512):
+        u, v = rng.gauss(0, 1), rng.gauss(0, 1)
+        mu, base = (10 + 0.8 * u, 3.0) if case.family == PosteriorFamily.GEV else (0.1 * u, 0.4)
+        eta = log(base) + 0.15 * (0.3 * u + sqrt(0.91) * v)
+        cells.append((prod(_terms(case, mu, eta)), mu, eta))
+    total = fsum(w for w, _, _ in cells)
+    checked = 0
+    for point in result.values:
+        predictive = point.meaning == ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE
+        if not predictive and point.meaning != ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY:
+            assert point.approximate_mcse is None
+            continue
+        q = point.value if predictive else 18.0
+        terms = [(w / total, *_law(case, mu, eta, q)[1:]) for w, mu, eta in cells]
+        mean = fsum(w * s for w, s, _ in terms)
+        assert isclose(mean, 0.01 if predictive else point.value, rel_tol=2e-10)
+        slope = fsum(w * d for w, _, d in terms) if predictive else 1.0
+        error = sqrt(fsum((w * (s - mean)) ** 2 for w, s, _ in terms)) / slope
+        assert point.approximate_mcse is not None
+        assert isclose(point.approximate_mcse, error, rel_tol=2e-10)
+        checked += 1
+    assert checked == 2
+    config["proposal"]["covariance"] = [[0.001, 0], [0, 0.001]]
+    with pytest.raises(ValueError, match="second moment"):
+        calculate_from_bytes(raw, json.dumps(config).encode())

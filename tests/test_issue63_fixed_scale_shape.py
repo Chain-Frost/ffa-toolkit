@@ -200,7 +200,7 @@ def test_shape_only_refuses_unresolved_sampled_tails() -> None:
 
 @pytest.mark.parametrize("family", ["gev", "lp3"])
 @pytest.mark.parametrize("joint", [False, True])
-def test_refuse_implicit_inputs_and_plot(family: str, joint: bool, tmp_path: Path) -> None:
+def test_refuse_implicit_inputs_and_check_plot(family: str, joint: bool, tmp_path: Path) -> None:
     settings = json.loads(_settings(family, joint).read_bytes())
     other = json.loads(_settings(family, not joint).read_bytes())
     source = SOURCE.read_bytes()
@@ -218,19 +218,14 @@ def test_refuse_implicit_inputs_and_plot(family: str, joint: bool, tmp_path: Pat
     ):
         with pytest.raises(ValueError, match=reason):
             calculate_from_bytes(source, json.dumps(settings | fields).encode())
-    dest = tmp_path / "unsupported"
-    with pytest.raises(SystemExit) as error:
-        main(
-            [
-                "fit",
-                "--ams",
-                str(SOURCE),
-                "--settings",
-                str(_settings(family, joint)),
-                "--output",
-                str(dest),
-                "--frequency-report",
-            ]
-        )
-    assert error.value.code == 2
-    assert not dest.exists()
+    args = ["fit", "--ams", str(SOURCE), "--settings", str(_settings(family, joint)), "--output"]
+    plain, plot = tmp_path / "plain", tmp_path / "plot"
+    assert main([*args, str(plain)]) == 0
+    assert main([*args, str(plot), "--frequency-report"]) == 0
+    for file in plain.iterdir():
+        assert file.read_bytes() == (plot / file.name).read_bytes()
+    svg = (plot / "frequency.svg").read_text(encoding="utf-8")
+    assert ("bounded shape" if family == "gev" else "bounded skew") in svg
+    assert "fixed " in svg
+    if family == "lp3":
+        assert "r=2.0 m3/s" in svg
