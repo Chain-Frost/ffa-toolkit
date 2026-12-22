@@ -117,6 +117,7 @@ from ffa_methods.report_schema import (
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
     FIXED_LOCATION_SHAPE_SCHEMA,
+    FIXED_SCALE_SHAPE_SCHEMA,
     FIXED_SHAPE_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
@@ -133,6 +134,7 @@ from ffa_methods.shape_posterior import (
     BoundedShapePrior,
     ClassifiedFixedLocationGPShapePosterior,
     ClassifiedFixedLocationShapePosterior,
+    ClassifiedFixedScaleShapePosterior,
     ClassifiedFreeLocationGPShapePosterior,
     ClassifiedShapePosterior,
     execute_shape_posterior,
@@ -662,7 +664,12 @@ def calculate_bayesian(
         ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ):
         return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") in (SHAPE_SCHEMA, GP_SHAPE_SCHEMA, FIXED_LOCATION_SHAPE_SCHEMA):
+    if values.get("schema_version") in (
+        SHAPE_SCHEMA,
+        GP_SHAPE_SCHEMA,
+        FIXED_LOCATION_SHAPE_SCHEMA,
+        FIXED_SCALE_SHAPE_SCHEMA,
+    ):
         return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
     if values.get("schema_version") in (ADDITIONAL_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA):
         return _calculate_additional(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
@@ -934,14 +941,19 @@ def _shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
     if estimator not in families:
         msg = "expected gev_bayesian or lp3_bayesian for bounded-shape inference"
         raise ValueError(msg)
-    model = (
-        partial(
+    if v["schema_version"] == FIXED_SCALE_SHAPE_SCHEMA:
+        model = partial(
+            ClassifiedFixedScaleShapePosterior,
+            fixed_location=_optional_number(v["fixed_location"], name="fixed location or log-flow mean"),
+            fixed_log_scale=_number(v["fixed_log_scale"], name="fixed log-scale"),
+        )
+    elif v["schema_version"] == FIXED_LOCATION_SHAPE_SCHEMA:
+        model = partial(
             ClassifiedFixedLocationShapePosterior,
             fixed_location=_number(v["fixed_location"], name="fixed location or log-flow mean"),
         )
-        if v["schema_version"] == FIXED_LOCATION_SHAPE_SCHEMA
-        else ClassifiedShapePosterior
-    )
+    else:
+        model = ClassifiedShapePosterior
     return model(
         family=families[estimator],
         series=_shape_series(data, v),
@@ -955,10 +967,20 @@ def _shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
 
 def _shape_warnings(model: ClassifiedShapePosterior) -> list[str]:
     warnings = ["Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty."]
-    if isinstance(model, ClassifiedFixedLocationShapePosterior):
+    if (
+        isinstance(model, ClassifiedFixedLocationShapePosterior | ClassifiedFixedScaleShapePosterior)
+        and model.fixed_location is not None
+    ):
         name = "GEV location" if model.family == PosteriorFamily.GEV else "LP3 log-flow mean"
         warnings.append(f"{name}={model.fixed_location} is a fixed assumption, not an estimated parameter.")
-    if model.family == PosteriorFamily.LP3:
+    if isinstance(model, ClassifiedFixedScaleShapePosterior):
+        name = "GEV log-scale" if model.family == PosteriorFamily.GEV else "LP3 log-SD of log flow"
+        warnings.append(f"{name}={model.fixed_log_scale} is a fixed assumption. Intervals omit scale uncertainty.")
+        warnings.append(
+            "Fixed-probability design discharge moments exist. Raw predictive moments depend on shape and "
+            "support and are not assessed for this fit."
+        )
+    elif model.family == PosteriorFamily.LP3:
         warnings.append("All positive raw predictive discharge moments diverge under this unbounded log-scale prior.")
     elif isinstance(model, ClassifiedFixedLocationGPShapePosterior | ClassifiedFreeLocationGPShapePosterior):
         warnings.extend(
@@ -992,6 +1014,9 @@ def _shape_probabilities(
         probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass) for q in outputs.discharges
     )
     if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
+        if isinstance(model, ClassifiedFixedScaleShapePosterior):
+            msg = "fixed-scale shape inference requires both sampled tails to be positive at requested discharges"
+            raise ValueError(msg)
         msg = "sampled mixture cannot resolve a mathematically positive expected tail"
         raise ValueError(msg)
     return probabilities
@@ -1006,9 +1031,11 @@ def _calculate_shape(
 ) -> tuple[AnalysisResult, dict[str, object]]:
     schema = values["schema_version"]
     fields = _FIELDS - {"fixed_log_sd"}
-    v = _object(
-        values, fields if schema == SHAPE_SCHEMA else fields | {"fixed_location"}, name="bounded shape settings"
-    )
+    if schema != SHAPE_SCHEMA:
+        fields |= {"fixed_location"}
+    if schema == FIXED_SCALE_SHAPE_SCHEMA:
+        fields |= {"fixed_log_scale"}
+    v = _object(values, fields, name="bounded shape settings")
     model = _shape_model(data, v)
     prop = _object(v["proposal"], frozenset({"law", "gamma"}), name="shape proposal")
     if (
@@ -1030,7 +1057,7 @@ def _calculate_shape(
     if model.family == PosteriorFamily.GEV:
         log_reason = (
             "population positivity of GEV design quantiles has not been admitted for log10 moments"
-            if isinstance(model, ClassifiedFixedLocationShapePosterior)
+            if isinstance(model, ClassifiedFixedLocationShapePosterior | ClassifiedFixedScaleShapePosterior)
             else "the population assigns positive mass to nonpositive GEV design quantiles"
         )
     result = wp06_output_analysis_result(
@@ -1075,7 +1102,10 @@ def _calculate_shape(
         "precision_status": "not_assessed",
         **_replay_settings(run.particles),
     }
-    if isinstance(model, ClassifiedFixedLocationShapePosterior | ClassifiedFixedLocationGPShapePosterior):
+    if isinstance(model, ClassifiedFixedScaleShapePosterior):
+        settings["fixed_log_scale"] = model.fixed_log_scale
+        settings["fixed_location"] = model.fixed_location
+    elif isinstance(model, ClassifiedFixedLocationShapePosterior | ClassifiedFixedLocationGPShapePosterior):
         settings["fixed_location"] = model.fixed_location
     elif schema == GP_SHAPE_SCHEMA:
         settings["fixed_location"] = None

@@ -229,8 +229,8 @@ evaluation, not parameter inference.
 | --- | --- | --- | --- |
 | LN | L, LS accepted; S-only pending | L and LS admitted with matching supplied prior dimensions. S pending. | L and LS with supplied regional prior and classified exposure. Rating requires a separate nonregional law. |
 | Gumbel | LS accepted; L or S pending | Pending | LS for classified exposure or systematic rating separately (#9/#10) |
-| GEV | L, LS, S, SH and LSH implemented with bounded H where estimated. H and LH pending | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
-| LP3 | L, LS, S, SH and LSH implemented with bounded H where estimated. H and LH pending | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
+| GEV | L, S, H, LS, LH, SH and LSH implemented with bounded H where estimated. | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
+| LP3 | L, S, H, LS, LH, SH and LSH implemented with bounded H where estimated. | Pending shared contract acceptance | LS with fixed H. Other combinations tracked in #9/#10 |
 | GP annual maxima | S, LS, SH and LSH implemented; L, H, LH at fixed S require separate scope/admission | Pending | S with fixed L/H for classified exposure or systematic rating separately (#9/#10) |
 
 For every additional row, explicit prior density, shape bounds, support,
@@ -256,13 +256,10 @@ explicitly supplied, not silently extracted from a larger prior.
 
 The [SH binding](../wp06-estimated-shape.md#fixed-location-with-estimated-log-scale-and-bounded-shape)
 fixes L with a supplied bivariate law in log-scale and logit shape fraction.
-The remaining shape-estimated, fixed-S cases (LH or H) need a separate
-admission.
-Retain the accepted shape limits, correlations and Jacobians; for H-only,
-both location and scale are fixed and one must establish that a nonempty
-shape interval has positive likelihood. Do not infer positive evidence
-from the three-coordinate proof with an unbounded scale/location.
-These are prospective specifications, not delivered bindings.
+The [H and LH bindings](../wp06-estimated-shape.md#bounded-shape-at-fixed-scale)
+fix log-scale. The H binding also fixes location and checks for positive likelihood
+over an open interval of shapes. Both require a separately specified prior in
+the free coordinates.
 
 ## Native defaults remain unresolved
 

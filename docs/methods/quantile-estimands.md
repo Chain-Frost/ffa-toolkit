@@ -162,6 +162,31 @@ fixed. Use the median design discharge or the predictive quantile to
 answer the corresponding question. This route omits GEV log10 design moments. This schema accepts exact or classified systematic records.
 Plots, regional priors, historical counts and shared rating are excluded.
 
+## Bounded shape at fixed scale
+
+Use `ffa-fixed-scale-bounded-shape-bayesian/1` when a defensible scale is known independently.
+Set `fixed_log_scale` to ln(GEV scale) in the declared flow unit or ln(SD of ln(Q/r)) for LP3.
+Enter a numeric `fixed_location` for shape alone (H), or null to estimate location and shape (LH).
+A fixed location is the GEV location or the LP3 mean of ln(Q/r). Supply the shape-logit
+Normal prior for H or the ordered location and shape-logit Normal prior for LH.
+Include the full lower factor, explicit bounds and source. See the
+[prior and support derivation](../wp06-estimated-shape.md#bounded-shape-at-fixed-scale).
+
+From the directory exported by `ffa examples`, run the synthetic demonstrations.
+
+```console
+ffa fit --ams ordinary-ams.csv --settings bayesian-shape-only-gev.json --output gev-h
+ffa fit --ams ordinary-ams.csv --settings bayesian-location-shape-gev.json --output gev-lh
+ffa fit --ams ordinary-ams.csv --settings bayesian-shape-only-lp3.json --output lp3-h
+ffa fit --ams ordinary-ams.csv --settings bayesian-location-shape-lp3.json --output lp3-lh
+```
+
+Scale uncertainty is excluded from the intervals. The three-year record illustrates the
+calculation only. Use exact or classified systematic records. Frequency plots, regional
+priors, historical exposure and rating uncertainty are unsupported here. Output precision
+remains unassessed. Fixed-scale LP3 admits the raw posterior mean design quantile at F=0.9.
+The separate predictive quantile includes variability of a future annual maximum.
+
 ## Analytic lognormal fits with an explicit flat prior
 
 The settings schema `ffa-lognormal-explicit-flat-prior/1` and estimator

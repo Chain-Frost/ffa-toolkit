@@ -23,6 +23,8 @@ bayesian-gp-free-location-estimated-shape-settings.json
 bayesian-gp-free-location-settings.json
 bayesian-gp-settings.json
 bayesian-gumbel-settings.json
+bayesian-location-shape-gev.json
+bayesian-location-shape-lp3.json
 bayesian-lp3-plot.json
 bayesian-positive-threshold-ams.csv
 bayesian-positive-threshold-ln-settings.json
@@ -34,6 +36,8 @@ bayesian-regional-settings.json
 bayesian-scale-only-gev.json
 bayesian-scale-only-lp3.json
 bayesian-shape-ams.csv
+bayesian-shape-only-gev.json
+bayesian-shape-only-lp3.json
 bayesian-shape-settings.json
 bayesian-shared-rating-ams.csv
 bayesian-shared-rating-gev.json

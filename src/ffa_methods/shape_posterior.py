@@ -78,6 +78,10 @@ class BoundedShapePrior:
             LP3_LATENT,
             GEV_LATENT[1:],
             LP3_LATENT[1:],
+            GEV_LATENT[::2],
+            LP3_LATENT[::2],
+            GEV_LATENT[-1:],
+            LP3_LATENT[-1:],
             GP_FIXED_LOCATION_LATENT,
             GP_FREE_LOCATION_LATENT,
         )
@@ -251,7 +255,9 @@ class ClassifiedShapePosterior(ClassifiedFamilySource):
         ):
             msg = "expected three finite physical coordinates with strictly interior shape"
             raise PosteriorBindingError(msg)
-        mu, eta, s = values
+        return self._kernel_at(*values)
+
+    def _kernel_at(self, mu: float, eta: float, s: float) -> DistributionKernel:
         if self.family == PosteriorFamily.GEV:
             if 0 < abs(s) < float_info.min:
                 msg = "nonzero subnormal GEV shape is unresolved"
@@ -307,6 +313,58 @@ class ClassifiedFixedLocationShapePosterior(ClassifiedShapePosterior):
             msg = "fixed-location shape model requires exactly log-scale and shape"
             raise PosteriorBindingError(msg)
         return ClassifiedShapePosterior.kernel(self, (self.fixed_location, *values))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClassifiedFixedScaleShapePosterior(ClassifiedShapePosterior):
+    """Estimate bounded physical shape alone or jointly with location at known scale."""
+
+    fixed_location: float | None
+    fixed_log_scale: float
+    method_version: ClassVar[str] = "fixed-scale-bounded-shape-posterior/1"
+
+    def __post_init__(self) -> None:
+        self._validate_family(self._free(GEV_LATENT), self._free(LP3_LATENT))
+        if not isfinite(self.fixed_log_scale):
+            msg = "fixed log-scale must be finite"
+            raise PosteriorBindingError(msg)
+        if self.fixed_location is None:
+            return
+        if not isfinite(self.fixed_location):
+            msg = "fixed location/log-flow mean must be finite"
+            raise PosteriorBindingError(msg)
+        # Support is widest at the shape nearest zero in the closed interval.
+        # A positive limiting likelihood implies an open interior region by
+        # continuity. The bound itself is never a prior or posterior particle.
+        a, b = self.prior.bounds
+        widest = max(a, min(0.0, b))
+        kernel = self._kernel_at(self.fixed_location, self.fixed_log_scale, widest)
+        if self.prepared_likelihood.log_value(kernel) == -inf:
+            msg = "no shape inside the supplied bounds can support all observations at the fixed location and scale"
+            raise PosteriorBindingError(msg)
+
+    def _free(self, names: tuple[str, ...]) -> tuple[str, ...]:
+        location, _, shape = names
+        return (shape,) if self.fixed_location is not None else (location, shape)
+
+    @property
+    def coordinates(self) -> tuple[str, ...]:
+        return self._free(GEV_COORDINATES if self.family == PosteriorFamily.GEV else LP3_COORDINATES)
+
+    def kernel(self, values: tuple[float, ...]) -> DistributionKernel:
+        if len(values) != len(self.coordinates):
+            msg = "expected only the declared free location and shape coordinates at fixed scale"
+            raise PosteriorBindingError(msg)
+        mu = self.fixed_location if self.fixed_location is not None else values[0]
+        return ClassifiedShapePosterior.kernel(self, (mu, self.fixed_log_scale, values[-1]))
+
+    def raw_mean_undefined_reason(self, p: float) -> str | None:
+        if not 0 < p < 1:
+            msg = "design probability must be interior"
+            raise PosteriorBindingError(msg)
+        # Bounded standardized design scores, fixed scale and at most a
+        # Gaussian location tilt give finite raw LP3 design means, too.
+        return None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -464,6 +522,10 @@ def execute_shape_posterior(
         source += f"; fixed annual-maximum location={model.fixed_location!r}"
     elif isinstance(model, ClassifiedFixedLocationShapePosterior):
         source += f"; fixed location/log-flow mean={model.fixed_location!r}"
+    elif isinstance(model, ClassifiedFixedScaleShapePosterior):
+        source += f"; fixed log-scale={model.fixed_log_scale!r}"
+        if model.fixed_location is not None:
+            source += f"; fixed location/log-flow mean={model.fixed_location!r}"
     target = ExplicitPosteriorTarget(
         coordinates=model.coordinates,
         log_likelihood=model.log_likelihood,
