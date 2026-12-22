@@ -21,6 +21,7 @@ from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
 from ffa_methods.output_path import validate_output_path
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ADDITIONAL_EXPOSURE_SCHEMA,
     ADDITIONAL_RATING_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
@@ -30,6 +31,7 @@ from ffa_methods.report_schema import (
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
     FIXED_LOCATION_SHAPE_SCHEMA,
+    FIXED_SCALE_SHAPE_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     MARKED_HISTORY_SCHEMA,
     REGIONAL_EXPOSURE_SCHEMA,
@@ -108,7 +110,9 @@ def run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         GP_SHAPE_SCHEMA: "bounded-shape GP annual-maximum Bayesian",
         FIXED_SHAPE_SCHEMA: "fixed-shape GEV/LP3 Bayesian",
         SCALE_ONLY_SCHEMA: "fixed-location and fixed-shape GEV/LP3 Bayesian",
+        FIXED_SCALE_SHAPE_SCHEMA: "fixed-scale bounded-shape GEV/LP3 Bayesian",
         FIXED_LOCATION_SHAPE_SCHEMA: "fixed-location bounded-shape GEV/LP3 Bayesian",
+        ADDITIONAL_EXPOSURE_RATING_SCHEMA: "combined classified exposure and shared-rating Gumbel/GP Bayesian",
         ADDITIONAL_EXPOSURE_SCHEMA: "classified exposure Gumbel/GP Bayesian",
         ADDITIONAL_RATING_SCHEMA: "shared-rating Gumbel/GP Bayesian",
         ADDITIONAL_SCHEMA: "Gumbel/GP annual-maximum Bayesian",
