@@ -23,6 +23,8 @@ bayesian-gp-free-location-estimated-shape-settings.json
 bayesian-gp-free-location-settings.json
 bayesian-gp-settings.json
 bayesian-gumbel-settings.json
+bayesian-location-shape-gev.json
+bayesian-location-shape-lp3.json
 bayesian-lp3-plot.json
 bayesian-positive-threshold-ams.csv
 bayesian-positive-threshold-ln-settings.json
@@ -34,6 +36,8 @@ bayesian-regional-settings.json
 bayesian-scale-only-gev.json
 bayesian-scale-only-lp3.json
 bayesian-shape-ams.csv
+bayesian-shape-only-gev.json
+bayesian-shape-only-lp3.json
 bayesian-shape-settings.json
 bayesian-shared-rating-ams.csv
 bayesian-shared-rating-gev.json
@@ -58,6 +62,8 @@ classified-exposure-regional-fixed-settings.json
 classified-exposure-settings.json
 classified-exposure-shared-rating-estimated-settings.json
 classified-exposure-shared-rating-gev.json
+classified-exposure-shared-rating-gp.json
+classified-exposure-shared-rating-gumbel.json
 classified-exposure-shared-rating-lp3.json
 classified-exposure-shared-rating-pooled-estimated.json
 classified-exposure-shared-rating-pooled.json
@@ -66,9 +72,13 @@ classified-exposure-shared-rating.json
 classified-exposure.json
 classified-history-gev-multiple.json
 classified-history-gev-single.json
+classified-history-gp-multiple.json
+classified-history-gumbel-multiple.json
 classified-history-lp3-multiple.json
 classified-history-lp3-single.json
 classified-informative-ranks-gev.json
+classified-informative-ranks-gp.json
+classified-informative-ranks-gumbel.json
 classified-informative-ranks-lp3.json
 classified-informative-ranks-settings.json
 classified-informative-ranks.json

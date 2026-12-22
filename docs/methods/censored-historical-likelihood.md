@@ -115,8 +115,11 @@ mean coordinates and retain both source snapshots. The illustrative
 A short record does not establish which upper tail is appropriate.
 
 These fits provide numerical reports with unassessed integration precision.
-They exclude frequency plots, shared rating, undated measured peaks and
-regional priors. See the [mathematical checks](../wp06-additional-family-posterior.md#classified-exposure-for-gumbel-and-fixed-gp)
+Add `--frequency-report` to either example for the five measured positions.
+The [classified plot contract](frequency-plots.md#classified-gumbel-and-fixed-gp-reports)
+also covers multiple historical thresholds and separate systematic rank envelopes.
+Shared rating uses a separate numerical schema. This plot excludes rating,
+undated peaks and regional priors. See the [mathematical checks](../wp06-additional-family-posterior.md#classified-exposure-for-gumbel-and-fixed-gp)
 and ARR Book 3 sections 2.6.3.1 to 2.6.3.3 for the observation model.
 
 ## Plotting, uncertainty and current status

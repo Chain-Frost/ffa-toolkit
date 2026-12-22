@@ -1,5 +1,36 @@
 # GP annual-maxima free-parameter admissions (Refs #62)
 
+## Installed annual-maximum models
+
+All four systematic models estimate scale. These are separate choices with supplied
+priors. In the table, m is the lower endpoint and xi is the EVT shape. Export the
+files with `ffa examples --output examples` and use each pair with `ffa fit`.
+
+| m | xi | Annual maxima | Settings |
+| --- | --- | --- | --- |
+| Fixed | Fixed | `bayesian-additional-ams.csv` | `bayesian-gp-settings.json` |
+| Estimated, positive | Fixed | `bayesian-fixed-shape-ams.csv` | `bayesian-gp-free-location-settings.json` |
+| Fixed | Estimated, bounded | `bayesian-gp-fixed-location-estimated-shape-ams.csv` | `bayesian-gp-fixed-location-estimated-shape-settings.json` |
+| Estimated, positive | Estimated, bounded | `bayesian-gp-free-location-estimated-shape-ams.csv` | `bayesian-gp-free-location-estimated-shape-settings.json` |
+
+Check the lower endpoint and, for negative xi, the finite upper endpoint for
+each parameter draw. A fixed m permits structural exceedance probabilities at
+or below m. A positive estimated m moves with the draw. The [fixed GP
+reference](../wp06-additional-family-posterior.md) and the three extensions below
+separate interior design quantiles from raw predictive moments. At order h > 0
+a fixed shape requires h·xi < 1. The admitted logit-normal shape law requires
+h times the upper bound to be at most 1, including equality by the integrability
+argument below. The examples retain `not_assessed` numerical precision.
+A finite design quantile, successful fit or large effective sample does not certify
+the precision of a rare AEP.
+
+The [scientific receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/62#issuecomment-7434508396)
+covers likelihood and inverse comparisons. [#163](https://github.com/Chain-Frost/ffa-toolkit/pull/163)
+integrated the estimated-shape exact-record plots. This completes the systematic
+parameter combinations in #62. Additional graphics (#7), exposure (#9),
+rating (#10), precision (#5), new priors (#63) and POT (#29) have their own
+requirements. A separate likelihood or report needs its own checks.
+
 ## Status and source convention
 
 The independent fixed-shape and bounded estimated-shape GP laws below have passed the applicable

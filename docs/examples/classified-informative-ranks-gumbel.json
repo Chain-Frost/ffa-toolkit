@@ -1,0 +1,55 @@
+{
+  "schema_version": "ffa-classified-exposure-gumbel-gp/1",
+  "source_format": "classified_exposure_json",
+  "reference_discharge": null,
+  "proposal": {
+    "law": "supplied_prior",
+    "gamma": 1
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 1600,
+    "random_seed": 87,
+    "minimum_effective_size": 300,
+    "maximum_single_weight": 0.03
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.5,
+      0.9
+    ],
+    "discharges": [
+      10
+    ],
+    "interval_mass": 0.9
+  },
+  "precision": {
+    "mode": "not_assessed"
+  },
+  "estimator": "classified_exposure_gumbel_bayesian",
+  "fixed_location": null,
+  "fixed_shape": null,
+  "prior": {
+    "mode": "supplied",
+    "source": "synthetic correlated Gaussian",
+    "coordinates": [
+      "gumbel.location",
+      "gumbel.log_scale"
+    ],
+    "means": [
+      5,
+      1.0986122886681098
+    ],
+    "covariance": [
+      [
+        1,
+        0.04
+      ],
+      [
+        0.04,
+        0.04
+      ]
+    ]
+  },
+  "source_sha256": "28c03fd063d8c8f5b1ec48be3f6f6be2ee1aca248fffa3057ed1565a7abe2f79"
+}

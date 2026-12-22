@@ -224,8 +224,10 @@ consecutive annual maxima and requested design quantiles. It preserves Gumbel's 
 location/log-scale and GP's fixed location and EVT shape; the GP model is fitted to annual
 maxima, not peaks over threshold (POT). All plotted numerical precision states must be
 `not_assessed`. Gumbel raw signed quantiles and interval endpoints remain visible;
-undefined log10 moments are not fabricated. Probability-at-flow-only and classified or
-historical records remain outside plotting admission. See the
+undefined log10 moments are not fabricated. This systematic schema excludes
+probability-at-flow-only and classified records from plotting. Use the
+[classified exposure schema](#classified-gumbel-and-fixed-gp-reports) for admitted
+threshold and rank declarations. See the
 [additional-family method](../wp06-additional-family-posterior.md) for the independent
 inference references.
 
@@ -596,13 +598,67 @@ The finite posterior median, predictive quantile and pointwise posterior quantil
 limits retain their own definitions. The 90% limits describe posterior uncertainty.
 Numerical precision remains unassessed. No native agreement is implied.
 
+## Classified Gumbel and fixed GP reports
+
+Use `ffa-classified-exposure-gumbel-gp/1` with a source that explicitly declares
+the observation design. These plots apply the same single- and multiple-threshold
+rules described above to Gumbel and annual-maximum GP. Each measured flood above
+a historical threshold must have a known year. Group counts of non-exceedances
+help determine probability mass and never become invented annual measurements.
+For the examples below, the highest measured peak keeps its AEP of 3/55 in
+the single-threshold record or 9/160 in the multiple-threshold record under
+either family. Inspect `exposure-positions.csv` for the remaining exact fractions.
+
+After `ffa examples --output examples`, run these commands from inside `examples`.
+
+```console
+ffa fit --ams classified-exposure.json --settings classified-exposure-gumbel-settings.json --output single-gumbel --frequency-report
+ffa fit --ams classified-exposure.json --settings classified-exposure-gp-settings.json --output single-gp --frequency-report
+ffa fit --ams classified-multiple-thresholds.json --settings classified-history-gumbel-multiple.json --output multiple-gumbel --frequency-report
+ffa fit --ams classified-multiple-thresholds.json --settings classified-history-gp-multiple.json --output multiple-gp --frequency-report
+ffa fit --ams classified-informative-ranks.json --settings classified-informative-ranks-gumbel.json --output ranks-gumbel --frequency-report
+ffa fit --ams classified-informative-ranks.json --settings classified-informative-ranks-gp.json --output ranks-gp --frequency-report
+```
+
+The last two reports show the systematic rank envelopes developed below. Both
+use four informative years of six. For 2004, the Gumbel law extends below zero,
+so the upper censor bound of 8 m³/s has a downward arrow. The GP example has
+fixed lower endpoint m = 1 m³/s and fixed EVT shape 0.2. Its envelope extends
+to m as a display limit. The source lower bound remains blank. No flow is
+imputed at m, and neither threshold defines an event rate.
+
+For GP plots, every informative exact discharge, supplied censor bound and
+surveillance threshold must strictly exceed m. This leaves all lower-endpoint
+orderings unchanged when the common display limit moves from zero to m.
+An all-exceedance count at a threshold at or below m can enter a numerical
+likelihood, but the plot refuses a threshold there. A negative EVT shape makes
+the upper endpoint depend on scale, so the plot imposes no common upper cap.
+The source endpoints and omissions remain available in `censor-rank-bounds.csv`.
+
+These synthetic priors illustrate the method. The multiple-threshold Gumbel
+example uses Gaussian means 9 and ln(7) for location and log-scale. Reusing
+the single-threshold means 5 and ln(3) failed the weight checks for that record.
+The examples retain 1,600 draws, seed 87 and the same acceptance criteria.
+The pointwise 90% posterior limits describe model uncertainty. Integration
+precision remains unassessed. A requested design quantile is required.
+Shared rating, free GP location or shape, and combinations of a historical
+threshold with a systematic censor envelope remain outside this plot workflow.
+
+An unresolved fit cannot produce a plot. For example, with the six-year
+`classified-censor-ranks.json` record, the single-threshold Gumbel prior and a
+recomputed source hash, the tested F = 0.001 request encountered an unresolved
+interior probability. This is a low-flow calculation (99.9% AEP). The F = 0.01
+case returned a negative lower model limit, which is visible with a warning.
+Neither outcome authorises replacing a tail probability or discharge by zero.
+
 <a id="systematic-right--and-interval-censored-annual-maxima"></a>
 
 ## Systematic censor rank bounds
 
 The explicit classified exposure source accepts `"plotting": {"method": "systematic_censor_rank_bounds"}`
-for fixed- or estimated-log-SD lognormal inference and the fixed-shape, estimated-scale
-GEV and LP3 classified exposure fits. Request at least one design quantile.
+for fixed- or estimated-log-SD lognormal inference, fixed-shape estimated-scale
+GEV and LP3, Gumbel and fixed-location fixed-shape GP classified exposure fits.
+Request at least one design quantile.
 This is a presentation convention, not a new censoring estimator or an estimate of
 the probability of any individual flood. The entire record must be consecutive and
 fully accounted, with distinct years, at least one positive exact observation and
@@ -637,8 +693,8 @@ general censor plot, or a native Flike convention.
 For each year i, write its closed discharge envelope [L_i,U_i]. A measurement
 has L_i=U_i=Q_i. For a left-censor Q <= U_i, positive lognormal or LP3
 support gives 0 < Q <= U_i. Its graphical closure uses L_i=0 while the source
-lower bound remains absent. A GEV fit uses the original upper limit alone.
-Its mathematical domain may include negative discharges. Any finite lower
+lower bound remains absent. GEV and Gumbel use the original upper limit alone.
+Their mathematical domains may include negative discharges. Any finite lower
 endpoint depends on the distribution parameters and is not a source bound.
 A right-censored row has no finite U_i. Closing the endpoints for
 display is conservative and does not alter the existing likelihood's strict
@@ -649,7 +705,7 @@ greater than i's upper-endpoint key. The largest possible rank is n minus the co
 of other upper-endpoint keys strictly smaller than i's lower-endpoint key.
 These bounds follow by placing i at its upper or lower endpoint and every other
 year at the opposite endpoint, respectively. For an unbounded right-censored
-upper endpoint choose a sufficiently large value. For a GEV left-censor use a
+upper endpoint choose a sufficiently large value. For a GEV or Gumbel left-censor use a
 lower ordering key below every finite reading. The infinity sentinels never
 become measured flows. Because all finite input bounds and exact peaks are
 positive, this choice leaves the rank limits identical to the positive-support
@@ -714,7 +770,7 @@ The additional `censor-rank-bounds.csv` contains source ID, original decimal
 observed value or separate censor bounds, exact rank/F/AEP fractions and both
 horizontal and vertical SVG endpoint coordinates in the declared unit. A blank
 upper discharge or SVG y endpoint means unbounded for a right-censor.
-For a GEV left-censor both the lower bound and its SVG coordinate are blank.
+For a GEV or Gumbel left-censor both the lower bound and its SVG coordinate are blank.
 Down arrows start at the stated upper limit. The arrow length is graphical
 and supplies no further discharge information.
 `frequency-coordinates.csv` retains its point-row format: only determined exact

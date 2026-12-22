@@ -63,6 +63,7 @@ from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
 from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA
 from ffa_methods.report_schema import settings_text as _source_text
 
+RECORD_CAUTION_PREFIX = "Record caution."
 SELECTION_FAILURE_PREFIX = "Selected-H bootstrap failures"
 EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
 ALGORITHM_VERSION = "arr-wang-gev-fixed-h/2"
@@ -216,6 +217,52 @@ def _positive_exact_ams_records(data: bytes) -> tuple[GEVSupportObservation, ...
     return tuple(values)
 
 
+def _record_advisories(
+    report: AnalysisResult,
+    settings: dict[str, object],
+    records: tuple[GEVSupportObservation, ...],
+    largest_f: float,
+    warning_threshold: float | None,
+) -> tuple[AnalysisResult, dict[str, object]]:
+    """Describe complete exact exposure only. Do not treat interval limits as fitted quantiles."""
+    years = [row.year for row in records]
+    flows = [row.discharge for row in records]
+    n = len(years)
+    low, high = min(flows), max(flows)
+    context = (
+        f"{n} informative years ({min(years)}-{max(years)}). "
+        f"Observed annual maxima range from {low!r} to {high!r} {settings['discharge_unit']}."
+    )
+    fits = [p.value for p in report.values if p.meaning == ResultMeaning.DETERMINISTIC_FITTED_QUANTILE]
+    warnings = list(report.warnings)
+    caution: list[str] = []
+    # Compare F against the one-expected-exceedance boundary directly. For
+    # example, 10 * (1 - 0.9) rounds below 1 even at the boundary.
+    if fits and largest_f > (n - 1) / n:
+        aep = 1.0 - largest_f
+        caution.append(f"At {100 * aep:.6g}% AEP, fewer than one exceedance is expected in {n} years.")
+        chance = largest_f**n
+        label = f"{chance:.2%}" if chance < 0.9999 else "at least 99.99%"
+        warnings.append(
+            f"For independent stationary annual maxima, the chance of no exceedance of the fixed population "
+            f"quantile at F={largest_f!r} in {n} years is {label} (F^n). "
+            "This does not measure the accuracy of the fitted discharge."
+        )
+    if any(q > high or q < low for q in fits):
+        caution.append("One or more fitted quantiles extrapolate beyond the observed range.")
+    if caution:
+        warnings.append(f"{RECORD_CAUTION_PREFIX} {context} {' '.join(caution)}")
+        warnings.append("Compare plausible distributions and assess sensitivity to the largest annual peaks.")
+    else:
+        warnings.append(context)
+    return apply_discharge_advisories(
+        replace(report, warnings=tuple(warnings)),
+        settings,
+        ((row.year, row.discharge) for row in records),
+        threshold=warning_threshold,
+    )
+
+
 def _fit_diagnostics(fit: GEVLHFit, n: int, unit: str) -> tuple[RunDiagnostic, ...]:
     """Report actual fixed-H fit diagnostics; fourth ratio is NOT standardized z."""
     points = [RunDiagnostic(name="exact_annual_maxima_count", value=float(n), unit="count")]
@@ -284,9 +331,7 @@ def _calculate_fixed_gev(
             fitted.quantile,
             lambda record: fit_gev_lh(record, shift=config.lh_shift).quantile,
         )
-    return apply_discharge_advisories(
-        report, settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
-    )
+    return _record_advisories(report, settings, records, config.probabilities[-1], warning_threshold)
 
 
 def _report_fixed_gev(
@@ -480,7 +525,10 @@ def _calculate_selected_gev(
             )
             report = replace(
                 report,
-                warnings=(*report.warnings, "Bootstrap unavailable because the original record has no selected fit."),
+                warnings=(
+                    *report.warnings,
+                    "Bootstrap unavailable because the original record has no selected fit. Zero attempts.",
+                ),
             )
         else:
             streams = LHCalibrationStreams(len(records), seed) if bootstrap.replications > 1 else None
@@ -506,9 +554,7 @@ def _calculate_selected_gev(
             report = _selection_failures(
                 report, failures, cast(int, report_settings["bootstrap_failed"]), bootstrap.replications
             )
-    return apply_discharge_advisories(
-        report, report_settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
-    )
+    return _record_advisories(report, report_settings, records, config.probabilities[-1], warning_threshold)
 
 
 _ORDINARY_FIELDS = _FIELDS - {"lh_shift"}
@@ -729,9 +775,7 @@ def _calculate_ordinary(
             fit.quantile,
             lambda record: _ordinary_fit(record, config).quantile,
         )
-    return apply_discharge_advisories(
-        result, settings, ((row.year, row.discharge) for row in records), threshold=warning_threshold
-    )
+    return _record_advisories(result, settings, records, config.probabilities[-1], warning_threshold)
 
 
 def _bootstrap_settings(raw: object) -> BootstrapSettings:
@@ -792,9 +836,10 @@ def _with_bootstrap(
         bootstrap_attempts=json.dumps([asdict(attempt) for attempt in outcome.attempts], separators=(",", ":")),
         bootstrap_interval_target="conditional_on_successful_refits",
     )
+    refits = f"{settings.replications - failed} of {len(outcome.attempts)} bootstrap refits succeeded."
     if isinstance(outcome, BootstrapRefusalError):
         report_settings.update(bootstrap_refusal_code=outcome.code, bootstrap_refusal_detail=str(outcome))
-        return replace(report, warnings=(*report.warnings, f"Bootstrap intervals refused. {outcome}"))
+        return replace(report, warnings=(*report.warnings, f"{refits} Bootstrap intervals refused. {outcome}"))
     points = list(report.values)
     diagnostics = list(report.diagnostics)
     unit = report.values[0].unit
@@ -823,7 +868,10 @@ def _with_bootstrap(
         diagnostics=tuple(diagnostics),
         warnings=(
             *(warning for warning in report.warnings if "fit only" not in warning),
-            "Bootstrap sampling intervals are conditional on successful refits. Endpoint Monte Carlo brackets describe simulation error.",
+            (
+                f"{refits} Bootstrap sampling intervals are conditional on successful refits. "
+                "Endpoint Monte Carlo brackets describe simulation error."
+            ),
         ),
     )
 

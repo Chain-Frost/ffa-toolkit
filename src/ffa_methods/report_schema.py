@@ -6,6 +6,7 @@ BAYESIAN_SCHEMA = "ffa-lognormal-bayesian/1"
 FLAT_LOGNORMAL_SCHEMA = "ffa-lognormal-explicit-flat-prior/1"
 SHAPE_SCHEMA = "ffa-bounded-shape-bayesian/1"
 FIXED_LOCATION_SHAPE_SCHEMA = "ffa-fixed-location-bounded-shape-bayesian/1"
+FIXED_SCALE_SHAPE_SCHEMA = "ffa-fixed-scale-bounded-shape-bayesian/1"
 GP_SHAPE_SCHEMA = "ffa-gp-bounded-shape-bayesian/1"
 ADDITIONAL_SCHEMA = "ffa-gumbel-gp-bayesian/1"
 ARR_POSITIVE_THRESHOLD_SCHEMA = "ffa-arr-positive-threshold-bayesian/1"
@@ -21,6 +22,7 @@ EXPOSURE_FAMILY_SCHEMA = "ffa-classified-exposure-fixed-shape-family/1"
 ADDITIONAL_RATING_SCHEMA = "ffa-shared-rating-gumbel-gp/1"
 FAMILY_RATING_SCHEMA = "ffa-shared-rating-fixed-shape-family/1"
 SHARED_RATING_SCHEMA = "ffa-shared-rating-lognormal-bayesian/1"
+ADDITIONAL_EXPOSURE_RATING_SCHEMA = "ffa-classified-exposure-shared-rating-gumbel-gp/1"
 FAMILY_EXPOSURE_RATING_SCHEMA = "ffa-classified-exposure-shared-rating-fixed-shape-family/1"
 # Both numeric fixed_log_sd and explicit null (estimated scale) use this settings schema.
 EXPOSURE_RATING_SCHEMA = "ffa-classified-exposure-shared-rating-lognormal/1"
@@ -29,6 +31,7 @@ BAYESIAN_SCHEMAS = (
     FLAT_LOGNORMAL_SCHEMA,
     SHAPE_SCHEMA,
     FIXED_LOCATION_SHAPE_SCHEMA,
+    FIXED_SCALE_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
     ADDITIONAL_SCHEMA,
     FIXED_SHAPE_SCHEMA,
@@ -44,6 +47,7 @@ BAYESIAN_SCHEMAS = (
     ADDITIONAL_RATING_SCHEMA,
     EXPOSURE_RATING_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
+    ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
 )

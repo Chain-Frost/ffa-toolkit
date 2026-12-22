@@ -65,6 +65,15 @@ under all three distributions. Under the tested settings, selected-H returned
 26 point estimates from 48 short records and no intervals. Check the reported
 support and refit failures before relying on the estimate. An interval passing
 a numerical precision check can still miss the true flow.
+In a [paired experiment](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/work/wp04-budget-scale.md)
+on 64 heavy-tailed 20-year samples, increasing the refit budget from 48 to 192
+yielded 22 intervals instead of eight. Only one of those 22 covered the known
+1% AEP flow. Check model sensitivity before adopting a design discharge.
+
+The model choice also matters. In the 40-year synthetic example in `ffa manual`,
+Gumbel, GEV and LP3 estimates span 218–224 m³/s at 10% AEP and 348–440 m³/s
+at 1% AEP. This spread measures sensitivity to the choice of model. It is
+separate from uncertainty within any one model.
 
 ### Choosing an example
 
@@ -76,8 +85,18 @@ with the filenames in that row. Use a fresh output directory each time.
 | --- | --- | --- |
 | GEV with fixed location, estimated scale and bounded shape | `ordinary-ams.csv` | `bayesian-fixed-location-shape-gev.json` |
 | LP3 with fixed log-flow mean, estimated scale and bounded skew | `ordinary-ams.csv` | `bayesian-fixed-location-shape-lp3.json` |
+| GEV shape only at fixed location and scale | `ordinary-ams.csv` | `bayesian-shape-only-gev.json` |
+| LP3 skew only at fixed log-flow mean and log-SD | `ordinary-ams.csv` | `bayesian-shape-only-lp3.json` |
+| GEV location and shape at fixed scale | `ordinary-ams.csv` | `bayesian-location-shape-gev.json` |
+| LP3 log-flow mean and skew at fixed log-SD | `ordinary-ams.csv` | `bayesian-location-shape-lp3.json` |
+| Gumbel with combined exposure and rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-gumbel.json` |
+| Annual-maximum GP with combined exposure and rating | `classified-exposure-shared-rating.json` | `classified-exposure-shared-rating-gp.json` |
 | Gumbel with classified exposure | `classified-exposure.json` | `classified-exposure-gumbel-settings.json` |
 | Annual-maximum GP with classified exposure | `classified-exposure.json` | `classified-exposure-gp-settings.json` |
+| Gumbel historical thresholds | `classified-multiple-thresholds.json` | `classified-history-gumbel-multiple.json` |
+| GP historical thresholds | `classified-multiple-thresholds.json` | `classified-history-gp-multiple.json` |
+| Gumbel censor ranks | `classified-informative-ranks.json` | `classified-informative-ranks-gumbel.json` |
+| GP censor ranks | `classified-informative-ranks.json` | `classified-informative-ranks-gp.json` |
 | Gumbel with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gumbel.json` |
 | Annual-maximum GP with shared rating | `bayesian-shared-rating-ams.csv` | `bayesian-shared-rating-gp.json` |
 | Lognormal numerical standard errors | `bayesian-censored-ams.csv` | `bayesian-censored-mcse-settings.json` |
@@ -95,18 +114,21 @@ with the filenames in that row. Use a fresh output directory each time.
 | Regional location prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-fixed-settings.json` |
 | Joint regional prior with classified exposure | `classified-exposure.json` | `classified-exposure-regional-estimated-settings.json` |
 
-Add `--frequency-report` to the historical GEV example for positions of measured peaks.
+Add `--frequency-report` to a historical threshold example for positions of measured
+peaks or to a censor rank example for the range of possible ranks. The Gumbel
+and GP examples use the plotting declaration stored with the source.
 For the censored LP3 example the same option plots rank bounds for four informative years.
 The two omitted years stay in the source ledger. Neither is assigned a rank.
 Known-year historical plots also support lognormal and fixed-skew LP3 fits with an explicit
 plotting declaration.
 
-The first six examples produce numerical reports only. For the [fixed-location
+The fixed-scale estimated-shape and shared-rating examples produce numerical reports only. For the [fixed-location
 fits](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/quantile-estimands.md#bounded-shape-at-fixed-gev-location-or-lp3-log-flow-mean),
 GEV location is a discharge and LP3 location is the mean of the natural log
 of the flow relative to the stated reference. Gumbel and GP admit historical
-exposure and shared rating separately. The GP examples fix both the lower
-endpoint and shape and use annual maxima.
+exposure and shared rating separately or jointly. Each measured period in a
+combined fit must belong to one epoch. The GP exposure and rating examples
+fix both the lower endpoint and shape and use annual maxima.
 
 Shared-rating fits report true discharge. They refuse plots that mix measured observations
 with true-discharge predictions. Normally each period belongs to one rating epoch. The
@@ -155,7 +177,7 @@ without changing the scientific contracts. The #109 selected-H stream cache pass
 benchmark (2.0524× median speedup for the retained 24-refit workload, with identical reports and attempts).
 See the matrix for admissions and limitations.
 
-Further GP/free-parameter and family/prior bindings, broader exposure/rating combinations,
+Further family and prior bindings, broader exposure and rating combinations,
 practical numerical accuracy, general censored reports, operational reliability and genuinely
 matched published-result comparisons remain active requirements. Unspecified native prior,
 threshold and unknown-year historical laws remain unsupported pending explicit disposition.

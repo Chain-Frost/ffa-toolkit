@@ -1,7 +1,7 @@
 # Shared log-multiplicative rating epochs
 
 **Method ID:** `correlated-rating-error`. Independent explicitly configured
-systematic GEV, LP3, Gumbel and GP shared-rating fits and fixed or estimated-log-SD lognormal posterior, lognormal versions `explicit-shared-rating-lognormal-posterior/1`
+systematic and whole-period GEV, LP3, Gumbel and GP shared-rating fits and fixed or estimated-log-SD lognormal posterior, systematic lognormal versions `explicit-shared-rating-lognormal-posterior/1`
 and `explicit-shared-rating-lognormal-posterior/2` respectively.
 Native Flike compatibility is not established.
 
@@ -602,6 +602,65 @@ These tolerances apply to this regression case only. Cross-epoch counts,
 undated magnitudes, true-frame detection, fitted shape and mixed-frame
 frequency plots remain unsupported.
 
+## Gumbel and annual-maximum GP with combined exposure and rating
+
+Use `ffa-classified-exposure-shared-rating-gumbel-gp/1` when both the recorded
+peaks and detection thresholds are measured flows. Assign each annual row
+and each entire group or dated historical period to exactly one epoch.
+Choose `classified_exposure_shared_rating_gumbel_bayesian` or
+`classified_exposure_shared_rating_gp_annual_maxima_bayesian`. Use the
+same free coordinates, fixed assumptions, supplied Gaussian prior and
+explicit Normal proposal as for the corresponding systematic rating fit.
+Only `not_assessed` precision is supported.
+
+Run these synthetic examples in a new directory.
+
+```console
+ffa examples --output inputs
+ffa fit --ams inputs/classified-exposure-shared-rating.json --settings inputs/classified-exposure-shared-rating-gumbel.json --output gumbel-history
+ffa fit --ams inputs/classified-exposure-shared-rating.json --settings inputs/classified-exposure-shared-rating-gp.json --output gp-history
+```
+
+The eight-year source and two-epoch likelihood product above also apply
+here. Transform every exact peak, including dated historical magnitudes,
+with its epoch offset and density Jacobian. Transform count thresholds
+and censor bounds with the same offset. The count probabilities require
+no Jacobian. Sum the whole-record products using the original joint weights.
+
+For GP, a **single joint scenario** must admit all peaks, finite upper
+censor bounds and thresholds with any non-exceedances strictly above the
+true lower endpoint L after transformation. A threshold at or below L
+allows only exceedances. An exact peak at L is refused. For nonzero
+offsets the two-spacing resolution check also covers required period
+bounds and dated peaks. For negative xi check the moving upper endpoint
+at each draw. Unsupported scenarios contribute zero without reallocating
+their weights.
+
+The systematic rating propriety argument applies with the number of
+exact peaks increased by the number of dated historical magnitudes.
+The remaining factors are probabilities bounded by one. The feasible
+scenario has positive likelihood for sufficiently broad scales. The
+same design and predictive moment conditions therefore apply. All
+reported flow estimates describe true discharge. The GP fit uses annual
+maxima with fixed location and fixed shape. Pooled groups, undated
+magnitudes, true-frame detection and frequency plots remain unsupported
+for these two estimators.
+
+### Independent synthetic references
+
+The table uses the 72-node prior quadrature above and the corresponding
+SciPy measured distributions. For offset b, multiply both the true location
+and scale by exp(b), retaining GP shape. Use the unshifted distributions
+for the flow outputs. For the predictive quantile solve the posterior
+mixture CDF at 0.9. The regression test evaluates that CDF at the sampled
+predictive quantile, with the same 48-node cross-check and ratio standard
+error as above.
+
+| Family | Mean location | Mean log-scale | Expected AEP at 2 m³/s | Posterior mean of Q(0.9), m³/s | Predictive Q(0.9), m³/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gumbel | 1.078926 | -0.455471 | 0.215709 | 2.522899 | 2.561688 |
+| GP | 0.5 fixed | -0.001947 | 0.271871 | 3.498655 | 3.514403 |
+
 ## One grouped count across two rating epochs
 
 A gauge may have changed its rating during a period for which only the total
@@ -751,7 +810,8 @@ sampler regression only. They do not measure hydrological uncertainty.
   groups spanning exactly two known epochs. Regional priors, larger pooled
   partitions, undated magnitudes, true-frame detection and zero-threshold
   laws remain unsupported for this rating model.
-- Gumbel and fixed-location, fixed-shape GP admit systematic rated records only.
+- Gumbel and fixed-location, fixed-shape GP admit systematic rated records and
+  whole measured periods assigned individually to a single epoch.
 - For GEV, LP3, Gumbel or GP beyond the cases above, the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is
   established, but family-specific priors, moving endpoints, nonpositive

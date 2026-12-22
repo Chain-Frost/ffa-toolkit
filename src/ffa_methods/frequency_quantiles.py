@@ -6,11 +6,13 @@ from itertools import pairwise
 from math import isfinite
 from typing import cast
 
+from ffa_methods.additional_posterior import GP_COORDINATES, GUMBEL_COORDINATES
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning, ResultPoint
 from ffa_methods.exposure_inputs import EXPOSURE_ESTIMATOR, EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_SOURCE_FORMAT
 from ffa_methods.exposure_posterior import (
     ESTIMATED_METHOD_VERSION,
     EXPOSURE_CLASSIFICATION,
+    ClassifiedAdditionalExposurePosterior,
     ClassifiedExposureFamilyPosterior,
 )
 from ffa_methods.exposure_posterior import METHOD_VERSION as EXPOSURE_METHOD_VERSION
@@ -18,6 +20,7 @@ from ffa_methods.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD
 from ffa_methods.flat_lognormal import FLAT_LOCATION, FLAT_LOCATION_LOG_SD, flat_design_construction
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
 from ffa_methods.report_schema import (
+    ADDITIONAL_EXPOSURE_SCHEMA,
     ADDITIONAL_SCHEMA,
     BAYESIAN_SCHEMA,
     DETERMINISTIC_SCHEMAS,
@@ -47,6 +50,7 @@ BAYESIAN_PLOT_SCHEMAS = (
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
     EXPOSURE_SETTINGS_SCHEMA,
+    ADDITIONAL_EXPOSURE_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
 )
 BAYESIAN_PLOT_SOURCE = "caller_asserted_classified_systematic_annual_maxima"
@@ -330,6 +334,22 @@ def _check_exposure_plot_identity(result: AnalysisResult, settings: Mapping[str,
             msg = "classified exposure plot scale setting and method identity must agree"
             raise ValueError(msg)
         return
+    if settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA:
+        gumbel = settings.get("estimator") == "classified_exposure_gumbel_bayesian"
+        gp = settings.get("estimator") == "classified_exposure_gp_annual_maxima_bayesian"
+        fixed = (settings.get("fixed_location"), settings.get("fixed_shape"))
+        if (
+            not (gumbel or gp)
+            or result.provenance.method_version != ClassifiedAdditionalExposurePosterior.method_version
+            or tuple(p.coordinate for p in result.parameters) != (GUMBEL_COORDINATES if gumbel else GP_COORDINATES)
+            or (gumbel and fixed != (None, None))
+            or (gp and not all(type(x) in (int, float) and isfinite(cast(float, x)) for x in fixed))
+            or result.provenance.input_sha256 is None
+            or settings.get("source_sha256") != result.provenance.input_sha256
+        ):
+            msg = "historical or systematic plot requires the executed Gumbel or fixed GP exposure binding"
+            raise ValueError(msg)
+        return
     gev = settings.get("estimator") == "classified_exposure_gev_bayesian"
     coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if gev else (LP3_MEAN, LP3_LOG_SD)
     shape = settings.get("fixed_shape")
@@ -395,7 +415,7 @@ def bayesian_quantile_rows(
     )
     exposure = (
         (
-            settings.get("schema_version") == EXPOSURE_FAMILY_SCHEMA
+            settings.get("schema_version") in (EXPOSURE_FAMILY_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA)
             or identity
             in (
                 (EXPOSURE_SETTINGS_SCHEMA, EXPOSURE_ESTIMATOR, EXPOSURE_METHOD_VERSION),
@@ -405,7 +425,8 @@ def bayesian_quantile_rows(
         and settings.get("source_format") == EXPOSURE_SOURCE_FORMAT
         and settings.get("source_classification") == EXPOSURE_CLASSIFICATION
         and (
-            settings.get("single_threshold_plot_admitted") is True
+            settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA
+            or settings.get("single_threshold_plot_admitted") is True
             or settings.get("multiple_threshold_plot_admitted") is True
             or settings.get("systematic_censor_rank_plot_admitted") is True
         )

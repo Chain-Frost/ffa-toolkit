@@ -246,3 +246,79 @@ Jacobians and exact replay. Linux CPython 3.11.18, NumPy 2.4.6 and SciPy
 
 The largest absolute discrepancy was 0.57 nominal standard errors. The two
 quadrature resolutions agreed within 0.01 standard errors on every target.
+
+## Bounded shape at fixed scale
+
+The supplied-prior H and LH workflows in [issues #63](https://github.com/Chain-Frost/ffa-toolkit/issues/63)
+and [#8](https://github.com/Chain-Frost/ffa-toolkit/issues/8) use H for physical shape and L for
+location. These letters describe free parameters here. The LH-moment estimator is unrelated.
+See the [four CLI examples and settings](methods/quantile-estimands.md#bounded-shape-at-fixed-scale).
+
+### Prior and likelihood
+
+Use the systematic likelihood defined above, including the LP3 density factor 1/Q for each
+exact year. The framework follows [ARR Book 3, sections 2.5 and 2.6.3](https://www.arr-software.org/pdfs/ARR_190514_Book3_V4.2.pdf).
+The bounded prior and proposal are independent specifications. Fix eta and supply either
+
+- H, a one-dimensional Gaussian law for z with mu fixed, or
+- LH, a full-rank bivariate Gaussian law for (mu,z).
+
+Each law has its own means and lower factor B. A prior on a larger space requires an explicit
+modelling decision about conditioning or marginalisation before it can be used here.
+The same physical density Jacobian det(B)(s-a)(b-s)/(b-a) applies in either dimension.
+There is no density factor for a fixed coordinate. Under multiplication of discharge by c>0,
+add ln(c) to GEV eta and multiply the fixed location or the location mean and factor row by c.
+For LP3 multiply r by c, leaving the log-flow parameters unchanged. With Q unchanged, replacing
+r by r' adds ln(r/r') to the fixed or prior mean location. Each exact year contributes a
+factor 1/c to evidence under a unit conversion. Censor probabilities are invariant.
+
+The compact nonsingular shape bounds above still apply. With eta fixed, the likelihood has a
+constant upper bound, also for ties. A positive Gaussian innovation density therefore gives
+finite evidence. For LH a suitable location puts all data strictly inside support at any
+interior shape. Shift location down for a finite lower endpoint or up for a finite upper
+endpoint. Continuity gives a positive-likelihood neighbourhood. For H the endpoint in GEV
+discharge units is mu-exp(eta)/xi, and in LP3 log units it is mu-2 exp(eta)/g. Positive shape
+gives a lower endpoint and negative shape an upper endpoint. At fixed mu and eta, the
+widest support in the closed interval occurs at the shape closest to zero. At zero GEV
+support covers the real line. The H binding checks the limiting likelihood there. A zero
+from structural exclusion rules out every interior shape. A positive limit implies positive
+likelihood on an open interval, even when the limit occurs at a prior bound. Only interior
+shapes are sampled. Unresolved interior calculations and inadequate importance weights
+still fail. The existing gamma²>1/2 proposal condition suffices for finite second weight moment.
+
+### Outputs and limits
+
+At fixed interior F the standardized design score is bounded over the compact shape range.
+GEV design discharges and LP3 log design discharges thus have finite moments of every positive
+order in absolute value. LP3 raw design moments are also finite because the exponential
+of a Gaussian location has all positive moments and the scale is fixed. GEV log10 moments
+remain outside admission. Predictive moments depend on the distribution tail. At fixed shape
+the conditional absolute moment of order h>0 requires h xi < 1 for GEV or h exp(eta) g < 2
+for LP3, the latter from the Gamma moment generating function. Violation on a set of
+positive posterior measure implies divergence. In H, observed data can remove part of the
+shape interval, and integrability at limiting equality may depend on how the likelihood
+vanishes there. This schema reports predictive quantiles and does not classify raw predictive
+moments. At requested discharges both sampled mixture tails must be positive. A zero tail may
+reflect either support or sampling limits, so the report refuses that request.
+
+### Independent checks
+
+[Reference tests](../tests/test_issue63_fixed_scale_shape.py) integrate the prior with
+48 and 80 Gauss-Hermite nodes per free coordinate, using SciPy's GEV (c=-xi) and Pearson III
+laws directly. The seed-87 fits use 1,024 draws each at gamma=1. Checks include evidence,
+physical means, joint covariance where applicable, expected AEP at 3 m3/s, posterior mean
+design discharge at F=0.9, and the reference CDF at the fitted predictive quantile.
+The two quadrature estimates must agree within 0.01 nominal standard errors and the fit
+within six, following the SH comparison protocol above. Variance uses the likelihood
+itself for evidence, and centred coordinate products for the covariance target.
+
+| Family and free parameters | AEP reference | AEP fit | Mean design Q reference (m3/s) | Mean design Q fit (m3/s) |
+| --- | ---: | ---: | ---: | ---: |
+| GEV H | 0.313413 | 0.313416 | 4.391920 | 4.390689 |
+| GEV LH | 0.312496 | 0.312469 | 4.388570 | 4.390745 |
+| LP3 H | 0.297452 | 0.297469 | 7.626180 | 7.626320 |
+| LP3 LH | 0.301562 | 0.300841 | 7.732027 | 7.715818 |
+
+On Linux CPython 3.11.18, NumPy 2.4.6 and SciPy 1.16.3, all 24 comparisons were within
+1.59 nominal standard errors. These synthetic regressions provide no estimate of precision
+for another record and no native comparison.

@@ -109,6 +109,22 @@ Negative mathematical predictions are reported with a warning. Physical support 
 
 ### What a short record can support
 
+The ordinary L-moment and fixed or selected H workflows count every year of
+the complete exact record once, including ties. For the smallest requested AEP
+the expected number of exceedances of the true design flow is `n × AEP`.
+The CLI flags a value below one. Separately it flags a fitted quantile above
+the largest observation or below the smallest. An interval endpoint alone
+does not trigger this check. Neither flag changes the fit or sets a minimum
+record length.
+
+For a fixed population quantile with non-exceedance probability F, each
+independent year of a stationary record contributes a factor F to the chance
+of seeing no exceedance. At 1% AEP over 20 years, `0.99^20` gives about 81.79%.
+This probability says nothing about the chance that an estimate fitted to
+the same data is correct. Compare design flows from plausible distributions
+on the same record and examine how much the largest peaks influence them.
+Document the assumptions behind the adopted estimate.
+
 A point estimate can exist when the bootstrap cannot supply an interval.
 For example, a synthetic study compared records of 20 and 60 years at 1% AEP.
 With fixed H=0, median absolute error was larger at 20 years under all three

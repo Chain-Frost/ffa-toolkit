@@ -69,9 +69,8 @@ integration error guarantees. Unit/reference transformations are checked
 with the likelihood data-coordinate Jacobian and translated prior.
 
 The separate [bounded-shape SH route](../wp06-estimated-shape.md#fixed-location-with-estimated-log-scale-and-bounded-shape) fixes only location.
-Further shape-estimated reduced-coordinate combinations (H, LH) require
-their own explicit proper bounded shape laws and independent support,
-propriety and moment qualification. They are not admitted by this schema.
+The [H and LH routes](../wp06-estimated-shape.md#bounded-shape-at-fixed-scale)
+use a different schema for fixed log-scale with bounded estimated shape.
 
 ## FFA3-E reconciliation
 
