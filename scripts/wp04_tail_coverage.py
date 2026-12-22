@@ -82,8 +82,16 @@ def check_selection(report: Json, values: tuple[float, ...], shift: object) -> N
         raise ValueError(msg)
 
 
-def audit(result: Run, values: tuple[float, ...], settings: Json, truth: float) -> Outcome:
-    details = bootstrap_audit(result, ATTEMPTS, 1.0, probability=0.99)
+def audit(
+    result: Run,
+    values: tuple[float, ...],
+    settings: Json,
+    truth: float,
+    *,
+    attempts: int = ATTEMPTS,
+    tolerance: float = 1.0,
+) -> Outcome:
+    details = bootstrap_audit(result, attempts, tolerance, probability=0.99)
     if details["errors"]:
         raise ValueError(details["errors"])
     report = result.report
