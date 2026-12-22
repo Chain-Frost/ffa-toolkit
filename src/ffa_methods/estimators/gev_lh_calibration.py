@@ -205,16 +205,21 @@ class LHCandidate:
     z: float
 
 
+def validate_selection_inputs(count: int, *, critical_z: float, seed: int) -> None:
+    """Validate selection controls and record size independently of fitted shape."""
+    if not isfinite(critical_z) or critical_z <= 0 or type(seed) is not int or seed < 0:
+        msg = "selection requires a finite positive critical z and a nonnegative integer seed"
+        raise ValueError(msg)
+    if not 20 <= count <= 60:
+        msg = "selected-H domain refusal: calibration requires 20 to 60 exact annual maxima"
+        raise LHDomainError(msg)
+
+
 def evaluate_candidate_h(
     values: tuple[float, ...], *, critical_z: float, seed: int, streams: LHCalibrationStreams | None = None
 ) -> tuple[tuple[LHCandidate, ...], int | None]:
     """Evaluate all five fitted nulls and reject a precision-sensitive decision."""
-    if not isfinite(critical_z) or critical_z <= 0 or type(seed) is not int or seed < 0:
-        msg = "selection requires a finite positive critical z and a nonnegative integer seed"
-        raise ValueError(msg)
-    if not 20 <= len(values) <= 60:
-        msg = "selected-H domain refusal: calibration requires 20 to 60 exact annual maxima"
-        raise LHDomainError(msg)
+    validate_selection_inputs(len(values), critical_z=critical_z, seed=seed)
     fits: list[GEVLHFit] = []
     for shift in range(5):
         try:

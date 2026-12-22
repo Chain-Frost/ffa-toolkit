@@ -21,9 +21,7 @@ from scipy.special import ndtr
 from ffa_methods import __version__
 from ffa_methods.bayesian_outputs import QuantileOutputs, probability_outputs, quantile_outputs
 from ffa_methods.contracts import (
-    AnnualObservation,
     EvidenceStatus,
-    ExposureKind,
     ObservationKind,
     ObservationSeries,
     ResultMeaning,
@@ -44,6 +42,7 @@ from ffa_methods.lognormal_posterior import (
     ClassifiedLognormalPosterior,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from tests.posterior_inputs import annual_row as _row
 from tests.test_issue13_posterior_comparator import DRAWS, MASS, Metric
 
 Array = NDArray[np.float64]
@@ -213,24 +212,6 @@ def _verify_references(
             if coefficient is not None:
                 assert abs(metric.influence - coefficient) <= 1e-6 * (1 + abs(coefficient)), name
                 assert abs(metric.influence - coarse[name].influence) <= 1e-6 * (1 + abs(coefficient)), name
-
-
-def _row(
-    year: int,
-    kind: ObservationKind,
-    *,
-    value: float | None = None,
-    lower: float | None = None,
-    upper: float | None = None,
-) -> AnnualObservation:
-    return AnnualObservation(
-        year=year,
-        kind=kind,
-        exposure=ExposureKind.SYSTEMATIC,
-        value=value,
-        lower_bound=lower,
-        upper_bound=upper,
-    )
 
 
 def _model() -> ClassifiedLognormalPosterior:

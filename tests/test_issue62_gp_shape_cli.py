@@ -17,7 +17,7 @@ import pytest
 
 from ffa_methods.bayesian_outputs import ProbabilityOutputs, probability_outputs, quantile_outputs
 from ffa_methods.cli import main
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
+from ffa_methods.contracts import ObservationKind, ObservationSeries
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.frequency_quantiles import BAYESIAN_SERIES, POSTERIOR_LIMIT, bayesian_quantile_rows
@@ -33,6 +33,7 @@ from ffa_methods.shape_posterior import (
     execute_shape_posterior,
 )
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
+from tests.posterior_inputs import annual_row as _row
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 PRIOR_SOURCE = "original illustrative correlated Gaussian latent prior; not a native default"
@@ -46,24 +47,6 @@ def _example(free: bool) -> tuple[bytes, bytes]:
     location = "free" if free else "fixed"
     stem = f"bayesian-gp-{location}-location-estimated-shape"
     return (EXAMPLES / f"{stem}-ams.csv").read_bytes(), (EXAMPLES / f"{stem}-settings.json").read_bytes()
-
-
-def _row(
-    year: int,
-    kind: ObservationKind,
-    *,
-    value: float | None = None,
-    lower: float | None = None,
-    upper: float | None = None,
-) -> AnnualObservation:
-    return AnnualObservation(
-        year=year,
-        kind=kind,
-        exposure=ExposureKind.SYSTEMATIC,
-        value=value,
-        lower_bound=lower,
-        upper_bound=upper,
-    )
 
 
 def _direct_model(free: bool, raw: bytes) -> Model:

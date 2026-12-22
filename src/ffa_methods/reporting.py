@@ -34,20 +34,16 @@ from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
 from ffa_methods.output_path import validate_output_path
 from ffa_methods.report_schema import (
-    ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ADDITIONAL_EXPOSURE_SCHEMA,
-    BAYESIAN_SCHEMA,
     BAYESIAN_SCHEMAS,
     DETERMINISTIC_SCHEMAS,
     EXPOSURE_FAMILY_SCHEMA,
-    EXPOSURE_RATING_SCHEMA,
-    EXPOSURE_SETTINGS_SCHEMA,
-    FAMILY_EXPOSURE_RATING_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
-    MARKED_HISTORY_SCHEMA,
-    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     compact_json,
+    normalize_fit_settings,
+    source_filename,
+    workflow_for,
 )
 
 ReportScalar: TypeAlias = str | int | float | bool | None
@@ -335,15 +331,7 @@ def _serialized_settings(settings: Mapping[str, object]) -> dict[str, object]:
         if set(config) != {"non_exceedance_probabilities", "discharges", "interval_mass"}:
             msg = "structured Bayesian outputs must contain exactly the recorded output fields"
             raise ValueError(msg)
-        if schema in (
-            BAYESIAN_SCHEMA,
-            REGIONAL_EXPOSURE_SCHEMA,
-            EXPOSURE_SETTINGS_SCHEMA,
-            ADDITIONAL_EXPOSURE_SCHEMA,
-            EXPOSURE_FAMILY_SCHEMA,
-            MARKED_HISTORY_SCHEMA,
-            REGIONAL_LOGNORMAL_SCHEMA,
-        ):
+        if workflow_for(schema).flat_outputs:
             if config.keys() & values.keys():
                 msg = "structured Bayesian outputs conflict with flat report settings"
                 raise ValueError(msg)
@@ -844,21 +832,7 @@ def _write_source_inputs(
     ):
         msg = "source snapshot bytes do not match analysis provenance"
         raise ValueError(msg)
-    filename = (
-        "source-exposure.json"
-        if schema
-        in (
-            REGIONAL_EXPOSURE_SCHEMA,
-            EXPOSURE_SETTINGS_SCHEMA,
-            ADDITIONAL_EXPOSURE_SCHEMA,
-            EXPOSURE_FAMILY_SCHEMA,
-            EXPOSURE_RATING_SCHEMA,
-            FAMILY_EXPOSURE_RATING_SCHEMA,
-            ADDITIONAL_EXPOSURE_RATING_SCHEMA,
-            MARKED_HISTORY_SCHEMA,
-        )
-        else "source-ams.csv"
-    )
+    filename = source_filename(schema)
     (staging / filename).write_bytes(ams)
     (staging / "source-settings.json").write_bytes(settings)
 
@@ -872,7 +846,7 @@ def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, o
     if not isinstance(original, dict):
         msg = "family plot requires original settings"
         raise TypeError(msg)
-    saved = cast(dict[str, object], original)
+    saved = normalize_fit_settings(cast(dict[str, object], original))
     fields = ("schema_version", "estimator", "source_format", "source_sha256", "reference_discharge")
     if settings.get("schema_version") == FLAT_LOGNORMAL_SCHEMA:
         # Match the normalized advisory and the two serialized settings from the analytic workflow.

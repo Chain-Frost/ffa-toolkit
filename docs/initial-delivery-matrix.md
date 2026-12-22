@@ -2,6 +2,10 @@
 
 ## Scope of this revision
 
+Run `ffa capabilities --format json` for the installed schema list and plotting restrictions.
+Use `ffa validate --ams SOURCE --settings SETTINGS` for record-specific input checks.
+The optional `ffa-fit/2` format resolves to the same workflows and acceptance limits.
+
 Select the family, estimator, record type and output together from the installed workflows below.
 The bundled `ordinary-settings.json` and `bayesian-fixed-settings.json` exercise separate fits.
 A distribution kernel alone does not admit arbitrary priors, censoring, historical exposure or

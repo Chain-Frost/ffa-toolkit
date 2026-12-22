@@ -17,7 +17,7 @@ from ffa_methods.additional_posterior import (
     execute_additional_posterior,
 )
 from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries, ResultMeaning
+from ffa_methods.contracts import ObservationKind, ObservationSeries, ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.family_posterior import PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
@@ -25,6 +25,7 @@ from ffa_methods.likelihood import log_likelihood
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.reporting import report_document
+from tests.posterior_inputs import annual_row as _row
 
 CASES: tuple[tuple[PosteriorFamily, float | None], ...] = (
     (PosteriorFamily.GUMBEL, None),
@@ -35,24 +36,6 @@ CASES: tuple[tuple[PosteriorFamily, float | None], ...] = (
 SAMPLING = ExplicitSamplingControls(
     draw_count=1600, random_seed=87, minimum_effective_size=300, maximum_single_weight=0.03
 )
-
-
-def _row(
-    year: int,
-    kind: ObservationKind,
-    *,
-    value: float | None = None,
-    lower: float | None = None,
-    upper: float | None = None,
-) -> AnnualObservation:
-    return AnnualObservation(
-        year=year,
-        kind=kind,
-        exposure=ExposureKind.SYSTEMATIC,
-        value=value,
-        lower_bound=lower,
-        upper_bound=upper,
-    )
 
 
 def _model(family: PosteriorFamily, shape: float | None) -> ClassifiedAdditionalPosterior:

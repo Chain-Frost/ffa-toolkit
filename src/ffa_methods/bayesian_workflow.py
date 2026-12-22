@@ -1,14 +1,14 @@
-"""Explicit lognormal Bayesian file-to-report orchestration (independent, not native)."""
+"""Explicit Bayesian file-to-report orchestration (independent, not native)."""
 
 import csv
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from functools import partial
 from hashlib import sha256
 from io import StringIO
-from itertools import pairwise
 from math import isfinite
 from re import fullmatch
-from typing import TypedDict, TypeVar, cast
+from typing import NamedTuple, TypedDict, TypeVar
 
 from ffa_methods import __version__, report_schema
 from ffa_methods.additional_posterior import (
@@ -25,8 +25,24 @@ from ffa_methods.bayesian_outputs import (
     ProbabilityOutputs,
     QuantileOutputs,
     probability_outputs,
-    quantile_outputs,
+    quantile_series,
     weighted_quantile,
+)
+from ffa_methods.bayesian_settings import (
+    OutputSettings,
+    normalized_report_outputs,
+    parse_exposure_proposal,
+    parse_integer,
+    parse_items,
+    parse_number,
+    parse_object,
+    parse_optional_number,
+    parse_outputs,
+    parse_precision,
+    parse_proposal,
+    parse_rating_proposal,
+    parse_sampling,
+    parse_vector,
 )
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
@@ -36,14 +52,12 @@ from ffa_methods.contracts import (
     ExposureKind,
     ObservationKind,
     ObservationSeries,
-    ResultMeaning,
     RunDiagnostic,
     RunProvenance,
 )
 from ffa_methods.discharge_advisory import apply_discharge_advisories, exact_annual_discharges
 from ffa_methods.exposure_inputs import (
     EXPOSURE_ESTIMATOR,
-    EXPOSURE_SETTINGS_SCHEMA,
     EXPOSURE_SOURCE_FORMAT,
     ExposureSource,
     parse_exposure_source,
@@ -61,6 +75,7 @@ from ffa_methods.family_posterior import (
     LP3_LOG_SD,
     LP3_MEAN,
     ClassifiedEstimatedScalePosterior,
+    ClassifiedFamilySource,
     ClassifiedFixedFamilyPosterior,
     ClassifiedFixedLocationPosterior,
     PosteriorFamily,
@@ -68,9 +83,9 @@ from ffa_methods.family_posterior import (
     execute_estimated_scale_posterior,
     execute_fixed_family_posterior,
 )
-from ffa_methods.flat_lognormal import FLAT_LOCATION, FLAT_LOCATION_LOG_SD, FlatLognormalPosterior
-from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, audit_lognormal_precision
-from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
+from ffa_methods.flat_lognormal import FLAT_LOCATION, FLAT_LOCATION_LOG_SD, FlatLognormalPosterior, flat_input_logs
+from ffa_methods.importance_precision import audit_lognormal_precision
+from ffa_methods.importance_proposal import CurvatureProposalResult, build_curvature_proposal
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
@@ -106,20 +121,17 @@ from ffa_methods.rating_posterior import (
 from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import (
     ADDITIONAL_EXPOSURE_RATING_SCHEMA,
-    ADDITIONAL_EXPOSURE_SCHEMA,
     ADDITIONAL_RATING_SCHEMA,
     ADDITIONAL_SCHEMA,
     ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
     BAYESIAN_SCHEMA,
     EXPOSURE_FAMILY_SCHEMA,
-    EXPOSURE_RATING_SCHEMA,
     FAMILY_EXPOSURE_RATING_SCHEMA,
     FAMILY_RATING_SCHEMA,
     FIXED_LOCATION_SHAPE_SCHEMA,
     FIXED_SCALE_SHAPE_SCHEMA,
     FIXED_SHAPE_SCHEMA,
-    FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
     MARKED_HISTORY_SCHEMA,
     REGIONAL_EXPOSURE_SCHEMA,
@@ -138,6 +150,7 @@ from ffa_methods.shape_posterior import (
     ClassifiedFreeLocationGPShapePosterior,
     ClassifiedShapePosterior,
     execute_shape_posterior,
+    validate_shape_gamma,
 )
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 from ffa_methods.zero_threshold_posterior import (
@@ -152,7 +165,6 @@ BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
 METHOD_VERSION = "explicit-lognormal-bayesian-cli/1"
 EXPOSURE_RATING_ESTIMATOR = "classified_exposure_shared_rating_lognormal_bayesian"
 POOLED_RATING_ESTIMATOR = "pooled_group_shared_rating_lognormal_bayesian"
-WITHDRAWN_REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
 _FIELDS = frozenset(
     {
         "schema_version",
@@ -173,110 +185,21 @@ _FIELDS = frozenset(
 )
 
 
-def _object(value: object, fields: frozenset[str], *, name: str) -> dict[str, object]:
-    if not isinstance(value, dict):
-        msg = f"{name} must be a JSON object"
-        raise TypeError(msg)
-    result = cast(dict[str, object], value)
-    if frozenset(result) != fields:
-        msg = f"{name} keys must match exactly; missing={sorted(fields - set(result))}, unknown={sorted(set(result) - fields)}"
-        raise ValueError(msg)
-    return result
-
-
-def _number(value: object, *, name: str) -> float:
-    if type(value) not in (int, float):
-        msg = f"{name} must be a finite number (not boolean)"
-        raise ValueError(msg)
-    result = float(cast(int | float, value))
-    if not isfinite(result):
-        msg = f"{name} must be finite"
-        raise ValueError(msg)
-    return result
-
-
-def _integer(value: object, *, name: str) -> int:
-    if type(value) is not int:
-        msg = f"{name} must be an integer (not boolean)"
-        raise ValueError(msg)
-    return value
-
-
-def _items(value: object, *, name: str, maximum: int = 200) -> list[object]:
-    if not isinstance(value, list) or len(cast(list[object], value)) > maximum:
-        msg = f"{name} must be an array of at most {maximum} entries"
-        raise ValueError(msg)
-    return cast(list[object], value)
-
-
-def _vector(value: object, *, name: str, maximum: int = 2) -> tuple[float, ...]:
-    return tuple(_number(item, name=name) for item in _items(value, name=name, maximum=maximum))
-
-
-def _optional_number(value: object, *, name: str) -> float | None:
-    return None if value is None else _number(value, name=name)
-
-
-def _level(value: object, *, name: str) -> float:
-    result = _number(value, name=name)
-    if not 0 < result < 1:
-        msg = f"{name} must be strictly between zero and one"
-        raise ValueError(msg)
-    return result
-
-
-def _ordered(value: object, *, name: str, probability: bool, allow_zero: bool = False) -> tuple[float, ...]:
-    numbers = _vector(value, name=name, maximum=200)
-    if any(n < 0 or (n == 0 and not allow_zero) or (probability and n >= 1) for n in numbers) or any(
-        b <= a for a, b in pairwise(numbers)
-    ):
-        domain = "nonnegative" if allow_zero else "positive"
-        msg = f"{name} must be strictly increasing, {domain} and within the requested domain"
-        raise ValueError(msg)
-    return numbers
-
-
-@dataclass(frozen=True, slots=True)
-class OutputSettings:
-    probabilities: tuple[float, ...]
-    discharges: tuple[float, ...]
-    interval_mass: float
-
-
-def _outputs(raw: object, *, allow_zero_discharge: bool = False) -> OutputSettings:
-    values = _object(raw, frozenset({"non_exceedance_probabilities", "discharges", "interval_mass"}), name="outputs")
-    probs = _ordered(values["non_exceedance_probabilities"], name="non_exceedance_probabilities", probability=True)
-    flows = _ordered(values["discharges"], name="discharges", probability=False, allow_zero=allow_zero_discharge)
-    mass = _level(values["interval_mass"], name="interval_mass")
-    if not 0 < len(probs) + len(flows) <= 200 or not 0 < (1 - mass) / 2 < 1 - (1 - mass) / 2 < 1:
-        msg = "one to 200 output levels/flows and representable central interval endpoints are required"
-        raise ValueError(msg)
-    return OutputSettings(probs, flows, mass)
-
-
-def _normalized_report_outputs(outputs: OutputSettings) -> dict[str, object]:
-    return {
-        "non_exceedance_probabilities": outputs.probabilities,
-        "discharges": outputs.discharges,
-        "interval_mass": outputs.interval_mass,
-    }
-
-
 def _prior(raw: object, coordinates: tuple[str, ...], *, family_label: str = "lognormal") -> JointGaussianPrior:
-    values = _object(raw, frozenset({"mode", "source", "coordinates", "means", "covariance"}), name="prior")
+    values = parse_object(raw, frozenset({"mode", "source", "coordinates", "means", "covariance"}), name="prior")
     named = tuple(
-        _text(v, name="prior coordinate") for v in _items(values["coordinates"], name="coordinates", maximum=2)
+        _text(v, name="prior coordinate") for v in parse_items(values["coordinates"], name="coordinates", maximum=2)
     )
     if values["mode"] != "supplied" or named != coordinates:
         msg = f"prior must be supplied Gaussian in the exact ordered free {family_label} coordinates"
         raise ValueError(msg)
     covariance = tuple(
-        _vector(row, name="prior covariance row")
-        for row in _items(values["covariance"], name="prior covariance", maximum=2)
+        parse_vector(row, name="prior covariance row")
+        for row in parse_items(values["covariance"], name="prior covariance", maximum=2)
     )
     return JointGaussianPrior(
         coordinates=named,
-        means=_vector(values["means"], name="prior means"),
+        means=parse_vector(values["means"], name="prior means"),
         covariance=covariance,
         source=_text(values["source"], name="prior source"),
         mode=LegacyPriorMode.SUPPLIED,
@@ -284,7 +207,7 @@ def _prior(raw: object, coordinates: tuple[str, ...], *, family_label: str = "lo
 
 
 def _regional_prior(raw: object) -> RegionalPriorEvidence:
-    v = _object(
+    v = parse_object(
         raw,
         frozenset(
             {
@@ -311,178 +234,28 @@ def _regional_prior(raw: object) -> RegionalPriorEvidence:
     return RegionalPriorEvidence(
         prior=JointGaussianPrior(
             coordinates=tuple(
-                _text(c, name="prior coordinate") for c in _items(v["coordinates"], name="coordinates", maximum=2)
+                _text(c, name="prior coordinate") for c in parse_items(v["coordinates"], name="coordinates", maximum=2)
             ),
-            means=_vector(v["means"], name="regional prior means"),
+            means=parse_vector(v["means"], name="regional prior means"),
             covariance=tuple(
-                _vector(row, name="regional covariance row")
-                for row in _items(v["covariance"], name="regional covariance", maximum=2)
+                parse_vector(row, name="regional covariance row")
+                for row in parse_items(v["covariance"], name="regional covariance", maximum=2)
             ),
             source=_text(v["source"], name="regional prior source"),
             mode=LegacyPriorMode.REGIONAL,
             site_in_regional_estimate=False,
         ),
-        reference_discharge=_number(v["reference_discharge"], name="regional reference_discharge"),
+        reference_discharge=parse_number(v["reference_discharge"], name="regional reference_discharge"),
         discharge_unit=_text(v["discharge_unit"], name="regional discharge_unit"),
         analysed_gauge=_text(v["analysed_gauge"], name="analysed_gauge"),
         training_gauges=tuple(
             _text(gauge, name="training gauge")
-            for gauge in _items(v["training_gauges"], name="training_gauges", maximum=10000)
+            for gauge in parse_items(v["training_gauges"], name="training_gauges", maximum=10000)
         ),
         gauge_id_namespace=_text(v["gauge_id_namespace"], name="gauge_id_namespace"),
         training_source=_text(v["training_source"], name="training_source"),
         overlap_policy=_text(v["overlap_policy"], name="overlap_policy"),
     )
-
-
-@dataclass(frozen=True, slots=True)
-class ProposalSettings:
-    start: tuple[tuple[str, float], ...]
-    controls: CurvatureControls
-    gamma: float
-
-
-def _proposal(raw: object, coordinates: tuple[str, ...]) -> ProposalSettings:
-    keys = frozenset(
-        {
-            "start",
-            "gamma",
-            "scales",
-            "initial_step",
-            "max_refinements",
-            "max_iterations",
-            "gradient_tolerance",
-            "mode_tolerance",
-            "curvature_tolerance",
-            "max_condition",
-        }
-    )
-    v = _object(raw, keys, name="proposal")
-    return ProposalSettings(
-        tuple(zip(coordinates, _vector(v["start"], name="proposal start"), strict=True)),
-        CurvatureControls(
-            scales=_vector(v["scales"], name="proposal scales"),
-            initial_step=_number(v["initial_step"], name="initial_step"),
-            max_refinements=_integer(v["max_refinements"], name="max_refinements"),
-            max_iterations=_integer(v["max_iterations"], name="max_iterations"),
-            gradient_tolerance=_number(v["gradient_tolerance"], name="gradient_tolerance"),
-            mode_tolerance=_number(v["mode_tolerance"], name="mode_tolerance"),
-            curvature_tolerance=_number(v["curvature_tolerance"], name="curvature_tolerance"),
-            max_condition=_number(v["max_condition"], name="max_condition"),
-        ),
-        _number(v["gamma"], name="gamma"),
-    )
-
-
-def _sampling(raw: object) -> ExplicitSamplingControls:
-    v = _object(
-        raw,
-        frozenset({"rng", "draw_count", "random_seed", "minimum_effective_size", "maximum_single_weight"}),
-        name="sampling",
-    )
-    if v["rng"] != "python_random_gauss":
-        msg = "sampling requires the explicitly supported python_random_gauss stream"
-        raise ValueError(msg)
-    return ExplicitSamplingControls(
-        draw_count=_integer(v["draw_count"], name="draw_count"),
-        random_seed=_integer(v["random_seed"], name="random_seed"),
-        minimum_effective_size=_number(v["minimum_effective_size"], name="minimum_effective_size"),
-        maximum_single_weight=_number(v["maximum_single_weight"], name="maximum_single_weight"),
-    )
-
-
-def _precision_request(raw: object, outputs: OutputSettings, *, allow_location_mean: bool) -> PrecisionRequest:
-    v = _object(
-        raw,
-        frozenset(
-            {"meaning", "absolute_tolerance", "non_exceedance", "discharge", "interval_mass", "side", "log_moment"}
-        ),
-        name="precision request",
-    )
-    meaning = _text(v["meaning"], name="precision meaning")
-    side, moment = v["side"], v["log_moment"]
-    if side not in (None, "lower", "upper") or moment not in (None, "mean", "standard_deviation"):
-        msg = "unsupported precision side or logarithmic moment"
-        raise ValueError(msg)
-    request = PrecisionRequest(
-        meaning="parameter_mean" if meaning == "parameter_mean" else ResultMeaning(meaning),
-        absolute_tolerance=_number(v["absolute_tolerance"], name="absolute_tolerance"),
-        non_exceedance=_optional_number(v["non_exceedance"], name="non_exceedance"),
-        discharge=_optional_number(v["discharge"], name="discharge"),
-        interval_mass=_optional_number(v["interval_mass"], name="interval_mass"),
-        side=side,
-        log_moment=moment,
-    )
-    if (
-        (request.non_exceedance is not None and request.non_exceedance not in outputs.probabilities)
-        or (request.discharge is not None and request.discharge not in outputs.discharges)
-        or (request.interval_mass is not None and request.interval_mass != outputs.interval_mass)
-        or (request.meaning == "parameter_mean" and not allow_location_mean)
-    ):
-        msg = "precision request does not identify a configured output or admitted location mean"
-        raise ValueError(msg)
-    return request
-
-
-@dataclass(frozen=True, slots=True)
-class AuditSettings:
-    plan: PrecisionPlan
-    requests: tuple[PrecisionRequest, ...]
-    report_scalar_reservation: int
-
-
-def _precision(
-    raw: object, sampling: ExplicitSamplingControls, outputs: OutputSettings, *, fixed: bool
-) -> AuditSettings | None:
-    if raw in ({"mode": "not_assessed"}, {"mode": MCSE_MODE}):
-        return None
-    if isinstance(raw, dict) and cast(dict[str, object], raw).get("mode") == WITHDRAWN_REFERENCE_PRECISION_MODE:
-        msg = "fixed_budget_reference/1 precision mode has been withdrawn; choose an explicit supported precision mode"
-        raise ValueError(msg)
-    keys = frozenset(
-        {
-            "mode",
-            "audit_seeds",
-            "maximum_total_draws",
-            "maximum_scalar_evaluations",
-            "alpha",
-            "minimum_side_count",
-            "minimum_side_ess",
-            "maximum_log_ratio",
-            "criterion_source",
-            "requests",
-        }
-    )
-    v = _object(cast(object, raw), keys, name="precision")
-    if v["mode"] != "fixed_budget":
-        msg = "precision mode must explicitly be not_assessed, approximate_mcse or fixed_budget"
-        raise ValueError(msg)
-    maximum_log_ratio = _number(v["maximum_log_ratio"], name="maximum_log_ratio")
-    requests = tuple(
-        _precision_request(item, outputs, allow_location_mean=fixed)
-        for item in _items(v["requests"], name="precision requests")
-    )
-    if len({replace(request, absolute_tolerance=1.0) for request in requests}) != len(requests):
-        msg = "precision output identities must be unique, regardless of tolerance"
-        raise ValueError(msg)
-    # The report sampler runs once; the existing audit replays that primary
-    # stream and independently samples its audit streams. Reserve all draws.
-    report_reservation = sampling.draw_count * (300 * len(outputs.probabilities) + 20 * len(outputs.discharges) + 10)
-    plan = PrecisionPlan(
-        primary=sampling,
-        audit_seeds=tuple(_integer(seed, name="audit seed") for seed in _items(v["audit_seeds"], name="audit_seeds")),
-        maximum_total_draws=_integer(v["maximum_total_draws"], name="maximum_total_draws") - sampling.draw_count,
-        maximum_scalar_evaluations=(
-            _integer(v["maximum_scalar_evaluations"], name="maximum_scalar_evaluations") - report_reservation
-        ),
-        alpha=_level(v["alpha"], name="alpha"),
-        minimum_side_count=_integer(v["minimum_side_count"], name="minimum_side_count"),
-        minimum_side_ess=_number(v["minimum_side_ess"], name="minimum_side_ess"),
-        maximum_log_ratio=maximum_log_ratio,
-        criterion_source=_text(v["criterion_source"], name="criterion_source"),
-    )
-    plan.preflight(requests)
-    return AuditSettings(plan, requests, report_reservation)
 
 
 def _csv_flow(token: str, *, retained_excluded: bool = False, allow_zero: bool = False) -> float | None:
@@ -566,8 +339,8 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
     source = _text(v["source"], name="source")
     unit = _text(v["discharge_unit"], name="discharge_unit")
     year = _text(v["year_definition"], name="year_definition")
-    reference = _number(v["reference_discharge"], name="reference_discharge")
-    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    reference = parse_number(v["reference_discharge"], name="reference_discharge")
+    fixed = parse_optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     prior, regional = _lognormal_prior(v, coordinates=coordinates, reference=reference, unit=unit)
     if unit in {"years", "probability"}:
@@ -600,6 +373,73 @@ def _model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
     )
 
 
+def _mean_diagnostics(coordinates: tuple[str, ...], errors: tuple[float, ...]) -> tuple[RunDiagnostic, ...]:
+    return tuple(
+        RunDiagnostic(name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate")
+        for coordinate, mcse in zip(coordinates, errors, strict=True)
+    )
+
+
+def _family_metadata(model: ClassifiedFamilySource, values: dict[str, object]) -> dict[str, object]:
+    return {
+        "estimator": _text(values["estimator"], name="estimator"),
+        "source": model.source,
+        "source_format": _text(values["source_format"], name="source format"),
+        "source_classification": model.source_classification,
+        "year_definition": model.series.year_definition,
+        "discharge_unit": model.series.discharge_unit,
+        "reference_discharge": model.reference_discharge,
+    }
+
+
+def _prior_metadata(prior: JointGaussianPrior) -> dict[str, object]:
+    return {
+        "prior_source": prior.source,
+        "prior_coordinates": _json(prior.coordinates),
+        "prior_means": _json(prior.means),
+        "prior_covariance": _json(prior.covariance),
+    }
+
+
+def _sampling_metadata(sampling: ExplicitSamplingControls) -> dict[str, object]:
+    return {
+        "sampling_draw_count": sampling.draw_count,
+        "sampling_seed": sampling.random_seed,
+        "minimum_effective_size": sampling.minimum_effective_size,
+        "maximum_single_weight": sampling.maximum_single_weight,
+    }
+
+
+def _curvature_metadata(construction: CurvatureProposalResult) -> dict[str, object]:
+    return {
+        "proposal_algorithm": construction.algorithm,
+        "proposal_scipy_version": construction.scipy_version,
+        "proposal_means": _json(construction.proposal.means),
+        "proposal_covariance": _json(construction.proposal.covariance),
+    }
+
+
+def _proposal_metadata(proposal: ExplicitNormalProposal) -> dict[str, object]:
+    return {
+        "proposal_source": proposal.source,
+        "proposal_means": _json(proposal.means),
+        "proposal_covariance": _json(proposal.covariance),
+    }
+
+
+_AnnualRating = SharedRatingLognormalPosterior | SharedRatingFamilyPosterior | SharedRatingAdditionalPosterior
+_ExposureRating = SharedRatingExposureLognormalPosterior | SharedRatingExposureFamilyPosterior
+
+
+def _rating_metadata(model: _AnnualRating | _ExposureRating, rating: object) -> dict[str, object]:
+    return {
+        "prediction_quantity": "true_discharge",
+        "scenario_source": model.scenario_source,
+        "rating_settings_sha256": model.scenario_sha256,
+        "rating": _json(rating),
+    }
+
+
 def _weight_diagnostics(moments: PosteriorMoments) -> tuple[RunDiagnostic, ...]:
     return (
         RunDiagnostic(name="importance_effective_sample_size", value=moments.effective_sample_size, unit="count"),
@@ -627,12 +467,62 @@ def _covariance_diagnostics(moments: PosteriorMoments, coordinates: tuple[str, .
     )
 
 
-def _replay_settings(particles: ImportanceParticles, *, source_file: str = "source-ams.csv") -> dict[str, str]:
+def _replay_command(schema: object) -> str:
+    return (
+        f"ffa fit --ams {report_schema.source_filename(schema)} --settings source-settings.json --output replay-report"
+    )
+
+
+def _replay_settings(particles: ImportanceParticles, schema: object) -> dict[str, str]:
     return {
         "random_stream": particles.random_stream_description,
-        "source_ams_file": source_file,
+        "source_ams_file": report_schema.source_filename(schema),
         "source_settings_file": "source-settings.json",
     }
+
+
+@dataclass(frozen=True, slots=True)
+class _Request:
+    data: bytes
+    values: dict[str, object]
+    frequency_report: bool
+    # Only a fit carries the digest of the original settings bytes. Preflight
+    # returns counts at the boundary before optimization or posterior evaluation.
+    settings_sha256: str | None = None
+    warning_threshold: float | None = None
+
+
+class _Counts(NamedTuple):
+    declared: int
+    informative: int
+
+
+def _record_counts(series: ObservationSeries, exposure: ExposureSource | None = None) -> _Counts:
+    if exposure is not None:
+        return _Counts(exposure.declared_year_count, exposure.informative_year_count)
+    skipped = (ObservationKind.MISSING, ObservationKind.EXCLUDED)
+    return _Counts(len(series.annual), sum(row.kind not in skipped for row in series.annual))
+
+
+_FitResult = tuple[AnalysisResult, dict[str, object]]
+
+
+def _dispatch(request: _Request) -> _Counts | _FitResult:
+    spec = report_schema.workflow_for(request.values.get("schema_version"))
+    handler = _HANDLERS.get(spec.route)
+    if handler is None:
+        msg = "expected a registered Bayesian fit schema"
+        raise ValueError(msg)
+    return handler(request)
+
+
+def validate_bayesian(raw_ams: bytes, values: dict[str, object], *, frequency_report: bool = False) -> tuple[int, int]:
+    """Bind the actual model and controls, returning declared and informative years."""
+    counts = _dispatch(_Request(raw_ams, values, frequency_report))
+    if not isinstance(counts, _Counts):
+        msg = "Bayesian validation unexpectedly produced a fit"
+        raise TypeError(msg)
+    return counts
 
 
 def calculate_bayesian(
@@ -642,48 +532,19 @@ def calculate_bayesian(
     *,
     frequency_report: bool = False,
     warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+) -> _FitResult:
     """Compose the admitted target, scaled proposal, actual sampler and typed report."""
-    if values.get("schema_version") == FLAT_LOGNORMAL_SCHEMA:
-        return _calculate_flat_lognormal(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") == EXPOSURE_FAMILY_SCHEMA:
-        return _calculate_family_exposure(
-            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
-        )
-    if values.get("schema_version") in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
-        return _calculate_arr_threshold(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") in (EXPOSURE_SETTINGS_SCHEMA, REGIONAL_EXPOSURE_SCHEMA, MARKED_HISTORY_SCHEMA):
-        return _calculate_exposure(
-            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
-        )
-    if values.get("schema_version") in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA, ADDITIONAL_RATING_SCHEMA):
-        return _calculate_shared_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") in (
-        EXPOSURE_RATING_SCHEMA,
-        FAMILY_EXPOSURE_RATING_SCHEMA,
-        ADDITIONAL_EXPOSURE_RATING_SCHEMA,
-    ):
-        return _calculate_exposure_rating(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") in (
-        SHAPE_SCHEMA,
-        GP_SHAPE_SCHEMA,
-        FIXED_LOCATION_SHAPE_SCHEMA,
-        FIXED_SCALE_SHAPE_SCHEMA,
-    ):
-        return _calculate_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    if values.get("schema_version") in (ADDITIONAL_SCHEMA, ADDITIONAL_EXPOSURE_SCHEMA):
-        return _calculate_additional(
-            raw_ams, raw_settings, values, frequency_report=frequency_report, warning_threshold=warning_threshold
-        )
-    if values.get("schema_version") in (FIXED_SHAPE_SCHEMA, SCALE_ONLY_SCHEMA):
-        return _calculate_fixed_shape(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
-    return _calculate_lognormal(raw_ams, raw_settings, values, warning_threshold=warning_threshold)
+    result = _dispatch(_Request(raw_ams, values, frequency_report, sha256(raw_settings).hexdigest(), warning_threshold))
+    if isinstance(result, _Counts):
+        msg = "Bayesian fit stopped after validation"
+        raise TypeError(msg)
+    return result
 
 
 def _lognormal_settings(raw_ams: bytes, values: dict[str, object]) -> tuple[dict[str, object], bool]:
     regional = values.get("schema_version") == REGIONAL_LOGNORMAL_SCHEMA
     fields = _FIELDS | {"source_sha256"} if regional else _FIELDS
-    v = _object(values, fields, name="Bayesian settings")
+    v = parse_object(values, fields, name="Bayesian settings")
     if (
         v["schema_version"] not in (BAYESIAN_SCHEMA, REGIONAL_LOGNORMAL_SCHEMA)
         or v["estimator"] != "lognormal_bayesian"
@@ -700,24 +561,21 @@ def _lognormal_settings(raw_ams: bytes, values: dict[str, object]) -> tuple[dict
     return v, regional
 
 
-def _calculate_lognormal(
-    raw_ams: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_lognormal(request: _Request) -> _Counts | _FitResult:
+    raw_ams, values = request.data, request.values
     v, regional = _lognormal_settings(raw_ams, values)
     model = _model(raw_ams, v)
-    proposal_settings = _proposal(v["proposal"], model.coordinates)
-    sampling = _sampling(v["sampling"])
-    outputs = _outputs(v["outputs"])
-    audit_settings = _precision(
+    proposal_settings = parse_proposal(v["proposal"], model.coordinates)
+    sampling = parse_sampling(v["sampling"])
+    outputs = parse_outputs(v["outputs"])
+    audit_settings = parse_precision(
         v["precision"],
         sampling,
         outputs,
         fixed=model.fixed_log_sd is not None,
     )
+    if request.settings_sha256 is None:
+        return _record_counts(model.series)
     provenance = RunProvenance(
         compatibility_profile=LEGACY_FLIKE_PROFILE.identifier,
         method_id="quantile-estimands",
@@ -725,7 +583,7 @@ def _calculate_lognormal(
         package_version=__version__,
         evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
         input_sha256=model.source_sha256,
-        settings_sha256=sha256(raw_settings).hexdigest(),
+        settings_sha256=request.settings_sha256,
     )
     target = model.target()
     construction = build_curvature_proposal(
@@ -757,19 +615,17 @@ def _calculate_lognormal(
         provenance=provenance,
         parameters=run.moments.parameters,
         discharge_unit=model.series.discharge_unit,
-        quantiles=tuple(
-            quantile_outputs(
-                run.particles,
-                p,
-                model.kernel,
-                interval_mass=outputs.interval_mass,
-                mean_undefined_reason=(
-                    "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
-                    if model.fixed_log_sd is None and p > 0.5
-                    else None
-                ),
-            )
-            for p in outputs.probabilities
+        quantiles=quantile_series(
+            run.particles,
+            outputs.probabilities,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reasons=tuple(
+                "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
+                if model.fixed_log_sd is None and p > 0.5
+                else None
+                for p in outputs.probabilities
+            ),
         ),
         probabilities=tuple(
             probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
@@ -808,12 +664,7 @@ def _calculate_lognormal(
                 name="local_scaled_gradient_norm", value=construction.scaled_gradient_norm, unit="dimensionless"
             ),
             RunDiagnostic(name="local_scaled_condition", value=construction.scaled_condition, unit="dimensionless"),
-            *(
-                RunDiagnostic(
-                    name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate"
-                )
-                for coordinate, mcse in zip(model.coordinates, run.approximate_mean_mcse, strict=True)
-            ),
+            *_mean_diagnostics(model.coordinates, run.approximate_mean_mcse),
         ),
         precision_audit=audit,
         warnings=(*result.warnings, precision_note),
@@ -828,25 +679,16 @@ def _calculate_lognormal(
         "discharge_unit": model.series.discharge_unit,
         "reference_discharge": model.reference_discharge,
         "fixed_log_sd": model.fixed_log_sd,
-        "prior_source": model.prior.source,
-        "prior_coordinates": _json(model.coordinates),
-        "prior_means": _json(model.prior.means),
-        "prior_covariance": _json(model.prior.covariance),
+        **_prior_metadata(model.prior),
         "proposal_gamma": construction.gamma,
-        "proposal_algorithm": construction.algorithm,
-        "proposal_scipy_version": construction.scipy_version,
-        "proposal_means": _json(construction.proposal.means),
-        "proposal_covariance": _json(construction.proposal.covariance),
+        **_curvature_metadata(construction),
         "proposal_controls": _json(asdict(proposal_settings.controls)),
         "proposal_start": _json(proposal_settings.start),
-        "sampling_draw_count": sampling.draw_count,
-        "sampling_seed": sampling.random_seed,
-        "minimum_effective_size": sampling.minimum_effective_size,
-        "maximum_single_weight": sampling.maximum_single_weight,
-        "outputs": _normalized_report_outputs(outputs),
+        **_sampling_metadata(sampling),
+        "outputs": normalized_report_outputs(outputs),
         "precision_status": precision_status,
         "precision_audit_attempted_primary_replay": audit is not None and audit.attempts[0].attempted,
-        **_replay_settings(run.particles),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     if regional:
         settings["prior_mode"] = LegacyPriorMode.REGIONAL.value
@@ -859,36 +701,40 @@ def _calculate_lognormal(
         result,
         settings,
         exact_annual_discharges(model.series.annual),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
 def _shape_prior(raw: object) -> BoundedShapePrior:
-    v = _object(
+    v = parse_object(
         raw, frozenset({"law", "coordinates", "means", "lower_factor", "shape_bounds", "source"}), name="shape prior"
     )
     if v["law"] != "gaussian_scaled_logit":
         msg = "bounded shape requires a supplied gaussian_scaled_logit law"
         raise ValueError(msg)
-    bounds = _vector(v["shape_bounds"], name="shape bounds")
+    bounds = parse_vector(v["shape_bounds"], name="shape bounds")
     if len(bounds) != 2:
         msg = "two shape bounds are required"
         raise ValueError(msg)
     return BoundedShapePrior(
         coordinates=tuple(
-            _text(c, name="prior coordinate") for c in _items(v["coordinates"], name="coordinates", maximum=3)
+            _text(c, name="prior coordinate") for c in parse_items(v["coordinates"], name="coordinates", maximum=3)
         ),
-        means=_vector(v["means"], name="latent means", maximum=3),
+        means=parse_vector(v["means"], name="latent means", maximum=3),
         lower_factor=tuple(
-            _vector(row, name="factor row", maximum=3) for row in _items(v["lower_factor"], name="factor", maximum=3)
+            parse_vector(row, name="factor row", maximum=3)
+            for row in parse_items(v["lower_factor"], name="factor", maximum=3)
         ),
         bounds=(bounds[0], bounds[1]),
         source=_text(v["source"], name="prior source"),
     )
 
 
-def _shape_series(data: bytes, v: dict[str, object]) -> ObservationSeries:
+def _family_series(data: bytes, v: dict[str, object]) -> ObservationSeries:
     unit = _text(v["discharge_unit"], name="discharge unit")
+    if unit.strip() in {"years", "probability"}:
+        msg = "discharge_unit must name a physical flow unit"
+        raise ValueError(msg)
     year = _text(v["year_definition"], name="year definition")
     if v["source_format"] == "classified_systematic_csv":
         return ObservationSeries(
@@ -902,11 +748,11 @@ def _shape_series(data: bytes, v: dict[str, object]) -> ObservationSeries:
 
 def _gp_shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
     estimator = _text(v["estimator"], name="estimator")
-    location = _optional_number(v["fixed_location"], name="fixed location")
+    location = parse_optional_number(v["fixed_location"], name="fixed location")
     if v["reference_discharge"] is not None:
         msg = "GP annual maxima require a null log-flow reference"
         raise ValueError(msg)
-    series = _shape_series(data, v)
+    series = _family_series(data, v)
     source = _text(v["source"], name="source")
     classification = _text(v["source_classification"], name="source classification")
     prior = _shape_prior(v["prior"])
@@ -946,23 +792,23 @@ def _shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
     if v["schema_version"] == FIXED_SCALE_SHAPE_SCHEMA:
         model = partial(
             ClassifiedFixedScaleShapePosterior,
-            fixed_location=_optional_number(v["fixed_location"], name="fixed location or log-flow mean"),
-            fixed_log_scale=_number(v["fixed_log_scale"], name="fixed log-scale"),
+            fixed_location=parse_optional_number(v["fixed_location"], name="fixed location or log-flow mean"),
+            fixed_log_scale=parse_number(v["fixed_log_scale"], name="fixed log-scale"),
         )
     elif v["schema_version"] == FIXED_LOCATION_SHAPE_SCHEMA:
         model = partial(
             ClassifiedFixedLocationShapePosterior,
-            fixed_location=_number(v["fixed_location"], name="fixed location or log-flow mean"),
+            fixed_location=parse_number(v["fixed_location"], name="fixed location or log-flow mean"),
         )
     else:
         model = ClassifiedShapePosterior
     return model(
         family=families[estimator],
-        series=_shape_series(data, v),
+        series=_family_series(data, v),
         source=_text(v["source"], name="source"),
         source_classification=_text(v["source_classification"], name="source_classification"),
         source_sha256=sha256(data).hexdigest(),
-        reference_discharge=_optional_number(v["reference_discharge"], name="reference discharge"),
+        reference_discharge=parse_optional_number(v["reference_discharge"], name="reference discharge"),
         prior=_shape_prior(v["prior"]),
     )
 
@@ -1024,35 +870,31 @@ def _shape_probabilities(
     return probabilities
 
 
-def _calculate_shape(
-    data: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_shape(request: _Request) -> _Counts | _FitResult:
+    data, values = request.data, request.values
     schema = values["schema_version"]
     fields = _FIELDS - {"fixed_log_sd"}
     if schema != SHAPE_SCHEMA:
         fields |= {"fixed_location"}
     if schema == FIXED_SCALE_SHAPE_SCHEMA:
         fields |= {"fixed_log_scale"}
-    v = _object(values, fields, name="bounded shape settings")
+    v = parse_object(values, fields, name="bounded shape settings")
     model = _shape_model(data, v)
-    prop = _object(v["proposal"], frozenset({"law", "gamma"}), name="shape proposal")
+    prop = parse_object(v["proposal"], frozenset({"law", "gamma"}), name="shape proposal")
     if (
         prop["law"] != "scaled_prior_innovations"
-        or _object(v["precision"], frozenset({"mode"}), name="shape precision")["mode"] != "not_assessed"
+        or parse_object(v["precision"], frozenset({"mode"}), name="shape precision")["mode"] != "not_assessed"
     ):
         msg = "shape inference requires scaled_prior_innovations and not_assessed output precision"
         raise ValueError(msg)
-    gamma = _number(prop["gamma"], name="proposal gamma")
-    sampling = _sampling(v["sampling"])
-    outputs = _outputs(v["outputs"])
+    gamma = parse_number(prop["gamma"], name="proposal gamma")
+    sampling = parse_sampling(v["sampling"])
+    outputs = parse_outputs(v["outputs"])
+    if request.settings_sha256 is None:
+        validate_shape_gamma(gamma)
+        return _record_counts(model.series)
     reasons = tuple(model.raw_mean_undefined_reason(p) for p in outputs.probabilities)
-    run = execute_shape_posterior(
-        model, gamma=gamma, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
-    )
+    run = execute_shape_posterior(model, gamma=gamma, sampling=sampling, settings_sha256=request.settings_sha256)
     warnings = _shape_warnings(model)
     probabilities = _shape_probabilities(model, outputs, run.particles)
     log_reason = None
@@ -1066,17 +908,14 @@ def _calculate_shape(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,
         discharge_unit=model.series.discharge_unit,
-        quantiles=tuple(
-            quantile_outputs(
-                run.particles,
-                p,
-                model.kernel,
-                interval_mass=outputs.interval_mass,
-                mean_undefined_reason=reason,
-                direct_upper_tail=True,
-                log_undefined_reason=log_reason,
-            )
-            for p, reason in zip(outputs.probabilities, reasons, strict=True)
+        quantiles=quantile_series(
+            run.particles,
+            outputs.probabilities,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reasons=reasons,
+            direct_upper_tail=True,
+            log_undefined_reason=log_reason,
         ),
         probabilities=probabilities,
         warnings=warnings,
@@ -1090,19 +929,13 @@ def _calculate_shape(
     )
     settings: dict[str, object] = {
         "schema_version": schema,
-        "estimator": _text(v["estimator"], name="estimator"),
-        "source": model.source,
-        "source_format": _text(v["source_format"], name="source_format"),
-        "source_classification": model.source_classification,
-        "year_definition": model.series.year_definition,
-        "discharge_unit": model.series.discharge_unit,
-        "reference_discharge": model.reference_discharge,
+        **_family_metadata(model, values),
         "prior": _json(v["prior"]),
         "proposal": _json(prop),
         "sampling": _json(v["sampling"]),
         "outputs": v["outputs"],
         "precision_status": "not_assessed",
-        **_replay_settings(run.particles),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     if isinstance(model, ClassifiedFixedScaleShapePosterior):
         settings["fixed_log_scale"] = model.fixed_log_scale
@@ -1115,7 +948,7 @@ def _calculate_shape(
         replace(result, diagnostics=diag),
         settings,
         exact_annual_discharges(model.series.annual),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
@@ -1130,20 +963,7 @@ def _additional_model(data: bytes, v: dict[str, object], *, measured: bool = Fal
         msg = "expected an admitted Gumbel or GP annual-maximum estimator"
         raise ValueError(msg)
     family = families[estimator]
-    unit = _text(v["discharge_unit"], name="discharge unit")
-    if unit in {"years", "probability"}:
-        msg = "discharge_unit must name a physical flow unit"
-        raise ValueError(msg)
-    year = _text(v["year_definition"], name="year definition")
-    if v["source_format"] == "classified_systematic_csv":
-        series = ObservationSeries(
-            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
-        )
-    elif v["source_format"] == "year_ams_csv":
-        series = exact_family_series(data, unit, year)
-    else:
-        msg = "unsupported annual-maximum Bayesian source format"
-        raise ValueError(msg)
+    series = _family_series(data, v)
     model_type: type[ClassifiedAdditionalPosterior] = (
         MeasuredAdditionalSource if measured else ClassifiedAdditionalPosterior
     )
@@ -1158,9 +978,9 @@ def _additional_model(data: bytes, v: dict[str, object], *, measured: bool = Fal
         source=_text(v["source"], name="source"),
         source_classification=_text(v["source_classification"], name="source_classification"),
         source_sha256=sha256(data).hexdigest(),
-        reference_discharge=_optional_number(v["reference_discharge"], name="reference discharge"),
-        fixed_location=_optional_number(v["fixed_location"], name="fixed location"),
-        fixed_shape=_optional_number(v["fixed_shape"], name="fixed EVT shape"),
+        reference_discharge=parse_optional_number(v["reference_discharge"], name="reference discharge"),
+        fixed_location=parse_optional_number(v["fixed_location"], name="fixed location"),
+        fixed_shape=parse_optional_number(v["fixed_shape"], name="fixed EVT shape"),
         prior=_prior(v["prior"], coordinates, family_label=family.value),
     )
 
@@ -1169,18 +989,15 @@ def _additional_quantiles(
     model: ClassifiedAdditionalPosterior, outputs: OutputSettings, particles: ImportanceParticles
 ) -> tuple[QuantileOutputs, ...]:
     gumbel = model.family == PosteriorFamily.GUMBEL
-    return tuple(
-        quantile_outputs(
-            particles,
-            p,
-            model.kernel,
-            interval_mass=outputs.interval_mass,
-            direct_upper_tail=True,
-            log_undefined_reason="the population assigns positive mass to nonpositive Gumbel design quantiles"
-            if gumbel
-            else None,
-        )
-        for p in outputs.probabilities
+    return quantile_series(
+        particles,
+        outputs.probabilities,
+        model.kernel,
+        interval_mass=outputs.interval_mass,
+        direct_upper_tail=True,
+        log_undefined_reason="the population assigns positive mass to nonpositive Gumbel design quantiles"
+        if gumbel
+        else None,
     )
 
 
@@ -1218,10 +1035,10 @@ def _additional_inputs(
 ) -> tuple[ClassifiedAdditionalPosterior, ExposureSource | None]:
     fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_location", "fixed_shape"}
     if v["schema_version"] == ADDITIONAL_SCHEMA:
-        return _additional_model(data, _object(v, fields, name="Gumbel/GP Bayesian settings")), None
+        return _additional_model(data, parse_object(v, fields, name="Gumbel/GP Bayesian settings")), None
 
     fields = (fields - {"source", "source_classification", "discharge_unit", "year_definition"}) | {"source_sha256"}
-    _object(v, fields, name="classified Gumbel/GP exposure settings")
+    parse_object(v, fields, name="classified Gumbel/GP exposure settings")
     families = {
         "classified_exposure_gumbel_bayesian": PosteriorFamily.GUMBEL,
         "classified_exposure_gp_annual_maxima_bayesian": PosteriorFamily.GP,
@@ -1253,9 +1070,9 @@ def _additional_exposure_model(
         source=evidence.source,
         source_sha256=evidence.source_sha256,
         source_classification=evidence.source_classification,
-        reference_discharge=_optional_number(v["reference_discharge"], name="reference discharge"),
-        fixed_location=_optional_number(v["fixed_location"], name="fixed location"),
-        fixed_shape=_optional_number(v["fixed_shape"], name="fixed EVT shape"),
+        reference_discharge=parse_optional_number(v["reference_discharge"], name="reference discharge"),
+        fixed_location=parse_optional_number(v["fixed_location"], name="fixed location"),
+        fixed_shape=parse_optional_number(v["fixed_shape"], name="fixed EVT shape"),
         prior=_prior(v["prior"], GUMBEL_COORDINATES if gumbel else GP_COORDINATES, family_label=family.value),
     )
 
@@ -1304,31 +1121,26 @@ def _additional_warnings(model: ClassifiedAdditionalPosterior, *, exposure: bool
     return warnings
 
 
-def _calculate_additional(
-    data: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    frequency_report: bool = False,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_additional(request: _Request) -> _Counts | _FitResult:
+    data, values = request.data, request.values
     model, exposure = _additional_inputs(data, values)
-    prop = _object(values["proposal"], frozenset({"law", "gamma"}), name="additional family proposal")
-    if prop["law"] != "supplied_prior" or _number(prop["gamma"], name="proposal gamma") != 1.0:
+    prop = parse_object(values["proposal"], frozenset({"law", "gamma"}), name="additional family proposal")
+    if prop["law"] != "supplied_prior" or parse_number(prop["gamma"], name="proposal gamma") != 1.0:
         msg = "this binding requires the explicitly supplied prior proposal with gamma=1"
         raise ValueError(msg)
-    if _object(values["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+    if parse_object(values["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "Gumbel/GP output precision must be not_assessed"
         raise ValueError(msg)
-    outputs = _outputs(values["outputs"])
-    if frequency_report and exposure is not None:
+    outputs = parse_outputs(values["outputs"])
+    if request.frequency_report and exposure is not None:
         exposure.for_additional_plot(model.fixed_location)
         if not outputs.probabilities:
             msg = "Gumbel/GP exposure plots require a requested design quantile"
             raise ValueError(msg)
-    run = execute_additional_posterior(
-        model, sampling=_sampling(values["sampling"]), settings_sha256=sha256(raw_settings).hexdigest()
-    )
+    sampling = parse_sampling(values["sampling"])
+    if request.settings_sha256 is None:
+        return _record_counts(model.series, exposure)
+    run = execute_additional_posterior(model, sampling=sampling, settings_sha256=request.settings_sha256)
     result = wp06_output_analysis_result(
         provenance=run.particles.provenance,
         parameters=run.moments.parameters,
@@ -1343,13 +1155,7 @@ def _calculate_additional(
     )
     settings: dict[str, object] = {
         "schema_version": values["schema_version"],
-        "estimator": _text(values["estimator"], name="estimator"),
-        "source": model.source,
-        "source_format": _text(values["source_format"], name="source format"),
-        "source_classification": model.source_classification,
-        "year_definition": model.series.year_definition,
-        "discharge_unit": model.series.discharge_unit,
-        "reference_discharge": model.reference_discharge,
+        **_family_metadata(model, values),
         "fixed_location": model.fixed_location,
         "fixed_shape": model.fixed_shape,
         "prior": _json(values["prior"]),
@@ -1357,7 +1163,7 @@ def _calculate_additional(
         "sampling": _json(values["sampling"]),
         "outputs": values["outputs"],
         "precision_status": "not_assessed",
-        **_replay_settings(run.particles, source_file="source-exposure.json" if exposure else "source-ams.csv"),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     observations = model.series.annual
     if exposure is not None:
@@ -1377,7 +1183,7 @@ def _calculate_additional(
         replace(result, diagnostics=diag),
         settings,
         exact_annual_discharges(observations),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
@@ -1390,24 +1196,11 @@ def _fixed_shape_model(
         msg = "expected gev_bayesian or lp3_bayesian for fixed-shape inference"
         raise ValueError(msg)
     family = families[estimator]
-    unit = _text(v["discharge_unit"], name="discharge unit")
-    if unit in {"years", "probability"}:
-        msg = "discharge_unit must name a physical flow unit"
-        raise ValueError(msg)
-    year = _text(v["year_definition"], name="year definition")
-    if v["source_format"] == "classified_systematic_csv":
-        series = ObservationSeries(
-            discharge_unit=unit, year_definition=year, annual=_classified_rows(data, retain_excluded_value=True)
-        )
-    elif v["source_format"] == "year_ams_csv":
-        series = exact_family_series(data, unit, year)
-    else:
-        msg = "unsupported fixed-shape Bayesian source format"
-        raise ValueError(msg)
-    fixed_scale = _optional_number(v["fixed_log_scale"], name="fixed log scale")
+    series = _family_series(data, v)
+    fixed_scale = parse_optional_number(v["fixed_log_scale"], name="fixed log scale")
     coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if family == PosteriorFamily.GEV else (LP3_MEAN, LP3_LOG_SD)
     fixed_location = (
-        _number(v["fixed_location"], name="fixed location") if v["schema_version"] == SCALE_ONLY_SCHEMA else None
+        parse_number(v["fixed_location"], name="fixed location") if v["schema_version"] == SCALE_ONLY_SCHEMA else None
     )
     if fixed_location is not None:
         if fixed_scale is not None:
@@ -1419,8 +1212,8 @@ def _fixed_shape_model(
     source = _text(v["source"], name="source")
     classification = _text(v["source_classification"], name="source classification")
     digest = sha256(data).hexdigest()
-    reference = _optional_number(v["reference_discharge"], name="reference discharge")
-    shape = _number(v["fixed_shape"], name="fixed shape")
+    reference = parse_optional_number(v["reference_discharge"], name="reference discharge")
+    shape = parse_number(v["fixed_shape"], name="fixed shape")
     prior = _prior(v["prior"], coordinates, family_label=family.value)
     if fixed_location is not None:
         return ClassifiedFixedLocationPosterior(
@@ -1484,19 +1277,16 @@ def _fixed_shape_outputs(
     if any(p.expected_aep == 0.0 or p.expected_non_exceedance == 0.0 for p in probabilities):
         msg = "sampled mixture cannot resolve a mathematically positive expected tail"
         raise ValueError(msg)
-    quantiles = tuple(
-        quantile_outputs(
-            particles,
-            p,
-            model.kernel,
-            interval_mass=outputs.interval_mass,
-            mean_undefined_reason=reason,
-            direct_upper_tail=True,
-            log_undefined_reason="population positivity of GEV design quantiles has not been admitted for log10 moments"
-            if is_gev
-            else None,
-        )
-        for p, reason in zip(outputs.probabilities, reasons, strict=True)
+    quantiles = quantile_series(
+        particles,
+        outputs.probabilities,
+        model.kernel,
+        interval_mass=outputs.interval_mass,
+        mean_undefined_reasons=reasons,
+        direct_upper_tail=True,
+        log_undefined_reason="population positivity of GEV design quantiles has not been admitted for log10 moments"
+        if is_gev
+        else None,
     )
     if not is_gev and any(
         q.nonpositive_quantile_weight > 0
@@ -1508,24 +1298,23 @@ def _fixed_shape_outputs(
     return probabilities, quantiles
 
 
-def _calculate_fixed_shape(
-    data: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_fixed_shape(request: _Request) -> _Counts | _FitResult:
+    data, values = request.data, request.values
     fields = (_FIELDS - {"fixed_log_sd"}) | {"fixed_log_scale", "fixed_shape"}
     scale_only = values.get("schema_version") == SCALE_ONLY_SCHEMA
-    v = _object(values, fields | {"fixed_location"} if scale_only else fields, name="fixed-shape Bayesian settings")
+    v = parse_object(
+        values, fields | {"fixed_location"} if scale_only else fields, name="fixed-shape Bayesian settings"
+    )
     model = _fixed_shape_model(data, v)
     fixed_location_warnings, fixed_location_settings = _fixed_location_annotations(model)
-    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+    if parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "fixed-shape family output precision must be not_assessed"
         raise ValueError(msg)
-    prop = _proposal(v["proposal"], model.coordinates)
-    sampling = _sampling(v["sampling"])
-    outputs = _outputs(v["outputs"])
+    prop = parse_proposal(v["proposal"], model.coordinates)
+    sampling = parse_sampling(v["sampling"])
+    outputs = parse_outputs(v["outputs"])
+    if request.settings_sha256 is None:
+        return _record_counts(model.series)
     reasons = tuple(
         model.raw_mean_undefined_reason(p) if isinstance(model, ClassifiedEstimatedScalePosterior) else None
         for p in outputs.probabilities
@@ -1558,7 +1347,7 @@ def _calculate_fixed_shape(
     probabilities, quantiles = _fixed_shape_outputs(model, run.particles, outputs, reasons)
     result = wp06_output_analysis_result(
         provenance=replace(
-            run.particles.provenance, method_id="quantile-estimands", settings_sha256=sha256(raw_settings).hexdigest()
+            run.particles.provenance, method_id="quantile-estimands", settings_sha256=request.settings_sha256
         ),
         parameters=run.moments.parameters,
         discharge_unit=model.series.discharge_unit,
@@ -1575,53 +1364,25 @@ def _calculate_fixed_shape(
     settings: dict[str, object] = {
         "schema_version": SCALE_ONLY_SCHEMA if scale_only else FIXED_SHAPE_SCHEMA,
         **fixed_location_settings,
-        "estimator": _text(v["estimator"], name="estimator"),
-        "source": model.source,
-        "source_format": _text(v["source_format"], name="source format"),
-        "source_classification": model.source_classification,
-        "year_definition": model.series.year_definition,
-        "discharge_unit": model.series.discharge_unit,
-        "reference_discharge": model.reference_discharge,
+        **_family_metadata(model, values),
         "fixed_shape": model.fixed_shape,
         "fixed_log_scale": fixed_scale,
         "prior": _json(v["prior"]),
         "proposal": _json(v["proposal"]),
-        "proposal_algorithm": construction.algorithm,
-        "proposal_scipy_version": construction.scipy_version,
-        "proposal_means": _json(construction.proposal.means),
-        "proposal_covariance": _json(construction.proposal.covariance),
+        **_curvature_metadata(construction),
         "sampling": _json(v["sampling"]),
         "outputs": v["outputs"],
         "observation_counts": _json(
             {kind.value: sum(row.kind == kind for row in model.series.annual) for kind in ObservationKind}
         ),
         "precision_status": "not_assessed",
-        **_replay_settings(run.particles),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     return apply_discharge_advisories(
         replace(result, diagnostics=diagnostics),
         settings,
         exact_annual_discharges(model.series.annual),
-        threshold=warning_threshold,
-    )
-
-
-def _exposure_proposal(
-    raw: object, coordinates: tuple[str, ...], *, name: str = "exposure proposal", family_label: str = "lognormal"
-) -> ExplicitNormalProposal:
-    v = _object(raw, frozenset({"source", "coordinates", "means", "covariance"}), name=name)
-    names = tuple(_text(item, name="proposal coordinate") for item in _items(v["coordinates"], name="coordinates"))
-    if names != coordinates:
-        msg = f"{name} must use the exact ordered free {family_label} coordinates"
-        raise ValueError(msg)
-    return ExplicitNormalProposal(
-        coordinates=names,
-        means=_vector(v["means"], name="proposal means"),
-        covariance=tuple(
-            _vector(row, name="proposal covariance row")
-            for row in _items(v["covariance"], name="proposal covariance", maximum=2)
-        ),
-        source=_text(v["source"], name="proposal source"),
+        threshold=request.warning_threshold,
     )
 
 
@@ -1637,16 +1398,10 @@ def _exposure_ledger(source: ExposureSource, evaluation: LikelihoodResult) -> li
     ]
 
 
-def _calculate_exposure(
-    raw_source: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    frequency_report: bool = False,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_exposure(request: _Request) -> _Counts | _FitResult:
+    raw_source, values = request.data, request.values
     marked = values.get("schema_version") == MARKED_HISTORY_SCHEMA
-    v = _object(
+    v = parse_object(
         values,
         frozenset(
             {
@@ -1675,14 +1430,14 @@ def _calculate_exposure(
     source = (
         parse_marked_source(raw_source, digest, v["reporting"]) if marked else parse_exposure_source(raw_source, digest)
     )
-    if frequency_report and source.positions is None and not source.censor_rank_bounds:
+    if request.frequency_report and source.positions is None and not source.censor_rank_bounds:
         msg = (
             "frequency report requires an explicitly admitted threshold exposure declaration or systematic censor ranks"
         )
         raise ValueError(msg)
-    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    fixed = parse_optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
-    reference = _number(v["reference_discharge"], name="reference_discharge")
+    reference = parse_number(v["reference_discharge"], name="reference_discharge")
     prior, regional = _lognormal_prior(
         v, coordinates=coordinates, reference=reference, unit=source.evidence.series.discharge_unit
     )
@@ -1693,30 +1448,33 @@ def _calculate_exposure(
         prior=prior,
         regional_evidence=regional,
     )
-    proposal = _exposure_proposal(v["proposal"], model.coordinates)
-    sampling = _sampling(v["sampling"])
-    outputs = _outputs(v["outputs"])
+    proposal = parse_exposure_proposal(v["proposal"], model.coordinates)
+    sampling = parse_sampling(v["sampling"])
+    outputs = parse_outputs(v["outputs"])
+    if request.frequency_report and not outputs.probabilities:
+        msg = "Bayesian frequency reporting requires requested quantiles; probability-at-flow tables are not curves"
+        raise ValueError(msg)
+    if request.settings_sha256 is None:
+        return _record_counts(source.evidence.series, source)
     run = execute_exposure_lognormal_posterior(
-        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+        model, proposal=proposal, sampling=sampling, settings_sha256=request.settings_sha256
     )
     scale_label = "fixed-log-SD" if fixed is not None else "estimated-log-SD"
     result = wp06_output_analysis_result(
         provenance=replace(run.particles.provenance, method_id="quantile-estimands"),
         parameters=run.moments.parameters,
         discharge_unit=model.evidence.series.discharge_unit,
-        quantiles=tuple(
-            quantile_outputs(
-                run.particles,
-                p,
-                model.kernel,
-                interval_mass=outputs.interval_mass,
-                mean_undefined_reason=(
-                    "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
-                    if fixed is None and p > 0.5
-                    else None
-                ),
-            )
-            for p in outputs.probabilities
+        quantiles=quantile_series(
+            run.particles,
+            outputs.probabilities,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reasons=tuple(
+                "upper design-flood mean diverges for the full Gaussian estimated-log-SD model"
+                if fixed is None and p > 0.5
+                else None
+                for p in outputs.probabilities
+            ),
         ),
         probabilities=tuple(
             probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
@@ -1761,18 +1519,10 @@ def _calculate_exposure(
         "discharge_unit": model.evidence.series.discharge_unit,
         "reference_discharge": model.reference_discharge,
         "fixed_log_sd": model.fixed_log_sd,
-        "prior_source": model.prior.source,
-        "prior_coordinates": _json(model.coordinates),
-        "prior_means": _json(model.prior.means),
-        "prior_covariance": _json(model.prior.covariance),
-        "proposal_source": proposal.source,
-        "proposal_means": _json(proposal.means),
-        "proposal_covariance": _json(proposal.covariance),
-        "sampling_draw_count": sampling.draw_count,
-        "sampling_seed": sampling.random_seed,
-        "minimum_effective_size": sampling.minimum_effective_size,
-        "maximum_single_weight": sampling.maximum_single_weight,
-        "outputs": _normalized_report_outputs(outputs),
+        **_prior_metadata(model.prior),
+        **_proposal_metadata(proposal),
+        **_sampling_metadata(sampling),
+        "outputs": normalized_report_outputs(outputs),
         "declared_year_count": source.declared_year_count,
         "informative_year_count": source.informative_year_count,
         "likelihood_ledger_coordinate": mean[0] if fixed is not None else _json(mean),
@@ -1782,7 +1532,7 @@ def _calculate_exposure(
         **({"systematic_censor_rank_plot_admitted": True} if regional is None and source.censor_rank_bounds else {}),
         **(source.report_fields if isinstance(source, MarkedSource) else {}),
         "precision_status": "not_assessed",
-        **_replay_settings(run.particles, source_file="source-exposure.json"),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     if regional is not None:
         settings["prior_mode"] = LegacyPriorMode.REGIONAL.value
@@ -1797,7 +1547,7 @@ def _calculate_exposure(
             *exact_annual_discharges(row.annual() for row in source.observations),
             *(source.undated if isinstance(source, MarkedSource) else ()),
         ),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
@@ -1808,21 +1558,15 @@ def _family_exposure_model(
     return ClassifiedExposureFamilyPosterior.from_evidence(
         source.evidence,
         family=family,
-        fixed_shape=_number(v["fixed_shape"], name="fixed_shape"),
-        reference_discharge=_optional_number(v["reference_discharge"], name="reference_discharge"),
+        fixed_shape=parse_number(v["fixed_shape"], name="fixed_shape"),
+        reference_discharge=parse_optional_number(v["reference_discharge"], name="reference_discharge"),
         prior=_prior(v["prior"], coordinates, family_label=family.value),
     )
 
 
-def _calculate_family_exposure(
-    raw_source: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    frequency_report: bool = False,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
-    v = _object(
+def _calculate_family_exposure(request: _Request) -> _Counts | _FitResult:
+    raw_source, values = request.data, request.values
+    v = parse_object(
         values,
         frozenset(
             {
@@ -1852,18 +1596,20 @@ def _calculate_family_exposure(
     family = families[estimator]
     is_gev = family == PosteriorFamily.GEV
     source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"), unbounded_left=is_gev)
-    if frequency_report:
+    if request.frequency_report:
         source.require_family_plot()
     model = _family_exposure_model(source, v, family)
-    proposal = _exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
-    sampling = _sampling(v["sampling"])
-    outputs = _outputs(v["outputs"])
-    if frequency_report and not outputs.probabilities:
+    proposal = parse_exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
+    sampling = parse_sampling(v["sampling"])
+    outputs = parse_outputs(v["outputs"])
+    if request.frequency_report and not outputs.probabilities:
         msg = "GEV/LP3 exposure plots require a requested design quantile"
         raise ValueError(msg)
+    if request.settings_sha256 is None:
+        return _record_counts(source.evidence.series, source)
     reasons = tuple(model.raw_mean_undefined_reason(p) for p in outputs.probabilities)
     run = execute_exposure_family_posterior(
-        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+        model, proposal=proposal, sampling=sampling, settings_sha256=request.settings_sha256
     )
     probabilities, quantiles = _fixed_shape_outputs(model, run.particles, outputs, reasons)
     shape_name = "EVT xi" if is_gev else "log-flow skew"
@@ -1901,18 +1647,10 @@ def _calculate_family_exposure(
         "reference_discharge": model.reference_discharge,
         "fixed_shape": model.fixed_shape,
         "fixed_log_scale": None,
-        "prior_source": model.prior.source,
-        "prior_coordinates": _json(model.coordinates),
-        "prior_means": _json(model.prior.means),
-        "prior_covariance": _json(model.prior.covariance),
-        "proposal_source": proposal.source,
-        "proposal_means": _json(proposal.means),
-        "proposal_covariance": _json(proposal.covariance),
-        "sampling_draw_count": sampling.draw_count,
-        "sampling_seed": sampling.random_seed,
-        "minimum_effective_size": sampling.minimum_effective_size,
-        "maximum_single_weight": sampling.maximum_single_weight,
-        "outputs": _normalized_report_outputs(outputs),
+        **_prior_metadata(model.prior),
+        **_proposal_metadata(proposal),
+        **_sampling_metadata(sampling),
+        "outputs": normalized_report_outputs(outputs),
         "declared_year_count": source.declared_year_count,
         "informative_year_count": source.informative_year_count,
         "likelihood_ledger_coordinate": _json(mean),
@@ -1923,37 +1661,41 @@ def _calculate_family_exposure(
         **({"multiple_threshold_plot_admitted": True} if source.has_historical_positions and source.risk_sets else {}),
         **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
         "precision_status": "not_assessed",
-        **_replay_settings(run.particles, source_file="source-exposure.json"),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     return apply_discharge_advisories(
         replace(result, diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count)),
         settings,
         exact_annual_discharges(row.annual() for row in source.observations),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
 def _rating_membership(raw: object) -> RatingEpochMembership:
-    v = _object(raw, frozenset({"identifier", "source_record", "years"}), name="rating epoch")
+    v = parse_object(raw, frozenset({"identifier", "source_record", "years"}), name="rating epoch")
     return RatingEpochMembership(
         identifier=_text(v["identifier"], name="epoch identifier"),
         source_record=_text(v["source_record"], name="epoch source record"),
-        years=tuple(_integer(year, name="epoch year") for year in _items(v["years"], name="years", maximum=10000)),
+        years=tuple(
+            parse_integer(year, name="epoch year") for year in parse_items(v["years"], name="years", maximum=10000)
+        ),
     )
 
 
 def _rating_offset(raw: object) -> tuple[str, float]:
-    v = _object(raw, frozenset({"epoch", "log_error"}), name="rating offset")
-    return _text(v["epoch"], name="offset epoch"), _number(v["log_error"], name="natural-log rating error")
+    v = parse_object(raw, frozenset({"epoch", "log_error"}), name="rating offset")
+    return _text(v["epoch"], name="offset epoch"), parse_number(v["log_error"], name="natural-log rating error")
 
 
 def _rating_scenario(raw: object) -> tuple[str, JointRatingScenario]:
-    v = _object(raw, frozenset({"identifier", "weight", "offsets"}), name="joint rating scenario")
+    v = parse_object(raw, frozenset({"identifier", "weight", "offsets"}), name="joint rating scenario")
     return (
         _text(v["identifier"], name="scenario identifier"),
         JointRatingScenario(
-            weight=_number(v["weight"], name="scenario weight"),
-            log_error_by_epoch=tuple(_rating_offset(item) for item in _items(v["offsets"], name="scenario offsets")),
+            weight=parse_number(v["weight"], name="scenario weight"),
+            log_error_by_epoch=tuple(
+                _rating_offset(item) for item in parse_items(v["offsets"], name="scenario offsets")
+            ),
         ),
     )
 
@@ -1967,25 +1709,23 @@ class _SystematicRatingSettings(TypedDict):
     scenarios: tuple[JointRatingScenario, ...]
 
 
-def _rating_model(
-    data: bytes, v: dict[str, object]
-) -> SharedRatingLognormalPosterior | SharedRatingFamilyPosterior | SharedRatingAdditionalPosterior:
+def _rating_model(data: bytes, v: dict[str, object]) -> _AnnualRating:
     if v["schema_version"] == SHARED_RATING_SCHEMA and v["estimator"] != "shared_rating_lognormal_bayesian":
         msg = "explicit shared_rating_lognormal_bayesian estimator is required"
         raise ValueError(msg)
     if v["source_sha256"] != sha256(data).hexdigest():
         msg = "shared-rating source SHA-256 does not match the supplied annual record bytes"
         raise ValueError(msg)
-    rating = _object(
+    rating = parse_object(
         v["rating"], frozenset({"measurement_law", "scenario_source", "epochs", "scenarios"}), name="rating settings"
     )
     if rating["measurement_law"] != MEASUREMENT_LAW:
         msg = "unsupported rating measurement law"
         raise ValueError(msg)
-    named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
+    named = tuple(_rating_scenario(item) for item in parse_items(rating["scenarios"], name="joint scenarios"))
     settings = _SystematicRatingSettings(
         measurement_law=MEASUREMENT_LAW,
-        membership=tuple(_rating_membership(item) for item in _items(rating["epochs"], name="rating epochs")),
+        membership=tuple(_rating_membership(item) for item in parse_items(rating["epochs"], name="rating epochs")),
         scenario_source=_text(rating["scenario_source"], name="scenario source"),
         scenario_sha256=sha256(_json(rating).encode("utf-8")).hexdigest(),
         scenario_ids=tuple(identifier for identifier, _ in named),
@@ -2017,22 +1757,6 @@ def _rating_model(
     return SharedRatingLognormalPosterior(annual_model=_model(data, v), **settings)
 
 
-def _rating_proposal(raw: object, coordinates: tuple[str, ...]) -> ExplicitNormalProposal:
-    v = _object(raw, frozenset({"law", "source", "coordinates", "means", "covariance"}), name="shared rating proposal")
-    named = tuple(_text(item, name="proposal coordinate") for item in _items(v["coordinates"], name="coordinates"))
-    if v["law"] != "normal" or named != coordinates:
-        msg = "shared rating proposal requires a Normal law in the exact ordered free coordinates"
-        raise ValueError(msg)
-    return ExplicitNormalProposal(
-        coordinates=named,
-        means=_vector(v["means"], name="proposal means"),
-        covariance=tuple(
-            _vector(item, name="proposal covariance row") for item in _items(v["covariance"], name="covariance")
-        ),
-        source=_text(v["source"], name="proposal source"),
-    )
-
-
 def _family_rating_warnings(family: ClassifiedEstimatedScalePosterior) -> list[str]:
     warnings: list[str] = []
     if family.family == PosteriorFamily.GEV:
@@ -2058,28 +1782,25 @@ def _additional_rating_warnings(annual: MeasuredAdditionalSource) -> list[str]:
     return warnings
 
 
-def _calculate_shared_rating(
-    data: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_shared_rating(request: _Request) -> _Counts | _FitResult:
+    data, values = request.data, request.values
     fields = _FIELDS | {"source_sha256", "rating"}
     if values.get("schema_version") == FAMILY_RATING_SCHEMA:
         fields = (fields - {"fixed_log_sd"}) | {"fixed_shape", "fixed_log_scale"}
     if values.get("schema_version") == ADDITIONAL_RATING_SCHEMA:
         fields = (fields - {"fixed_log_sd"}) | {"fixed_shape", "fixed_location"}
-    v = _object(values, fields, name="shared rating Bayesian settings")
+    v = parse_object(values, fields, name="shared rating Bayesian settings")
     model = _rating_model(data, v)
-    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+    if parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "shared rating output precision must be not_assessed"
         raise ValueError(msg)
-    outputs = _outputs(v["outputs"])
-    proposal = _rating_proposal(v["proposal"], model.coordinates)
-    sampling = _sampling(v["sampling"])
+    outputs = parse_outputs(v["outputs"])
+    proposal = parse_rating_proposal(v["proposal"], model.coordinates)
+    sampling = parse_sampling(v["sampling"])
+    if request.settings_sha256 is None:
+        return _record_counts(model.annual_model.series)
     run = execute_shared_rating_posterior(
-        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+        model, proposal=proposal, sampling=sampling, settings_sha256=request.settings_sha256
     )
     annual = model.annual_model
     assumptions: dict[str, object]
@@ -2098,19 +1819,17 @@ def _calculate_shared_rating(
         warnings.extend(_family_rating_warnings(family))
     else:
         assumptions = {"fixed_log_sd": model.annual_model.fixed_log_sd}
-        quantiles = tuple(
-            quantile_outputs(
-                run.particles,
-                p,
-                model.kernel,
-                interval_mass=outputs.interval_mass,
-                mean_undefined_reason=(
-                    "upper design-flood mean diverges for the full Gaussian estimated-log-SD shared-rating model"
-                    if model.annual_model.fixed_log_sd is None and p > 0.5
-                    else None
-                ),
-            )
-            for p in outputs.probabilities
+        quantiles = quantile_series(
+            run.particles,
+            outputs.probabilities,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reasons=tuple(
+                "upper design-flood mean diverges for the full Gaussian estimated-log-SD shared-rating model"
+                if model.annual_model.fixed_log_sd is None and p > 0.5
+                else None
+                for p in outputs.probabilities
+            ),
         )
         probabilities = tuple(
             probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
@@ -2133,10 +1852,7 @@ def _calculate_shared_rating(
     )
     diagnostics = (
         *_sampling_diagnostics(run.moments, sampling.draw_count),
-        *(
-            RunDiagnostic(name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate")
-            for coordinate, mcse in zip(model.coordinates, run.approximate_mean_mcse, strict=True)
-        ),
+        *_mean_diagnostics(model.coordinates, run.approximate_mean_mcse),
     )
     settings: dict[str, object] = {
         "schema_version": v["schema_version"],
@@ -2150,22 +1866,19 @@ def _calculate_shared_rating(
         "reference_discharge": annual.reference_discharge,
         **assumptions,
         "measurement_law": model.measurement_law,
-        "prediction_quantity": "true_discharge",
-        "scenario_source": model.scenario_source,
-        "rating_settings_sha256": model.scenario_sha256,
-        "rating": _json(v["rating"]),
+        **_rating_metadata(model, v["rating"]),
         "prior": _json(v["prior"]),
         "proposal": _json(v["proposal"]),
         "sampling": _json(v["sampling"]),
         "outputs": v["outputs"],
         "precision_status": "not_assessed",
-        **_replay_settings(run.particles),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     return apply_discharge_advisories(
         replace(result, diagnostics=diagnostics),
         settings,
         exact_annual_discharges(annual.series.annual),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
@@ -2173,23 +1886,23 @@ def _exposure_rating_membership(raw: object, *, pooled: bool) -> ExposureRatingE
     fields = {"identifier", "source_record", "annual_years", "period_source_records"}
     if pooled:
         fields.add("pooled_group_years")
-    v = _object(raw, frozenset(fields), name="exposure rating epoch")
+    v = parse_object(raw, frozenset(fields), name="exposure rating epoch")
     return ExposureRatingEpochMembership(
         identifier=_text(v["identifier"], name="epoch identifier"),
         source_record=_text(v["source_record"], name="epoch source record"),
         annual_years=tuple(
-            _integer(year, name="epoch annual year")
-            for year in _items(v["annual_years"], name="annual years", maximum=10000)
+            parse_integer(year, name="epoch annual year")
+            for year in parse_items(v["annual_years"], name="annual years", maximum=10000)
         ),
         pooled_group_years=tuple(
-            _integer(year, name="pooled group year")
-            for year in _items(v["pooled_group_years"], name="pooled group years", maximum=10000)
+            parse_integer(year, name="pooled group year")
+            for year in parse_items(v["pooled_group_years"], name="pooled group years", maximum=10000)
         )
         if pooled
         else (),
         period_source_records=tuple(
             _text(label, name="epoch period source record")
-            for label in _items(v["period_source_records"], name="period source records", maximum=10000)
+            for label in parse_items(v["period_source_records"], name="period source records", maximum=10000)
         ),
     )
 
@@ -2204,10 +1917,8 @@ class _ExposureRatingSettings(TypedDict):
     scenarios: tuple[JointRatingScenario, ...]
 
 
-def _exposure_rating_model(
-    source: ExposureSource, v: dict[str, object]
-) -> SharedRatingExposureLognormalPosterior | SharedRatingExposureFamilyPosterior:
-    rating = _object(
+def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _ExposureRating:
+    rating = parse_object(
         v["rating"],
         frozenset({"measurement_law", "threshold_frame", "scenario_source", "epochs", "scenarios"}),
         name="combined rating settings",
@@ -2215,13 +1926,14 @@ def _exposure_rating_model(
     if rating["measurement_law"] != MEASUREMENT_LAW or rating["threshold_frame"] != MEASURED_THRESHOLD_FRAME:
         msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
         raise ValueError(msg)
-    named = tuple(_rating_scenario(item) for item in _items(rating["scenarios"], name="joint scenarios"))
+    named = tuple(_rating_scenario(item) for item in parse_items(rating["scenarios"], name="joint scenarios"))
     pooled = v["estimator"] == POOLED_RATING_ESTIMATOR
     settings = _ExposureRatingSettings(
         measurement_law=MEASUREMENT_LAW,
         threshold_frame=MEASURED_THRESHOLD_FRAME,
         membership=tuple(
-            _exposure_rating_membership(item, pooled=pooled) for item in _items(rating["epochs"], name="rating epochs")
+            _exposure_rating_membership(item, pooled=pooled)
+            for item in parse_items(rating["epochs"], name="rating epochs")
         ),
         scenario_source=_text(rating["scenario_source"], name="scenario source"),
         scenario_sha256=sha256(_json(rating).encode("utf-8")).hexdigest(),
@@ -2256,7 +1968,7 @@ def _exposure_rating_model(
             exposure_model=_family_exposure_model(source, v, families[estimator]),
             **settings,
         )
-    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    fixed = parse_optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     if pooled and not any(epoch.pooled_group_years for epoch in settings["membership"]):
         msg = "pooled rating requires explicit pooled group years"
         raise ValueError(msg)
@@ -2264,7 +1976,7 @@ def _exposure_rating_model(
     return SharedRatingExposureLognormalPosterior(
         exposure_model=ClassifiedExposureLognormalPosterior(
             evidence=source.evidence,
-            reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
+            reference_discharge=parse_number(v["reference_discharge"], name="reference_discharge"),
             fixed_log_sd=fixed,
             prior=_prior(v["prior"], coordinates),
         ),
@@ -2272,16 +1984,11 @@ def _exposure_rating_model(
     )
 
 
-def _calculate_exposure_rating(
-    raw_source: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_exposure_rating(request: _Request) -> _Counts | _FitResult:
+    raw_source, values = request.data, request.values
     additional = values.get("schema_version") == ADDITIONAL_EXPOSURE_RATING_SCHEMA
     rated_family = additional or values.get("schema_version") == FAMILY_EXPOSURE_RATING_SCHEMA
-    v = _object(
+    v = parse_object(
         values,
         frozenset(
             {
@@ -2307,7 +2014,7 @@ def _calculate_exposure_rating(
     if not valid_estimator or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
         msg = "explicit combined exposure rating estimator and classified exposure JSON are required"
         raise ValueError(msg)
-    if _object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
+    if parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "combined exposure rating output precision must be not_assessed"
         raise ValueError(msg)
     source = parse_exposure_source(
@@ -2316,11 +2023,13 @@ def _calculate_exposure_rating(
         unbounded_left=v["estimator"] == "classified_exposure_shared_rating_gumbel_bayesian",
     )
     model = _exposure_rating_model(source, v)
-    proposal = _rating_proposal(v["proposal"], model.coordinates)
-    sampling = _sampling(v["sampling"])
-    outputs = _outputs(v["outputs"])
+    proposal = parse_rating_proposal(v["proposal"], model.coordinates)
+    sampling = parse_sampling(v["sampling"])
+    outputs = parse_outputs(v["outputs"])
+    if request.settings_sha256 is None:
+        return _record_counts(source.evidence.series, source)
     run = execute_shared_rating_exposure_posterior(
-        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+        model, proposal=proposal, sampling=sampling, settings_sha256=request.settings_sha256
     )
     series = source.evidence.series
     assumptions: dict[str, object]
@@ -2349,19 +2058,17 @@ def _calculate_exposure_rating(
             if estimated
             else []
         )
-        quantiles = tuple(
-            quantile_outputs(
-                run.particles,
-                p,
-                model.kernel,
-                interval_mass=outputs.interval_mass,
-                mean_undefined_reason=(
-                    "upper design-flood mean diverges for the full Gaussian estimated-log-SD combined rating model"
-                    if estimated and p > 0.5
-                    else None
-                ),
-            )
-            for p in outputs.probabilities
+        quantiles = quantile_series(
+            run.particles,
+            outputs.probabilities,
+            model.kernel,
+            interval_mass=outputs.interval_mass,
+            mean_undefined_reasons=tuple(
+                "upper design-flood mean diverges for the full Gaussian estimated-log-SD combined rating model"
+                if estimated and p > 0.5
+                else None
+                for p in outputs.probabilities
+            ),
         )
         probabilities = tuple(
             probability_outputs(run.particles, q, model.kernel, interval_mass=outputs.interval_mass)
@@ -2404,16 +2111,13 @@ def _calculate_exposure_rating(
         "measurement_law": model.measurement_law,
         "observation_frame": "measured_discharge",
         "threshold_frame": model.threshold_frame,
-        "prediction_quantity": "true_discharge",
-        "scenario_source": model.scenario_source,
-        "rating_settings_sha256": model.scenario_sha256,
-        "rating": _json(v["rating"]),
+        **_rating_metadata(model, v["rating"]),
         "scenario_count": len(model.scenarios),
         "epoch_count": len(model.membership),
         "prior": _json(v["prior"]),
         "proposal": _json(v["proposal"]),
         "sampling": _json(v["sampling"]),
-        "outputs": _normalized_report_outputs(outputs),
+        "outputs": normalized_report_outputs(outputs),
         "declared_year_count": source.declared_year_count,
         "informative_year_count": source.informative_year_count,
         "source_observation_counts": _json(
@@ -2426,8 +2130,8 @@ def _calculate_exposure_rating(
             joint_log_likelihood if isfinite(joint_log_likelihood) else str(joint_log_likelihood)
         ),
         "precision_status": "not_assessed",
-        "replay_command": "ffa fit --ams source-exposure.json --settings source-settings.json --output replay-report",
-        **_replay_settings(run.particles, source_file="source-exposure.json"),
+        "replay_command": _replay_command(values["schema_version"]),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     if pooled:
         settings["pooled_group_year_count"] = sum(len(item.pooled_group_years) for item in model.membership)
@@ -2437,16 +2141,13 @@ def _calculate_exposure_rating(
         settings["posterior_coordinate_covariance"] = _json(run.moments.covariance)
     diagnostics = (
         *_sampling_diagnostics(run.moments, sampling.draw_count),
-        *(
-            RunDiagnostic(name=f"approximate_parameter_mean_mcse_{coordinate}", value=mcse, unit="source coordinate")
-            for coordinate, mcse in zip(model.coordinates, run.approximate_mean_mcse, strict=True)
-        ),
+        *_mean_diagnostics(model.coordinates, run.approximate_mean_mcse),
     )
     return apply_discharge_advisories(
         replace(result, diagnostics=diagnostics),
         settings,
         exact_annual_discharges(row.annual() for row in source.observations),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
@@ -2455,7 +2156,7 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
     classification = POSITIVE_CLASSIFICATION if positive else THRESHOLD_CLASSIFICATION
     threshold_key = "threshold_discharge" if positive else "zero_threshold"
     estimator = "arr_positive_threshold_bayesian" if positive else "arr_zero_threshold_bayesian"
-    v = _object(
+    v = parse_object(
         values,
         _FIELDS | {"source_sha256", "family", threshold_key, "fixed_skew", "fixed_probability"},
         name="ARR threshold settings",
@@ -2478,7 +2179,7 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
     if unit in {"years", "probability"}:
         msg = "discharge_unit must name a physical flow unit"
         raise ValueError(msg)
-    fixed = _optional_number(v["fixed_probability"], name="fixed_probability")
+    fixed = parse_optional_number(v["fixed_probability"], name="fixed_probability")
     mean = MEAN_COORDINATE if family == "lognormal" else LP3_MEAN
     coordinates = (mean, LOGIT_COORDINATE) if fixed is None else (mean,)
     return ClassifiedZeroThresholdPosterior(
@@ -2486,36 +2187,33 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
         series=ObservationSeries(
             discharge_unit=unit,
             annual=_classified_rows(raw_ams, retain_excluded_value=True, allow_threshold_zero=True),
-            zero_threshold=_number(v[threshold_key], name=threshold_key),
+            zero_threshold=parse_number(v[threshold_key], name=threshold_key),
             year_definition=_text(v["year_definition"], name="year_definition"),
             source_file_version="ffa-classified-threshold-annual/1",
         ),
         source=_text(v["source"], name="source"),
         source_sha256=sha256(raw_ams).hexdigest(),
         source_classification=classification,
-        reference_discharge=_number(v["reference_discharge"], name="reference_discharge"),
-        fixed_log_sd=_number(v["fixed_log_sd"], name="fixed_log_sd"),
-        fixed_skew=_number(v["fixed_skew"], name="fixed_skew"),
+        reference_discharge=parse_number(v["reference_discharge"], name="reference_discharge"),
+        fixed_log_sd=parse_number(v["fixed_log_sd"], name="fixed_log_sd"),
+        fixed_skew=parse_number(v["fixed_skew"], name="fixed_skew"),
         fixed_probability=fixed,
         prior=_prior(v["prior"], coordinates, family_label="threshold-family"),
     )
 
 
-def _calculate_arr_threshold(
-    raw_ams: bytes,
-    raw_settings: bytes,
-    values: dict[str, object],
-    *,
-    warning_threshold: float | None = None,
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_arr_threshold(request: _Request) -> _Counts | _FitResult:
+    raw_ams, values = request.data, request.values
     model = _arr_threshold_model(raw_ams, values)
-    proposal = _exposure_proposal(
+    proposal = parse_exposure_proposal(
         values["proposal"], model.coordinates, name="threshold proposal", family_label="threshold-family"
     )
-    sampling = _sampling(values["sampling"])
-    outputs = _outputs(values["outputs"], allow_zero_discharge=True)
+    sampling = parse_sampling(values["sampling"])
+    outputs = parse_outputs(values["outputs"], allow_zero_discharge=True)
+    if request.settings_sha256 is None:
+        return _record_counts(model.series)
     executed = execute_zero_threshold_posterior(
-        model, proposal=proposal, sampling=sampling, settings_sha256=sha256(raw_settings).hexdigest()
+        model, proposal=proposal, sampling=sampling, settings_sha256=request.settings_sha256
     )
     run = executed.sampling
     result = wp06_output_analysis_result(
@@ -2579,36 +2277,27 @@ def _calculate_arr_threshold(
         "threshold_probability_interval_mass": outputs.interval_mass,
         "threshold_probability_posterior_limits": _json(probability_limits),
         "threshold_probability_limit_construction": "weighted empirical generalized inverse CDF",
-        "prior_source": model.prior.source,
-        "prior_coordinates": _json(model.coordinates),
-        "prior_means": _json(model.prior.means),
-        "prior_covariance": _json(model.prior.covariance),
-        "proposal_source": proposal.source,
-        "proposal_means": _json(proposal.means),
-        "proposal_covariance": _json(proposal.covariance),
+        **_prior_metadata(model.prior),
+        **_proposal_metadata(proposal),
         "posterior_coordinate_covariance": _json(run.moments.covariance),
-        "sampling_draw_count": sampling.draw_count,
-        "sampling_seed": sampling.random_seed,
-        "minimum_effective_size": sampling.minimum_effective_size,
-        "maximum_single_weight": sampling.maximum_single_weight,
-        "outputs": _normalized_report_outputs(outputs),
+        **_sampling_metadata(sampling),
+        "outputs": normalized_report_outputs(outputs),
         "precision_status": "not_assessed",
-        "replay_command": "ffa fit --ams source-ams.csv --settings source-settings.json --output replay-report",
-        **_replay_settings(run.particles),
+        "replay_command": _replay_command(values["schema_version"]),
+        **_replay_settings(run.particles, values["schema_version"]),
     }
     return apply_discharge_advisories(
         replace(result, diagnostics=_sampling_diagnostics(run.moments, sampling.draw_count)),
         settings,
         exact_annual_discharges(model.series.annual),
-        threshold=warning_threshold,
+        threshold=request.warning_threshold,
     )
 
 
-def _calculate_flat_lognormal(
-    raw_ams: bytes, raw_settings: bytes, values: dict[str, object], *, warning_threshold: float | None
-) -> tuple[AnalysisResult, dict[str, object]]:
+def _calculate_flat_lognormal(request: _Request) -> _Counts | _FitResult:
+    raw_ams, values = request.data, request.values
     fields = (_FIELDS - {"proposal", "sampling"}) | {"source_sha256"}
-    v = _object(values, fields, name="explicit flat lognormal settings")
+    v = parse_object(values, fields, name="explicit flat lognormal settings")
     if (
         v["estimator"] != "analytic_flat_lognormal"
         or v["source_format"] != "year_ams_csv"
@@ -2618,8 +2307,8 @@ def _calculate_flat_lognormal(
     ):
         msg = "analytic flat lognormal requires exact systematic CSV, matching SHA-256 and unassessed precision"
         raise ValueError(msg)
-    fixed = _optional_number(v["fixed_log_sd"], name="fixed_log_sd")
-    prior = _object(v["prior"], frozenset({"mode", "coordinates", "source"}), name="explicit flat prior")
+    fixed = parse_optional_number(v["fixed_log_sd"], name="fixed_log_sd")
+    prior = parse_object(v["prior"], frozenset({"mode", "coordinates", "source"}), name="explicit flat prior")
     mode = FLAT_LOCATION_LOG_SD if fixed is None else FLAT_LOCATION
     coordinates = [MEAN_COORDINATE, LOG_SD_COORDINATE] if fixed is None else [MEAN_COORDINATE]
     if prior["mode"] != mode or prior["coordinates"] != coordinates:
@@ -2632,10 +2321,14 @@ def _calculate_flat_lognormal(
         msg = "a physical discharge unit is required"
         raise ValueError(msg)
     series = exact_family_series(raw_ams, unit, _text(v["year_definition"], name="year definition"))
-    outputs = _outputs(v["outputs"])
-    reference = _number(v["reference_discharge"], name="reference discharge")
+    outputs = parse_outputs(v["outputs"])
+    reference = parse_number(v["reference_discharge"], name="reference discharge")
     peaks = tuple(exact_annual_discharges(series.annual))
-    model = FlatLognormalPosterior.fit(tuple(q for _, q in peaks), reference, fixed)
+    flows = tuple(q for _, q in peaks)
+    if request.settings_sha256 is None:
+        flat_input_logs(flows, reference, fixed)
+        return _record_counts(series)
+    model = FlatLognormalPosterior.fit(flows, reference, fixed)
     points = [point for f in outputs.probabilities for point in model.design_points(f, outputs.interval_mass, unit)]
     for q in outputs.discharges:
         points.extend(model.probability_points(q, outputs.interval_mass, unit))
@@ -2656,7 +2349,7 @@ def _calculate_flat_lognormal(
             package_version=__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=sha256(raw_ams).hexdigest(),
-            settings_sha256=sha256(raw_settings).hexdigest(),
+            settings_sha256=request.settings_sha256,
         ),
         parameters=model.parameters(),
         values=tuple(points),
@@ -2673,6 +2366,20 @@ def _calculate_flat_lognormal(
         "posterior_coordinate_covariance": _json(
             ((model.location_sd**2, 0.0), (0.0, model.eta_sd**2)) if model.estimated else ((model.location_sd**2,),)
         ),
-        "replay_command": "ffa fit --ams source-ams.csv --settings source-settings.json --output replay-report",
+        "replay_command": _replay_command(values["schema_version"]),
     }
-    return apply_discharge_advisories(result, settings, peaks, threshold=warning_threshold)
+    return apply_discharge_advisories(result, settings, peaks, threshold=request.warning_threshold)
+
+
+_HANDLERS: dict[str, Callable[[_Request], _Counts | _FitResult]] = {
+    "lognormal": _calculate_lognormal,
+    "shape": _calculate_shape,
+    "additional": _calculate_additional,
+    "fixed_shape": _calculate_fixed_shape,
+    "exposure": _calculate_exposure,
+    "family_exposure": _calculate_family_exposure,
+    "shared_rating": _calculate_shared_rating,
+    "exposure_rating": _calculate_exposure_rating,
+    "arr_threshold": _calculate_arr_threshold,
+    "flat_lognormal": _calculate_flat_lognormal,
+}

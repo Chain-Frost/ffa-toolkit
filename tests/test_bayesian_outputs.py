@@ -13,6 +13,7 @@ from ffa_methods.bayesian_outputs import (
     predictive_quantile,
     probability_outputs,
     quantile_outputs,
+    quantile_series,
     require_weight_adequacy,
     tail_effective_sample_size,
     weighted_expectation,
@@ -1165,3 +1166,18 @@ def test_estimated_shape_zero_weight_and_refusal_order() -> None:
     p = particles(coords=("eta", "xi"), draws=((0.0, 0.0), (-710.0, 0.1)), log_weights=(0.0, -inf))
     with pytest.raises(PosteriorBindingError, match="interior family probability"):
         probability_outputs(p, -10.0, kernel, interval_mass=0.9)
+
+
+def test_quantile_series_reuses_components_across_levels() -> None:
+    posterior = particles(draws=((0.0,), (log(4.0),)), log_weights=(log(3.0), 0.0))
+    calls = 0
+
+    def factory(draw: tuple[float, ...]) -> ExponentialKernel:
+        nonlocal calls
+        calls += 1
+        return ExponentialKernel(draw[0])
+
+    levels = (0.5, 0.9, 0.99)
+    batch = quantile_series(posterior, levels, factory, interval_mass=0.9)
+    assert calls == len(posterior.draws) + 1
+    assert batch == tuple(quantile_outputs(posterior, p, factory, interval_mass=0.9) for p in levels)

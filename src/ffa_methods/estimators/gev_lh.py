@@ -232,11 +232,8 @@ class GEVLHFit:
         return self.location - self.scale * expm1(self.shape * log_reduced_variate) / self.shape
 
 
-def fit_gev_lh(values: Iterable[float], *, shift: int = 0) -> GEVLHFit:
-    """Match the first three sample LH moments to GEV; retain fourth-moment misfit.
-
-    Does not perform optimized-H selection, censor treatment or uncertainty fitting.
-    """
+def prepare_gev_sample(values: Iterable[float], *, shift: int) -> list[float]:
+    """Check the record and return the ordered sample before moment estimation."""
     _validate_shift(shift)
     sample = _sorted_sample(values)
     if sample[0] == sample[-1]:
@@ -245,6 +242,15 @@ def fit_gev_lh(values: Iterable[float], *, shift: int = 0) -> GEVLHFit:
     if len(sample) < shift + 3:
         msg = f"at least {shift + 3} exact observations are required to fit GEV at H={shift}"
         raise ValueError(msg)
+    return sample
+
+
+def fit_gev_lh(values: Iterable[float], *, shift: int = 0) -> GEVLHFit:
+    """Match the first three sample LH moments to GEV; retain fourth-moment misfit.
+
+    Does not perform optimized-H selection, censor treatment or uncertainty fitting.
+    """
+    sample = prepare_gev_sample(values, shift=shift)
     order = 4 if len(sample) >= shift + 4 else 3
     moments = sample_lh_moments(sample, shift=shift, order=order)
     first, second, third = moments[:3]

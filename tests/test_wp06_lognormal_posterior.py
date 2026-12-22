@@ -22,6 +22,7 @@ from ffa_methods.lognormal_posterior import (
     execute_lognormal_posterior,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from tests.posterior_inputs import annual_row as _row
 
 
 def _prior(*, estimate_scale: bool = False) -> JointGaussianPrior:
@@ -31,24 +32,6 @@ def _prior(*, estimate_scale: bool = False) -> JointGaussianPrior:
         covariance=((2.0, 0.5), (0.5, 1.0)) if estimate_scale else ((1.0,),),
         source="synthetic explicitly supplied Gaussian prior",
         mode=LegacyPriorMode.SUPPLIED,
-    )
-
-
-def _row(
-    year: int,
-    kind: ObservationKind,
-    *,
-    value: float | None = None,
-    lower: float | None = None,
-    upper: float | None = None,
-) -> AnnualObservation:
-    return AnnualObservation(
-        year=year,
-        kind=kind,
-        exposure=ExposureKind.SYSTEMATIC,
-        value=value,
-        lower_bound=lower,
-        upper_bound=upper,
     )
 
 

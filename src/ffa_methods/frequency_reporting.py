@@ -12,11 +12,11 @@ from typing import Self, cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA, ExposureSource, parse_exposure_source
+from ffa_methods.frequency_layout import html_header, svg_header
 from ffa_methods.frequency_quantiles import (
     ADDITIONAL_PLOT_SCHEMA,
     ANALYTIC_LIMIT,
     BAYESIAN_PLOT_SCHEMA,
-    BAYESIAN_PLOT_SCHEMAS,
     BAYESIAN_SERIES,
     BOOTSTRAP_LIMIT,
     BOUNDED_SHAPE_SCHEMA,
@@ -30,31 +30,19 @@ from ffa_methods.frequency_quantiles import (
     validate_systematic_plot_settings,
 )
 from ffa_methods.legacy.models import ObservationKind
-from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.report_schema import (
-    ADDITIONAL_EXPOSURE_RATING_SCHEMA,
     ADDITIONAL_EXPOSURE_SCHEMA,
-    ADDITIONAL_RATING_SCHEMA,
-    ARR_POSITIVE_THRESHOLD_SCHEMA,
-    ARR_THRESHOLD_SCHEMA,
+    BAYESIAN_PLOT_SCHEMAS,
     EXPOSURE_FAMILY_SCHEMA,
-    EXPOSURE_RATING_SCHEMA,
-    FAMILY_EXPOSURE_RATING_SCHEMA,
-    FAMILY_RATING_SCHEMA,
-    FIXED_LOCATION_SHAPE_SCHEMA,
-    FIXED_SCALE_SHAPE_SCHEMA,
     FLAT_LOGNORMAL_SCHEMA,
     GP_SHAPE_SCHEMA,
-    MARKED_HISTORY_SCHEMA,
-    REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
-    SHARED_RATING_SCHEMA,
+    workflow_for,
 )
+from ffa_methods.systematic_input import EXACT_ASSERTION, exact_maxima
 from ffa_methods.threshold_positions import CensorRankBounds, ThresholdPosition
 
-# Deliberately version-gated here: future fitter schemas do not automatically gain plotting admission.
-_EXACT_ASSERTION = "caller_asserted_complete_exact_positive_annual_maxima"
 _SOURCE = "ARR Book 3 v4.2, Chapter 2, section 2.6.2, eq. (3.2.36), printed pp. 35-36"
 _LIMITS = (
     "Observed ranks are plotting positions, not fitted probabilities. Fitted markers are the requested "
@@ -75,74 +63,31 @@ class PlotPoint:
     source_index: int | None = None
 
 
-def _systematic_rows(raw_ams: bytes) -> list[tuple[int, int, Decimal]]:
-    """Use all admitted source rows; do not infer exposure in unrepresented years."""
-    rows: list[tuple[int, int, Decimal]] = []
-    for index, record in enumerate(parse_ams_csv(raw_ams), start=1):
-        if record.kind != ObservationKind.EXACT or record.value is None:
-            msg = "frequency report requires exact positive systematic annual maxima"
-            raise ValueError(msg)
-        discharge = float(record.value)
-        if not isfinite(discharge) or discharge <= 0:
-            msg = "frequency report requires finite positive systematic annual maxima"
-            raise ValueError(msg)
-        rows.append((index, record.year, record.value))
-    n = len(rows)
-    years = [row[1] for row in rows]
-    if max(years) - min(years) + 1 != n:
-        msg = "frequency report requires consecutive systematic years; missing exposure is not inferred"
-        raise ValueError(msg)
-    return rows
-
-
 def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
-    rows = _systematic_rows(raw_ams)
+    rows = exact_maxima(raw_ams, for_plot=True)
     n = len(rows)
-    ranked = sorted(rows, key=lambda row: (row[2].copy_negate(), row[1]))
+    ranked = sorted(rows, key=lambda row: (row.recorded.copy_negate(), row.year))
     points: list[PlotPoint] = []
-    for rank, (index, year, discharge) in enumerate(ranked, start=1):
+    for rank, row in enumerate(ranked, start=1):
         aep = (rank - 0.4) / (n + 0.2)
-        points.append(PlotPoint("observed", float(discharge), aep, 1.0 - aep, year, rank, index))
+        points.append(PlotPoint("observed", row.discharge, aep, 1.0 - aep, row.year, rank, row.source_index))
     return tuple(points)
 
 
 def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
-    if schema == FIXED_SCALE_SHAPE_SCHEMA:
-        msg = "frequency reports are not admitted for fixed-scale bounded-shape GEV or LP3"
-        raise ValueError(msg)
-    if schema == FIXED_LOCATION_SHAPE_SCHEMA:
-        msg = "frequency reports are not admitted for fixed-location bounded-shape GEV or LP3"
-        raise ValueError(msg)
-    if schema == REGIONAL_EXPOSURE_SCHEMA:
-        msg = "frequency reports are not admitted for classified exposure with regional priors"
-        raise ValueError(msg)
-    if schema == MARKED_HISTORY_SCHEMA:
-        msg = "frequency reports are not admitted for undated historical peaks"
-        raise ValueError(msg)
-    if schema in (ARR_THRESHOLD_SCHEMA, ARR_POSITIVE_THRESHOLD_SCHEMA):
-        kind = "zero" if schema == ARR_THRESHOLD_SCHEMA else "positive"
-        msg = f"frequency report is not admitted for ARR {kind}-threshold annual maxima"
-        raise ValueError(msg)
-    if schema in (SHARED_RATING_SCHEMA, FAMILY_RATING_SCHEMA, ADDITIONAL_RATING_SCHEMA):
-        msg = "frequency reports cannot mix measured observations and true-discharge family fits"
-        raise ValueError(msg)
-    if schema in (EXPOSURE_RATING_SCHEMA, FAMILY_EXPOSURE_RATING_SCHEMA, ADDITIONAL_EXPOSURE_RATING_SCHEMA):
-        msg = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
-        raise ValueError(msg)
+    refusal = workflow_for(schema).plot_refusal
+    if refusal:
+        raise ValueError(refusal)
 
 
 def validate_frequency_request(raw_ams: bytes, settings: Mapping[str, object]) -> None:
     """Check systematic plot inputs before fitting. Exposure models validate their own source ledger."""
     schema = settings.get("schema_version")
     validate_frequency_schema(schema)
-    if schema in BAYESIAN_PLOT_SCHEMAS and schema not in (
-        EXPOSURE_SETTINGS_SCHEMA,
-        EXPOSURE_FAMILY_SCHEMA,
-        ADDITIONAL_EXPOSURE_SCHEMA,
-    ):
+    if schema in BAYESIAN_PLOT_SCHEMAS and not workflow_for(schema).exposure:
         validate_systematic_plot_settings(settings)
-        _systematic_rows(raw_ams)
+        exact_maxima(raw_ams, for_plot=True)
 
 
 def _fitted_points(result: AnalysisResult, unit: str) -> tuple[PlotPoint, ...]:
@@ -333,13 +278,9 @@ def _fit_label(settings: Mapping[str, object]) -> str:
 
 def _svg(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str, fit_label: str) -> str:
     lines = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" role="img" aria-labelledby="title desc">',
-        '<title id="title">Annual maximum flood frequency — independent, not native-qualified</title>',
-        f'<desc id="desc">{escape(_LIMITS)} {escape(notice)}</desc>',
-        '<rect width="1000" height="580" fill="white"/>',
-        '<g font-family="sans-serif" font-size="13" fill="#202c39">',
-        '<text x="110" y="28" font-size="18" font-weight="bold">Annual maximum flood frequency</text>',
-        f'<text x="110" y="47">{escape(fit_label)}</text>',
+        *svg_header(
+            heading="Annual maximum flood frequency", summary=f"{_LIMITS} {notice}", fit_label=fit_label, height=580
+        ),
         *_axis_svg(scale, unit),
     ]
     fitted = [scale.xy(point) for point in points if point.series == "fitted"]
@@ -400,29 +341,28 @@ def _coordinate_csv(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str) 
     return stream.getvalue()
 
 
-def _html_report(svg: str, points: tuple[PlotPoint, ...], report_text: str, unit: str, year_definition: str) -> str:
-    observed = tuple(point for point in points if point.series == "observed")
+def _systematic_table(observed: tuple[PlotPoint, ...], unit: str) -> str:
     rows = "".join(
         f"<tr><td>{point.source_index}</td><td>{point.year}</td><td>{point.rank}</td>"
         f"<td>{point.discharge!r}</td><td>{point.non_exceedance!r}</td><td>{point.aep!r}</td></tr>"
         for point in sorted(observed, key=lambda point: point.source_index or 0)
     )
+    return (
+        f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>"
+        f"<th>F</th><th>AEP</th></tr></thead><tbody>{rows}</tbody></table>"
+    )
+
+
+def _html_report(svg: str, points: tuple[PlotPoint, ...], report_text: str, unit: str, year_definition: str) -> str:
+    observed = tuple(point for point in points if point.series == "observed")
     fitted_rows = "".join(
         f"<tr><td>{point.non_exceedance!r}</td><td>{point.aep!r}</td><td>{point.discharge!r}</td></tr>"
         for point in points
         if point.series == "fitted"
     )
     return (
-        '<!doctype html>\n<html lang="en"><meta charset="utf-8"><title>FFA frequency report</title>'
-        "<style>body{font:16px/1.5 system-ui,sans-serif;max-width:1050px;margin:2rem auto;padding:0 1rem}"
-        "svg{width:100%;height:auto}table{border-collapse:collapse;width:100%}th,td{padding:.4rem;border:1px solid #aaa}"
-        "td{text-align:right}td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}"
-        "h2{break-after:avoid-page}code{overflow-wrap:anywhere}"
-        "@media screen and (max-width:650px){table{table-layout:fixed}td,th{padding:.2rem;font-size:.83rem}}"
-        "@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}}</style>"
-        "<main><h1>Flood frequency analysis</h1><p><strong>Not an adopted engineering estimate.</strong> "
-        f"{escape(_LIMITS)}</p><h2>Frequency plot</h2>{svg}"
-        f"<p>Plotting basis: {escape(_SOURCE)}. Cunnane AEP = (rank - 0.4)/(n + 0.2); F = 1 - AEP. "
+        html_header(heading="Flood frequency analysis", summary=_LIMITS, svg=svg, quantile_table=False)
+        + f"<p>Plotting basis: {escape(_SOURCE)}. Cunnane AEP = (rank - 0.4)/(n + 0.2); F = 1 - AEP. "
         "Equal discharges receive consecutive ranks ordered by ascending year (presentation decision). "
         "The horizontal axis shows AEP in percent. Tables show F and AEP as fractions. Discharge is linear and signed.</p>"
         "<h2>Requested deterministic design quantiles</h2>"
@@ -431,9 +371,8 @@ def _html_report(svg: str, points: tuple[PlotPoint, ...], report_text: str, unit
         f"<h2>Systematic record and exposure</h2><p>{len(observed)} consecutive supplied years; "
         f"year definition: {escape(year_definition)}. The source classification and units are caller assertions. "
         "No historical, censored, missing, excluded or zero observations are admitted to this report.</p>"
-        f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>"
-        f"<th>F</th><th>AEP</th></tr></thead><tbody>{rows}</tbody></table>"
-        "<h2>Calculated results, assumptions, diagnostics and warnings</h2>"
+        + _systematic_table(observed, unit)
+        + "<h2>Calculated results, assumptions, diagnostics and warnings</h2>"
         f"<pre>{escape(report_text)}</pre>"
         "<h2>Plot reference and replay</h2><p>Cunnane, C. (1978), Unbiased plotting positions — A review, "
         "Journal of Hydrology 37, 205-222, doi:10.1016/0022-1694(78)90017-3. "
@@ -661,13 +600,7 @@ def _quantile_svg(
     rank_shapes: tuple[str, ...] = (),
 ) -> str:
     lines = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 705" role="img" aria-labelledby="title desc">',
-        f'<title id="title">{escape(description.heading)} — independent, not native-qualified</title>',
-        f'<desc id="desc">{escape(description.summary)}</desc>',
-        '<rect width="1000" height="705" fill="white"/>',
-        '<g font-family="sans-serif" font-size="13" fill="#202c39">',
-        f'<text x="110" y="28" font-size="18" font-weight="bold">{escape(description.heading)}</text>',
-        f'<text x="110" y="47">{escape(fit_label)}</text>',
+        *svg_header(heading=description.heading, summary=description.summary, fit_label=fit_label, height=705),
         *_axis_svg(scale, unit),
         *rank_shapes,
         *_interval_bars(rows, scale),
@@ -778,21 +711,13 @@ def _quantile_html(
     def cell(value: object) -> str:
         return f"<td>{escape('' if value is None else str(value))}</td>"
 
-    source_rows = "".join(
-        "<tr>"
-        + "".join(cell(v) for v in (p.source_index, p.year, p.rank, p.discharge, p.non_exceedance, p.aep))
-        + "</tr>"
-        for p in sorted(observed, key=lambda p: p.source_index or 0)
-    )
     if exposure is None:
         exposure_section = (
             f"<h2>Systematic record and exposure</h2><p>{len(observed)} consecutive exact positive supplied annual maxima; "
             f"year definition: {escape(year_definition)}. {escape(_SOURCE)}. "
             "Cunnane AEP=(rank-0.4)/(n+0.2); rank at original decimal precision, ascending year for ties. "
             "Units and classification are caller assertions. No censored or historical exposure is inferred.</p>"
-            '<div class="quantile-table">'
-            f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>"
-            f"<th>F</th><th>AEP</th></tr></thead><tbody>{source_rows}</tbody></table></div>"
+            '<div class="quantile-table">' + _systematic_table(observed, unit) + "</div>"
         )
         replay_source = "source-ams.csv"
     else:
@@ -827,19 +752,8 @@ def _quantile_html(
         for row in rows
     )
     return (
-        '<!doctype html>\n<html lang="en"><meta charset="utf-8">'
-        f"<title>{escape(description.heading)}</title>"
-        "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:1150px;margin:2rem auto;padding:0 1rem}"
-        "svg{width:100%;height:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:.3rem}"
-        "td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}"
-        ".quantile-table{overflow-x:auto}.quantile-table th{overflow-wrap:normal}"
-        ".quantile-table td:is(:nth-child(3),:nth-child(4),:nth-child(5),"
-        ":nth-child(6),:nth-child(7),:last-child){white-space:nowrap}"
-        "h2{break-after:avoid-page}@media print{body{margin:0}tr,svg{break-inside:avoid}thead{display:table-header-group}"
-        ".quantile-table{overflow:visible;font-size:11px}}</style>"
-        f"<main><h1>{escape(description.heading)}</h1><p><strong>Not an adopted engineering estimate.</strong> "
-        f"{escape(description.summary)}</p><h2>Frequency plot</h2>{svg}"
-        f"<p>{escape(description.explanation)}</p>"
+        html_header(heading=description.heading, summary=description.summary, svg=svg, quantile_table=True)
+        + f"<p>{escape(description.explanation)}</p>"
         "<h2>Requested quantiles and pointwise limits</h2><p>Result row is the one-based data row of results.csv "
         "(excluding its header), or the corresponding results.json entry. F and AEP are fractions.</p>"
         '<div class="quantile-table"><table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>'
@@ -1335,7 +1249,7 @@ def render_frequency_files(
         )
     if (
         settings.get("schema_version") not in DETERMINISTIC_SCHEMAS
-        or settings.get("source_classification") != _EXACT_ASSERTION
+        or settings.get("source_classification") != EXACT_ASSERTION
     ):
         msg = "frequency report requires an admitted deterministic systematic-AMS settings schema"
         raise ValueError(msg)

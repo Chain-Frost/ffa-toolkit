@@ -54,7 +54,11 @@ class OrdinaryLMomentFit(Generic[KernelT]):
         return result
 
 
-def _sample(values: Iterable[float], *, positive: bool, minimum_count: int) -> list[float]:
+def prepare_ordinary_sample(
+    values: Iterable[float], *, family: OrdinaryFamily, location: float | None = None
+) -> list[float]:
+    """Check sample size and log-domain constraints before estimating any moments."""
+    minimum_count = 3 if family == "lp3" or (family == "generalized-pareto" and location is None) else 2
     try:
         sample = [float(value) for value in values]
     except OverflowError as exc:
@@ -66,7 +70,7 @@ def _sample(values: Iterable[float], *, positive: bool, minimum_count: int) -> l
     if not all(isfinite(value) for value in sample):
         msg = "observations must be finite"
         raise ValueError(msg)
-    if positive and any(value <= 0.0 for value in sample):
+    if family in ("lognormal", "lp3") and any(value <= 0.0 for value in sample):
         msg = "log-flow fitting requires strictly positive exact discharges"
         raise ValueError(msg)
     return sample
@@ -89,7 +93,7 @@ def _lmoments(sample: list[float], order: int) -> tuple[float, ...]:
 
 def fit_gumbel_lmoments(values: Iterable[float]) -> OrdinaryLMomentFit[Gumbel]:
     """H=0 Gumbel: L1=u+gamma*a and L2=a*ln(2)."""
-    sample = _sample(values, positive=False, minimum_count=2)
+    sample = prepare_ordinary_sample(values, family="gumbel")
     moments = _lmoments(sample, 2)
     scale = moments[1] / log(2.0)
     location = moments[0] - _EULER_GAMMA * scale
@@ -108,7 +112,7 @@ def fit_lognormal_lmoments(
     For a lognormal law, L2/L1 = erf(sigma_ln/2). No shift is fitted.
     """
     reference = _reference(reference_discharge)
-    sample = _sample(values, positive=True, minimum_count=2)
+    sample = prepare_ordinary_sample(values, family="lognormal")
     moments = _lmoments(sample, 2)
     first, second = moments
     ratio = second / first
@@ -240,7 +244,7 @@ def fit_lp3_lmoments(values: Iterable[float], *, reference_discharge: float = 1.
     For a nonzero L-skew an exact incomplete-beta root yields the gamma shape.
     """
     reference = _reference(reference_discharge)
-    sample = _sample(values, positive=True, minimum_count=3)
+    sample = prepare_ordinary_sample(values, family="lp3")
     # Center the logarithms on an observed median discharge BEFORE
     # evaluating L2/L3. Taking absolute logs first and then subtracting
     # a reference can introduce artificial L-skew under a change of units
@@ -338,7 +342,7 @@ def fit_gp_lmoments(values: Iterable[float], *, location: float | None = None) -
     if location is not None and not isfinite(location):
         msg = "fixed generalized Pareto location must be finite"
         raise ValueError(msg)
-    sample = _sample(values, positive=False, minimum_count=2 if location is not None else 3)
+    sample = prepare_ordinary_sample(values, family="generalized-pareto", location=location)
     moments = _lmoments(sample, 2 if location is not None else 3)
     _, second = moments[:2]
     # Near the finite-mean boundary xi=1, L2 and L3 may agree to many

@@ -8,7 +8,7 @@ import pytest
 
 from ffa_methods import importance_precision
 from ffa_methods.bayesian_outputs import ImportanceParticles
-from ffa_methods.contracts import EvidenceStatus, ResultMeaning, RunProvenance
+from ffa_methods.contracts import ResultMeaning, RunProvenance
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
@@ -25,6 +25,7 @@ from ffa_methods.lognormal_posterior import (
     bind_exact_lognormal_csv,
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from tests.posterior_inputs import reference_provenance as _provenance
 
 
 def _model(*, free: bool = False) -> ClassifiedLognormalPosterior:
@@ -53,17 +54,6 @@ def _proposal(*, variance: float = 1.0, free: bool = False) -> ExplicitNormalPro
         means=(1.5, 0.0) if free else (1.5,),
         covariance=((variance, 0.0), (0.0, 1.0)) if free else ((variance,),),
         source="explicit synthetic broader proposal",
-    )
-
-
-def _provenance(model: ClassifiedLognormalPosterior) -> RunProvenance:
-    return RunProvenance(
-        compatibility_profile="independent synthetic model",
-        method_id="importance-sampling-reference",
-        method_version="test",
-        package_version="test",
-        evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
-        input_sha256=model.source_sha256,
     )
 
 

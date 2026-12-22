@@ -19,10 +19,10 @@ from ffa_methods.importance_proposal import CurvatureControls
 from ffa_methods.importance_sampling import ExplicitSamplingControls
 from ffa_methods.likelihood import log_likelihood
 from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
-from tests.family_posterior_cases import annual_row as _row
 from tests.family_posterior_cases import assert_installed_reference_identity
 from tests.family_posterior_cases import synthetic_flow as _flow
 from tests.family_posterior_cases import synthetic_model as _model
+from tests.posterior_inputs import annual_row as _row
 
 
 def _law(family: PosteriorFamily, shape: float, mu: float, q: float) -> tuple[float, float]:
