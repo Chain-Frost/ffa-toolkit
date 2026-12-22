@@ -1,7 +1,9 @@
 # Shared log-multiplicative rating epochs
 
 **Method ID:** `correlated-rating-error`. Independent explicitly configured
-systematic and whole-period GEV, LP3, Gumbel and GP shared-rating fits and fixed or estimated-log-SD lognormal posterior, systematic lognormal versions `explicit-shared-rating-lognormal-posterior/1`
+systematic and whole-period GEV, LP3, Gumbel and GP shared-rating fits.
+GEV, LP3 and lognormal fits also admit pooled measured counts.
+Systematic lognormal fits with fixed or estimated log-SD use `explicit-shared-rating-lognormal-posterior/1`
 and `explicit-shared-rating-lognormal-posterior/2` respectively.
 Native Flike compatibility is not established.
 
@@ -598,9 +600,57 @@ quadrature nodes per dimension. For each target h, the 1,600-draw test
 uses six reference standard errors. With a prior-matched proposal this
 standard error is the square root of the prior expectation of
 `(L/E[L])² (h - E_posterior[h])²` divided inside the root by 1,600.
-These tolerances apply to this regression case only. Cross-epoch counts,
-undated magnitudes, true-frame detection, fitted shape and mixed-frame
-frequency plots remain unsupported.
+These tolerances apply to this regression case only.
+
+### Pooled counts for fixed-shape GEV and LP3
+
+Use the same family settings schema with the explicit estimator
+`pooled_group_shared_rating_gev_bayesian` or
+`pooled_group_shared_rating_lp3_bayesian`. Each epoch must declare
+`pooled_group_years` even when the list is empty. Assign every year of a
+pooled group once across at least two epochs. Keep every historical
+period containing dated peaks in one epoch. The original estimators
+continue to reject pooled membership.
+
+The supplied joint Gaussian is on GEV location and ln(scale) or on the
+mean of ln(Q/r) and ln(SD of ln(Q/r)) for LP3. The reference r is positive.
+These are the sampling coordinates, so the prior needs no further Jacobian.
+GEV shape uses EVT xi and LP3 uses natural-log flow skew. The same shape
+bounds, measurement Jacobians, scenario weights and finite-moment checks
+as for whole periods apply. Use `not_assessed` output precision.
+
+For each joint scenario, replace only the contribution of the grouped
+count. At measured threshold T and epoch log-offset b_i, compute
+F_i = F_Q(T exp(-b_i)) and S_i = 1 - F_i using the supplied family.
+The conditional probability of k exceedances is the coefficient of z^k in
+the product of (F_i + z S_i) raised to each epoch's year count. Multiply
+this probability by all other record terms before summing scenarios.
+Impossible allocations contribute zero, including when a threshold
+falls outside the family support. A complete count adds a probability
+bounded by one. With bounded location and increasing scale, standardized
+thresholds approach zero, interior to both standardized distributions.
+The positive limiting probability preserves the LP3 divergence result.
+
+After exporting the examples, run these commands in the export directory.
+
+```console
+ffa fit --ams classified-exposure-three-epochs.json --settings classified-exposure-three-epochs-gev.json --output pooled-gev
+ffa fit --ams classified-exposure-three-epochs.json --settings classified-exposure-three-epochs-lp3.json --output pooled-lp3
+```
+
+The 1998–2000 count has one exceedance across epochs A, B and C.
+The independent check enumerates S_A F_B F_C + F_A S_B F_C + F_A F_B S_C
+in each joint scenario. Prior quadrature at 48 and 72 nodes per axis
+gives the following reference means. Each sampled mean meets the same
+six-standard-error criterion as the whole-period comparison above.
+
+| Family | Location | Log-scale | Expected true AEP at 2 m³/s | Seed 87 AEP, 1,600 draws |
+| --- | ---: | ---: | ---: | ---: |
+| GEV | 0.980076 | -0.489797 | 0.135983 | 0.136526 |
+| LP3 | 0.182969 | -0.465022 | 0.195251 | 0.195146 |
+
+Undated magnitudes, true-frame detection, estimated shape, regional priors
+for these families and mixed-frame frequency plots remain unsupported.
 
 ## Gumbel and annual-maximum GP with combined exposure and rating
 
@@ -838,6 +888,8 @@ report before interpreting the true-discharge outputs.
   groups spanning two or more known epochs. Undated magnitudes,
   true-frame detection and zero-threshold
   laws remain unsupported for this rating model.
+- Fixed-shape GEV and LP3 admit whole measured periods and pooled count-only
+  groups spanning two or more explicitly assigned epochs.
 - Gumbel and fixed-location, fixed-shape GP admit systematic rated records and
   whole measured periods assigned individually to a single epoch.
 - For GEV, LP3, Gumbel or GP beyond the cases above, the conditional density/Jacobian

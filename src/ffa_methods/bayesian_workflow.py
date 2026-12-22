@@ -172,6 +172,10 @@ _MCSE_NOTE = (
 
 EXPOSURE_RATING_ESTIMATOR = "classified_exposure_shared_rating_lognormal_bayesian"
 POOLED_RATING_ESTIMATOR = "pooled_group_shared_rating_lognormal_bayesian"
+_POOLED_FAMILIES = {
+    "pooled_group_shared_rating_gev_bayesian": PosteriorFamily.GEV,
+    "pooled_group_shared_rating_lp3_bayesian": PosteriorFamily.LP3,
+}
 _FIELDS = frozenset(
     {
         "schema_version",
@@ -1940,7 +1944,8 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _Exp
         msg = "combined exposure requires the explicit epoch law and measured-discharge threshold frame"
         raise ValueError(msg)
     named = tuple(_rating_scenario(item) for item in parse_items(rating["scenarios"], name="joint scenarios"))
-    pooled = v["estimator"] == POOLED_RATING_ESTIMATOR
+    estimator = _text(v["estimator"], name="estimator")
+    pooled = estimator == POOLED_RATING_ESTIMATOR or estimator in _POOLED_FAMILIES
     settings = _ExposureRatingSettings(
         measurement_law=MEASUREMENT_LAW,
         threshold_frame=MEASURED_THRESHOLD_FRAME,
@@ -1953,12 +1958,14 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _Exp
         scenario_ids=tuple(identifier for identifier, _ in named),
         scenarios=tuple(scenario for _, scenario in named),
     )
+    if pooled and not any(epoch.pooled_group_years for epoch in settings["membership"]):
+        msg = "pooled rating requires explicit pooled group years"
+        raise ValueError(msg)
     if v["schema_version"] == ADDITIONAL_EXPOSURE_RATING_SCHEMA:
         families = {
             "classified_exposure_shared_rating_gumbel_bayesian": PosteriorFamily.GUMBEL,
             "classified_exposure_shared_rating_gp_annual_maxima_bayesian": PosteriorFamily.GP,
         }
-        estimator = _text(v["estimator"], name="estimator")
         if estimator not in families:
             msg = (
                 "combined rating requires an explicit Gumbel or fixed-location, fixed-shape annual-maximum GP estimator"
@@ -1972,8 +1979,8 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _Exp
         families = {
             "classified_exposure_shared_rating_gev_bayesian": PosteriorFamily.GEV,
             "classified_exposure_shared_rating_lp3_bayesian": PosteriorFamily.LP3,
+            **_POOLED_FAMILIES,
         }
-        estimator = _text(v["estimator"], name="estimator")
         if estimator not in families:
             msg = "combined family rating requires an explicit fixed-shape GEV or LP3 estimator"
             raise ValueError(msg)
@@ -1982,9 +1989,6 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _Exp
             **settings,
         )
     fixed = parse_optional_number(v["fixed_log_sd"], name="fixed_log_sd")
-    if pooled and not any(epoch.pooled_group_years for epoch in settings["membership"]):
-        msg = "pooled rating requires explicit pooled group years"
-        raise ValueError(msg)
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     reference = parse_number(v["reference_discharge"], name="reference_discharge")
     regional = None
@@ -2041,8 +2045,7 @@ def _calculate_exposure_rating(request: _Request) -> _Counts | _FitResult:
         ),
         name="combined exposure rating settings",
     )
-    pooled = v["estimator"] == POOLED_RATING_ESTIMATOR
-    valid_estimator = rated_family or pooled or v["estimator"] == EXPOSURE_RATING_ESTIMATOR
+    valid_estimator = rated_family or v["estimator"] in (POOLED_RATING_ESTIMATOR, EXPOSURE_RATING_ESTIMATOR)
     if not valid_estimator or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
         msg = "explicit combined exposure rating estimator and classified exposure JSON are required"
         raise ValueError(msg)
@@ -2055,6 +2058,7 @@ def _calculate_exposure_rating(request: _Request) -> _Counts | _FitResult:
         unbounded_left=v["estimator"] == "classified_exposure_shared_rating_gumbel_bayesian",
     )
     model = _exposure_rating_model(source, v)
+    pooled = any(epoch.pooled_group_years for epoch in model.membership)
     proposal = parse_rating_proposal(v["proposal"], model.coordinates)
     sampling = parse_sampling(v["sampling"])
     outputs = parse_outputs(v["outputs"])
@@ -2179,7 +2183,7 @@ def _calculate_exposure_rating(request: _Request) -> _Counts | _FitResult:
         settings["pooled_group_year_count"] = sum(len(item.pooled_group_years) for item in model.membership)
         settings["pooled_count_law"] = (
             "multi_epoch_conditional_binomial_convolution"
-            if isinstance(model, SharedRatingExposureLognormalPosterior) and model.multi_epoch_pool
+            if model.multi_epoch_pool
             else "two_epoch_conditional_binomial_convolution"
         )
     if estimated:

@@ -316,14 +316,17 @@ def _measured_values(epoch: RatingEpoch) -> Iterator[float]:
 
 
 def _minimum_rating_log_scale(
-    family: PosteriorFamily, epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]
+    family: PosteriorFamily,
+    epochs: tuple[RatingEpoch, ...],
+    scenarios: tuple[JointRatingScenario, ...],
+    pooled_counts: PooledCounts = (),
 ) -> float:
     # A transformed flow has rounding error from the multiplier and the product.
     # Screen the largest spacing in conditional scale units before using the draw.
     minimum = -float("inf")
     for scenario in scenarios:
         offsets = dict(scenario.log_error_by_epoch)
-        for epoch in epochs:
+        for index, epoch in enumerate(epochs):
             offset = offsets[epoch.identifier]
             if not offset:
                 continue
@@ -331,6 +334,9 @@ def _minimum_rating_log_scale(
                 minimum = log(2 * ulp(1.0) / 1e-6)
                 continue
             factor = exp(-offset)
+            for indices, count in pooled_counts:
+                if index in indices:
+                    minimum = max(minimum, log(2 * ulp(count.threshold * factor) / 1e-6))
             for flow in _measured_values(epoch):
                 minimum = max(minimum, log(2 * ulp(flow * factor) / 1e-6))
     return minimum
@@ -479,7 +485,8 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
 
     All known magnitudes and detection thresholds are expressed in the measured
     discharge frame. Unallocated grouped counts may span multiple explicit epochs
-    only for lognormal fits. No true-frame threshold or count split is inferred.
+    for lognormal and fixed-shape GEV and LP3 fits. No true-frame threshold or
+    count split is inferred.
     """
 
     exposure_model: _Exposure
@@ -510,13 +517,17 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
         object.__setattr__(self, "_prepared_likelihood", prepared)
         return epochs
 
+    @property
+    def multi_epoch_pool(self) -> bool:
+        return any(len(indices) > 2 for indices, _ in self._prepared_likelihood.pooled_counts)
+
     def _pooled_counts(self, whole: set[str]) -> PooledCounts:
         """Check every year once before reducing membership to stratum sizes."""
         group_years = [(year, i) for i, epoch in enumerate(self.membership) for year in epoch.pooled_group_years]
         if not group_years:
             return ()
-        if not isinstance(self.exposure_model, ClassifiedExposureLognormalPosterior):
-            msg = "pooled group years require a lognormal model"
+        if isinstance(self.exposure_model, MeasuredAdditionalExposureSource):
+            msg = "pooled group years require a lognormal or fixed-shape GEV or LP3 model"
             raise PosteriorBindingError(msg)
         owners = dict(group_years)
         if len(owners) != len(group_years):
@@ -652,10 +663,6 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
             return ESTIMATED_EXPOSURE_METHOD_VERSION
         return EXPOSURE_METHOD_VERSION
 
-    @property
-    def multi_epoch_pool(self) -> bool:
-        return any(len(indices) > 2 for indices, _ in self._prepared_likelihood.pooled_counts)
-
     def log_likelihood(self, values: tuple[float, ...]) -> float:
         kernel = self.kernel(values)
         if self.exposure_model.fixed_log_sd is None:
@@ -665,7 +672,7 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[_FamilyExposure]):
-    """Estimated-scale Gumbel or fixed-shape GEV, LP3 or GP with whole measured periods."""
+    """Estimated-scale measured exposure. GEV and LP3 also admit pooled counts."""
 
     _minimum_log_scale: float = field(init=False, repr=False, compare=False)
 
@@ -674,12 +681,15 @@ class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[_Family
         model = self.exposure_model
         if isinstance(model, MeasuredAdditionalExposureSource) and model.fixed_location is not None:
             _validate_gp_scenarios(model.fixed_location, epochs, self.scenarios)
-        minimum = _minimum_rating_log_scale(model.family, epochs, self.scenarios)
+        minimum = _minimum_rating_log_scale(
+            model.family, epochs, self.scenarios, self._prepared_likelihood.pooled_counts
+        )
         object.__setattr__(self, "_minimum_log_scale", minimum)
 
     @property
     def method_version(self) -> str:
-        return f"explicit-classified-exposure-shared-rating-{self.exposure_model.family.value}-posterior/1"
+        group = "pooled-group" if self._prepared_likelihood.pooled_counts else "classified-exposure"
+        return f"explicit-{group}-shared-rating-{self.exposure_model.family.value}-posterior/1"
 
     def log_likelihood(self, values: tuple[float, ...]) -> float:
         kernel = self.kernel(values)

@@ -383,6 +383,7 @@ def _plot_groups(
     monitored: frozenset[int],
     kind: ExposureKind,
     threshold: Decimal,
+    count_bounds: bool,
 ) -> tuple[PlotGroup, ...]:
     groups: list[PlotGroup] = []
     for membership in memberships:
@@ -390,12 +391,12 @@ def _plot_groups(
             membership.exposure != kind
             or membership.threshold != threshold
             or not membership.years <= monitored
-            or membership.above
+            or (membership.above and not count_bounds)
         ):
             msg = "single-threshold plotting requires common-threshold non-exceedance counts and measured exceedances"
             raise ValueError(msg)
         if membership.years:
-            groups.append(PlotGroup("monitored", membership.below, 0, threshold, membership.years))
+            groups.append(PlotGroup("monitored", membership.below, membership.above, threshold, membership.years))
     return tuple(groups)
 
 
@@ -435,7 +436,11 @@ def _plot_positions(
 ) -> tuple[ThresholdPosition, ...] | None:
     if value is None:
         return None
-    v = _object(value, "monitored_kind threshold monitored_years gauged_years")
+    count_bounds = (
+        isinstance(value, dict) and cast(dict[str, object], value).get("method") == "historical_count_rank_bounds"
+    )
+    fields = "monitored_kind threshold monitored_years gauged_years"
+    v = _object(cast(object, value), fields + " method" if count_bounds else fields)
     kind = ExposureKind(_text(v["monitored_kind"]))
     threshold = _threshold(v["threshold"])
     monitored, gauged = _years(v["monitored_years"]), _years(v["gauged_years"])
@@ -448,7 +453,8 @@ def _plot_positions(
         gauged_period,
         measured_period,
         _plot_rows(observations, gauged, monitored, kind),
-        _plot_groups(memberships, monitored, kind, threshold),
+        _plot_groups(memberships, monitored, kind, threshold, count_bounds),
+        count_bounds=count_bounds,
     )
 
 
@@ -503,6 +509,10 @@ def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: b
             unbounded_left=unbounded_left,
         )
         positions = None
+    elif (
+        isinstance(plotting, dict) and cast(dict[str, object], plotting).get("method") == "historical_count_rank_bounds"
+    ):
+        positions = _plot_positions(v["plotting"], observations, memberships)
     elif isinstance(plotting, dict) and "method" in plotting:
         if cast(dict[str, object], plotting)["method"] == "systematic_censor_rank_bounds":
             msg = "systematic_censor_rank_bounds admits only the optional rank_population set to informative_years"

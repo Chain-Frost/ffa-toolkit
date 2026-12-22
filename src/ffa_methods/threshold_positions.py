@@ -22,6 +22,8 @@ class ThresholdPosition:
     stratum_rank: int
     aep: Fraction
     band: str | None = None
+    rank_max: int | None = None
+    aep_max: Fraction | None = None
 
     @property
     def stratum(self) -> str:
@@ -88,6 +90,8 @@ def single_threshold_positions(
     monitored: ExposurePeriod,
     observations: tuple[Observation, ...],
     groups: tuple[CensorGroup, ...] = (),
+    *,
+    count_bounds: bool = False,
 ) -> tuple[ThresholdPosition, ...]:
     """Apply Stedinger et al. (1993) 18.6.11-12 with a=2/5; return only measured peaks."""
     threshold = monitored.perception_threshold
@@ -104,7 +108,10 @@ def single_threshold_positions(
     if not audit.ready_for_likelihood:
         msg = "unresolved exposure or group membership"
         raise ValueError(msg)
-    if any(g.exposure_id != monitored.identifier or g.threshold != threshold or g.above_count for g in groups):
+    if any(
+        g.exposure_id != monitored.identifier or g.threshold != threshold or (g.above_count and not count_bounds)
+        for g in groups
+    ):
         msg = "only year-accounted non-exceedance groups at the declared threshold are supported"
         raise ValueError(msg)
 
@@ -123,19 +130,34 @@ def single_threshold_positions(
             raise ValueError(msg)
         (above if value > threshold else below).append((value, observation))
 
-    p = Fraction(len(above), len(audit.covered_years))
-    return (*_rank_band(above, Fraction(0), p, above=True), *_rank_band(below, p, 1 - p, above=False))
+    unknown = sum(g.above_count for g in groups)
+    if count_bounds and (not unknown or not above or monitored.kind != ExposureKind.HISTORICAL):
+        msg = "historical count rank bounds require both measured and count-only exceedances"
+        raise ValueError(msg)
+    p = Fraction(len(above) + unknown, len(audit.covered_years))
+    return (*_rank_band(above, Fraction(0), p, above=True, unknown=unknown), *_rank_band(below, p, 1 - p, above=False))
 
 
 def _rank_band(
-    peaks: list[tuple[Decimal, Observation]], offset: Fraction, mass: Fraction, *, above: bool, label: str | None = None
+    peaks: list[tuple[Decimal, Observation]],
+    offset: Fraction,
+    mass: Fraction,
+    *,
+    above: bool,
+    label: str | None = None,
+    unknown: int = 0,
 ) -> tuple[ThresholdPosition, ...]:
     ordered = sorted(peaks, key=lambda item: (item[0].copy_negate(), item[1].year))
     positions: list[ThresholdPosition] = []
     for rank, (_, observation) in enumerate(ordered, start=1):
         # Cunnane's (rank - 2/5) / (count + 1/5), in exact arithmetic.
-        conditional = Fraction(5 * rank - 2, 5 * len(ordered) + 1)
-        positions.append(ThresholdPosition(observation, above, rank, offset + mass * conditional, label))
+        denominator = 5 * (len(ordered) + unknown) + 1
+        minimum = offset + mass * Fraction(5 * rank - 2, denominator)
+        # All unmeasured exceedances can fall on either side of this measured peak.
+        maximum = minimum + mass * Fraction(5 * unknown, denominator) if unknown else None
+        positions.append(
+            ThresholdPosition(observation, above, rank, minimum, label, rank + unknown if unknown else None, maximum)
+        )
     return tuple(positions)
 
 

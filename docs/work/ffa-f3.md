@@ -101,3 +101,47 @@ were actually used in Stan. No historical posterior is classified as
 improper from these counts. The [admission requirements](issue13-published-posterior-admission.md)
 remain open. Obtain a bound input, model and output with documented
 precision and support before attempting the first matched comparison.
+
+## Bromfleet archive and independent posterior check
+
+The [pinned v5 archive and station metadata](../pyflood2022-validation.md)
+identify Queensland station 145102 as Albert River at Bromfleet. The
+uncensored archive contains 86 annual peaks. **Zero** of the 50 printed
+peaks have an exact decimal match, using multiset intersection with the
+entire archive. This rules out taking a literal subset as the original input.
+It does not identify the cause, confirm a transposition, or establish
+whether rounding, rating versions or annual definitions differ.
+
+To reproduce, place the verified `sites_info.csv` and `flood_data_v5.zip`
+in an external directory. Transcribe only the 50 entries on ARR Book 3
+v4.2 printed page 88 in reading order as a single ASCII row in `albert.csv`,
+commas without spaces, original decimal spellings and one final newline.
+Run `python -m scripts.audit_albert_posterior EXTERNAL_DIRECTORY` from the
+checkout. All three inputs are pinned. The output contains aggregate
+diagnostics only. Keep the source data outside the repository.
+
+The two vectors provide separate numerical tests of the
+[explicit flat lognormal model](../examples/bayesian-flat-estimated.json).
+Use every peak once with synthetic sequence indices. No gap imputation,
+year correspondence, censoring or threshold correction is implied. This
+is a new mathematical comparison under a specified prior, independent
+of the unresolved published GEV run. The program exit code tests the
+posterior calculation only. Inspect the subset flag separately.
+
+For natural log flows with mean m and sample SD s, adopt the flat measure
+in location and log-SD. Conditional on u = s/σ, the location is Normal
+with mean m and SD σ/√n. The law of (n−1)u² is chi-square with n−1
+degrees of freedom. Integrate over u using SciPy QUADPACK. At returned
+flow q and non-exceedance F, integrate the Normal CDF at
+√n[(ln q−m)u/s−Φ⁻¹(F)] for the design limits and median, or at
+(ln q−m)u/(s√(1+1/n)) for a future flow. This checks the inverse
+Student and noncentral Student calculations without reusing either inverse.
+
+For each vector test the median and 5th and 95th percentiles against
+0.5, 0.05 and 0.95, plus the predictive quantile against F, at 10%, 2%,
+1% and 0.2% AEP. The numerical screen requires absolute CDF residual plus
+estimated integration error ≤ 1e-8, at most five parts per million of
+the smallest tail. Integration estimates are diagnostic, not rigorous bounds.
+Both sets passed 16/16 on Linux CPython 3.11.18. Maximum residuals were
+3.39e-15 and 2.57e-12 respectively. Neither result supplies the original
+Flike input or the historical Stan model, draws or sampling precision.
