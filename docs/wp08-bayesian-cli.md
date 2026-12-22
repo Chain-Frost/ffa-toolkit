@@ -402,14 +402,19 @@ count distinctions, canonical rating hash, and whole-scenario marginal likelihoo
 posterior mean coordinates. All discharge estimates refer to true flow.
 
 The [pooled estimator](methods/correlated-rating-error.md#one-grouped-count-across-two-rating-epochs)
-also admits complete counts across two known epochs per group. List each year of
+also admits complete counts across two or more known epochs per group. List each year of
 that group in the corresponding `pooled_group_years` list. The likelihood sums over possible allocations of
-exceedances. Historical periods with known peaks remain whole. Reported method versions
-are /1 and /2 for fixed and estimated whole-period fits and /3 and /4 for fixed and
-estimated pooled fits. Both estimated fits omit divergent upper raw design means and
-flag raw predictive moment divergence. This lognormal schema excludes regional priors,
-true-frame thresholds, larger pooled partitions, zero-threshold laws, precision audits
-and frequency reports.
+exceedances. Historical periods with known peaks remain whole. For the supplied
+lognormal prior, the original whole-period fits use /1 and /2 and two-epoch pooled fits
+use /3 and /4 for fixed and estimated log-SD respectively. Larger pools and independent
+regional priors use [separate method identifiers](methods/correlated-rating-error.md#regional-training-and-multiple-rating-epochs).
+Estimated log-SD fits omit divergent upper raw design means and flag raw predictive
+moment divergence. True-frame thresholds, zero-threshold laws, precision audits and
+frequency reports remain unsupported.
+
+[Fixed-shape GEV and LP3](methods/correlated-rating-error.md#pooled-counts-for-fixed-shape-gev-and-lp3)
+also accept pooled measured counts with their own estimator names and a supplied
+Gaussian prior on location and log-scale.
 
 The [original installed and focused acceptance receipt](https://github.com/Chain-Frost/ffa-toolkit/issues/1#issuecomment-7397013478) is distinct from the previously merged internal model and native qualification. See tracker #1 for composed-tree acceptance.
 

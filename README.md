@@ -123,7 +123,8 @@ Shared-rating fits report true discharge. They refuse plots that mix measured ob
 with true-discharge predictions. Normally each period belongs to one rating epoch. The
 [pooled count example](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/correlated-rating-error.md) lists the years belonging
 to each of two epochs. It sums over the possible allocations of the exceedance count.
-The same calculation accepts three or more epochs and fixed or estimated log-SD.
+The same calculation accepts three or more epochs for lognormal fits with fixed or
+estimated log-SD, fixed-shape GEV and fixed-skew LP3. Only lognormal fits accept regional information.
 Regional training must be disjoint from the site and independent of rating calibration.
 
 The [positive-threshold model](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/legacy-zero-threshold.md) requires an explicit

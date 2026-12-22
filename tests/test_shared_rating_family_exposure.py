@@ -27,6 +27,7 @@ from tests.numeric_assertions import near
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = (EXAMPLES / "classified-exposure-shared-rating.json").read_bytes()
+THREE_EPOCHS = (EXAMPLES / "classified-exposure-three-epochs.json").read_bytes()
 SCENARIOS = ((0.35, -0.35, 0.1), (0.65, 0.45, -0.3))
 Array = NDArray[np.float64]
 
@@ -42,8 +43,10 @@ def _model(name: str, raw: bytes = SOURCE) -> SharedRatingExposureFamilyPosterio
     return model
 
 
-def _components(name: str, mu: Array, scale: Array, a: float, b: float) -> tuple[Array, Array]:
-    """Epoch A has the exact annual peak, right censor and known-year history. B has the group."""
+def _components(
+    name: str, mu: Array, scale: Array, a: float, b: float, *, pooled: bool = False, c: float | None = None
+) -> tuple[Array, Array]:
+    """Epoch A contains both exacts and the censor. Enumerate each possible single exceedance."""
 
     def cdf(log_y: float, offset: float) -> Array:
         if name == "gev":
@@ -66,11 +69,16 @@ def _components(name: str, mu: Array, scale: Array, a: float, b: float) -> tuple
     annual = density(0.2) * (1 - cdf(0.7, a))
     history = cdf(0.25, a)
     group = cdf(0.1, b)
-    # Two remaining years in each period have one undifferentiated exceedance each.
-    return annual * density(0.8) * 2 * history * (1 - history), 2 * group * (1 - group)
+    left = annual * density(0.8) * 2 * history * (1 - history)
+    if not pooled:
+        return left, 2 * group * (1 - group)
+    fa, fb = cdf(0.1, a), group
+    # Omitting C gives no opportunity for a third exceedance.
+    fc = np.ones_like(fa) if c is None else cdf(0.1, c)
+    return left, (1 - fa) * fb * fc + fa * (1 - fb) * fc + fa * fb * (1 - fc)
 
 
-def _reference(name: str, order: int, predictive: float) -> tuple[tuple[float, float], ...]:
+def _reference(name: str, order: int, predictive: float, *, pooled: bool = False) -> tuple[tuple[float, float], ...]:
     """Normal quadrature over the prior, also the proposal, with ratio-estimator variances."""
     nodes, weights = roots_hermitenorm(order)
     if name == "gp":
@@ -87,8 +95,8 @@ def _reference(name: str, order: int, predictive: float) -> tuple[tuple[float, f
     scale = np.exp(eta)
     prior /= prior.sum()
     likelihood = np.zeros_like(mu)
-    for weight, a, b in SCENARIOS:
-        left, right = _components(name, mu, scale, a, b)
+    for (weight, a, b), c in zip(SCENARIOS, (-0.2, 0.25), strict=True):
+        left, right = _components(name, mu, scale, a, b, pooled=pooled, c=c)
         likelihood += weight * left * right
     ratio = likelihood / (prior * likelihood).sum()
     if name == "gp":
@@ -317,3 +325,71 @@ def test_combined_gp_refuses_unsupported_settings(field: str, value: object, mat
     cfg[field] = value
     with pytest.raises(ValueError, match=match):
         calculate_from_bytes(SOURCE, json.dumps(cfg).encode())
+
+
+def _pool_settings(name: str) -> bytes:
+    return (EXAMPLES / f"classified-exposure-three-epochs-{name}.json").read_bytes()
+
+
+@pytest.mark.parametrize("name", ["gev", "lp3"])
+def test_three_epoch_family_posterior(name: str, tmp_path: Path) -> None:
+    request = _pool_settings(name)
+    result, settings = calculate_from_bytes(THREE_EPOCHS, request)
+    points = {point.meaning: point.value for point in result.values}
+    actual = [p.mean for p in result.parameters]
+    actual.append(points[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY])
+    predictive = points[ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE]
+    for value, (mean, se), (coarse, _) in zip(
+        actual,
+        _reference(name, 72, predictive, pooled=True),
+        _reference(name, 48, predictive, pooled=True),
+        strict=True,
+    ):
+        assert abs(mean - coarse) < 1e-5
+        assert abs(value - mean) < 6 * se
+    assert (ResultMeaning.POSTERIOR_MEAN_QUANTILE in points) == (name == "gev")
+    assert settings["pooled_count_law"] == "multi_epoch_conditional_binomial_convolution"
+    assert settings["pooled_group_year_count"] == settings["epoch_count"] == 3
+    assert settings["declared_year_count"] == 9
+    assert settings["informative_year_count"] == 8
+    assert settings["counted_years_at_or_below"] == 3
+    assert settings["counted_years_above"] == 2
+    assert result.provenance.method_version == f"explicit-pooled-group-shared-rating-{name}-posterior/1"
+    dest = tmp_path / "report"
+    write_report_bundle(result, dest, settings=settings, source_inputs=(THREE_EPOCHS, request))
+    assert (dest / "source-exposure.json").read_bytes() == THREE_EPOCHS
+    assert (dest / "source-settings.json").read_bytes() == request
+
+
+@pytest.mark.parametrize("name", ["gev", "lp3"])
+def test_two_epoch_family_joint_law_and_support(name: str) -> None:
+    config = json.loads(_settings(name))
+    config["estimator"] = f"pooled_group_shared_rating_{name}_bayesian"
+    config["rating"] = json.loads(_settings("pooled"))["rating"]
+    source = parse_exposure_source(SOURCE, sha256(SOURCE).hexdigest())
+    model = _exposure_rating_model(source, config)
+    assert isinstance(model, SharedRatingExposureFamilyPosterior)
+    point = model.exposure_model.prior.means
+    joint = left = right = 0.0
+    for weight, a, b in SCENARIOS:
+        first, second = _components(name, np.array([point[0]]), np.array([exp(point[-1])]), a, b, pooled=True)
+        joint += weight * float(first[0] * second[0])
+        left += weight * float(first[0])
+        right += weight * float(second[0])
+    assert near(exp(model.log_likelihood(point)), joint, rel_tol=1e-12)
+    assert abs(joint - left * right) > 1e-6
+    zero = JointRatingScenario(weight=1, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
+    plain = replace(model, scenarios=(zero,), scenario_ids=("plain",))
+    assert near(plain.log_likelihood(point), model.exposure_model.log_likelihood(point), rel_tol=1e-12)
+    assert model.log_likelihood((-10 if name == "gev" else 10, -0.5)) == -float("inf")
+    with pytest.raises(ValueError, match="exactly once"):
+        calculate_from_bytes(THREE_EPOCHS, _pool_settings(name).replace(b"1999", b"1998"))
+
+
+def test_pooled_threshold_resolution_guard_in_empty_epoch() -> None:
+    raw = THREE_EPOCHS.replace(b"1.1051709180756477", b"1e15")
+    model = _exposure_rating_model(
+        parse_exposure_source(raw, sha256(raw).hexdigest()), json.loads(_pool_settings("gev"))
+    )
+    with pytest.raises(ValueError, match="unresolved"):
+        model.log_likelihood((1.1, -0.45))

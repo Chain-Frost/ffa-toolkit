@@ -498,10 +498,14 @@ The distinct combined schema supports numerical reports only, not frequency plot
 <p>For estimated log-SD, use the second settings example with a full two-coordinate Gaussian prior and proposal.
 The upper raw design means diverge and are explicitly omitted.</p>
 <pre><code>ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-estimated-settings.json --output estimated-combined-report</code></pre>
-<p>For these lognormal fits, if a measured count spans two epochs, specify the years monitored under each rating.
+<p>For lognormal, fixed-shape GEV or fixed-skew LP3 fits, if a measured count spans two or more epochs, specify the years monitored under each rating.
 The fit considers every possible division of the count between epochs.</p>
 <pre><code>ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-pooled.json --output pooled-fixed
 ffa fit --ams classified-exposure-shared-rating.json --settings classified-exposure-shared-rating-pooled-estimated.json --output pooled-estimated</code></pre>
+<p>For a count spanning three epochs, use a supplied joint Gaussian prior on the two fitted coordinates.
+Keep dated historical periods within one epoch.</p>
+<pre><code>ffa fit --ams classified-exposure-three-epochs.json --settings classified-exposure-three-epochs-gev.json --output pooled-gev
+ffa fit --ams classified-exposure-three-epochs.json --settings classified-exposure-three-epochs-lp3.json --output pooled-lp3</code></pre>
 <p>For Gumbel and annual-maximum GP, each measured period must belong to
 one rating epoch. The GP lower endpoint and shape are fixed. Both fits use
 the same measured source and report true discharge. Omit frequency plots.</p>

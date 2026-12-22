@@ -846,3 +846,36 @@ ffa fit --ams ordinary-ams.csv --settings bayesian-shape-only-gev.json --frequen
 ffa fit --ams ordinary-ams.csv --settings bayesian-fixed-location-shape-lp3.json --frequency-report --output fixed-location
 ffa fit --ams classified-exposure.json --settings classified-exposure-regional-estimated-settings.json --frequency-report --output regional-history
 ```
+
+## Historical counts with unknown magnitudes
+
+To show rank uncertainty at a single historical threshold, add
+`"method": "historical_count_rank_bounds"` to the single-threshold plotting
+object. Keep the historical and gauged year lists and common threshold.
+This opt-in extension requires both measured and count-only exceedances,
+complete year accounting, positive exact gauged maxima and no boundary ties.
+The ordinary declaration continues to reject unmeasured exceedances.
+Multiple thresholds, undated measurements and rating shifts remain outside
+this extension.
+
+Use the same single-threshold equations above on every possible ordering.
+Let N be all covered years, M the number of measured peaks above the threshold
+(including gauged peaks), and U the number of additional exceedances known
+only by count. The empirical threshold exceedance fraction is p = (M+U)/N.
+A measured exceedance with descending measured rank r can have any integer
+rank j from r to r+U. For each such j the position is p(j−0.4)/(M+U+0.2).
+These marginal ranges share the same unknown events. Their endpoints cannot
+in general be chosen independently. For the B measured gauged peaks below
+the threshold use p + (1−p)(r−0.4)/(B+0.2) with ranks within that stratum.
+Counted non-exceedances contribute to N only.
+
+For a worked example, copy `classified-exposure.json` and change the historical
+group to one year at or below and one above. Add the method to its plotting
+object and update the source SHA-256 in a copy of `classified-exposure-settings.json`.
+Run `ffa fit --ams counts.json --settings settings.json --frequency-report --output ranges`
+using those filenames. The 10 years give p = 3/10. The two measured high
+peaks have possible AEPs of 9/160 to 3/20 and 3/20 to 39/160. Horizontal
+bars show these ranges. Read the exact fractions and SVG endpoints in
+`historical-rank-bounds.csv`. Only determined observations appear as individual
+markers in `frequency-coordinates.csv` and `exposure-positions.csv`.
+No probability distribution over ranks is assumed.

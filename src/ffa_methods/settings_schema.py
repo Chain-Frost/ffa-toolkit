@@ -302,6 +302,12 @@ def _variants(spec: catalog.WorkflowSpec) -> list[_Schema]:
     if "gp" in spec.distributions:
         return _additional(spec, prefix)
     if "gev" in spec.distributions:
+        if spec.schema == catalog.FAMILY_EXPOSURE_RATING_SCHEMA:
+            return [
+                {**variant, "rating": _rating(exposure=True, pooled=pooled)}
+                for pooled in (False, True)
+                for variant in _gev_lp3(spec, "pooled_group_shared_rating_" if pooled else prefix)
+            ]
         return _gev_lp3(spec, prefix)
     estimator = {
         catalog.FLAT_LOGNORMAL_SCHEMA: "analytic_flat_lognormal",
@@ -349,7 +355,10 @@ def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
         fields.update(prior=_prior(spec), precision=_precision(spec))
         if spec.route != "flat_lognormal":
             fields.update(sampling=_sampling(), proposal=_proposal(spec))
-        if spec.route in ("shared_rating", "exposure_rating") and spec.schema != catalog.EXPOSURE_RATING_SCHEMA:
+        if spec.route in ("shared_rating", "exposure_rating") and spec.schema not in (
+            catalog.EXPOSURE_RATING_SCHEMA,
+            catalog.FAMILY_EXPOSURE_RATING_SCHEMA,
+        ):
             fields["rating"] = _rating(exposure=spec.exposure, pooled=False)
     if not unified:
         fields["schema_version"] = _const(spec.schema)

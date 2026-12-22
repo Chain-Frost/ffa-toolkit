@@ -1,0 +1,149 @@
+{
+  "schema_version": "ffa-classified-exposure-shared-rating-fixed-shape-family/1",
+  "estimator": "pooled_group_shared_rating_gev_bayesian",
+  "source_format": "classified_exposure_json",
+  "source_sha256": "41bc9dde92880c8f9d6f7857d2394053173b72850a8a428223773484cc3a5a3d",
+  "reference_discharge": null,
+  "prior": {
+    "mode": "supplied",
+    "source": "synthetic:explicit Gaussian prior",
+    "coordinates": [
+      "gev.location",
+      "gev.log_scale"
+    ],
+    "means": [
+      1.1,
+      -0.45
+    ],
+    "covariance": [
+      [
+        0.0625,
+        0.018
+      ],
+      [
+        0.018,
+        0.0256
+      ]
+    ]
+  },
+  "proposal": {
+    "law": "normal",
+    "source": "synthetic:prior proposal",
+    "coordinates": [
+      "gev.location",
+      "gev.log_scale"
+    ],
+    "means": [
+      1.1,
+      -0.45
+    ],
+    "covariance": [
+      [
+        0.0625,
+        0.018
+      ],
+      [
+        0.018,
+        0.0256
+      ]
+    ]
+  },
+  "rating": {
+    "measurement_law": "shared-log-multiplicative-epoch/1",
+    "threshold_frame": "measured_discharge",
+    "scenario_source": "synthetic:two correlated vectors",
+    "epochs": [
+      {
+        "identifier": "A",
+        "source_record": "synthetic:survey-A",
+        "annual_years": [
+          2001,
+          2002,
+          2003
+        ],
+        "period_source_records": [
+          "synthetic:history"
+        ],
+        "pooled_group_years": [
+          1998
+        ]
+      },
+      {
+        "identifier": "B",
+        "source_record": "synthetic:survey-B",
+        "annual_years": [],
+        "period_source_records": [],
+        "pooled_group_years": [
+          1999
+        ]
+      },
+      {
+        "identifier": "C",
+        "source_record": "synthetic:survey-C",
+        "annual_years": [],
+        "period_source_records": [],
+        "pooled_group_years": [
+          2000
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "identifier": "first",
+        "weight": 0.35,
+        "offsets": [
+          {
+            "epoch": "A",
+            "log_error": -0.35
+          },
+          {
+            "epoch": "B",
+            "log_error": 0.1
+          },
+          {
+            "epoch": "C",
+            "log_error": -0.2
+          }
+        ]
+      },
+      {
+        "identifier": "second",
+        "weight": 0.65,
+        "offsets": [
+          {
+            "epoch": "A",
+            "log_error": 0.45
+          },
+          {
+            "epoch": "B",
+            "log_error": -0.3
+          },
+          {
+            "epoch": "C",
+            "log_error": 0.25
+          }
+        ]
+      }
+    ]
+  },
+  "sampling": {
+    "rng": "python_random_gauss",
+    "draw_count": 1600,
+    "random_seed": 87,
+    "minimum_effective_size": 400,
+    "maximum_single_weight": 0.006
+  },
+  "outputs": {
+    "non_exceedance_probabilities": [
+      0.9
+    ],
+    "discharges": [
+      2
+    ],
+    "interval_mass": 0.8
+  },
+  "precision": {
+    "mode": "not_assessed"
+  },
+  "fixed_shape": -0.2
+}

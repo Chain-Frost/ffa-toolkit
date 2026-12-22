@@ -806,6 +806,8 @@ def _exposure_points(source: ExposureSource) -> tuple[PlotPoint, ...]:
     indices = _source_indices(source)
     points: list[PlotPoint] = []
     for position in _admitted_positions(source):
+        if position.aep_max is not None:
+            continue
         observation = position.observation
         if observation.value is None:
             msg = "threshold position must retain a measured source discharge"
@@ -841,6 +843,8 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
     )
     indices = _source_indices(source)
     for position in _admitted_positions(source):
+        if position.aep_max is not None:
+            continue
         observation = position.observation
         writer.writerow(
             (
@@ -855,6 +859,65 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
             )
         )
     return stream.getvalue()
+
+
+def _historical_bounds(source: ExposureSource) -> tuple[tuple[ThresholdPosition, PlotPoint, PlotPoint], ...]:
+    bounds: list[tuple[ThresholdPosition, PlotPoint, PlotPoint]] = []
+    for position in _admitted_positions(source):
+        if position.aep_max is None:
+            continue
+        q = position.observation.value
+        if q is None:
+            msg = "rank bounds require measured peaks"
+            raise ValueError(msg)
+        bounds.append((position, _rank_point(q, float(position.aep)), _rank_point(q, float(position.aep_max))))
+    return tuple(bounds)
+
+
+def _historical_ranges(
+    bounds: tuple[tuple[ThresholdPosition, PlotPoint, PlotPoint], ...], scale: PlotScale
+) -> tuple[tuple[str, ...], str]:
+    stream = StringIO(newline="")
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(
+        (
+            "source_id",
+            "year",
+            "original_decimal_discharge",
+            "rank_min",
+            "rank_max",
+            "AEP_min",
+            "AEP_max",
+            "svg_x_at_AEP_min",
+            "svg_x_at_AEP_max",
+            "svg_y",
+        )
+    )
+    shapes: list[str] = []
+    for position, start, end in bounds:
+        row = position.observation
+        x1, y = scale.xy(start)
+        x2, _ = scale.xy(end)
+        writer.writerow(
+            (
+                row.source,
+                row.year,
+                row.value,
+                position.stratum_rank,
+                position.rank_max,
+                position.aep,
+                position.aep_max,
+                x1,
+                x2,
+                y,
+            )
+        )
+        shapes.append(
+            f'<path data-series="historical-rank-bound" d="M{x1} {y} H{x2} M{x1} {y - 4} v8 M{x2} {y - 4} v8" '
+            f'stroke="#202c39" stroke-width="2" fill="none"><title>Year {row.year}, Q={row.value}, '
+            f"ranks {position.stratum_rank} to {position.rank_max}, AEP {position.aep} to {position.aep_max}</title></path>"
+        )
+    return tuple(shapes), stream.getvalue()
 
 
 def _risk_table(source: ExposureSource) -> str:
@@ -888,13 +951,24 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
                 p.observation.year,
                 p.observation.value,
                 p.stratum,
-                p.stratum_rank,
-                p.aep,
+                p.stratum_rank if p.rank_max is None else f"{p.stratum_rank} to {p.rank_max}",
+                p.aep if p.aep_max is None else f"{p.aep} to {p.aep_max}",
             )
         )
         + "</tr>"
         for p in positions
     )
+    count = sum(group.above for group in source.memberships)
+    count_note = ""
+    if count:
+        measured = sum(p.above_threshold for p in positions)
+        count_note = (
+            f"Threshold {source.memberships[0].threshold} {escape(unit)}. Above it, {measured} measured and {count} count-only "
+            f"peaks give an exceedance fraction of {measured + count}/{source.declared_year_count}. "
+            "Horizontal bars span possible ranks of measured peaks across all placements of count-only floods. "
+            "These are discrete plotting positions, not confidence limits. No date or discharge is assigned to a count. "
+            "See historical-rank-bounds.csv for ranges and exposure-positions.csv for determined positions. "
+        )
     variant = "multiple-threshold" if source.risk_sets else "single-threshold"
     citation = (
         "Bulletin 17C, Appendix 5, equations 5-2 to 5-5"
@@ -903,12 +977,12 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
     )
     return (
         f"<h2>Classified {variant} exposure</h2><p>{source.declared_year_count} declared years; "
-        f"{len(positions)} measured peak markers. Year definition: {escape(year_definition)}. "
+        f"{len(positions)} measured peak markers. {count_note}Year definition: {escape(year_definition)}. "
         "Unmeasured non-exceedance years contribute exposure but no fabricated markers. "
         f"{citation}; "
         "within-stratum Cunnane positions. Source classification is caller-declared. "
         "Ranks use original decimal precision; exact-rational AEP fractions are recorded below "
-        "and in exposure-positions.csv. The original period and group membership is in source-exposure.json.</p>"
+        "and in the associated CSV files. The original period and group membership is in source-exposure.json.</p>"
         f"<table><thead><tr><th>Source index</th><th>Source ID</th><th>Year</th><th>Q ({escape(unit)})</th>"
         f"<th>Stratum</th><th>Stratum rank</th><th>Exact AEP</th></tr></thead><tbody>{rows}</tbody></table>"
         + (_risk_table(source) if source.risk_sets else "")
@@ -1170,16 +1244,9 @@ def _validate_family_plot_source(source: ExposureSource, settings: Mapping[str, 
         raise ValueError(msg)
 
 
-def _render_extended_frequency(
-    result: AnalysisResult,
-    *,
-    settings: Mapping[str, object],
-    raw_ams: bytes,
-    report_text: str,
-    unit: str,
-    year_definition: str,
-    numerical_rows: Sequence[Mapping[str, object]],
-) -> dict[str, str]:
+def _plot_exposure(
+    result: AnalysisResult, settings: Mapping[str, object], raw_ams: bytes, unit: str, year_definition: str
+) -> ExposureSource | None:
     exposure = None
     if settings.get("schema_version") in (
         REGIONAL_EXPOSURE_SCHEMA,
@@ -1206,6 +1273,21 @@ def _render_extended_frequency(
         ):
             msg = "classified exposure plotting units and year definition must match source"
             raise ValueError(msg)
+    return exposure
+
+
+def _render_extended_frequency(
+    result: AnalysisResult,
+    *,
+    settings: Mapping[str, object],
+    raw_ams: bytes,
+    report_text: str,
+    unit: str,
+    year_definition: str,
+    numerical_rows: Sequence[Mapping[str, object]],
+) -> dict[str, str]:
+    exposure = _plot_exposure(result, settings, raw_ams, unit, year_definition)
+    bounds = _historical_bounds(exposure) if exposure is not None and exposure.positions is not None else ()
     if settings.get("schema_version") in BAYESIAN_PLOT_SCHEMAS:
         rows = bayesian_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
         observed_label = "Observed Cunnane positions"
@@ -1213,6 +1295,8 @@ def _render_extended_frequency(
             observed_label = (
                 "Observed multiple-threshold positions" if exposure.risk_sets else "Observed single-threshold positions"
             )
+        if bounds:
+            observed_label = "Exact ranks and horizontal rank ranges"
         description = _bayesian_description(rows, observed_label)
     else:
         rows = deterministic_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
@@ -1227,8 +1311,19 @@ def _render_extended_frequency(
             fit_label=_fit_label(settings),
         )
     observed = _observed_points(raw_ams) if exposure is None else _exposure_points(exposure)
-    scale = PlotScale.from_points((*observed, *(_model_plot_point(row) for row in rows)))
-    svg = _quantile_svg(observed, rows, scale, unit, description, _fit_label(settings), stratified=exposure is not None)
+    anchors = tuple(point for _, start, end in bounds for point in (start, end))
+    scale = PlotScale.from_points((*observed, *anchors, *(_model_plot_point(row) for row in rows)))
+    shapes, ranges = _historical_ranges(bounds, scale) if bounds else ((), "")
+    svg = _quantile_svg(
+        observed,
+        rows,
+        scale,
+        unit,
+        description,
+        _fit_label(settings),
+        stratified=exposure is not None,
+        rank_shapes=shapes,
+    )
     files = {
         "frequency.svg": svg,
         "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit, stratified=exposure is not None),
@@ -1236,6 +1331,8 @@ def _render_extended_frequency(
             svg, observed, rows, unit, year_definition, report_text, description, exposure=exposure
         ),
     }
+    if bounds:
+        files["historical-rank-bounds.csv"] = ranges
     if exposure is not None:
         files["exposure-positions.csv"] = _exposure_positions_csv(exposure)
     return files

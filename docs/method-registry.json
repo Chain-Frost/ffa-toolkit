@@ -465,7 +465,7 @@
       "validation_required": [
         "Distinct nonlinear estimands",
         "Issue #63 explicit exact-record lognormal flat measures in location or location and log-SD. Analytic Normal, Student t and noncentral t outputs including explicit omission of divergent raw means. See methods/quantile-estimands.md and tests/test_flat_lognormal.py. No native prior semantics.",
-        "Issue #5 opt-in expected AEP and predictive flow approximate_mcse for estimated-scale fixed-shape GEV/LP3 classified exposure. Independent scalar laws at 1% AEP in tests/test_wp06_family_exposure.py. See wp08-bayesian-cli.md.",
+        "Issue #5 opt-in expected AEP and predictive flow approximate_mcse for estimated-scale fixed-shape GEV/LP3 classified exposure. Independent scalar laws at 1% AEP in tests/test_wp06_family_exposure.py. Mixed-exposure replay at 1% and 0.1% AEP in docs/work/issue5-exposure-replay.md. See wp08-bayesian-cli.md.",
         "Issue #7 exact bounded-shape GEV/LP3 plots with fixed location or scale and regional lognormal exposure plots with declared positions. See methods/frequency-plots.md.",
         "Optional approximate_mcse for systematic supplied-prior lognormal expected AEP and posterior predictive discharge. Verify the Gaussian second-moment condition, normalized ratio covariance and predictive mixture derivative independently. See wp08-bayesian-cli.md and tests/test_lognormal_mcse.py.",
         "Weighted empirical limits use exact cumulative mass of the supplied binary64 weights at jumps and retain every positive endpoint mass",
@@ -543,6 +543,7 @@
         "Full formula review; H=0 SciPy sample L-moments and SciPy brentq LH-skew inversion, unchanged H=1 to 4 Wang moment definitions",
         "Fixed H=1 to 4 native examples",
         "Optimized-H selection and tie rules",
+        "Paired 40-year bootstrap withholding and coverage audit in work/wp04-paired-selection.md",
         "Applicable uncertainty and failure behavior",
         "Reconcile selected-H bootstrap failure categories with all attempted refits, preserving publication gates",
         "Distinguish rare-flow point error, interval availability and conditional coverage across record lengths"
@@ -588,6 +589,7 @@
         "Issue #10/#62 systematic Gumbel and fixed-location, fixed-shape GP with rated annual measurements and supplied Gaussian priors. See methods/correlated-rating-error.md and tests/test_shared_rating_additional.py for joint support, censoring, true-flow quantiles, quadrature, output replay and refusals.",
         "Issue #10 systematic GEV/LP3 with fixed shape, estimated scale and shared epoch rating. See methods/correlated-rating-error.md and tests/test_shared_rating_family.py for independent correlated-prior quadrature, transformed censor bounds, exact Jacobians, units and support checks.",
         "Issues #10/#9/#62 Gumbel and fixed-location, fixed-shape annual-maximum GP with measured grouped and dated historical exposure assigned to whole rating epochs. See methods/correlated-rating-error.md and tests/test_shared_rating_family_exposure.py for joint support, count thresholds, independent posterior and predictive quadrature, unit conversion and refusals.",
+        "Issues #8/#63/#9/#10 allow measured count-only groups across two or more epochs under fixed-shape GEV or LP3 with a supplied joint Gaussian on location and log-scale. See methods/correlated-rating-error.md and tests/test_shared_rating_family_exposure.py for labelled allocations and posterior quadrature. Dated periods remain whole.",
         "Issue #10/#9 installed fixed-shape GEV/LP3 with estimated scale and shared rating for measured-frame grouped and known-year historical records assigned to whole epochs. See methods/correlated-rating-error.md and tests/test_shared_rating_family_exposure.py for joint-scenario quadrature, count constants, support, units, source replay and refusals.",
         "Issue #10 candidate: internal fixed-log-SD systematic posterior in src/ffa_methods/rating_posterior.py with explicit source membership, joint scenario provenance and actual sampler regression",
         "Stacked installed candidate: ffa-shared-rating-lognormal-bayesian/1 with byte-pinned annual CSV, explicit joint scenario settings, true-discharge output and not_assessed precision",
@@ -750,6 +752,7 @@
       "documentation": "methods/frequency-plots.md",
       "validation_required": [
         "Independent rank and plot-coordinate checks",
+        "Single historical threshold with measured and count-only exceedances. Check possible Cunnane ranks, separate exposure and stratum denominators and refusal without an explicit declaration in tests/test_historical_count_bounds.py.",
         "Issues #7 and #63. Analytic flat-prior lognormal P1 and P2 plots preserve tied Cunnane ranks, row identity, unassessed precision and source snapshots. Check Normal and noncentral t design limits against independent conditional probabilities, P2 divergent mean omissions, stale settings refusals and byte-exact replay in tests/test_flat_lognormal.py.",
         "Gumbel and fixed GP classified plots (#7, #9, #62) retain exact historical fractions and systematic censor envelopes. Verify signed Gumbel support, fixed GP lower display limit, rejected bounds, source identity and numerical replay in tests/test_family_history_plots.py and tests/test_family_censor_plots.py.",
         "Verify systematic GEV/LP3 informative-year ranks, empty GEV left-censor lower coordinates, positive-support LP3 display limits and canonical numerical identity in tests/test_family_censor_plots.py.",
