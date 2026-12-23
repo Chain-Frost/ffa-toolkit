@@ -112,7 +112,10 @@ cannot supply a category count.
 Let S and f be the base flow survivor and density. The represented flow
 has probability p0 at q0 and no smaller values. Each labelled exceedance
 contributes (1 - p0) f(q) / S(q0). For q >= q0 the strict AEP is
-(1 - p0) S(q) / S(q0). At any smaller flow the strict AEP is 1.
+(1 - p0) S(q) / S(q0). At any smaller flow the strict AEP is exactly 1.
+The program returns F = 0 and a one-year return period with both limits at
+one year directly from this support rule. Summing floating-point sampling
+weights can otherwise move a certain probability outside its valid range.
 This model cannot resolve the distribution within the threshold category.
 
 Use the same fixed scale/skew and named Gaussian prior coordinates as for

@@ -671,6 +671,7 @@
         "Observed additional LP3 coordinate is logit P(flow <= threshold)",
         "Independent ARR q0=0 atom and positive component; explicit systematic threshold membership, fixed log-SD/skew, supplied proper Gaussian and fixed or fitted p0",
         "Independent positive q0 requires adopted category membership and exact exceedances. Conditional density divides by base survival at q0. The joint supplied Gaussian is restricted to positive survival.",
+        "Strict exceedance below the represented threshold is certain. At equality it excludes the threshold mass.",
         "No inferred native density, flags, prior or bounds. Broader combinations remain unsupported."
       ],
       "documentation": "methods/legacy-zero-threshold.md",

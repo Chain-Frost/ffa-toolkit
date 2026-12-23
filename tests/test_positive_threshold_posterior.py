@@ -140,6 +140,17 @@ def test_correlated_threshold_fit_against_quadrature(
     assert isclose(run.sampling.moments.parameters[0].mean, mean, rel_tol=0, abs_tol=0.08)
     assert isclose(run.expected_threshold_probability, atom, rel_tol=0, abs_tol=0.03)
     assert isclose(run.probability(e, interval_mass=0.9).expected_aep, expected_aep, rel_tol=0, abs_tol=0.03)
+    for discharge in (0.0, 0.5, nextafter(1.0, 0.0)):
+        certain = run.probability(discharge, interval_mass=0.9)
+        assert certain.discharge == discharge
+        assert certain.expected_non_exceedance == certain.zero_survival_weight == 0
+        assert certain.expected_aep == certain.return_period == 1
+        assert certain.return_period_limits == (1.0, 1.0)
+        assert certain.interval_mass == 0.9
+    with pytest.raises(ValueError, match="finite"):
+        run.probability(-inf, interval_mass=0.9)
+    with pytest.raises(ValueError, match="strictly"):
+        run.probability(0.5, interval_mass=1.0)
     assert isclose(run.probability(1, interval_mass=0.9).expected_aep, 1 - run.expected_threshold_probability)
     design = run.design(0.9, interval_mass=0.9)
     assert isclose(design.predictive_quantile, predictive, rel_tol=0, abs_tol=0.3)

@@ -146,6 +146,23 @@ class ProbabilityOutputs:
     interval_mass: float
     zero_survival_weight: float
 
+    @classmethod
+    def certain_exceedance(cls, discharge: float, *, interval_mass: float) -> "ProbabilityOutputs":
+        """Represent a known support identity without summing rounded particle weights."""
+        if not isfinite(discharge):
+            msg = "fixed discharge must be finite"
+            raise ValueError(msg)
+        _interval_mass(interval_mass)
+        return cls(
+            discharge=discharge,
+            expected_non_exceedance=0.0,
+            expected_aep=1.0,
+            return_period=1.0,
+            return_period_limits=(1.0, 1.0),
+            interval_mass=interval_mass,
+            zero_survival_weight=0.0,
+        )
+
 
 def _level(probability: float) -> None:
     if not isfinite(probability) or not 0.0 < probability < 1.0:

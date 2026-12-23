@@ -1379,7 +1379,7 @@ def _check_positive_threshold_installed(console: Path, output: Path, env: dict[s
         probability = report["expected_threshold_probability"]
         if (
             abs(probability - atom) > (0.03 if family == "ln" else 1e-12)
-            or not isclose(tail[0], 1, abs_tol=1e-12)
+            or tail[0] != 1
             or not isclose(tail[1], 1 - probability, abs_tol=1e-12)
             or abs(tail[2.718281828459045] - expected_aep) > 0.03
             or design[boundary] != 1
@@ -1388,6 +1388,21 @@ def _check_positive_threshold_installed(console: Path, output: Path, env: dict[s
         ):
             msg = "positive-threshold fit differs from independent reference or atom boundary"
             raise RuntimeError(msg)
+
+    # Regression for a rounded weighted sum above 1 at Q=0, below the support.
+    request = json.loads((output / "bayesian-positive-threshold-ln-settings.json").read_bytes())
+    request["sampling"]["random_seed"] = 147
+    config = output / "threshold-ln-seed147.json"
+    config.write_text(json.dumps(request), encoding="utf-8")
+    result = _FitCase(console, source, config, output / "threshold-ln-seed147").run(env)
+    aep = {
+        row["input_discharge"]: row["value"]
+        for row in result["results"]
+        if row["meaning"] == "expected_annual_exceedance_probability"
+    }
+    if aep[0] != 1 or not 0 < aep[2.718281828459045] < aep[1] < 1:
+        msg = "positive-threshold fit lost strict exceedance at the support boundary"
+        raise RuntimeError(msg)
 
 
 @_timed

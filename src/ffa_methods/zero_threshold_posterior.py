@@ -511,6 +511,9 @@ class ExecutedZeroThresholdPosterior:
         return output
 
     def probability(self, discharge: float, *, interval_mass: float) -> ProbabilityOutputs:
+        # At equality strict exceedance excludes the atom at the threshold.
+        if discharge < self.model.threshold:
+            return ProbabilityOutputs.certain_exceedance(discharge, interval_mass=interval_mass)
         return probability_outputs(self.output_particles, discharge, self.model.kernel, interval_mass=interval_mass)
 
 
