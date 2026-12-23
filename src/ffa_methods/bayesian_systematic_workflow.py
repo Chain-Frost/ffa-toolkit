@@ -83,6 +83,7 @@ from ffa_methods.family_posterior import (
     execute_fixed_family_posterior,
 )
 from ffa_methods.flat_lognormal import FLAT_LOCATION, FLAT_LOCATION_LOG_SD, FlatLognormalPosterior, flat_input_logs
+from ffa_methods.frequency_layout import validate_svg_discharge_unit
 from ffa_methods.importance_precision import audit_lognormal_precision
 from ffa_methods.importance_proposal import build_curvature_proposal
 from ffa_methods.importance_sampling import ExplicitSamplingControls, independent_importance_sample
@@ -146,6 +147,7 @@ def _prepare_systematic_fit(
             msg = "Bayesian frequency reporting requires requested quantiles; probability-at-flow tables are not curves"
             raise PlotEligibilityError(msg)
         require_consecutive_years([row.year for row in series.annual], for_plot=True)
+        validate_svg_discharge_unit(series.discharge_unit)
     return PreparedFit(record_counts(series), execute)
 
 
@@ -811,6 +813,7 @@ def prepare_additional(request: BayesianRequest) -> PreparedFit:
         if not outputs.probabilities:
             msg = "Gumbel/GP exposure plots require a requested design quantile"
             raise PlotEligibilityError(msg)
+        validate_svg_discharge_unit(exposure.evidence.series.discharge_unit)
     return PreparedFit(record_counts(model.series, exposure), execute)
 
 

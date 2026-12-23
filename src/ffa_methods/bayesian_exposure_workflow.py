@@ -43,6 +43,7 @@ from ffa_methods.exposure_posterior import (
     execute_exposure_lognormal_posterior,
 )
 from ffa_methods.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD, LP3_MEAN, PosteriorFamily
+from ffa_methods.frequency_layout import validate_svg_discharge_unit
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.lognormal_mcse import MCSE_MODE, check_mcse_proposal, with_predictive_mcse
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
@@ -102,14 +103,14 @@ def prepare_exposure(request: BayesianRequest) -> PreparedFit:
     proposal = parse_exposure_proposal(v["proposal"], model.coordinates)
     sampling = parse_sampling(v["sampling"])
     outputs = parse_outputs(v["outputs"])
-    if request.frequency_report and source.positions is None and not source.censor_rank_bounds:
-        msg = (
-            "frequency report requires an explicitly admitted threshold exposure declaration or systematic censor ranks"
-        )
-        raise PlotEligibilityError(msg)
-    if request.frequency_report and not outputs.probabilities:
-        msg = "Bayesian frequency reporting requires requested quantiles; probability-at-flow tables are not curves"
-        raise PlotEligibilityError(msg)
+    if request.frequency_report:
+        if source.positions is None and not source.censor_rank_bounds:
+            msg = "frequency report requires an explicitly admitted threshold exposure declaration or systematic censor ranks"
+            raise PlotEligibilityError(msg)
+        if not outputs.probabilities:
+            msg = "Bayesian frequency reporting requires requested quantiles; probability-at-flow tables are not curves"
+            raise PlotEligibilityError(msg)
+        validate_svg_discharge_unit(source.evidence.series.discharge_unit)
     return PreparedFit(
         record_counts(source.evidence.series, source),
         lambda context: _fit_exposure(model, source, proposal, sampling, outputs, v, context),
@@ -276,9 +277,10 @@ def prepare_family_exposure(request: BayesianRequest) -> PreparedFit:
     outputs = parse_outputs(v["outputs"])
     if request.frequency_report:
         source.require_family_plot()
-    if request.frequency_report and not outputs.probabilities:
-        msg = "GEV/LP3 exposure plots require a requested design quantile"
-        raise PlotEligibilityError(msg)
+        if not outputs.probabilities:
+            msg = "GEV/LP3 exposure plots require a requested design quantile"
+            raise PlotEligibilityError(msg)
+        validate_svg_discharge_unit(source.evidence.series.discharge_unit)
     schema = values["schema_version"]
     return PreparedFit(
         record_counts(source.evidence.series, source),

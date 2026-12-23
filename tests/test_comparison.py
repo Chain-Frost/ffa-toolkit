@@ -192,10 +192,13 @@ def test_matching_settings_digest_cannot_validate_contradictory_snapshot(tmp_pat
 
 
 @pytest.mark.parametrize(
-    ("stem", "field"),
-    [("bayesian-fixed", "sampling_seed"), ("selected-h", "bootstrap_seed")],
+    ("stem", "changes"),
+    [
+        ("bayesian-fixed", {"sampling_seed": 999999, "prior_means": "[999]", "proposal_gamma": 9.9}),
+        ("selected-h", {"bootstrap_seed": "999999"}),
+    ],
 )
-def test_verified_inputs_do_not_excuse_changed_run_controls(tmp_path: Path, stem: str, field: str) -> None:
+def test_verified_inputs_do_not_excuse_changed_run_controls(tmp_path: Path, stem: str, changes: _Record) -> None:
     raw = (_EXAMPLES / f"{stem}-ams.csv").read_bytes()
     config = (_EXAMPLES / f"{stem}-settings.json").read_bytes()
     result, settings = calculate_from_bytes(raw, config)
@@ -203,8 +206,22 @@ def test_verified_inputs_do_not_excuse_changed_run_controls(tmp_path: Path, stem
     write_report_bundle(result, directory, settings=settings, source_inputs=(raw, config))
     file = directory / "results.json"
     compare_reports([directory, file])
-    report = json.loads(file.read_bytes())
-    report["settings"][field] = 999999 if field == "sampling_seed" else "999999"
-    file.write_text(json.dumps(report), encoding="utf-8")
-    with pytest.raises(ValueError, match=field):
-        compare_reports([directory, file])
+    original = file.read_bytes()
+    for field, value in changes.items():
+        report = json.loads(original)
+        report["settings"][field] = value
+        file.write_text(json.dumps(report), encoding="utf-8")
+        with pytest.raises(ValueError, match=field):
+            compare_reports([directory, file])
+    for key in ("bootstrap", "sampling", "prior", "proposal"):
+        saved = json.loads(config)
+        if key not in saved:
+            continue
+        del saved[key]
+        changed = json.dumps(saved).encode()
+        (directory / "source-settings.json").write_bytes(changed)
+        report = json.loads(original)
+        report["provenance"]["settings_sha256"] = sha256(changed).hexdigest()
+        file.write_text(json.dumps(report), encoding="utf-8")
+        with pytest.raises(ValueError, match=key):
+            compare_reports([directory, file])

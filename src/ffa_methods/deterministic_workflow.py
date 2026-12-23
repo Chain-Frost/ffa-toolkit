@@ -58,6 +58,7 @@ from ffa_methods.estimators.parametric_bootstrap import (
     Quantile,
     parametric_bootstrap,
 )
+from ffa_methods.frequency_layout import validate_svg_discharge_unit
 from ffa_methods.gev_support import GEVFittedSupport, GEVSupportObservation, diagnose_gev_support
 from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
 from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA, normalize_fit_settings, workflow_for
@@ -287,20 +288,20 @@ def calculate_fixed_gev_from_files(ams_path: Path, settings_path: Path) -> tuple
     values = parse_fit_settings(raw_settings)
     warning_threshold = pop_warning_threshold(values)
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
-    return _calculate_fixed_gev(
-        raw_ams, raw_settings, _fixed_gev_settings(values), bootstrap, warning_threshold=warning_threshold
-    )
+    config = _fixed_gev_settings(values)
+    records = _positive_exact_ams_records(raw_ams)
+    return _calculate_fixed_gev(raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold)
 
 
 def _calculate_fixed_gev(
     raw_ams: bytes,
     raw_settings: bytes,
+    records: tuple[GEVSupportObservation, ...],
     config: FixedGEVSettings,
     bootstrap: BootstrapSettings | None = None,
     *,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
-    records = _positive_exact_ams_records(raw_ams)
     values = tuple(record.discharge for record in records)
     fitted = fit_gev_lh(values, shift=config.lh_shift)
     report, settings = _report_fixed_gev(raw_ams, raw_settings, config, records, fitted)
@@ -455,13 +456,13 @@ def _passing_shift_sensitivity(
 def _calculate_selected_gev(
     raw_ams: bytes,
     raw_settings: bytes,
+    records: tuple[GEVSupportObservation, ...],
     settings: SelectedGEVSettings,
     bootstrap: BootstrapSettings | None,
     *,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     config, critical_z, seed = settings.base, settings.critical_z, settings.seed
-    records = _positive_exact_ams_records(raw_ams)
     values = tuple(record.discharge for record in records)
     candidates, selected = evaluate_candidate_h(values, critical_z=critical_z, seed=seed)
     candidate_fit = candidates[0 if selected is None else selected].fit
@@ -743,12 +744,12 @@ def _ordinary_report_settings(config: OrdinarySettings, moments: str) -> dict[st
 def _calculate_ordinary(
     raw_ams: bytes,
     raw_settings: bytes,
+    records: tuple[GEVSupportObservation, ...],
     config: OrdinarySettings,
     bootstrap: BootstrapSettings | None = None,
     *,
     warning_threshold: float | None = None,
 ) -> tuple[AnalysisResult, dict[str, object]]:
-    records = _positive_exact_ams_records(raw_ams)
     values = tuple(record.discharge for record in records)
     fit = _ordinary_fit(values, config)
     points = tuple(
@@ -959,6 +960,10 @@ def validate_request(raw_ams: bytes, values: dict[str, object], *, frequency_rep
         prepare_gev_sample(flows, shift=0)
     else:
         prepare_gev_sample(flows, shift=config.lh_shift)
+    if frequency_report:
+        validate_svg_discharge_unit(
+            config.base.discharge_unit if isinstance(config, SelectedGEVSettings) else config.discharge_unit
+        )
     return len(flows), len(flows)
 
 
@@ -971,8 +976,17 @@ def calculate_from_bytes(
         return calculate_bayesian(
             raw_ams, raw_settings, config, frequency_report=frequency_report, warning_threshold=warning_threshold
         )
+    records = _positive_exact_ams_records(raw_ams)
+    if frequency_report:
+        validate_svg_discharge_unit(
+            config.base.discharge_unit if isinstance(config, SelectedGEVSettings) else config.discharge_unit
+        )
     if isinstance(config, OrdinarySettings):
-        return _calculate_ordinary(raw_ams, raw_settings, config, bootstrap, warning_threshold=warning_threshold)
+        return _calculate_ordinary(
+            raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold
+        )
     if isinstance(config, SelectedGEVSettings):
-        return _calculate_selected_gev(raw_ams, raw_settings, config, bootstrap, warning_threshold=warning_threshold)
-    return _calculate_fixed_gev(raw_ams, raw_settings, config, bootstrap, warning_threshold=warning_threshold)
+        return _calculate_selected_gev(
+            raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold
+        )
+    return _calculate_fixed_gev(raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold)

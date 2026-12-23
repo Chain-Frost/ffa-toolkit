@@ -2,6 +2,18 @@
 
 from html import escape
 
+from ffa_methods.report_schema import PlotEligibilityError
+
+
+def validate_svg_discharge_unit(unit: str) -> None:
+    """Require the supplied unit to be representable in the SVG XML document."""
+    if any(
+        not (0x20 <= ord(char) <= 0xD7FF or 0xE000 <= ord(char) <= 0xFFFD or 0x10000 <= ord(char) <= 0x10FFFF)
+        for char in unit
+    ):
+        msg = "discharge unit contains a character forbidden in SVG XML"
+        raise PlotEligibilityError(msg)
+
 
 def svg_header(*, heading: str, summary: str, fit_label: str, height: int) -> list[str]:
     """Start a labelled SVG, leaving its content group open for axes and data."""

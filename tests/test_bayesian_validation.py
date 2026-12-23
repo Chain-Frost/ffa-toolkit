@@ -178,3 +178,49 @@ def test_malformed_classified_source_takes_precedence_over_plot_refusal(
     assert plotted["error"]["code"] == ("invalid_inputs" if command == "validate" else "fit_refused")
     assert "missing observations cannot carry a recorded value" in plotted["error"]["message"]
     assert not report.exists()
+
+
+@pytest.mark.parametrize(
+    ("source", "template"),
+    [
+        ("ordinary-ams.csv", "ordinary-settings.json"),
+        ("selected-h-ams.csv", "selected-h-settings.json"),
+        ("bayesian-fixed-ams.csv", "bayesian-fixed-settings.json"),
+        ("classified-exposure.json", "classified-exposure-settings.json"),
+        ("classified-exposure.json", "classified-history-gev-single.json"),
+        ("classified-exposure.json", "classified-exposure-gumbel-settings.json"),
+    ],
+)
+def test_svg_unit_refusal_matches_fit_and_preflight(
+    source: str, template: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unit = "m3/s\ufffe"
+    values: dict[str, object] = json.loads((EXAMPLES / template).read_bytes())
+    data = (EXAMPLES / source).read_bytes()
+    if source.endswith(".json"):
+        exposure: dict[str, object] = json.loads(data)
+        exposure["discharge_unit"] = unit
+        data = json.dumps(exposure).encode()
+        values["source_sha256"] = sha256(data).hexdigest()
+    else:
+        values["discharge_unit"] = unit
+    ams, settings, report = tmp_path / source, tmp_path / template, tmp_path / "report"
+    ams.write_bytes(data)
+    settings.write_text(json.dumps(values), encoding="utf-8")
+    args = ["--ams", str(ams), "--settings", str(settings), "--format", "json"]
+    assert main(["validate", *args]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+    with (
+        patch("ffa_methods.deterministic_workflow.fit_gumbel_lmoments") as ordinary_fit,
+        patch("ffa_methods.deterministic_workflow.evaluate_candidate_h") as selected_fit,
+    ):
+        assert main(["validate", *args, "--frequency-report"]) == 2
+        validation = json.loads(capsys.readouterr().out)
+        assert main(["fit", *args, "--frequency-report", "--output", str(report)]) == 2
+        fit = json.loads(capsys.readouterr().out)
+        ordinary_fit.assert_not_called()
+        selected_fit.assert_not_called()
+    assert validation["error"] == fit["error"]
+    assert fit["error"]["code"] == "plot_unsupported"
+    assert fit["error"]["message"] == "discharge unit contains a character forbidden in SVG XML"
+    assert not report.exists()

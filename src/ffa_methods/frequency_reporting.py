@@ -12,7 +12,7 @@ from typing import Self, cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA, ExposureSource, parse_exposure_source
-from ffa_methods.frequency_layout import html_header, svg_header
+from ffa_methods.frequency_layout import html_header, svg_header, validate_svg_discharge_unit
 from ffa_methods.frequency_quantiles import (
     ADDITIONAL_PLOT_SCHEMA,
     ANALYTIC_LIMIT,
@@ -1342,12 +1342,7 @@ def render_frequency_files(
     if not isinstance(unit, str) or not isinstance(year_definition, str):
         msg = "frequency report requires explicit discharge units and year definition"
         raise TypeError(msg)
-    if any(
-        not (0x20 <= ord(char) <= 0xD7FF or 0xE000 <= ord(char) <= 0xFFFD or 0x10000 <= ord(char) <= 0x10FFFF)
-        for char in unit
-    ):
-        msg = "discharge unit contains a character forbidden in SVG XML"
-        raise PlotEligibilityError(msg)
+    validate_svg_discharge_unit(unit)
     if (
         settings.get("schema_version") in (*BAYESIAN_PLOT_SCHEMAS, SELECTED_SCHEMA)
         or settings.get("bootstrap_status") == "completed"

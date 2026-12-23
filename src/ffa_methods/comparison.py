@@ -201,21 +201,42 @@ def _check_snapshot_fields(saved: _Record, report_settings: _Record, fields: Seq
             raise ValueError(msg)
 
 
-def _check_snapshot_controls(saved: _Record, recorded: _Record) -> None:
-    """Match either compact JSON controls or the fields expanded by the report writer."""
+def _prior_proposal_controls(saved: _Record, recorded: _Record) -> _Record:
+    """Recover the source controls for fits which expand their Gaussian inputs."""
+    expected: _Record = {}
+    if "prior" in saved and "prior" not in recorded:
+        prior = _object(saved["prior"], "prior")
+        if prior.get("mode") == "regional":
+            # Regional means in the fit have already been translated to local coordinates.
+            expected["regional_prior_source"] = prior
+        else:
+            for key in ("source", "coordinates", "means", "covariance"):
+                expected[f"prior_{key}"] = prior.get(key)
+    if "proposal" in saved and "proposal" not in recorded:
+        proposal = _object(saved["proposal"], "proposal")
+        if "start" in proposal:
+            expected["proposal_gamma"] = proposal.get("gamma")
+            expected["proposal_controls"] = {k: v for k, v in proposal.items() if k not in ("start", "gamma")}
+            coordinates = _object(saved.get("prior"), "prior").get("coordinates")
+            start = proposal["start"]
+            if not isinstance(coordinates, list) or not isinstance(start, list):
+                msg = "proposal start and prior coordinates must be arrays"
+                raise TypeError(msg)
+            expected["proposal_start"] = [
+                [coordinate, value]
+                for coordinate, value in zip(cast(list[object], coordinates), cast(list[object], start), strict=True)
+            ]
+        else:
+            for key in ("source", "means", "covariance"):
+                expected[f"proposal_{key}"] = proposal.get(key)
+    return expected
+
+
+def _run_controls(saved: _Record, recorded: _Record) -> _Record:
+    expected = _prior_proposal_controls(saved, recorded)
     for key in ("sampling", "prior", "proposal", "precision"):
         if key in saved and key in recorded:
-            value = json.loads(
-                settings_text(recorded[key], name=key),
-                object_pairs_hook=_unique,
-                parse_float=_float,
-                parse_constant=_float,
-            )
-            if value != saved[key]:
-                msg = f"settings snapshot {key} conflicts with report settings"
-                raise ValueError(msg)
-
-    expected: _Record = {}
+            expected[key] = saved[key]
     if "sampling" in saved and "sampling" not in recorded:
         sampling = _object(saved["sampling"], "sampling")
         for key, name in (
@@ -231,7 +252,31 @@ def _check_snapshot_controls(saved: _Record, recorded: _Record) -> None:
         for key, value in _object(saved["bootstrap"], "bootstrap").items():
             if key == "replications" or recorded.get("bootstrap_status") != "unavailable_without_selected_fit":
                 expected[f"bootstrap_{key}"] = str(value) if key == "seed" else value
-    _check_snapshot_fields(expected, recorded, tuple(expected), label="settings snapshot")
+    return expected
+
+
+def _check_snapshot_controls(saved: _Record, recorded: _Record) -> None:
+    """Match either compact JSON controls or the fields expanded by the report writer."""
+    for key, markers in (
+        ("bootstrap", ("bootstrap_status", "bootstrap_replications")),
+        ("sampling", ("sampling", "sampling_seed")),
+        ("prior", ("prior", "prior_source")),
+        ("proposal", ("proposal", "proposal_source", "proposal_gamma")),
+    ):
+        if (key in saved) != any(marker in recorded for marker in markers):
+            msg = f"settings snapshot {key} presence conflicts with report settings"
+            raise ValueError(msg)
+    expected = _run_controls(saved, recorded)
+    expanded = recorded.copy()
+    for key, item in expected.items():
+        if isinstance(item, (list, dict)):
+            expanded[key] = json.loads(
+                settings_text(recorded.get(key), name=key),
+                object_pairs_hook=_unique,
+                parse_float=_float,
+                parse_constant=_float,
+            )
+    _check_snapshot_fields(expected, expanded, tuple(expected), label="settings snapshot")
 
 
 def _check_snapshot_outputs(saved: _Record, report_settings: _Record, spec: WorkflowSpec) -> None:
