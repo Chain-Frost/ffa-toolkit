@@ -710,7 +710,7 @@ def report_document(
         "diagnostics": diagnostics,
         "results": points,
         "warnings": [warning["message"] for warning in warning_details],
-        "warning_details": warning_details,
+        "warning_details": list(warning_details),
         "formatter_notice": _FORMATTER_NOTICE,
         **_fitted_support_fields(result.fitted_gev_support),
         **_precision_fields(result),
