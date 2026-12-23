@@ -1,7 +1,7 @@
 # WP04: standardized LH diagnostics and optimized-H GEV — mathematical foundation
 
 **Status: provisional direct calibration and explicit CLI workflow.**
-[Issue #2](https://github.com/Chain-Frost/ffa-toolkit/issues/2) tracks qualification and independent review.
+[Issue #2](https://github.com/Chain-Frost/ffa-toolkit/issues/2) records independent review and the limits of functional acceptance.
 
 ## Primary-source verification
 
@@ -153,8 +153,8 @@ in the JSON array encoded in `settings.bootstrap_attempts`. Each row records the
 selected H where applicable and any failed stage and reason.
 
 Report central type-7 percentile intervals over the successful replicate quantiles
-at each explicitly requested non-exceedance probability. A positive admitted failure
-fraction changes the target to the conditional distribution of successful refits.
+at each explicitly requested non-exceedance probability. The target is conditional on
+successful refitting, even when the observed failure count is zero.
 For each interval endpoint, use theoretical binomial ranks evaluated at the
 corresponding tail probability to bracket its finite-simulation error. Allocate 5%
 across both bracket tails, both endpoints and all requested probabilities. A bracket
@@ -165,6 +165,30 @@ ledger on interval refusal. The report settings identify the gate as
 `failure_fraction`, `endpoint_count` or `endpoint_precision`. These numerical
 brackets concern the endpoint estimates, while the percentile interval expresses
 model-based sampling variability.
+
+## Refusal policy review
+
+Retain the explicit failure allowance and the two endpoint checks. The
+[operator guide](methods/lh-moments-gev.md#deciding-whether-to-report-an-interval)
+describes the decision order and how to preserve a refused run. ARR Book 3
+section 2.6.4.6 does not specify a permitted refit failure rate. A universal
+zero limit would make issuance increasingly unlikely as attempts increase
+whenever a refit can fail. A universal positive allowance cannot guarantee
+that omitted records are representative. Neither rule is justified as a
+default. Do not replace failed attempts or silently fall back to fixed H.
+
+The [paired audit](work/wp04-paired-selection.md) found ten unresolved
+cutoffs and eight domain failures across eight selected fits. All eight
+withheld intervals under the prespecified zero allowance. The fixed-H
+comparison issued five intervals, of which two covered the generating
+quantile. The [budget and scale comparison](work/wp04-budget-scale.md)
+also shows why issuing more intervals does not establish coverage.
+
+The independent workflow is functionally delivered for the declared inputs.
+The calibration remains provisional. Broader coverage research is paused
+under [tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).
+Revisit if a specific engineering decision needs evidence beyond these
+cases or settings-matched native results become available.
 
 ## Qualification
 

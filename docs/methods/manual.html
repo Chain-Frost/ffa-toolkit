@@ -450,8 +450,16 @@ for name, config in cases.items():
         cwd=root, check=True,
     )
 print(root)</code></pre>
-<p>With a refused bootstrap or no selected candidate, omit the plot flag to retain the
-applicable numerical report and attempt ledger. Do not substitute a point or interval.</p>
+<p>Set the failure allowance before fitting. The examples use zero and 0.25 to illustrate
+different policies. Neither is a design recommendation. The limit applies to each fit
+separately. Intervals use successful refits and can be biased if extreme records fail
+more often. Even with no failures, too few attempts or imprecise endpoints can prevent
+publication.</p>
+<p>With a refused bootstrap or no selected candidate, run without
+<code>--frequency-report</code> to retain the numerical report. Check
+<code>bootstrap_status</code>, the refusal reason and the attempt ledger before using
+the results. A point fit alone supplies no confidence limits. See
+<code>ffa explain lh-moments-gev --format markdown</code> for the three checks.</p>
 <h2 id="outputs">Read the report</h2>
 <ul>
 <li>Observe the dark Cunnane markers and hollow fitted markers. The horizontal axis is log AEP
