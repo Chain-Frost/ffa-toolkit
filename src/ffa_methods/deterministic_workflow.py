@@ -58,12 +58,11 @@ from ffa_methods.estimators.parametric_bootstrap import (
     Quantile,
     parametric_bootstrap,
 )
-from ffa_methods.frequency_reporting import validate_frequency_request
 from ffa_methods.gev_support import GEVFittedSupport, GEVSupportObservation, diagnose_gev_support
 from ffa_methods.report_schema import FIXED_GEV_SCHEMA as SETTINGS_SCHEMA
 from ffa_methods.report_schema import ORDINARY_SCHEMA, SELECTED_SCHEMA, normalize_fit_settings, workflow_for
 from ffa_methods.report_schema import settings_text as _source_text
-from ffa_methods.systematic_input import EXACT_ASSERTION, exact_maxima
+from ffa_methods.systematic_input import EXACT_ASSERTION, exact_maxima, validate_discharge_unit
 
 RECORD_CAUTION_PREFIX = "Record caution."
 SELECTION_FAILURE_PREFIX = "Selected-H bootstrap failures"
@@ -172,9 +171,7 @@ def _exact_record_metadata(values: dict[str, object]) -> tuple[str, str]:
         msg = "caller must explicitly assert complete exact positive annual maxima; no missing/zero/censored admission"
         raise ValueError(msg)
     unit = _source_text(values["discharge_unit"], name="discharge_unit")
-    if unit in {"years", "probability"}:
-        msg = "discharge_unit must name a physical flow unit"
-        raise ValueError(msg)
+    validate_discharge_unit(unit)
     definition = _source_text(values["year_definition"], name="year_definition")
     return unit, definition
 
@@ -915,7 +912,7 @@ def _with_bootstrap(
 
 
 def _prepare_settings(
-    raw_ams: bytes, values: dict[str, object], *, frequency_report: bool
+    values: dict[str, object],
 ) -> tuple[
     FixedGEVSettings | SelectedGEVSettings | OrdinarySettings | dict[str, object],
     BootstrapSettings | None,
@@ -923,8 +920,6 @@ def _prepare_settings(
 ]:
     """Use the same input and settings admission for validation and calculation."""
     values = values.copy()
-    if frequency_report:
-        validate_frequency_request(raw_ams, values)
     warning_threshold = pop_warning_threshold(values)
     spec = workflow_for(values.get("schema_version"))
     if spec.method == "bayesian":
@@ -947,7 +942,7 @@ def validate_from_bytes(raw_ams: bytes, raw_settings: bytes, *, frequency_report
 
 def validate_request(raw_ams: bytes, values: dict[str, object], *, frequency_report: bool = False) -> tuple[int, int]:
     """Validate parsed settings without mutating metadata used for CLI diagnostics."""
-    config, _, _ = _prepare_settings(raw_ams, values, frequency_report=frequency_report)
+    config, _, _ = _prepare_settings(values)
     if isinstance(config, dict):
         return validate_bayesian(raw_ams, config, frequency_report=frequency_report)
     flows = tuple(row.discharge for row in exact_maxima(raw_ams))
@@ -971,9 +966,7 @@ def calculate_from_bytes(
     raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool = False
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
-    config, bootstrap, warning_threshold = _prepare_settings(
-        raw_ams, parse_fit_settings(raw_settings), frequency_report=frequency_report
-    )
+    config, bootstrap, warning_threshold = _prepare_settings(parse_fit_settings(raw_settings))
     if isinstance(config, dict):
         return calculate_bayesian(
             raw_ams, raw_settings, config, frequency_report=frequency_report, warning_threshold=warning_threshold

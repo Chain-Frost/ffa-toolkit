@@ -11,6 +11,10 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import unquote, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from ffa_methods.resource_inventory import RESOURCE_INVENTORY, guidance_sources
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # Keep this list narrow. Remove a document when it becomes a package/test input.
 DOCUMENTATION_ONLY = frozenset(
@@ -25,9 +29,14 @@ DOCUMENTATION_ONLY = frozenset(
         "docs/primary-literature-acquisition.md",
         "docs/repository-setup.md",
         "docs/sample-data-audit.md",
+        # Evidence receipts reviewed as prose. No runtime, test or build reads these files.
+        "docs/work/assignment-e-optimization-validation.md",
+        "docs/work/ffa-f3.md",
+        "docs/work/ffa-f4.md",
     }
 )
 _INLINE_LINK = re.compile(r"\[[^\]\n]+\]\(<?([^\s)>]+)>?(?:\s+\"[^\"]*\")?\)")
+_UNRESOLVED_WORK_PATH = re.compile(r"""docs[/\\]work(?!/[a-z0-9-]+\.md\b)|["']docs["']\)?\s*[/,]\s*["']work["']""")
 _REFERENCE_LINK = re.compile(r"^\[[^\]\n]+\]:\s*<?([^\s>]+)>?", re.MULTILINE)
 
 
@@ -79,7 +88,7 @@ def _package_inputs(root: Path) -> list[str]:
         or set(build) != {"targets", "hooks"}
         or build["hooks"] != {"custom": {"path": "scripts/build_examples.py"}}
         or set(targets) != {"wheel", "sdist"}
-        or set(wheel) != {"packages", "force-include"}
+        or set(wheel) != {"packages"}
         or set(sdist) != {"include", "exclude"}
         or not wheel_packages
         or not sdist_inputs
@@ -92,9 +101,8 @@ def _package_inputs(root: Path) -> list[str]:
         readme,
         *_strings(project["license-files"]),
         *wheel_packages,
-        *_table(wheel["force-include"]),
+        *guidance_sources((root / "docs" / RESOURCE_INVENTORY).read_text(encoding="utf-8")).values(),
     ]
-    # The reviewed hook reads the inventory and only selects files under docs/examples/.
     inputs = [*sources, *sdist_inputs, "docs/examples"]
     if any(source.startswith("/") for source in sources) or any(
         re.search(r"[*?\[!\\]", pattern) or any(part in {"", ".", ".."} for part in pattern.strip("/").split("/"))
@@ -109,14 +117,11 @@ def _package_inputs(root: Path) -> list[str]:
 
 def documentation_only(root: Path, changed: list[str]) -> bool:
     """Require an explicit allowlist, no packaged input and no first-party consumer."""
-    if not changed or any(
-        path not in DOCUMENTATION_ONLY and not (path.startswith("docs/work/") and path.endswith(".md"))
-        for path in changed
-    ):
+    if not changed or any(path not in DOCUMENTATION_ONLY for path in changed):
         return False
     try:
         package_inputs = _package_inputs(root)
-        consumers = _git(root, "ls-files", "-z", "--", "src", "tests", "scripts").split("\0")
+        consumers = _git(root, "ls-files", "-z", "--", "src", "tests", "scripts", ".github").split("\0")
         text = "\n".join(
             (root / path).read_text(encoding="utf-8")
             for path in consumers
@@ -125,11 +130,13 @@ def documentation_only(root: Path, changed: list[str]) -> bool:
     except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError):
         return False
     for path in changed:
+        if path.startswith("docs/work/") and _UNRESOLVED_WORK_PATH.search(text):
+            return False
         for package_input in package_inputs:
             pattern = package_input.lstrip("/").rstrip("/")
             if path == pattern or path.startswith(pattern + "/"):
                 return False
-        if path in text or Path(path).name in text or (path.startswith("docs/work/") and "docs/work" in text):
+        if path in text or Path(path).name in text:
             return False
     return True
 
@@ -180,8 +187,7 @@ def check_changes(root: Path, event_name: str, before_sha: str = "") -> bool:
     changed = _git(root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--").split("\0")
     changed = [path for path in changed if path]
     full = event_name != "pull_request" or not documentation_only(root, changed)
-    if not full:
-        check_documentation(root)
+    check_documentation(root)
     print(f"CI scope: {'full quality' if full else 'documentation (UTF-8, local links, patch whitespace)'}")
     print(f"Compared {base}..HEAD; changed paths: {len(changed)}")
     return full

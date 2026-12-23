@@ -40,7 +40,7 @@ def test_unimplemented_operation_is_failure(args: list[str], capsys: pytest.Capt
 
 def test_examples_list_and_export(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     docs = Path(__file__).resolve().parents[1] / "docs"
-    names = (docs / "example-inventory.txt").read_text(encoding="utf-8").splitlines()
+    names = [line.split()[0] for line in (docs / "example-inventory.txt").read_text(encoding="utf-8").splitlines()]
     expected = {name: (docs / "examples" / name).read_bytes() for name in names}
     assert main(["examples"]) == 0
     listing = capsys.readouterr().out
@@ -75,13 +75,21 @@ def test_examples_refuse_existing_output(tmp_path: Path, capsys: pytest.CaptureF
         assert not list(destination.iterdir())
 
 
+def _write_example_inventory(resources: Path, text: str) -> None:
+    resources.mkdir(parents=True, exist_ok=True)
+    (resources / "resource-inventory.txt").write_text(
+        "docs/example-inventory.txt\ndocs/resource-inventory.txt\n", encoding="utf-8"
+    )
+    (resources / "example-inventory.txt").write_text(text, encoding="utf-8")
+
+
 @pytest.mark.parametrize("missing", ["example-inventory.txt", "examples/ordinary-ams.csv"])
 def test_examples_missing_resource(tmp_path: Path, capsys: pytest.CaptureFixture[str], missing: str) -> None:
     package = tmp_path / "site" / "ffa_methods"
-    if missing.startswith("examples/"):
-        resources = package / "resources"
-        resources.mkdir(parents=True)
-        (resources / "example-inventory.txt").write_text("ordinary-ams.csv\n", encoding="utf-8")
+    resources = package / "resources"
+    _write_example_inventory(resources, "ordinary-ams.csv\n")
+    if missing == "example-inventory.txt":
+        (resources / missing).unlink()
     destination = tmp_path / "export"
     with (
         patch.object(guidance, "files", return_value=package),
@@ -99,7 +107,7 @@ def test_examples_ignore_unapproved_resource(tmp_path: Path) -> None:
     resources = package / "resources"
     examples = resources / "examples"
     examples.mkdir(parents=True)
-    (resources / "example-inventory.txt").write_text("approved.csv\n", encoding="utf-8")
+    _write_example_inventory(resources, "approved.csv\n")
     (examples / "approved.csv").write_bytes(b"Year,AMS\n")
     (examples / "unapproved.csv").write_bytes(b"not approved")
     with (
@@ -112,8 +120,7 @@ def test_examples_ignore_unapproved_resource(tmp_path: Path) -> None:
 def test_examples_invalid_inventory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     package = tmp_path / "site" / "ffa_methods"
     resources = package / "resources"
-    resources.mkdir(parents=True)
-    (resources / "example-inventory.txt").write_text("../outside.csv\n", encoding="utf-8")
+    _write_example_inventory(resources, "../outside.csv\n")
     destination = tmp_path / "export"
     with (
         patch.object(guidance, "files", return_value=package),

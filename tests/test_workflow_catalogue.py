@@ -45,6 +45,15 @@ def test_all_fit_examples_validate_in_both_formats() -> None:
     assert len(seen) == len(WORKFLOWS)
 
 
+def test_legacy_example_rejects_structurally_valid_substitute_source() -> None:
+    files = read_examples()
+    substitute = files["bayesian-fixed-shape-ams.csv"]
+    assert validate_from_bytes(substitute, files["ordinary-settings.json"])[1] > 0
+    files["ordinary-ams.csv"] = substitute
+    with pytest.raises(ValueError, match="source digest mismatch for bundled example"):
+        list(example_pairs(files, None, None))
+
+
 def test_capabilities_and_filtered_export(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["capabilities", "--distribution", "GEV", "--format", "json"]) == 0
     specs: list[dict[str, object]] = json.loads(capsys.readouterr().out)

@@ -111,13 +111,29 @@ def test_frequency_report_refuses_a_refused_bootstrap(tmp_path: Path, capsys: py
     config.write_text(json.dumps(settings), encoding="utf-8")
     plain, plotted = tmp_path / "plain", tmp_path / "plotted"
     assert _run(ams, config, plain, plot=False) == 2
+    args = ["fit", "--ams", str(ams), "--settings", str(config), "--format", "json"]
+    receipt_target = tmp_path / "receipt"
+    capsys.readouterr()
+    assert main([*args, "--output", str(receipt_target)]) == 2
+    receipt = json.loads(capsys.readouterr().out)["error"]
     result = json.loads((plain / "results.json").read_text(encoding="utf-8"))
+    assert receipt["results"] == str(receipt_target / "results.json")
+    assert receipt["code"] == "bootstrap_refused"
+    assert receipt["warnings"] == result["warnings"]
+    assert receipt["warning_details"] == result["warning_details"]
+    assert (plain / "source-ams.csv").read_bytes() == ams.read_bytes()
+    assert (plain / "source-settings.json").read_bytes() == config.read_bytes()
     assert result["settings"]["bootstrap_status"] == "refused"
     assert result["settings"]["bootstrap_attempted"] == 4
     with pytest.raises(SystemExit) as exc:
         _run(ams, config, plotted)
     assert exc.value.code == 2
     assert "without a bootstrap request" in capsys.readouterr().err
+    assert main([*args, "--output", str(plotted), "--frequency-report"]) == 2
+    failed_plot = json.loads(capsys.readouterr().out)["error"]
+    assert failed_plot["code"] == "bootstrap_refused"
+    assert failed_plot["warnings"] == result["warnings"]
+    assert "results" not in failed_plot
     assert not plotted.exists()
 
 

@@ -9,7 +9,7 @@ import pytest
 
 from ffa_methods.comparison import compare_reports, render_comparison
 from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.reporting import report_document
+from ffa_methods.reporting import report_document, write_report_bundle
 
 _EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 _Record = dict[str, object]
@@ -85,6 +85,10 @@ def test_flat_prior_intervals_and_undefined_means(tmp_path: Path) -> None:
         ("settings", "discharge_unit", "cfs"),
         ("settings", "schema_version", "unknown"),
         ("settings", "schema_version", "ffa-shared-rating-lognormal-bayesian/1"),
+        ("settings", "schema_version", "ffa-gev-fixed-h/1"),
+        ("settings", "estimator", "gumbel_unsupported_lmoments"),
+        ("settings", "family", "gp"),
+        ("provenance", "method_id", "lh-moments-gev"),
         ("provenance", "input_sha256", "a" * 64),
         ("provenance", "settings_sha256", None),
         ("result", "value", True),
@@ -136,3 +140,71 @@ def test_invalid_precision_rejected(tmp_path: Path, state: str | None) -> None:
             quantile["approximate_mcse"] = 1
     with pytest.raises(ValueError, match=r"precision|MCSE"):
         compare_reports([good, _write(tmp_path / "invalid", report)])
+
+
+def _bundle(directory: Path, stem: str) -> None:
+    raw = (_EXAMPLES / "ordinary-ams.csv").read_bytes()
+    config = (_EXAMPLES / f"{stem}.json").read_bytes()
+    result, settings = calculate_from_bytes(raw, config)
+    write_report_bundle(result, directory, settings=settings, source_inputs=(raw, config))
+
+
+def test_directory_comparison_checks_distinct_settings_snapshots_and_format(tmp_path: Path) -> None:
+    first, second = tmp_path / "gumbel", tmp_path / "lp3"
+    _bundle(first, "ordinary-settings")
+    _bundle(second, "ordinary-lp3-settings")
+    report = compare_reports([first, second, first / "results.json"])
+    metadata = _rows(report, "reports")
+    assert [row["snapshot_status"] for row in metadata] == ["verified", "verified", "unverified"]
+    assert [row["family"] for row in metadata] == ["gumbel", "lp3", "gumbel"]
+    assert all(row["match"] == "complete" for row in _rows(report, "rows"))
+    text = render_comparison(report)
+    assert text.count("snapshots verified") == 2
+    assert text.count("snapshots unverified") == 1
+    (second / "source-ams.csv").unlink()
+    report = compare_reports([first, second])
+    assert _rows(report, "reports")[1]["snapshot_status"] == "unverified"
+
+
+@pytest.mark.parametrize("filename", ["source-ams.csv", "source-settings.json"])
+def test_changed_directory_snapshot_is_refused(tmp_path: Path, filename: str) -> None:
+    first, second = tmp_path / "gumbel", tmp_path / "lp3"
+    _bundle(first, "ordinary-settings")
+    _bundle(second, "ordinary-lp3-settings")
+    path = second / filename
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(ValueError, match=rf"{filename} does not match the report SHA-256"):
+        compare_reports([first, second])
+
+
+def test_matching_settings_digest_cannot_validate_contradictory_snapshot(tmp_path: Path) -> None:
+    first, second = tmp_path / "gumbel", tmp_path / "lp3"
+    _bundle(first, "ordinary-settings")
+    _bundle(second, "ordinary-lp3-settings")
+    raw = (first / "source-settings.json").read_bytes()
+    (second / "source-settings.json").write_bytes(raw)
+    file = second / "results.json"
+    doc = json.loads(file.read_bytes())
+    doc["provenance"]["settings_sha256"] = sha256(raw).hexdigest()
+    file.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="settings snapshot workflow, estimator or family conflicts"):
+        compare_reports([first, second])
+
+
+@pytest.mark.parametrize(
+    ("stem", "field"),
+    [("bayesian-fixed", "sampling_seed"), ("selected-h", "bootstrap_seed")],
+)
+def test_verified_inputs_do_not_excuse_changed_run_controls(tmp_path: Path, stem: str, field: str) -> None:
+    raw = (_EXAMPLES / f"{stem}-ams.csv").read_bytes()
+    config = (_EXAMPLES / f"{stem}-settings.json").read_bytes()
+    result, settings = calculate_from_bytes(raw, config)
+    directory = tmp_path / stem
+    write_report_bundle(result, directory, settings=settings, source_inputs=(raw, config))
+    file = directory / "results.json"
+    compare_reports([directory, file])
+    report = json.loads(file.read_bytes())
+    report["settings"][field] = 999999 if field == "sampling_seed" else "999999"
+    file.write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(ValueError, match=field):
+        compare_reports([directory, file])

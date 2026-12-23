@@ -37,6 +37,7 @@ from ffa_methods.report_schema import (
     SCALE_ONLY_SCHEMA,
     SELECTED_SCHEMA,
     SHAPE_SCHEMA,
+    PlotEligibilityError,
     compact_json,
 )
 from ffa_methods.shape_posterior import (
@@ -115,7 +116,7 @@ def _ordered_probabilities(data: object) -> tuple[float, ...]:
         values.append(f)
     if not values:
         msg = "Bayesian frequency reporting requires requested quantiles; probability-at-flow tables are not curves"
-        raise ValueError(msg)
+        raise PlotEligibilityError(msg)
     return tuple(values)
 
 
@@ -237,8 +238,15 @@ def _check_gp_free_location_plot_identity(settings: Mapping[str, object]) -> Non
 
 def validate_systematic_plot_settings(settings: Mapping[str, object]) -> None:
     """Check the source and requested quantiles shared by exact-record posterior plots."""
-    if settings.get("source_format") != "year_ams_csv" or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE:
+    source_format = settings.get("source_format")
+    if source_format != "year_ams_csv" or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE:
         msg = "Bayesian frequency report requires exact systematic Year,AMS CSV"
+        if (
+            source_format == "classified_systematic_csv"
+            and settings.get("source_classification") == BAYESIAN_PLOT_SOURCE
+            and settings.get("schema_version") != FLAT_LOGNORMAL_SCHEMA
+        ):
+            raise PlotEligibilityError(msg)
         raise ValueError(msg)
     _posterior_requests(settings)
     if settings.get("schema_version") != GP_SHAPE_SCHEMA:
@@ -627,7 +635,7 @@ def deterministic_quantile_rows(
             or result.provenance.method_version not in ("wang-direct-lh-selected-h/1", "wang-direct-lh-selected-h/2")
         ):
             msg = "selected-H frequency report requires a successfully selected candidate"
-            raise ValueError(msg)
+            raise PlotEligibilityError(msg)
     requested = _deterministic_probabilities(settings)
     mass = _bootstrap_mass(settings)
     if len(numerical_rows) != len(result.values):

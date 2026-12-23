@@ -10,10 +10,11 @@ from pathlib import Path
 from typing import Literal, cast
 
 from ffa_methods.contracts import MODELLED_DISCHARGE_MEANINGS, ProbabilityKind, ResultMeaning, ResultPoint
-from ffa_methods.discovery import fit_distribution
+from ffa_methods.deterministic_workflow import parse_fit_settings
 from ffa_methods.importance_precision import PrecisionState
-from ffa_methods.report_schema import settings_text, workflow_for
+from ffa_methods.report_schema import WorkflowSpec, settings_text, source_filename, workflow_for
 from ffa_methods.reporting import SCHEMA_VERSION, result_record
+from ffa_methods.systematic_input import validate_discharge_unit
 
 _Record = dict[str, object]
 
@@ -178,8 +179,137 @@ def _digest(provenance: _Record, name: str) -> str:
     return value
 
 
+def _snapshot(path: Path, digest: str) -> bytes | None:
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    if sha256(raw).hexdigest() != digest:
+        msg = f"{path} does not match the report SHA-256"
+        raise ValueError(msg)
+    return raw
+
+
+def _check_snapshot_fields(saved: _Record, report_settings: _Record, fields: Sequence[str], *, label: str) -> None:
+    for field in fields:
+        if field in saved and (
+            field not in report_settings
+            or saved[field] != report_settings.get(field)
+            or isinstance(saved[field], bool) != isinstance(report_settings.get(field), bool)
+        ):
+            msg = f"{label} {field} conflicts with report settings"
+            raise ValueError(msg)
+
+
+def _check_snapshot_controls(saved: _Record, recorded: _Record) -> None:
+    """Match either compact JSON controls or the fields expanded by the report writer."""
+    for key in ("sampling", "prior", "proposal", "precision"):
+        if key in saved and key in recorded:
+            value = json.loads(
+                settings_text(recorded[key], name=key),
+                object_pairs_hook=_unique,
+                parse_float=_float,
+                parse_constant=_float,
+            )
+            if value != saved[key]:
+                msg = f"settings snapshot {key} conflicts with report settings"
+                raise ValueError(msg)
+
+    expected: _Record = {}
+    if "sampling" in saved and "sampling" not in recorded:
+        sampling = _object(saved["sampling"], "sampling")
+        for key, name in (
+            ("random_seed", "sampling_seed"),
+            ("draw_count", "sampling_draw_count"),
+            ("minimum_effective_size", "minimum_effective_size"),
+            ("maximum_single_weight", "maximum_single_weight"),
+        ):
+            expected[name] = sampling.get(key)
+    if "calibration_seed" in saved:
+        expected["calibration_seed"] = str(saved["calibration_seed"])
+    if "bootstrap" in saved:
+        for key, value in _object(saved["bootstrap"], "bootstrap").items():
+            if key == "replications" or recorded.get("bootstrap_status") != "unavailable_without_selected_fit":
+                expected[f"bootstrap_{key}"] = str(value) if key == "seed" else value
+    _check_snapshot_fields(expected, recorded, tuple(expected), label="settings snapshot")
+
+
+def _check_snapshot_outputs(saved: _Record, report_settings: _Record, spec: WorkflowSpec) -> None:
+    if spec.method == "deterministic":
+        recorded = settings_text(report_settings.get("non_exceedance_probabilities"), name="recorded probabilities")
+        if saved.get("non_exceedance_probabilities") == [_float(token) for token in recorded.split(",")]:
+            return
+    else:
+        if spec.flat_outputs:
+            recorded_outputs = {
+                **{
+                    key: json.loads(settings_text(report_settings.get(key), name=key), parse_float=_float)
+                    for key in ("non_exceedance_probabilities", "discharges")
+                },
+                "interval_mass": report_settings.get("interval_mass"),
+            }
+        else:
+            recorded_outputs = json.loads(
+                settings_text(report_settings.get("outputs"), name="recorded outputs"),
+                object_pairs_hook=_unique,
+                parse_float=_float,
+            )
+        if saved.get("outputs") == recorded_outputs:
+            return
+    msg = "settings snapshot output requests conflict with report settings"
+    raise ValueError(msg)
+
+
+def _snapshot_status(
+    directory: Path, settings: _Record, spec: WorkflowSpec, source_hash: str, settings_hash: str
+) -> str:
+    source = _snapshot(directory / source_filename(spec.schema), source_hash)
+    original = _snapshot(directory / "source-settings.json", settings_hash)
+    if source is not None and spec.exposure:
+        exposure = _object(json.loads(source.decode("utf-8-sig"), object_pairs_hook=_unique), "source snapshot")
+        _check_snapshot_fields(exposure, settings, ("discharge_unit", "year_definition"), label="source snapshot")
+    if original is not None:
+        saved = parse_fit_settings(original)
+        if (
+            saved.get("schema_version") != spec.schema
+            or saved.get("estimator") != settings.get("estimator")
+            or spec.fit_family(saved) != spec.fit_family(settings)
+        ):
+            msg = "settings snapshot workflow, estimator or family conflicts with the report"
+            raise ValueError(msg)
+        _check_snapshot_fields(
+            saved,
+            settings,
+            (
+                "discharge_unit",
+                "year_definition",
+                "source_sha256",
+                "source_format",
+                "source_classification",
+                "lh_shift",
+                "critical_z",
+                "reference_discharge",
+                "gp_location_mode",
+                "gp_location",
+                "fixed_location",
+                "fixed_log_sd",
+                "fixed_log_scale",
+                "fixed_shape",
+                "fixed_skew",
+                "fixed_probability",
+                "threshold_discharge",
+                "zero_threshold",
+            ),
+            label="settings snapshot",
+        )
+        _check_snapshot_controls(saved, settings)
+        _check_snapshot_outputs(saved, settings, spec)
+    return "verified" if source is not None and original is not None else "unverified"
+
+
 def _load(path: Path) -> _Fit:
-    file = path / "results.json" if path.is_dir() else path
+    directory = path.is_dir()
+    file = path / "results.json" if directory else path
     data = file.read_bytes()
     report = _object(
         json.loads(data.decode("utf-8-sig"), object_pairs_hook=_unique, parse_float=_float, parse_constant=_float),
@@ -191,11 +321,19 @@ def _load(path: Path) -> _Fit:
     settings = _object(report.get("settings"), "settings")
     spec = workflow_for(settings.get("schema_version"))
     unit = settings_text(settings.get("discharge_unit"), name="discharge unit")
+    validate_discharge_unit(unit)
     year = settings_text(settings.get("year_definition"), name="year definition")
     provenance = _object(report.get("provenance"), "provenance")
     method = settings_text(provenance.get("method_id"), name="method ID")
+    family = spec.fit_family(settings)
+    if method != spec.method_id:
+        msg = f"report method ID {method!r} conflicts with workflow {spec.schema}"
+        raise ValueError(msg)
     source = _digest(provenance, "input_sha256")
-    _digest(provenance, "settings_sha256")
+    settings_hash = _digest(provenance, "settings_sha256")
+    if "source_sha256" in settings and settings["source_sha256"] != source:
+        msg = "source SHA-256 in report settings conflicts with report provenance"
+        raise ValueError(msg)
     warnings = report.get("warnings")
     if not isinstance(warnings, list):
         msg = "report warnings must be an array"
@@ -205,7 +343,8 @@ def _load(path: Path) -> _Fit:
         "report_sha256": sha256(data).hexdigest(),
         "schema_version": spec.schema,
         "estimator": settings_text(settings.get("estimator"), name="estimator"),
-        "family": fit_distribution(settings, spec),
+        "family": family,
+        "snapshot_status": _snapshot_status(path, settings, spec, source, settings_hash) if directory else "unverified",
         "bootstrap_status": _optional_text(settings.get("bootstrap_status")),
         "provenance": provenance,
         "warnings": [settings_text(item, name="warning") for item in cast(list[object], warnings)],
@@ -281,7 +420,7 @@ def render_comparison(report: dict[str, object]) -> str:
     reports = cast(list[_Record], report["reports"])
     for index, fit in enumerate(reports, 1):
         family = f" ({fit['family']})" if fit["family"] else ""
-        lines.append(f"{index}. {fit['estimator']}{family} | {fit['path']}")
+        lines.append(f"{index}. {fit['estimator']}{family} | {fit['path']} | snapshots {fit['snapshot_status']}")
     lines.append("Quantity | " + " | ".join(f"Fit {i}" for i in range(1, len(reports) + 1)) + " | Match")
     for row in cast(list[_Record], report["rows"]):
         values = cast(list[float | None], row["values"])
@@ -293,5 +432,8 @@ def render_comparison(report: dict[str, object]) -> str:
         lines.append(" | ".join([_label(row), *cells, str(row["match"])]))
     lines.append(
         "Parentheses show differences from fit 1. Missing results are marked with a dash. Review individual fit warnings."
+    )
+    lines.append(
+        "Snapshot verification checks saved bytes and report metadata. Scientific validity requires separate review."
     )
     return "\n".join(lines)

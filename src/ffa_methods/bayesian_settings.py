@@ -10,6 +10,8 @@ from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest
 from ffa_methods.importance_proposal import CurvatureControls, validate_curvature_inputs
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.lognormal_mcse import MCSE_MODE
+from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_methods.regional_prior import RegionalPriorEvidence
 from ffa_methods.report_schema import settings_text as _text
 
 WITHDRAWN_REFERENCE_PRECISION_MODE = "fixed_budget_reference/1"
@@ -291,3 +293,98 @@ def parse_rating_proposal(raw: object, coordinates: tuple[str, ...]) -> Explicit
         msg = "shared rating proposal requires a Normal law in the exact ordered free coordinates"
         raise ValueError(msg)
     return _normal_proposal(v, named, rows=parse_items(v["covariance"], name="covariance"))
+
+
+SYSTEMATIC_FIELDS = frozenset(
+    {
+        "schema_version",
+        "estimator",
+        "source_format",
+        "source",
+        "source_classification",
+        "discharge_unit",
+        "year_definition",
+        "reference_discharge",
+        "fixed_log_sd",
+        "prior",
+        "proposal",
+        "sampling",
+        "outputs",
+        "precision",
+    }
+)
+
+
+def parse_gaussian_prior(
+    raw: object, coordinates: tuple[str, ...], *, family_label: str = "lognormal"
+) -> JointGaussianPrior:
+    values = parse_object(raw, frozenset({"mode", "source", "coordinates", "means", "covariance"}), name="prior")
+    named = tuple(
+        _text(v, name="prior coordinate") for v in parse_items(values["coordinates"], name="coordinates", maximum=2)
+    )
+    if values["mode"] != "supplied" or named != coordinates:
+        msg = f"prior must be supplied Gaussian in the exact ordered free {family_label} coordinates"
+        raise ValueError(msg)
+    covariance = tuple(
+        parse_vector(row, name="prior covariance row")
+        for row in parse_items(values["covariance"], name="prior covariance", maximum=2)
+    )
+    return JointGaussianPrior(
+        coordinates=named,
+        means=parse_vector(values["means"], name="prior means"),
+        covariance=covariance,
+        source=_text(values["source"], name="prior source"),
+        mode=LegacyPriorMode.SUPPLIED,
+    )
+
+
+def parse_regional_prior(raw: object) -> RegionalPriorEvidence:
+    v = parse_object(
+        raw,
+        frozenset(
+            {
+                "mode",
+                "source",
+                "coordinates",
+                "means",
+                "covariance",
+                "reference_discharge",
+                "discharge_unit",
+                "analysed_gauge",
+                "training_gauges",
+                "gauge_id_namespace",
+                "training_source",
+                "site_in_regional_estimate",
+                "overlap_policy",
+            }
+        ),
+        name="regional prior",
+    )
+    if v["mode"] != "regional" or v["site_in_regional_estimate"] is not False:
+        msg = "regional prior requires regional mode and explicit absence of analysed-gauge contribution"
+        raise ValueError(msg)
+    return RegionalPriorEvidence(
+        prior=JointGaussianPrior(
+            coordinates=tuple(
+                _text(c, name="prior coordinate") for c in parse_items(v["coordinates"], name="coordinates", maximum=2)
+            ),
+            means=parse_vector(v["means"], name="regional prior means"),
+            covariance=tuple(
+                parse_vector(row, name="regional covariance row")
+                for row in parse_items(v["covariance"], name="regional covariance", maximum=2)
+            ),
+            source=_text(v["source"], name="regional prior source"),
+            mode=LegacyPriorMode.REGIONAL,
+            site_in_regional_estimate=False,
+        ),
+        reference_discharge=parse_number(v["reference_discharge"], name="regional reference_discharge"),
+        discharge_unit=_text(v["discharge_unit"], name="regional discharge_unit"),
+        analysed_gauge=_text(v["analysed_gauge"], name="analysed_gauge"),
+        training_gauges=tuple(
+            _text(gauge, name="training gauge")
+            for gauge in parse_items(v["training_gauges"], name="training_gauges", maximum=10000)
+        ),
+        gauge_id_namespace=_text(v["gauge_id_namespace"], name="gauge_id_namespace"),
+        training_source=_text(v["training_source"], name="training_source"),
+        overlap_policy=_text(v["overlap_policy"], name="overlap_policy"),
+    )

@@ -22,11 +22,17 @@ from zipfile import ZipFile
 
 
 def _invoke(
-    command: list[str], *, cwd: Path, env: dict[str, str], expected_code: int, label: str | None = None
+    command: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    expected_code: int,
+    label: str | None = None,
+    encoding: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run a fixed argument vector and report its elapsed wall time."""
     started = perf_counter()
-    result = subprocess.run(command, check=False, text=True, capture_output=True, cwd=cwd, env=env)
+    result = subprocess.run(command, check=False, text=True, encoding=encoding, capture_output=True, cwd=cwd, env=env)
     elapsed = perf_counter() - started
     if label is None:
         label = " ".join([Path(command[0]).name, *(arg.removeprefix(f"{cwd}{os.sep}") for arg in command[1:])])
@@ -147,15 +153,31 @@ def _check_installed_method_pages(console: Path, output: Path, env: dict[str, st
             cwd=output,
             env=env,
             expected_code=0,
+            encoding="utf-8",
         )
-        # Redirected Windows CPython 3.11 output can use the legacy Western code page.
-        # Exercise its encoding even when the current terminal accepts Unicode.
+        # These original pages also remain readable in the legacy Western code page.
         page.stdout.encode("cp1252")
         if not page.stdout.startswith("# ") or f"Method ID:** `{method_id}`" not in page.stdout:
             msg = f"installed wheel has missing or incorrect offline technical page: {method_id}"
             raise RuntimeError(msg)
     _invoke([str(console), "explain", "--format", "markdown"], cwd=output, env=env, expected_code=2)
-    _invoke([str(console), "explain", "lp3", "--format", "markdown"], cwd=output, env=env, expected_code=2)
+    for method_id in ("gev", "lp3", "lognormal", "gumbel", "generalised-pareto"):
+        page = _invoke(
+            [str(console), "explain", method_id, "--format", "markdown"],
+            cwd=output,
+            env=env,
+            expected_code=0,
+            encoding="utf-8",
+        )
+        if not page.stdout.startswith("# WP03") or "Γ" not in page.stdout:
+            msg = f"installed wheel lacks the shared distribution guidance for {method_id}"
+            raise RuntimeError(msg)
+    _invoke(
+        [str(console), "explain", "annual-maxima-observations", "--format", "markdown"],
+        cwd=output,
+        env=env,
+        expected_code=2,
+    )
 
     manual = _invoke([str(console), "manual"], cwd=output, env=env, expected_code=0)
     if not manual.stdout.startswith("<!doctype html>") or 'id="examples"' not in manual.stdout:
@@ -1561,6 +1583,13 @@ def _check_exported_examples(console: Path, output: Path, env: dict[str, str], w
             for name in archive.namelist()
             if name.startswith(prefix) and not name.endswith("/")
         }
+        inventory = archive.read("ffa_methods/resources/example-inventory.txt").decode("utf-8")
+    bindings = {fields[0]: fields[1] for line in inventory.splitlines() if len(fields := line.split()) > 1}
+    templates = _invoke([str(console), "examples", "--format", "json"], cwd=output, env=env, expected_code=0)
+    discovered: list[dict[str, str]] = json.loads(templates.stdout)
+    if len(discovered) != len(bindings) or {item["settings"]: item["source"] for item in discovered} != bindings:
+        msg = "installed fit template sources differ from the reviewed example inventory"
+        raise RuntimeError(msg)
     listing_lines = listing.stdout.splitlines()
     listed = {line.strip().split()[0] for line in listing_lines if line.startswith("  ")}
     _invoke(args, cwd=output, env=env, expected_code=2)

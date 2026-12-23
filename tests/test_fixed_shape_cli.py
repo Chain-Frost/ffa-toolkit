@@ -9,7 +9,7 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_workflow import _fixed_shape_model  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.bayesian_systematic_workflow import fixed_shape_model
 from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
@@ -103,7 +103,7 @@ def test_fixed_shape_classified_plot_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize("kind", KINDS)
 def test_fixed_shape_settings_unit_and_reference_transforms(kind: str) -> None:
     config = cast(dict[str, object], json.loads((EXAMPLES / f"bayesian-fixed-shape-{kind}.json").read_bytes()))
-    model = _fixed_shape_model(AMS.read_bytes(), config)
+    model = fixed_shape_model(AMS.read_bytes(), config)
     original = model.prior.means
     factor = 1000.0
     converted = b"Year,AMS\n2000,3200\n2001,3200\n2002,3500\n"
@@ -124,7 +124,7 @@ def test_fixed_shape_settings_unit_and_reference_transforms(kind: str) -> None:
         transformed = (original[0] - log(2.0), *original[1:])
         prior_jacobian = 0.0
     prior["means"] = list(transformed)
-    updated = _fixed_shape_model(converted, config)
+    updated = fixed_shape_model(converted, config)
     assert isclose(
         updated.log_likelihood(transformed) + 3 * log(factor),
         model.log_likelihood(original),

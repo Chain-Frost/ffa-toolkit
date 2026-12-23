@@ -12,10 +12,8 @@ from re import fullmatch
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
 from ffa_methods.contracts import (
-    AnnualObservation,
     DistributionKernel,
     EvidenceStatus,
-    ExposureKind,
     ObservationKind,
     ObservationSeries,
     PosteriorBindingError,
@@ -29,58 +27,18 @@ from ffa_methods.importance_sampling import (
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.legacy.models import ObservationKind as LegacyObservationKind
-from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.likelihood import PreparedLikelihood, prepare_likelihood
 from ffa_methods.likelihood_integration import (
     _as_shared_kernel,  # pyright: ignore[reportPrivateUsage]  # existing internal bridge
 )
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.regional_prior import RegionalPriorEvidence
+from ffa_methods.systematic_input import exact_annual_series, validate_systematic_row
 
 MEAN_COORDINATE = "lognormal.mean_loge_flow"
 LOG_SD_COORDINATE = "lognormal.loge_sd_loge_flow"
 METHOD_VERSION = "explicit-lognormal-posterior/1"
 SOURCE_CLASSIFICATION = "caller_asserted_classified_systematic_annual_maxima"
-
-
-def _check_row(row: AnnualObservation) -> None:
-    if row.exposure != ExposureKind.SYSTEMATIC or row.source_flag is not None:
-        msg = "only explicitly classified systematic annual observations without native flags are admitted"
-        raise PosteriorBindingError(msg)
-    if row.kind == ObservationKind.EXACT:
-        if row.value is None or row.value <= 0 or row.lower_bound is not None or row.upper_bound is not None:
-            msg = "exact lognormal maxima must be strictly positive with no censor bounds"
-            raise PosteriorBindingError(msg)
-    elif row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
-        if row.lower_bound is not None or row.upper_bound is not None:
-            msg = "missing and excluded rows cannot carry active censor bounds"
-            raise PosteriorBindingError(msg)
-        if row.kind == ObservationKind.MISSING and row.value is not None:
-            msg = "missing observations cannot carry a recorded value"
-            raise PosteriorBindingError(msg)
-    else:
-        _check_censor(row)
-
-
-def _check_censor(row: AnnualObservation) -> None:
-    lower, upper = row.lower_bound, row.upper_bound
-    if row.kind == ObservationKind.LEFT_CENSORED:
-        valid = lower is None and upper is not None and upper > 0
-    elif row.kind == ObservationKind.RIGHT_CENSORED:
-        valid = upper is None and lower is not None and lower > 0
-    elif row.kind == ObservationKind.INTERVAL_CENSORED:
-        valid = lower is not None and upper is not None and 0 < lower < upper
-    else:
-        valid = False
-    if not valid:
-        msg = "unsupported observation or nonpositive/invalid lognormal censor bounds"
-        raise PosteriorBindingError(msg)
-    if row.value is not None and (
-        row.value <= 0 or (lower is not None and row.value < lower) or (upper is not None and row.value > upper)
-    ):
-        msg = "retained censored measurement conflicts with the stated positive interval"
-        raise PosteriorBindingError(msg)
 
 
 def validate_lognormal_prior(
@@ -156,7 +114,7 @@ class ClassifiedLognormalPosterior:
             msg = "grouped or zero-threshold likelihood is not admitted by this binding"
             raise PosteriorBindingError(msg)
         for row in self.series.annual:
-            _check_row(row)
+            validate_systematic_row(row, lognormal=True)
         if not any(row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in self.series.annual):
             msg = "posterior binding requires at least one included observation"
             raise PosteriorBindingError(msg)
@@ -209,27 +167,8 @@ def bind_exact_lognormal_csv(
     regional_evidence: RegionalPriorEvidence | None = None,
 ) -> ClassifiedLognormalPosterior:
     """Read actual Year,AMS bytes with WP02; refuse zero, missing or flagged values."""
-    rows: list[AnnualObservation] = []
-    for record in parse_ams_csv(data):
-        if record.kind != LegacyObservationKind.EXACT or record.value is None:
-            msg = f"year {record.year}: the exact CSV path requires strictly positive annual maxima"
-            raise PosteriorBindingError(msg)
-        value = float(record.value)
-        if not isfinite(value) or value <= 0:
-            msg = f"year {record.year}: discharge is not representable as a positive finite binary64 value"
-            raise PosteriorBindingError(msg)
-        rows.append(
-            AnnualObservation(
-                year=record.year, kind=ObservationKind.EXACT, exposure=ExposureKind.SYSTEMATIC, value=value
-            )
-        )
     return ClassifiedLognormalPosterior(
-        series=ObservationSeries(
-            discharge_unit=discharge_unit,
-            annual=tuple(rows),
-            source_file_version="year-ams-csv/1",
-            year_definition=year_definition,
-        ),
+        series=exact_annual_series(data, discharge_unit, year_definition),
         source=source,
         source_sha256=sha256(data).hexdigest(),
         source_classification=source_classification,

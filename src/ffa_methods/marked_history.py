@@ -24,8 +24,8 @@ from ffa_methods.exposure_inputs import (
 )
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION, ClassifiedLognormalExposure
 from ffa_methods.likelihood import MarkedHistoricalPeriod, MarkedObservations, exposure_intervals
-from ffa_methods.lognormal_posterior import _check_row  # pyright: ignore[reportPrivateUsage]
 from ffa_methods.report_schema import compact_json
+from ffa_methods.systematic_input import validate_discharge_unit, validate_systematic_row
 
 MARKED_ESTIMATOR = "marked_history_lognormal_bayesian"
 MARKED_FORMAT = "marked_history_json"
@@ -121,11 +121,9 @@ def parse_marked_records(raw: bytes) -> MarkedRecords:
         year_definition=_text(v["year_definition"]),
         annual=tuple(row.annual() for row in annual),
     )
-    if series.discharge_unit.strip() in {"years", "probability"}:
-        msg = "discharge_unit must name a physical flow unit"
-        raise ValueError(msg)
+    validate_discharge_unit(series.discharge_unit)
     for row in series.annual:
-        _check_row(row)
+        validate_systematic_row(row, lognormal=True)
     measured = tuple(period.evidence for period in periods)
     exposure_intervals(series, measured)
     return MarkedRecords(v, series, measured, (*annual, *known), terms, undated)

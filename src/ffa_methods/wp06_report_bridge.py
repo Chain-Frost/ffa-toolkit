@@ -19,16 +19,10 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunProvenance,
 )
+from ffa_methods.systematic_input import validate_discharge_unit
 
 # Explicit WP06 implementation choice; never presented as verified FLIKE interpolation.
 _EMPIRICAL_LIMIT = "WP06 left-continuous weighted empirical inverse CDF; Flike interpolation unverified"
-
-
-def _unit(unit: str) -> str:
-    if not unit.strip() or unit in ("probability", "years") or any(ord(c) < 32 or ord(c) == 127 for c in unit):
-        msg = "a physical discharge unit must be explicitly supplied"
-        raise ValueError(msg)
-    return unit
 
 
 def _discharge(value: float, *, name: str) -> float:
@@ -264,7 +258,7 @@ def wp06_output_analysis_result(
     source-coordinate parameter summaries. The formatter later checks provenance,
     rejects invalid values and ALWAYS marks legacy conformance unestablished.
     """
-    unit = _unit(discharge_unit)
+    validate_discharge_unit(discharge_unit, message="a physical discharge unit must be explicitly supplied")
     if provenance.method_id not in ("quantile-estimands", "correlated-rating-error"):
         msg = "WP06 output reporting requires provenance method_id='quantile-estimands' or 'correlated-rating-error'"
         raise ValueError(msg)
@@ -278,11 +272,11 @@ def wp06_output_analysis_result(
     notes = list(warnings)
     notes.append("WP06 outputs are mathematical components; legacy Flike fitting and interval rules are unqualified.")
     for output in quantiles:
-        extra, labels = _quantile_points(output, unit)
+        extra, labels = _quantile_points(output, discharge_unit)
         points.extend(extra)
         notes.extend(labels)
     for output in probabilities:
-        extra, labels = _probability_points(output, unit)
+        extra, labels = _probability_points(output, discharge_unit)
         points.extend(extra)
         notes.extend(labels)
     return AnalysisResult(

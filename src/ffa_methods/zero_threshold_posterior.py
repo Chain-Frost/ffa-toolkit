@@ -18,10 +18,9 @@ from scipy.special import log_expit, log_ndtr, ndtri_exp
 from ffa_methods import __version__
 from ffa_methods.bayesian_outputs import (
     ImportanceParticles,
+    PosteriorEvaluator,
     ProbabilityOutputs,
     QuantileOutputs,
-    probability_outputs,
-    quantile_outputs,
     weighted_probability_mean,
 )
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
@@ -440,6 +439,7 @@ class ExecutedZeroThresholdPosterior:
     sampling: IndependentSamplingResult
     output_particles: ImportanceParticles = field(init=False, repr=False)
     atom_probabilities: tuple[float, ...] = field(init=False, repr=False)
+    _evaluator: PosteriorEvaluator = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         # Preserve all draws for diagnostics. A proposal outside the prior
@@ -455,6 +455,7 @@ class ExecutedZeroThresholdPosterior:
                 log_proposal=tuple(particles.log_proposal[i] for i in valid),
             )
         object.__setattr__(self, "output_particles", particles)
+        object.__setattr__(self, "_evaluator", PosteriorEvaluator(particles, self.model.kernel))
         fixed = self.model.fixed_probability
         probabilities = () if fixed is not None else tuple(exp(float(log_expit(draw[1]))) for draw in particles.draws)
         object.__setattr__(self, "atom_probabilities", probabilities)
@@ -496,14 +497,12 @@ class ExecutedZeroThresholdPosterior:
                 upper_limit_effective_size=ess,
                 log_undefined_reason=reason,
             )
-        output = quantile_outputs(
-            self.output_particles,
-            non_exceedance,
-            self.model.kernel,
+        output = self._evaluator.quantiles(
+            (non_exceedance,),
             interval_mass=interval_mass,
             log_undefined_reason=reason,
             direct_upper_tail=True,
-        )
+        )[0]
         # The predictive jump is known from the expected mass independently
         # of any continuous inverse. Retain the exact boundary result.
         if non_exceedance <= self.expected_threshold_probability:
@@ -514,7 +513,7 @@ class ExecutedZeroThresholdPosterior:
         # At equality strict exceedance excludes the atom at the threshold.
         if discharge < self.model.threshold:
             return ProbabilityOutputs.certain_exceedance(discharge, interval_mass=interval_mass)
-        return probability_outputs(self.output_particles, discharge, self.model.kernel, interval_mass=interval_mass)
+        return self._evaluator.probability(discharge, interval_mass=interval_mass)
 
 
 def execute_zero_threshold_posterior(

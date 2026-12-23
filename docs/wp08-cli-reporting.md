@@ -97,15 +97,16 @@ ffa references
 
 | Output file | Contents |
 | --- | --- |
-| **results.json** | Schema **ffa-analysis-report/1** with pinned compatibility profile, legacy program and file version, actual method/package versions, source-case evidence status, input and settings SHA-256 identities if supplied, run settings, method reference keys and their complete bundled citation entries, source-coordinate parameter summaries, result values, probability conventions and warnings. |
+| **results.json** | Schema **ffa-analysis-report/1** with pinned compatibility profile, legacy program and file version, actual method, package, Python, NumPy and SciPy versions, source-case evidence status, input and settings SHA-256 identities if supplied, run settings, method reference keys and their complete bundled citation entries, source-coordinate parameter summaries, result values, probability conventions and warnings. |
 | **results.csv** | Original result order, method and method version, exact numerical values and units, explicit result meaning, supplied input probability and its kind, non-exceedance **F**, annual exceedance **AEP**, input discharge and reported probability level. Each CSV row also records unqualified formatting/conformance status and source-reference evidence status. Values are not silently resorted. |
-| **report.txt** | Human-readable source, parameter, settings and result interpretation, explicitly labelled F/AEP, embedded source-register citation text and missing-provenance warnings. Display rounding is for readability; JSON/CSV preserve original Python float values. |
+| **report.txt** | Human-readable source, parameter, settings and result interpretation, explicitly labelled F/AEP, embedded source-register citation text and missing-provenance warnings. Display rounding is for readability. JSON and CSV preserve original Python float values. |
+| **source-ams.csv** or **source-exposure.json**, **source-settings.json** | Exact source and settings bytes retained for every published CLI fit, including no-selection and bootstrap-refused numerical reports. The writer checks both SHA-256 digests before publication. |
 
 The same formatter keeps these distinct: (1) the distribution quantile evaluated at the **expected source-coordinate parameters**, not the posterior mean of quantiles; (2) **expected non-exceedance probability** at a specified discharge, where AEP for annual maxima is **1-F** and the corresponding annual return period is **1/AEP**, not **1/F**; (3) a named **Monte Carlo quantile probability limit**, not a generic frequentist confidence or simultaneous band; and (4) **posterior log10(discharge) moments**, which are distinct from LP3's natural-log-flow coordinates. Exact bound directions, vendor limit interpolation rules and all uncertainty modes remain unqualified.
 
 The writer also requires **typed, sufficient metadata for every reported estimand**: an F/AEP input for quantiles, an explicitly unit-labelled input discharge (but no input probability) for expected F, and a unit `probability` for expected F. A probability limit requires a level, `lower`/`upper` side and construction descriptor; log10 moment outputs require `mean`, `standard_deviation` or `variance`. These are supplied labels, **not independent verification of the interval or posterior computation**. Every file serialises the unit, limit side/construction and moment kind; missing or incompatible combinations raise `ValueError`. The extra shared `ResultPoint` annotations are optional for other consumers, but mandatory when the corresponding result is exported. No unknown default is imputed.
 
-The writer rejects nonfinite results, impossible probabilities and levels, missing probability kinds, malformed input/settings SHA-256 strings, unsupported method IDs, cross-profile identity, a mismatching installed package version and empty numerical results. It flags absent input or settings hashes, and missing run settings. It never asserts mathematical correctness or engineering suitability. **Both "method_qualification" and "legacy_comparison_status" remain "not_established_by_formatter"**, even for a supplied provenance label indicating a qualified reference case. Reference case admission and solver conformance are separate questions. Recorded SHA-256 strings are not independently authenticated against input files here.
+The writer rejects nonfinite results, impossible probabilities and levels, missing probability kinds, malformed input/settings SHA-256 strings, unsupported method IDs, cross-profile identity, a mismatching installed package version and empty numerical results. It flags absent input or settings hashes, and missing run settings. It never asserts mathematical correctness or engineering suitability. **Both "method_qualification" and "legacy_comparison_status" remain "not_established_by_formatter"**, even for a supplied provenance label indicating a qualified reference case. Reference case admission and solver conformance are separate questions. The CLI writes the checked source and settings snapshots alongside the report. Pass report directories to `ffa compare` to check snapshot custody and the consistency of workflow metadata during comparison.
 
 ### Synthetic formatting example — explicitly not a Flike benchmark
 
@@ -148,8 +149,9 @@ Independent review found that a valid, **untruncated** Gumbel/GEV posterior can 
 ## Opt-in frequency reports (issue #7, bounded first increment)
 
 `ffa fit ... --frequency-report` adds a static SVG, coordinate CSV, printable offline
-HTML report and exact input snapshots to the existing numerical bundle. The existing
-default bundle and result schemas are unchanged. The plot is restricted to consecutive
+HTML report to the numerical bundle. The default bundle also retains exact source
+and settings snapshots. Fit receipts and reports share the final warnings, including
+warnings for signed, nonphysical quantiles. The plot is restricted to consecutive
 exact positive systematic annual maxima and the already admitted deterministic fits.
 Cunnane AEP (descending ranks), F, units, tie decision, signed quantiles, the absence of
 intervals and fitted-support warnings are explicit. See [frequency plot guidance](methods/frequency-plots.md).

@@ -46,11 +46,11 @@ from ffa_methods.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     PosteriorBindingError,
-    _check_row,  # pyright: ignore[reportPrivateUsage]  # same systematic row admission
     validate_lognormal_prior,
 )
 from ffa_methods.priors import JointGaussianPrior
 from ffa_methods.regional_prior import RegionalPriorEvidence
+from ffa_methods.systematic_input import validate_discharge_unit, validate_systematic_row
 
 EXPOSURE_CLASSIFICATION = "caller_asserted_disjoint_classified_annual_maximum_exposure"
 METHOD_VERSION = "explicit-classified-exposure-lognormal-posterior/1"
@@ -118,9 +118,7 @@ class ClassifiedLognormalExposure:
         if self.series.source_file_version is not None or self.series.zero_threshold is not None:
             msg = "native source formats and unidentified zero-threshold laws are not admitted"
             raise PosteriorBindingError(msg)
-        if self.series.discharge_unit.strip() in {"years", "probability"}:
-            msg = "discharge_unit must name a physical flow unit"
-            raise PosteriorBindingError(msg)
+        validate_discharge_unit(self.series.discharge_unit)
         self._validate_records()
 
     def _validate_records(self) -> None:
@@ -128,7 +126,7 @@ class ClassifiedLognormalExposure:
             if type(row.year) is not int:
                 msg = "annual observations require integer year labels"
                 raise PosteriorBindingError(msg)
-            _check_row(row)
+            validate_systematic_row(row, lognormal=True)
         for group in self.series.groups:
             _validate_group(group)
         for period in self.historical_periods:

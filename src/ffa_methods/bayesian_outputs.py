@@ -6,6 +6,7 @@ composition component, not a complete FLIKE-compatible fitting workflow.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from math import exp, fsum, inf, isfinite, ldexp, log, nextafter
 from sys import float_info
 from typing import TypeAlias, cast
@@ -592,29 +593,13 @@ def quantile_series(
     log_undefined_reason: str | None = None,
     direct_upper_tail: bool = False,
 ) -> tuple[QuantileOutputs, ...]:
-    """Reuse only the components and parameter means of this fitted posterior."""
-    if not levels:
-        return ()
-    for level in levels:
-        _level(level)
-    _interval_mass(interval_mass)
-    weights = np.asarray(particles.weights, dtype=np.float64)
-    kernels = _kernels(particles, factory)
-    means = tuple(p.mean for p in posterior_moments(particles).parameters)
-    expected = factory(means)
-    reasons = (None,) * len(levels) if mean_undefined_reasons is None else mean_undefined_reasons
-    return tuple(
-        _quantile_at_level(
-            kernels,
-            weights,
-            expected,
-            level,
-            interval_mass=interval_mass,
-            mean_undefined_reason=reason,
-            log_undefined_reason=log_undefined_reason,
-            direct_upper_tail=direct_upper_tail,
-        )
-        for level, reason in zip(levels, reasons, strict=True)
+    """Evaluate a single series without retaining its components beyond this call."""
+    return PosteriorEvaluator(particles, factory).quantiles(
+        levels,
+        interval_mass=interval_mass,
+        mean_undefined_reasons=mean_undefined_reasons,
+        log_undefined_reason=log_undefined_reason,
+        direct_upper_tail=direct_upper_tail,
     )
 
 
@@ -674,29 +659,90 @@ def _return_period_limits(periods: FloatArray, weights: FloatArray, tail: float)
 def probability_outputs(
     particles: ImportanceParticles, discharge: float, factory: KernelFactory, *, interval_mass: float
 ) -> ProbabilityOutputs:
-    """Expected F and AEP use separate stable component CDF and survival calls."""
-    if not isfinite(discharge):
-        msg = "fixed discharge must be finite"
-        raise ValueError(msg)
-    _interval_mass(interval_mass)
-    kernels = _kernels(particles, factory)
-    weights = np.asarray(particles.weights, dtype=np.float64)
-    non_exceedances = _component_probabilities(discharge, kernels, survival=False)
-    survivals = _component_probabilities(discharge, kernels, survival=True)
-    if not _valid_probabilities(non_exceedances) or not _valid_probabilities(survivals):
-        msg = "posterior component probability is outside [0, 1]"
-        raise ValueError(msg)
-    expected_f = weighted_probability_mean(weights, non_exceedances)
-    expected_aep = weighted_probability_mean(weights, survivals)
-    with np.errstate(divide="ignore", over="ignore"):
-        periods = np.reciprocal(survivals)
-    tail = (1.0 - interval_mass) / 2.0
-    return ProbabilityOutputs(
-        discharge=discharge,
-        expected_non_exceedance=expected_f,
-        expected_aep=expected_aep,
-        return_period=inf if expected_aep == 0 else 1.0 / expected_aep,
-        return_period_limits=_return_period_limits(periods, weights, tail),
-        interval_mass=interval_mass,
-        zero_survival_weight=float(np.sum(weights[survivals == 0])),
-    )
+    """Evaluate a single fixed discharge."""
+    return PosteriorEvaluator(particles, factory).probability(discharge, interval_mass=interval_mass)
+
+
+@dataclass(frozen=True)
+class PosteriorEvaluator:
+    """Share components only for one set of output particles and one distribution law.
+
+    Defer work until a requested output needs it. A support identity needs no
+    components, and probability-only tables need no expected-parameter kernel.
+    """
+
+    particles: ImportanceParticles
+    factory: KernelFactory
+
+    @cached_property
+    def _weights(self) -> FloatArray:
+        return np.asarray(self.particles.weights, dtype=np.float64)
+
+    @cached_property
+    def _kernels(self) -> tuple[DistributionKernel, ...]:
+        return _kernels(self.particles, self.factory)
+
+    @cached_property
+    def _expected(self) -> DistributionKernel:
+        means = tuple(p.mean for p in posterior_moments(self.particles).parameters)
+        return self.factory(means)
+
+    def probabilities(self, discharges: tuple[float, ...], *, interval_mass: float) -> tuple[ProbabilityOutputs, ...]:
+        return tuple(self.probability(q, interval_mass=interval_mass) for q in discharges)
+
+    def quantiles(
+        self,
+        levels: tuple[float, ...],
+        *,
+        interval_mass: float,
+        mean_undefined_reasons: tuple[str | None, ...] | None = None,
+        log_undefined_reason: str | None = None,
+        direct_upper_tail: bool = False,
+    ) -> tuple[QuantileOutputs, ...]:
+        """Reuse only the components and parameter means of this fitted posterior."""
+        if not levels:
+            return ()
+        for level in levels:
+            _level(level)
+        _interval_mass(interval_mass)
+        reasons = (None,) * len(levels) if mean_undefined_reasons is None else mean_undefined_reasons
+        return tuple(
+            _quantile_at_level(
+                self._kernels,
+                self._weights,
+                self._expected,
+                level,
+                interval_mass=interval_mass,
+                mean_undefined_reason=reason,
+                log_undefined_reason=log_undefined_reason,
+                direct_upper_tail=direct_upper_tail,
+            )
+            for level, reason in zip(levels, reasons, strict=True)
+        )
+
+    def probability(self, discharge: float, *, interval_mass: float) -> ProbabilityOutputs:
+        """Expected F and AEP use separate stable component CDF and survival calls."""
+        if not isfinite(discharge):
+            msg = "fixed discharge must be finite"
+            raise ValueError(msg)
+        _interval_mass(interval_mass)
+        kernels, weights = self._kernels, self._weights
+        non_exceedances = _component_probabilities(discharge, kernels, survival=False)
+        survivals = _component_probabilities(discharge, kernels, survival=True)
+        if not _valid_probabilities(non_exceedances) or not _valid_probabilities(survivals):
+            msg = "posterior component probability is outside [0, 1]"
+            raise ValueError(msg)
+        expected_f = weighted_probability_mean(weights, non_exceedances)
+        expected_aep = weighted_probability_mean(weights, survivals)
+        with np.errstate(divide="ignore", over="ignore"):
+            periods = np.reciprocal(survivals)
+        tail = (1.0 - interval_mass) / 2.0
+        return ProbabilityOutputs(
+            discharge=discharge,
+            expected_non_exceedance=expected_f,
+            expected_aep=expected_aep,
+            return_period=inf if expected_aep == 0 else 1.0 / expected_aep,
+            return_period_limits=_return_period_limits(periods, weights, tail),
+            interval_mass=interval_mass,
+            zero_survival_weight=float(np.sum(weights[survivals == 0])),
+        )

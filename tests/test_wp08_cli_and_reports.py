@@ -24,7 +24,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunProvenance,
 )
-from ffa_methods.reporting import render_report_files, report_document, write_report_bundle
+from ffa_methods.reporting import ReportWarning, render_report_files, report_document, write_report_bundle
 
 
 def sample_result() -> AnalysisResult:
@@ -120,9 +120,19 @@ def test_bundled_markdown_pages_and_missing_page(capsys: pytest.CaptureFixture[s
         assert f"Method ID:** `{method_id}`" in page
         assert "not" in page.lower()
     with pytest.raises(SystemExit) as missing:
-        main(["explain", "lp3", "--format", "markdown"])
+        main(["explain", "annual-maxima-observations", "--format", "markdown"])
     assert missing.value.code == 2
     assert "no bundled technical page" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("method", ["gev", "lp3", "lognormal", "gumbel", "generalised-pareto"])
+def test_shared_distribution_guidance_is_available(method: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["explain", method]) == 0
+    assert f"Bundled technical explanation: ffa explain {method} --format markdown" in capsys.readouterr().out
+    assert main(["explain", method, "--format", "markdown"]) == 0
+    content = capsys.readouterr().out
+    assert content.startswith("# WP03")
+    assert "Γ" in content
 
 
 def test_cli_still_rejects_fit(capsys: pytest.CaptureFixture[str]) -> None:
@@ -205,8 +215,10 @@ def test_frequency_bundle_reuses_canonical_report_rows(tmp_path: Path, monkeypat
     expected = render_report_files(result, settings=settings)
     documents: list[dict[str, object]] = []
 
-    def capture_document(result: AnalysisResult, *, settings: Mapping[str, object]) -> dict[str, object]:
-        document = report_document(result, settings=settings)
+    def capture_document(
+        result: AnalysisResult, *, settings: Mapping[str, object], warnings: tuple[ReportWarning, ...] | None = None
+    ) -> dict[str, object]:
+        document = report_document(result, settings=settings, warnings=warnings)
         documents.append(document)
         return document
 

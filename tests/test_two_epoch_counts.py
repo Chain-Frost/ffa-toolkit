@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 from scipy.special import log_ndtr, roots_hermitenorm, roots_legendre
 from scipy.stats import norm
 
-from ffa_methods.bayesian_workflow import (
+from ffa_methods.bayesian_rating_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect the actual file binding
 )
 from ffa_methods.cli import main

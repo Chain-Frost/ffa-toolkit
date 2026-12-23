@@ -10,7 +10,7 @@ import pytest
 from scipy.special import roots_hermitenorm
 from scipy.stats import genpareto, gumbel_r
 
-from ffa_methods.bayesian_workflow import (
+from ffa_methods.bayesian_systematic_workflow import (
     _additional_inputs,  # pyright: ignore[reportPrivateUsage]  # exercise the CLI's prepared model
 )
 from ffa_methods.cli import main

@@ -9,23 +9,19 @@ from typing import cast
 
 from ffa_methods.cli_support import emit_failure, emit_json
 from ffa_methods.deterministic_workflow import (
-    RECORD_CAUTION_PREFIX,
-    SELECTION_FAILURE_PREFIX,
     calculate_from_bytes,
     parse_fit_settings,
     validate_request,
 )
-from ffa_methods.discharge_advisory import WARNING_PREFIX
 from ffa_methods.low_flow_workflow import write_adoption_bundle, write_screening_bundle
 from ffa_methods.output_path import validate_output_path
 from ffa_methods.report_schema import (
-    BAYESIAN_SCHEMAS,
     MARKED_HISTORY_SCHEMA,
-    ORDINARY_SCHEMA,
+    PlotEligibilityError,
     UnsupportedWorkflowError,
     workflow_for,
 )
-from ffa_methods.reporting import write_report_bundle
+from ffa_methods.reporting import ReportWarning, report_warnings, write_report_bundle
 
 
 def run_low_flow(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -44,10 +40,19 @@ def run_low_flow(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
     return 0
 
 
-def _print_fit_advisories(warnings: Sequence[str]) -> None:
+_TERMINAL_ADVISORIES = {
+    "low_discharge_advisory",
+    "selection_bootstrap_failures",
+    "record_caution",
+    "nonphysical_discharge",
+}
+_BOOTSTRAP_REFUSALS = ("refused", "unavailable_without_selected_fit")
+
+
+def _print_fit_advisories(warnings: Sequence[ReportWarning]) -> None:
     for warning in warnings:
-        if warning.startswith((WARNING_PREFIX, SELECTION_FAILURE_PREFIX, RECORD_CAUTION_PREFIX)):
-            print(f"ffa: {warning}", file=sys.stderr)
+        if warning["code"] in _TERMINAL_ADVISORIES:
+            print(f"ffa: {warning['message']}", file=sys.stderr)
 
 
 def run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -56,20 +61,23 @@ def run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         raw_settings = args.settings.read_bytes()
         validate_output_path(args.output)
         result, settings = calculate_from_bytes(raw_ams, raw_settings, frequency_report=args.frequency_report)
-        source_inputs = (
-            (raw_ams, raw_settings)
-            if args.frequency_report or settings["schema_version"] in (ORDINARY_SCHEMA, *BAYESIAN_SCHEMAS)
-            else None
-        )
+        warnings = report_warnings(result, settings=settings)
+        if args.frequency_report and settings.get("bootstrap_status") in _BOOTSTRAP_REFUSALS:
+            return _refuse_plotted_bootstrap(args, parser, settings, warnings)
         paths = write_report_bundle(
             result,
             args.output,
             settings=settings,
-            source_inputs=source_inputs,
+            source_inputs=(raw_ams, raw_settings),
             frequency_report=args.frequency_report,
+            warnings=warnings,
         )
     except (UnsupportedWorkflowError, FileExistsError):
         raise
+    except PlotEligibilityError as exc:
+        if args.format == "json":
+            return emit_failure("plot_unsupported", str(exc))
+        parser.error(str(exc))
     except (ValueError, TypeError, ArithmeticError) as exc:
         if args.format == "json":
             return emit_failure("fit_refused", str(exc))
@@ -80,11 +88,11 @@ def run_fit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         print(f"ffa: fit I/O failure: {exc}", file=sys.stderr)
         return 1
     if args.format == "json":
-        return _fit_receipt(paths[0].parent, settings, result.warnings)
-    return _show_fit(paths[0].parent, settings, result.warnings)
+        return _fit_receipt(paths[0].parent, settings, warnings)
+    return _show_fit(paths[0].parent, settings, warnings)
 
 
-def _show_fit(directory: Path, settings: dict[str, object], warnings: Sequence[str]) -> int:
+def _show_fit(directory: Path, settings: dict[str, object], warnings: Sequence[ReportWarning]) -> int:
     _print_fit_advisories(warnings)
     if settings.get("selection") == "no_pass":
         unavailable = settings.get("bootstrap_status") == "unavailable_without_selected_fit"
@@ -97,7 +105,7 @@ def _show_fit(directory: Path, settings: dict[str, object], warnings: Sequence[s
     if settings.get("bootstrap_status") == "refused":
         detail = settings["bootstrap_refusal_detail"]
         if settings.get("bootstrap_refusal_code") == "failure_fraction" and any(
-            warning.startswith(SELECTION_FAILURE_PREFIX) for warning in warnings
+            warning["code"] == "selection_bootstrap_failures" for warning in warnings
         ):
             detail = "bootstrap failure criterion exceeded. Intervals refused"
         print(f"ffa: {detail}. Point fit and attempt ledger: {directory}", file=sys.stderr)
@@ -110,22 +118,42 @@ def _show_fit(directory: Path, settings: dict[str, object], warnings: Sequence[s
     return 0
 
 
-def _fit_receipt(directory: Path, settings: dict[str, object], warnings: Sequence[str]) -> int:
+def _refuse_plotted_bootstrap(
+    args: argparse.Namespace,
+    parser: argparse.ArgumentParser,
+    settings: dict[str, object],
+    warnings: Sequence[ReportWarning],
+) -> int:
+    detail = "Frequency report requires a point fit without a bootstrap request or a completed bootstrap"
+    if args.format == "json":
+        return _bootstrap_failure(settings, warnings, detail)
+    _print_fit_advisories(warnings)
+    parser.error(detail)
+    return 2
+
+
+def _bootstrap_failure(
+    settings: dict[str, object], warnings: Sequence[ReportWarning], detail: str, **artifacts: object
+) -> int:
+    return emit_failure(
+        "bootstrap_refused",
+        detail,
+        warnings=[warning["message"] for warning in warnings],
+        warning_details=warnings,
+        reason=settings.get("bootstrap_refusal_code"),
+        selection=settings.get("selection"),
+        **artifacts,
+    )
+
+
+def _fit_receipt(directory: Path, settings: dict[str, object], warnings: Sequence[ReportWarning]) -> int:
     """Preserve partial-result directories and the original fit exit semantics."""
     no_selection = settings.get("selection") == "no_pass"
     bootstrap = settings.get("bootstrap_status")
-    refused = bootstrap in ("refused", "unavailable_without_selected_fit")
     artifact = str(directory / "results.json")
-    if refused:
+    if bootstrap in _BOOTSTRAP_REFUSALS:
         detail = str(settings.get("bootstrap_refusal_detail", "No selected fit available for bootstrap"))
-        return emit_failure(
-            "bootstrap_refused",
-            detail,
-            results=artifact,
-            warnings=warnings,
-            reason=settings.get("bootstrap_refusal_code"),
-            selection=settings.get("selection"),
-        )
+        return _bootstrap_failure(settings, warnings, detail, results=artifact)
     emit_json(
         {
             "schema_version": "ffa-fit-receipt/1",
@@ -133,7 +161,8 @@ def _fit_receipt(directory: Path, settings: dict[str, object], warnings: Sequenc
             "workflow": settings["schema_version"],
             "status": "no_selection" if no_selection else "fitted",
             "results": artifact,
-            "warnings": warnings,
+            "warnings": [warning["message"] for warning in warnings],
+            "warning_details": warnings,
             "bootstrap_status": bootstrap,
         }
     )
@@ -166,8 +195,12 @@ def run_validate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
         settings = args.settings.read_bytes()
         values = parse_fit_settings(settings)
         spec = workflow_for(values.get("schema_version"))
-        failure = "plot_unsupported" if args.frequency_report and spec.plot_refusal else "invalid_inputs"
+        failure = "invalid_inputs"
         declared, informative = validate_request(source, values, frequency_report=args.frequency_report)
+    except PlotEligibilityError as exc:
+        if args.format == "json":
+            return emit_failure("plot_unsupported", str(exc))
+        parser.error(str(exc))
     except UnsupportedWorkflowError:
         raise
     except (ValueError, TypeError, ArithmeticError) as exc:

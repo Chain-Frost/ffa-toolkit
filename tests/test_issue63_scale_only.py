@@ -8,7 +8,7 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_workflow import _fixed_shape_model  # pyright: ignore[reportPrivateUsage]
+from ffa_methods.bayesian_systematic_workflow import fixed_shape_model
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.discharge_advisory import WARNING_PREFIX
@@ -98,7 +98,7 @@ def test_scale_only_kernel_support_and_named_coordinate(
 ) -> None:
     config = _config(family)
     config["fixed_shape"] = shape
-    model = _fixed_shape_model(EXACT, config)
+    model = fixed_shape_model(EXACT, config)
     assert isinstance(model, ClassifiedFixedLocationPosterior)
     assert len(model.coordinates) == 1
     kernel = model.kernel((log(0.1),))
@@ -115,7 +115,7 @@ def test_scale_only_kernel_support_and_named_coordinate(
 @pytest.mark.parametrize("family", ["gev", "lp3"])
 def test_scale_only_density_reference_and_units(family: str) -> None:
     config = _config(family)
-    model = _fixed_shape_model(EXACT, config)
+    model = fixed_shape_model(EXACT, config)
     eta = (0.12,)
     factor = 1000.0
     config["discharge_unit"] = "L/s"
@@ -128,7 +128,7 @@ def test_scale_only_density_reference_and_units(family: str) -> None:
         config["reference_discharge"] = 4000.0
         config["fixed_location"] = 0.5 - log(2.0)
         transformed = eta
-    updated = _fixed_shape_model(b"Year,AMS\n2000,3200\n2001,3200\n2002,3500\n", config)
+    updated = fixed_shape_model(b"Year,AMS\n2000,3200\n2001,3200\n2002,3500\n", config)
     assert isclose(
         updated.log_likelihood(transformed) + 3 * log(factor),
         model.log_likelihood(eta),

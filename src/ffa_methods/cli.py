@@ -258,7 +258,10 @@ def _guidance(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         )
     except LookupError as exc:
         parser.error(str(exc))
-    print(content, end="")
+    if args.command == "explain" and args.output_format == "markdown":
+        sys.stdout.buffer.write(content.encode("utf-8"))
+    else:
+        print(content, end="")
     return 0
 
 

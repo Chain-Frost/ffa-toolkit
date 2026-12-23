@@ -400,7 +400,7 @@ def test_combined_cli_binding_matches_internal_reference(monkeypatch: pytest.Mon
         captured.append(run)
         return run
 
-    monkeypatch.setattr("ffa_methods.bayesian_workflow.execute_shared_rating_exposure_posterior", capture)
+    monkeypatch.setattr("ffa_methods.bayesian_rating_workflow.execute_shared_rating_exposure_posterior", capture)
     result, settings = calculate_from_bytes(raw, config)
     assert len(captured) == 1
     run = captured[0]

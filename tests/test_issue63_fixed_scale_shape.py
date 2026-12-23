@@ -10,7 +10,9 @@ import pytest
 from scipy.special import expit, roots_hermitenorm
 from scipy.stats import genextreme, pearson3
 
-from ffa_methods.bayesian_workflow import _shape_model  # pyright: ignore[reportPrivateUsage]  # real schema binding
+from ffa_methods.bayesian_systematic_workflow import (
+    _shape_model,  # pyright: ignore[reportPrivateUsage]  # real schema binding
+)
 from ffa_methods.cli import main
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.shape_posterior import ClassifiedFixedScaleShapePosterior

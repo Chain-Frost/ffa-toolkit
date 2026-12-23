@@ -10,9 +10,12 @@ from dataclasses import replace
 from hashlib import sha256
 from math import exp, isclose, log
 from pathlib import Path
+from platform import python_version
 from typing import cast
 
+import numpy as np
 import pytest
+import scipy
 
 from ffa_methods.cli import main
 from ffa_methods.contracts import ParameterSummary, RunDiagnostic
@@ -57,9 +60,20 @@ def test_fixed_h_file_to_fit_report_has_independent_quantile_and_source_custody(
     assert main(_fit_args(ams, settings, report)) == 0
     assert "not native Flike-qualified" in capsys.readouterr().out
     files = {path.name: path for path in report.iterdir()}
-    assert set(files) == {"results.json", "results.csv", "report.txt"}
+    assert set(files) == {"results.json", "results.csv", "report.txt", "source-ams.csv", "source-settings.json"}
+    assert files["source-ams.csv"].read_bytes() == ams.read_bytes()
+    assert files["source-settings.json"].read_bytes() == settings.read_bytes()
+    replay = tmp_path / "replayed"
+    assert main(_fit_args(files["source-ams.csv"], files["source-settings.json"], replay)) == 0
+    for name, original in files.items():
+        assert (replay / name).read_bytes() == original.read_bytes()
     doc = cast(dict[str, object], json.loads(files["results.json"].read_text(encoding="utf-8")))
     provenance = cast(dict[str, object], doc["provenance"])
+    assert provenance["runtime_versions"] == {
+        "python": python_version(),
+        "numpy": np.__version__,
+        "scipy": scipy.__version__,
+    }
     assert provenance["method_id"] == "lh-moments-gev"
     assert provenance["method_version"] == "arr-wang-gev-fixed-h/2"
     assert provenance["input_sha256"] == sha256(ams.read_bytes()).hexdigest()

@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 from scipy.special import ndtr, roots_hermitenorm
 
-from ffa_methods.bayesian_workflow import (
+from ffa_methods.bayesian_rating_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # test the actual CLI binding
-    _regional_prior,  # pyright: ignore[reportPrivateUsage]  # same regional parser as the CLI
 )
+from ffa_methods.bayesian_settings import parse_regional_prior
 from ffa_methods.cli import main
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.exposure_inputs import parse_exposure_source
@@ -118,7 +118,7 @@ def test_regional_mixed_censor_counts_units_and_rating_refusal() -> None:
 
     def bind(data: bytes, factor: int, unit: str) -> ClassifiedExposureLognormalPosterior:
         evidence = parse_exposure_source(data, sha256(data).hexdigest()).evidence
-        regional = _regional_prior({**prior, "reference_discharge": 2 * factor, "discharge_unit": unit})
+        regional = parse_regional_prior({**prior, "reference_discharge": 2 * factor, "discharge_unit": unit})
         return ClassifiedExposureLognormalPosterior(
             evidence=evidence,
             reference_discharge=factor,

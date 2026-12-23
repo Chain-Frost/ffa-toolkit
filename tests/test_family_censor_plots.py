@@ -169,8 +169,12 @@ def test_complete_censor_intervals_bound_ties(tmp_path: Path, family: str) -> No
 def test_invalid_family_graphics_refused_before_sampling(family: str) -> None:
     template = EXAMPLES / f"classified-informative-ranks-{family}.json"
     settings = cast(dict[str, object], json.loads(template.read_bytes()))
-    executor = "execute_additional_posterior" if family in ("gp", "gumbel") else "execute_exposure_family_posterior"
-    with patch(f"ffa_methods.bayesian_workflow.{executor}", side_effect=AssertionError("sampled")) as sampler:
+    executor = (
+        "bayesian_systematic_workflow.execute_additional_posterior"
+        if family in ("gp", "gumbel")
+        else "bayesian_exposure_workflow.execute_exposure_family_posterior"
+    )
+    with patch(f"ffa_methods.{executor}", side_effect=AssertionError("sampled")) as sampler:
         for plot, error in (
             (None, "known-year historical"),
             ({"method": "systematic_censor_rank_bounds"}, "informative_years"),
@@ -200,7 +204,9 @@ def test_gp_plot_refuses_uninformative_lower_censor_and_threshold_before_samplin
     )
     history["plotting"].update(monitored_years=[1991], threshold=limit)
     config: dict[str, object] = json.loads((EXAMPLES / "classified-exposure-gp-settings.json").read_bytes())
-    with patch("ffa_methods.bayesian_workflow.execute_additional_posterior", side_effect=AssertionError("sampled")):
+    with patch(
+        "ffa_methods.bayesian_systematic_workflow.execute_additional_posterior", side_effect=AssertionError("sampled")
+    ):
         for doc, reason in ((history, "GP plotting thresholds"), (censor, "supplied censor bounds")):
             raw = json.dumps(doc).encode()
             values = {**config, "source_sha256": sha256(raw).hexdigest()}

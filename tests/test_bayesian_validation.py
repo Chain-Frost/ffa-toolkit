@@ -4,11 +4,20 @@ import json
 from hashlib import sha256
 from pathlib import Path
 from typing import Never
+from unittest.mock import patch
 
 import pytest
 
-from ffa_methods import bayesian_workflow
-from ffa_methods.deterministic_workflow import validate_from_bytes
+from ffa_methods import (
+    bayesian_exposure_workflow,
+    bayesian_rating_workflow,
+    bayesian_systematic_workflow,
+    bayesian_threshold_workflow,
+    systematic_input,
+)
+from ffa_methods.cli import main
+from ffa_methods.deterministic_workflow import calculate_from_bytes, validate_from_bytes
+from ffa_methods.report_schema import PlotEligibilityError
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 
@@ -18,21 +27,23 @@ def forbid_inference(monkeypatch: pytest.MonkeyPatch) -> None:
     def unexpected(*_args: object, **_kwargs: object) -> Never:
         pytest.fail("preflight invoked posterior inference")
 
-    for operation in (
-        "build_curvature_proposal",
-        "independent_importance_sample",
-        "execute_shape_posterior",
-        "execute_additional_posterior",
-        "execute_estimated_scale_posterior",
-        "execute_fixed_family_posterior",
-        "execute_exposure_lognormal_posterior",
-        "execute_exposure_family_posterior",
-        "execute_shared_rating_posterior",
-        "execute_shared_rating_exposure_posterior",
-        "execute_zero_threshold_posterior",
-    ):
-        monkeypatch.setattr(bayesian_workflow, operation, unexpected)
-    monkeypatch.setattr(bayesian_workflow.FlatLognormalPosterior, "fit", unexpected)
+    operations = {
+        bayesian_systematic_workflow: (
+            "build_curvature_proposal",
+            "independent_importance_sample",
+            "execute_shape_posterior",
+            "execute_additional_posterior",
+            "execute_estimated_scale_posterior",
+            "execute_fixed_family_posterior",
+        ),
+        bayesian_exposure_workflow: ("execute_exposure_lognormal_posterior", "execute_exposure_family_posterior"),
+        bayesian_rating_workflow: ("execute_shared_rating_posterior", "execute_shared_rating_exposure_posterior"),
+        bayesian_threshold_workflow: ("execute_zero_threshold_posterior",),
+    }
+    for module, executors in operations.items():
+        for operation in executors:
+            monkeypatch.setattr(module, operation, unexpected)
+    monkeypatch.setattr(bayesian_systematic_workflow.FlatLognormalPosterior, "fit", unexpected)
 
 
 @pytest.mark.parametrize(
@@ -94,7 +105,7 @@ def test_preflight_exposure_requires_quantiles_only_when_plotting() -> None:
     settings["outputs"]["discharges"] = [1]
     config = json.dumps(settings).encode()
     assert validate_from_bytes(raw, config) == (10, 10)
-    with pytest.raises(ValueError, match="requires requested quantiles"):
+    with pytest.raises(PlotEligibilityError, match="requires requested quantiles"):
         validate_from_bytes(raw, config, frequency_report=True)
 
 
@@ -104,3 +115,66 @@ def test_shape_rejects_nonphysical_discharge_units(unit: str) -> None:
     values["discharge_unit"] = unit
     with pytest.raises(ValueError, match="physical flow unit"):
         validate_from_bytes((EXAMPLES / "ordinary-ams.csv").read_bytes(), json.dumps(values).encode())
+
+
+@pytest.mark.parametrize("unit", [" years ", " YEARS ", " probability ", " Probability "])
+@pytest.mark.parametrize(
+    ("source", "config"),
+    [
+        ("ordinary-ams.csv", "ordinary-settings"),
+        ("fixed-gev-ams.csv", "fixed-gev-settings"),
+        ("bayesian-fixed-ams.csv", "bayesian-fixed-settings"),
+        ("bayesian-flat-ams.csv", "bayesian-flat-fixed"),
+        ("bayesian-positive-threshold-ams.csv", "bayesian-positive-threshold-ln-settings"),
+    ],
+)
+def test_reserved_units_are_refused_before_fitting(source: str, config: str, unit: str) -> None:
+    raw = (EXAMPLES / source).read_bytes()
+    values: dict[str, object] = json.loads((EXAMPLES / f"{config}.json").read_bytes())
+    values["discharge_unit"] = unit
+    with pytest.raises(ValueError, match=r"physical (flow|discharge) unit"):
+        validate_from_bytes(raw, json.dumps(values).encode())
+
+
+def test_gapped_exact_record_is_plot_ineligible_without_sampling() -> None:
+    raw = b"Year,AMS\n2000,2\n2001,3\n2003,4\n"
+    settings = (EXAMPLES / "bayesian-fixed-settings.json").read_bytes()
+    assert validate_from_bytes(raw, settings) == (3, 3)
+    for command in (validate_from_bytes, calculate_from_bytes):
+        with (
+            patch.object(systematic_input, "parse_ams_csv", wraps=systematic_input.parse_ams_csv) as parse,
+            pytest.raises(PlotEligibilityError, match="requires consecutive systematic years"),
+        ):
+            command(raw, settings, frequency_report=True)
+        parse.assert_called_once_with(raw)
+
+
+def test_invalid_exact_record_has_an_input_error_even_with_a_plot() -> None:
+    raw = b"Year,AMS\n2000,2\n2001,0\n2002,4\n"
+    settings = (EXAMPLES / "bayesian-fixed-settings.json").read_bytes()
+    for command in (validate_from_bytes, calculate_from_bytes):
+        with pytest.raises(ValueError, match="requires strictly positive annual maxima") as caught:
+            command(raw, settings, frequency_report=True)
+        assert not isinstance(caught.value, PlotEligibilityError)
+
+
+@pytest.mark.parametrize("command", ["validate", "fit"])
+def test_malformed_classified_source_takes_precedence_over_plot_refusal(
+    command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A valid classified record would be admitted for fitting and refused for plotting.
+    source = tmp_path / "invalid.csv"
+    source.write_bytes(b"Year,Kind,Value,Lower,Upper\n2000,missing,10,,\n")
+    settings = EXAMPLES / "bayesian-censored-settings.json"
+    report = tmp_path / "report"
+    args = [command, "--ams", str(source), "--settings", str(settings), "--format", "json"]
+    if command == "fit":
+        args += ["--output", str(report)]
+    assert main(args) == 2
+    plain = json.loads(capsys.readouterr().out)
+    assert main([*args, "--frequency-report"]) == 2
+    plotted = json.loads(capsys.readouterr().out)
+    assert plotted["error"] == plain["error"]
+    assert plotted["error"]["code"] == ("invalid_inputs" if command == "validate" else "fit_refused")
+    assert "missing observations cannot carry a recorded value" in plotted["error"]["message"]
+    assert not report.exists()

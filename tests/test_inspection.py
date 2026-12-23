@@ -6,6 +6,7 @@ from typing import cast
 
 import pytest
 
+from ffa_methods.deterministic_workflow import calculate_from_bytes, validate_from_bytes
 from ffa_methods.discovery import example_pairs
 from ffa_methods.guidance import read_examples
 from ffa_methods.inspection import inspect_source, render_inspection
@@ -124,3 +125,52 @@ def test_all_bundled_fit_sources_retain_their_workflow_as_a_candidate() -> None:
         assert schema in cast(list[str], report["candidate_workflows"])
         seen.add(schema)
     assert seen == {s.schema for s in WORKFLOWS}
+
+
+@pytest.mark.parametrize("flow", ["1e-999", "1e999"])
+def test_inspection_and_exact_fits_refuse_unrepresentable_flow(flow: str) -> None:
+    raw = f"Year,AMS\n2000,1\n2001,{flow}\n2002,2\n".encode()
+    report = inspect_source(raw)
+    assert report["candidate_workflows"] == []
+    assert "An exact flow is outside the positive binary64 range." in cast(list[str], report["warnings"])
+    files = read_examples()
+    for settings in ("ordinary-settings.json", "bayesian-fixed-settings.json"):
+        with pytest.raises(ValueError, match=r"nonfinite/underflowed|positive finite binary64"):
+            validate_from_bytes(raw, files[settings])
+
+
+@pytest.mark.parametrize("retained", ["0", "-1"])
+def test_classified_excluded_value_remains_subject_to_the_route(retained: str) -> None:
+    raw = (
+        "Year,Kind,Value,Lower,Upper\n"
+        "2000,exact,10,,\n"
+        "2003,left_censored,12,,12\n"
+        f"2004,excluded,{retained},,\n"
+        "2005,missing,,,\n"
+    ).encode()
+    files = read_examples()
+    report = inspect_source(raw)
+    candidates = cast(list[str], report["candidate_workflows"])
+    for settings, admitted in ("bayesian-censored-settings.json", False), ("bayesian-shape-settings.json", True):
+        document: dict[str, object] = json.loads(files[settings])
+        assert (document["schema_version"] in candidates) == admitted
+        if admitted:
+            assert validate_from_bytes(raw, files[settings]) == (4, 2)
+        else:
+            with pytest.raises(ValueError, match="strictly positive finite binary64 values"):
+                validate_from_bytes(raw, files[settings])
+    assert report["gap_ranges"] == [[2001, 2002]]
+    assert report["annual_counts"] == {"exact": 1, "excluded": 1, "missing": 1, "left_censored": 1}
+
+
+@pytest.mark.parametrize(
+    ("source", "settings"),
+    [("ordinary-ams.csv", "ordinary-settings.json"), ("bayesian-fixed-ams.csv", "bayesian-fixed-settings.json")],
+)
+def test_fit_preserves_the_supplied_physical_unit(source: str, settings: str) -> None:
+    files = read_examples()
+    document: dict[str, object] = json.loads(files[settings])
+    document["discharge_unit"] = " m3/S "
+    result, metadata = calculate_from_bytes(files[source], json.dumps(document).encode())
+    assert metadata["discharge_unit"] == " m3/S "
+    assert any(point.unit == " m3/S " for point in result.values)
