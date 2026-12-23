@@ -1,107 +1,107 @@
 bayesian-additional-ams.csv
 bayesian-censored-ams.csv
-bayesian-censored-mcse-settings.json
-bayesian-censored-settings.json
-bayesian-estimated-settings.json
+bayesian-censored-mcse-settings.json bayesian-censored-ams.csv b85bc34b8f718970680dbd4c21a64d473f0d71fcaa72b2d0a4bd9ec39e4755c9
+bayesian-censored-settings.json bayesian-censored-ams.csv b85bc34b8f718970680dbd4c21a64d473f0d71fcaa72b2d0a4bd9ec39e4755c9
+bayesian-estimated-settings.json bayesian-fixed-ams.csv a0b3e40aac54c71e3622084420caa1294c93dad60cca0f5f037992ec87e85b05
 bayesian-fixed-ams.csv
-bayesian-fixed-location-shape-gev.json
-bayesian-fixed-location-shape-lp3.json
-bayesian-fixed-settings.json
+bayesian-fixed-location-shape-gev.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+bayesian-fixed-location-shape-lp3.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+bayesian-fixed-settings.json bayesian-fixed-ams.csv a0b3e40aac54c71e3622084420caa1294c93dad60cca0f5f037992ec87e85b05
 bayesian-fixed-shape-ams.csv
-bayesian-fixed-shape-gev-estimated.json
-bayesian-fixed-shape-gev-fixed.json
-bayesian-fixed-shape-lp3-estimated.json
-bayesian-fixed-shape-lp3-fixed.json
+bayesian-fixed-shape-gev-estimated.json bayesian-fixed-shape-ams.csv d68ba599ae24bfb94d8cc10aab32d5e4513dc3a51bc9b29e9e72abc4246d5ba6
+bayesian-fixed-shape-gev-fixed.json bayesian-fixed-shape-ams.csv d68ba599ae24bfb94d8cc10aab32d5e4513dc3a51bc9b29e9e72abc4246d5ba6
+bayesian-fixed-shape-lp3-estimated.json bayesian-fixed-shape-ams.csv d68ba599ae24bfb94d8cc10aab32d5e4513dc3a51bc9b29e9e72abc4246d5ba6
+bayesian-fixed-shape-lp3-fixed.json bayesian-fixed-shape-ams.csv d68ba599ae24bfb94d8cc10aab32d5e4513dc3a51bc9b29e9e72abc4246d5ba6
 bayesian-flat-ams.csv
-bayesian-flat-estimated.json
-bayesian-flat-fixed.json
-bayesian-gev-plot.json
+bayesian-flat-estimated.json bayesian-flat-ams.csv
+bayesian-flat-fixed.json bayesian-flat-ams.csv
+bayesian-gev-plot.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
 bayesian-gp-fixed-location-estimated-shape-ams.csv
-bayesian-gp-fixed-location-estimated-shape-settings.json
+bayesian-gp-fixed-location-estimated-shape-settings.json bayesian-gp-fixed-location-estimated-shape-ams.csv ed935b9924d68900af75b120fd325c56531f00666b001755a418e4d486a5c7fc
 bayesian-gp-free-location-estimated-shape-ams.csv
-bayesian-gp-free-location-estimated-shape-settings.json
-bayesian-gp-free-location-settings.json
-bayesian-gp-settings.json
-bayesian-gumbel-settings.json
-bayesian-location-shape-gev.json
-bayesian-location-shape-lp3.json
-bayesian-lp3-plot.json
+bayesian-gp-free-location-estimated-shape-settings.json bayesian-gp-free-location-estimated-shape-ams.csv fc82346a9829496622ff8d6f341368fb66b2ec77ca837f52bfcf3ffca60a866c
+bayesian-gp-free-location-settings.json bayesian-fixed-shape-ams.csv d68ba599ae24bfb94d8cc10aab32d5e4513dc3a51bc9b29e9e72abc4246d5ba6
+bayesian-gp-settings.json bayesian-additional-ams.csv cd599496c9f64d5e77e42afd23bde63db4bacce73a44be0c51e291fe7f443377
+bayesian-gumbel-settings.json bayesian-additional-ams.csv cd599496c9f64d5e77e42afd23bde63db4bacce73a44be0c51e291fe7f443377
+bayesian-location-shape-gev.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+bayesian-location-shape-lp3.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+bayesian-lp3-plot.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
 bayesian-positive-threshold-ams.csv
-bayesian-positive-threshold-ln-settings.json
-bayesian-positive-threshold-lp3-settings.json
+bayesian-positive-threshold-ln-settings.json bayesian-positive-threshold-ams.csv
+bayesian-positive-threshold-lp3-settings.json bayesian-positive-threshold-ams.csv
 bayesian-regional-exact-ams.csv
-bayesian-regional-exact-settings.json
-bayesian-regional-fixed-settings.json
-bayesian-regional-settings.json
-bayesian-scale-only-gev.json
-bayesian-scale-only-lp3.json
+bayesian-regional-exact-settings.json bayesian-regional-exact-ams.csv
+bayesian-regional-fixed-settings.json bayesian-regional-exact-ams.csv
+bayesian-regional-settings.json bayesian-censored-ams.csv
+bayesian-scale-only-gev.json bayesian-fixed-shape-ams.csv d68ba599ae24bfb94d8cc10aab32d5e4513dc3a51bc9b29e9e72abc4246d5ba6
+bayesian-scale-only-lp3.json bayesian-fixed-shape-ams.csv d68ba599ae24bfb94d8cc10aab32d5e4513dc3a51bc9b29e9e72abc4246d5ba6
 bayesian-shape-ams.csv
-bayesian-shape-only-gev.json
-bayesian-shape-only-lp3.json
-bayesian-shape-settings.json
+bayesian-shape-only-gev.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+bayesian-shape-only-lp3.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+bayesian-shape-settings.json bayesian-shape-ams.csv f715e44b204a4252886d1c99a08893132936691824028841060af94b84a00e83
 bayesian-shared-rating-ams.csv
-bayesian-shared-rating-gev.json
-bayesian-shared-rating-gp.json
-bayesian-shared-rating-gumbel.json
-bayesian-shared-rating-lp3.json
-bayesian-shared-rating-settings.json
+bayesian-shared-rating-gev.json bayesian-shared-rating-ams.csv
+bayesian-shared-rating-gp.json bayesian-shared-rating-ams.csv
+bayesian-shared-rating-gumbel.json bayesian-shared-rating-ams.csv
+bayesian-shared-rating-lp3.json bayesian-shared-rating-ams.csv
+bayesian-shared-rating-settings.json bayesian-shared-rating-ams.csv
 bayesian-zero-threshold-ams.csv
-bayesian-zero-threshold-ln-settings.json
-bayesian-zero-threshold-lp3-settings.json
-classified-censor-ranks-settings.json
+bayesian-zero-threshold-ln-settings.json bayesian-zero-threshold-ams.csv
+bayesian-zero-threshold-lp3-settings.json bayesian-zero-threshold-ams.csv
+classified-censor-ranks-settings.json classified-censor-ranks.json
 classified-censor-ranks.json
-classified-exposure-estimated-settings.json
-classified-exposure-gev-settings.json
+classified-exposure-estimated-settings.json classified-exposure.json
+classified-exposure-gev-settings.json classified-exposure-gev.json
 classified-exposure-gev.json
-classified-exposure-gp-settings.json
-classified-exposure-gumbel-settings.json
-classified-exposure-lp3-settings.json
+classified-exposure-gp-settings.json classified-exposure.json
+classified-exposure-gumbel-settings.json classified-exposure.json
+classified-exposure-lp3-settings.json classified-exposure-lp3.json
 classified-exposure-lp3.json
-classified-exposure-regional-estimated-settings.json
-classified-exposure-regional-fixed-settings.json
-classified-exposure-settings.json
-classified-exposure-shared-rating-estimated-settings.json
-classified-exposure-shared-rating-gev.json
-classified-exposure-shared-rating-gp.json
-classified-exposure-shared-rating-gumbel.json
-classified-exposure-shared-rating-lp3.json
-classified-exposure-shared-rating-pooled-estimated.json
-classified-exposure-shared-rating-pooled.json
-classified-exposure-shared-rating-settings.json
+classified-exposure-regional-estimated-settings.json classified-exposure.json
+classified-exposure-regional-fixed-settings.json classified-exposure.json
+classified-exposure-settings.json classified-exposure.json
+classified-exposure-shared-rating-estimated-settings.json classified-exposure-shared-rating.json
+classified-exposure-shared-rating-gev.json classified-exposure-shared-rating.json
+classified-exposure-shared-rating-gp.json classified-exposure-shared-rating.json
+classified-exposure-shared-rating-gumbel.json classified-exposure-shared-rating.json
+classified-exposure-shared-rating-lp3.json classified-exposure-shared-rating.json
+classified-exposure-shared-rating-pooled-estimated.json classified-exposure-shared-rating.json
+classified-exposure-shared-rating-pooled.json classified-exposure-shared-rating.json
+classified-exposure-shared-rating-settings.json classified-exposure-shared-rating.json
 classified-exposure-shared-rating.json
-classified-exposure-three-epochs-gev.json
-classified-exposure-three-epochs-lp3.json
-classified-exposure-three-epochs-regional.json
+classified-exposure-three-epochs-gev.json classified-exposure-three-epochs.json
+classified-exposure-three-epochs-lp3.json classified-exposure-three-epochs.json
+classified-exposure-three-epochs-regional.json classified-exposure-three-epochs.json
 classified-exposure-three-epochs.json
 classified-exposure.json
-classified-history-gev-multiple.json
-classified-history-gev-single.json
-classified-history-gp-multiple.json
-classified-history-gumbel-multiple.json
-classified-history-lp3-multiple.json
-classified-history-lp3-single.json
-classified-informative-ranks-gev.json
-classified-informative-ranks-gp.json
-classified-informative-ranks-gumbel.json
-classified-informative-ranks-lp3.json
-classified-informative-ranks-settings.json
+classified-history-gev-multiple.json classified-multiple-thresholds.json
+classified-history-gev-single.json classified-exposure.json
+classified-history-gp-multiple.json classified-multiple-thresholds.json
+classified-history-gumbel-multiple.json classified-multiple-thresholds.json
+classified-history-lp3-multiple.json classified-multiple-thresholds.json
+classified-history-lp3-single.json classified-exposure.json
+classified-informative-ranks-gev.json classified-informative-ranks.json
+classified-informative-ranks-gp.json classified-informative-ranks.json
+classified-informative-ranks-gumbel.json classified-informative-ranks.json
+classified-informative-ranks-lp3.json classified-informative-ranks.json
+classified-informative-ranks-settings.json classified-informative-ranks.json
 classified-informative-ranks.json
-classified-multiple-thresholds-settings.json
+classified-multiple-thresholds-settings.json classified-multiple-thresholds.json
 classified-multiple-thresholds.json
 fixed-gev-ams.csv
-fixed-gev-settings.json
+fixed-gev-settings.json fixed-gev-ams.csv c28dd6a962cd404b6f141273a27b089444ad3a5bf4910e14aaffcd83a5dfd6ef
 low-flow-decision-template.json
 low-flow-fit-settings-template.json
 low-flow-screen-settings.json
 low-flow-source.json
-marked-history-estimated-settings.json
-marked-history-settings.json
+marked-history-estimated-settings.json marked-history.json
+marked-history-settings.json marked-history.json
 marked-history.json
 ordinary-ams.csv
-ordinary-gp-fixed-settings.json
-ordinary-gp-free-settings.json
-ordinary-ln2-settings.json
-ordinary-lp3-settings.json
-ordinary-settings.json
+ordinary-gp-fixed-settings.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+ordinary-gp-free-settings.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+ordinary-ln2-settings.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+ordinary-lp3-settings.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
+ordinary-settings.json ordinary-ams.csv b273a0edfa8b19f5282cdc550b965fd001d374b4cdd06fe47fd3392db2f1ca78
 selected-h-ams.csv
-selected-h-settings.json
+selected-h-settings.json selected-h-ams.csv 021f88c2b02202ecd1de1be0e76ff978d8a562e06120d5e9096695472ada45c4

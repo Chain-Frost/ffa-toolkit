@@ -32,6 +32,7 @@ from ffa_methods.low_flow import MgbAnnualAudit, audit_mgb_annual_candidates, pr
 from ffa_methods.low_flow_integration import PairedCensorLikelihoodView, paired_censor_likelihood_view
 from ffa_methods.mgbt_pvalues import calculate_usgs_mgbt_1_0_7
 from ffa_methods.output_path import validate_output_path
+from ffa_methods.systematic_input import validate_discharge_unit
 
 SCREEN_SCHEMA = "ffa-low-flow-screen/1"
 DECISION_SCHEMA = "ffa-low-flow-decision/1"
@@ -83,9 +84,7 @@ def _screening_source(raw_source: bytes) -> tuple[dict[str, object], tuple[Sourc
         raise ValueError(msg)
     _text(source["source"])
     unit = _text(source["discharge_unit"])
-    if unit in {"years", "probability"}:
-        msg = "discharge_unit must identify a physical flow unit"
-        raise ValueError(msg)
+    validate_discharge_unit(unit, message="discharge_unit must identify a physical flow unit")
     observations = tuple(_annual(item) for item in _items(source["annual"]))
     if len({row.identity for row in observations}) != len(observations):
         msg = "duplicate source record identity"

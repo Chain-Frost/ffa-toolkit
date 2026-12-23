@@ -56,9 +56,10 @@ to verify command handling, file pairing, units and signed changes.
    Check declared versus informative years and the returned SHA-256 digests. Resolve
    warnings with the analyst. Validation runs no inference, writes no files and cannot
    establish convergence, fitted support, uncertainty coverage or bootstrap success.
-6. Run `ffa fit` once per agreed configuration. Keep each report directory intact,
-   together with the original source and settings, seeds, version and console output.
-   Check the receipt status and warnings before using any values.
+6. Run `ffa fit` once per agreed configuration. Keep each report directory intact.
+   Every published fit includes the original source and settings bytes. The report
+   records their SHA-256 digests and the Python, NumPy and SciPy versions. Check the
+   receipt status and warnings before using any values.
 
 ## Interpret and compare
 
@@ -68,12 +69,17 @@ probability, not a prediction of when the next flood will occur.
 
 Read `results.json` for provenance, diagnostics, settings and typed results.
 Keep `results.csv` and `report.txt` with it. Where supported, `--frequency-report`
-adds static SVG, coordinate CSV and HTML files. A request for a plot can be refused
-even when the numerical fit is supported.
+adds static SVG, coordinate CSV and HTML files. Plot eligibility depends on
+the workflow and the record. The JSON receipt and results document share a
+`warnings` list of messages and `warning_details` with stable codes.
 
 Pass two or more report directories or `results.json` files to `ffa compare`. Input
-digests, discharge units, year definitions and rating frames must match. The first
-report is the baseline. Each difference is the corresponding value minus the baseline
+digests, discharge units, year definitions and rating frames must match. Comparison
+checks the workflow, estimator, family and method of each report. For a directory,
+it checks both saved snapshots against that report and labels its snapshot status
+`verified` when both are present and consistent. Standalone files and older
+directories missing a snapshot are `unverified`. Review scientific validity
+separately. The first report is the baseline. Each difference is the corresponding value minus the baseline
 in the reported unit. Arrays follow argument order. A null cell has no comparable
 value. Review partial and unmatched rows separately. Comparison does not interpolate,
 convert units or rank models. Check original reports for selection and bootstrap failures.
@@ -104,7 +110,7 @@ the fit commands above, `--format json` emits one JSON document to stdout.
 | 2 | `plot_unsupported` | Check whether a numerical-only deliverable is acceptable. |
 | 2 | `output_exists` | Preserve existing work and choose a new output directory. |
 | 2 | `fit_refused` | Review the model assumptions, inputs and numerical diagnostics. |
-| 2 | `bootstrap_refused` | Inspect `error.results` for the partial report. Do not publish refused intervals. |
+| 2 | `bootstrap_refused` | Inspect `error.results` when present. A refused bootstrap with an explicit plot request leaves no report directory. |
 | 2 | `invalid_comparison` | Check report completeness, provenance and compatible coordinates. |
 
 Never relax acceptance criteria, silently change the probability grid or rerun with

@@ -5,27 +5,32 @@ This module is internal to the CLI and reporting workflow.
 """
 
 import json
-import re
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import cast
 
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
+from ffa_methods.resource_inventory import EXAMPLE_INVENTORY, RESOURCE_INVENTORY, example_entries, guidance_sources
 
 
-def _resource_path(resource_name: str) -> Traversable | Path:
-    """Use bundled wheel data, or the authoritative docs in an editable source checkout."""
+def _resource_path(resource_name: str, source: str) -> Traversable | Path:
+    """Use bundled wheel data, or the same admitted file in a source checkout."""
     resource = files("ffa_methods").joinpath("resources", resource_name)
     if resource.is_file():
         return resource
     source_root = Path(__file__).resolve().parents[2]
     if (source_root / "pyproject.toml").is_file() and (source_root / "src/ffa_methods/guidance.py").is_file():
-        return (
-            source_root / resource_name if resource_name == "AGENT_USAGE.md" else source_root / "docs" / resource_name
-        )
+        path = source_root / source
+        if path.is_file():
+            return path
     msg = f"required packaged reference resource is absent: {resource_name}"
     raise FileNotFoundError(msg)
+
+
+def _guidance_sources() -> dict[str, str]:
+    path = _resource_path(RESOURCE_INVENTORY, f"docs/{RESOURCE_INVENTORY}")
+    return guidance_sources(path.read_text(encoding="utf-8"))
 
 
 def agent_usage() -> str:
@@ -34,20 +39,24 @@ def agent_usage() -> str:
 
 
 def _read_resource(resource_name: str) -> str:
-    return _resource_path(resource_name).read_text(encoding="utf-8")
+    source = _guidance_sources().get(resource_name)
+    if source is None:
+        msg = f"reference resource is not in the packaged inventory: {resource_name}"
+        raise FileNotFoundError(msg)
+    return _resource_path(resource_name, source).read_text(encoding="utf-8")
+
+
+def read_example_entries() -> dict[str, tuple[str, str | None] | None]:
+    """Read the reviewed example filenames and source bindings."""
+    return example_entries(_read_resource(EXAMPLE_INVENTORY))
 
 
 def read_examples() -> dict[str, bytes]:
     """Read every supported example before listing or exporting; preserve the original bytes."""
-    names = _read_resource("example-inventory.txt").splitlines()
-    if (
-        not names
-        or names != sorted(set(names))
-        or any(re.fullmatch(r"[a-z0-9-]+\.(?:csv|json)", name) is None for name in names)
-    ):
-        msg = "example inventory must contain sorted, unique, flat CSV/JSON filenames"
-        raise ValueError(msg)
-    return {name: _resource_path(f"examples/{name}").read_bytes() for name in names}
+    return {
+        name: _resource_path(f"examples/{name}", f"docs/examples/{name}").read_bytes()
+        for name in read_example_entries()
+    }
 
 
 def _read_catalogue() -> tuple[dict[str, object], list[dict[str, object]]]:
@@ -110,7 +119,7 @@ def _offline_page(method: dict[str, object]) -> str:
     """Read one explicitly registered original Markdown page from the installed wheel."""
     method_id = method["method_id"]
     page = method.get("documentation")
-    if not isinstance(page, str) or page != f"methods/{method_id}.md":
+    if not isinstance(page, str) or page not in _guidance_sources():
         msg = f"no bundled technical page for {method_id!r}; use the text or JSON register summary"
         raise LookupError(msg)
     text = _read_resource(page)
@@ -188,7 +197,7 @@ def _render_text_explanation(selected: dict[str, object] | None, methods: list[d
     lines.append("Full source citations: packaged resources/references.md (also docs/references.md in the repository)")
     page = selected.get("documentation")
     if isinstance(page, str) and page:
-        if page == f"methods/{selected['method_id']}.md":
+        if page in _guidance_sources():
             lines.append(f"Bundled technical explanation: ffa explain {selected['method_id']} --format markdown")
         else:
             lines.append(f"Method specification: docs/{page} (source repository only; not bundled)")

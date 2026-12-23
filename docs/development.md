@@ -12,6 +12,16 @@ The library-first repair #104 withdraws directed reference certificates; ordinar
 known-scale exact-record conjugate `fixed_budget` diagnostic remain. See [current numerical policy](work/library-first-numerics.md).
 No independent software acceptance establishes native qualification.
 
+## Bayesian workflow changes
+
+Use the existing workflow catalogue to select a preparation function in
+`bayesian_workflow.py`. The systematic, exposure, rating and threshold modules
+each bind the input data, model and controls once. Validation reads the prepared
+year counts. Fitting executes the same preparation with the original settings
+digest and advisory threshold. Keep sampling, optimisation and publication out
+of validation. Check both settings formats and plot eligibility when changing
+a preparation function.
+
 ## Remaining software requirements
 
 - Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
@@ -38,14 +48,14 @@ New production methods and WMAwater additions remain future scope.
 
 ## Changing a fit workflow
 
-Register its schema, route, family choices, source type, output encoding and any
+Register its schema, route, estimator-to-family mapping, method ID, source type, output encoding and any
 unconditional plot refusal in `src/ffa_methods/report_schema.py`. The catalogue
 also supplies `ffa capabilities`. Keep record-dependent checks in the workflow.
 The shared preflight must return counts before optimisation, sampling or fitting.
 Keep the original settings bytes for provenance and normalize only parsed values.
 
 Add a paired example to the existing inventory and test the numerical contract
-independently. Where supplied, the source digest binds the example to its input.
+independently. Fit examples explicitly name their source and verify its digest.
 Use `tests/test_workflow_catalogue.py` to check both settings formats, filtered
 exports and report snapshots. The installed smoke log prints elapsed time for
 each invocation so expensive cases can be investigated individually.
@@ -69,13 +79,20 @@ python scripts/smoke_installed.py dist
 git diff --check
 ```
 
-To admit a new synthetic installed example, add the reviewed payload under
-`docs/examples/` and add its filename once, in alphabetical order, to
-[the example inventory](example-inventory.txt). The Hatch build hook selects
-only those files for both archives, the CLI reads the packaged inventory, and
-the distribution verifier checks the exact member names and source bytes.
-Do not include restricted material or retired fixtures. Run the existing
-distribution and installed-export checks after changing the inventory.
+To admit a new synthetic installed example, add its reviewed payload under
+`docs/examples/` and enter its filename once in [the example inventory](example-inventory.txt),
+sorted by filename. On a fit settings row, add the source filename as a second
+field. Include the source SHA-256 in the settings, or record it as a third field
+in the inventory for a legacy fixture whose original settings lack a digest.
+List standalone sources and low-flow screen or analyst templates by filename.
+Keep the byte-pinned payloads intact.
+
+[The resource inventory](resource-inventory.txt) lists the reviewed offline guidance
+files. Hatch selects the same guidance and examples for both archives. The CLI uses
+the inventories for offline lookup and example discovery. The distribution verifier
+checks archive membership, original bytes, the wheel file ledger, matching package
+metadata and all fit source bindings. Keep restricted material and retired fixtures outside
+the distributions and run distribution and installed-export checks after changing either inventory.
 
 As directed by the owner on 3 December 2026, CPython 3.11 is the validation version, not an
 operating-system restriction. Use any supported available operating system for local development and
@@ -89,16 +106,20 @@ Routine ready PR and main validation use one Windows Python 3.11 job with a 15-m
 limit. The temporary scientific qualification deferrals in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116)
 have been restored, and the temporary selector and its five selector-only tests are retired.
 Run `python -m pytest --routine-comparators --durations=25` for the identical routine scope:
-every collected test runs, with seed 87 for the 17 existing issue #13 synthetic comparator cases
-(all other test controls unchanged).
-A normal `python -m pytest` invocation runs both original seeds, 51 and 87, for those cases.
+Every collected test runs. The shared comparator fixture selects seed 87 for 22 current
+cases, including 17 issue #13 comparisons and five issue #62 GP cases. A normal
+`python -m pytest` invocation uses both original seeds, 51 and 87, for the same fixture.
+Pytest reports the actual collected fixture consumer count and selected seeds in the
+job log and GitHub Actions step summary. Other test controls stay unchanged.
 The existing manual Python quality and release-preparation workflows use that full suite.
 Re-run applicable full comparators for substantive inference or mathematical-contract changes;
 reconstruct the independent frozen references only when the oracle, case or relevant numerical
 library changes or a discrepancy requires investigation. Any future exclusions or changes to
 scientific criteria require explicit owner approval. Record results on the owning PR, not a separate
-validation PR. Draft PRs skip automatic jobs; reviewed
-documentation-only PRs retain the existing preflight-only path. Lint, formatting, strict typing,
+validation PR. Draft PRs skip automatic jobs. Every active quality run checks the entire
+patch and relative Markdown links. The preflight-only PR path applies to explicitly reviewed
+documentation and evidence receipts with no package or first-party consumer. Changes with
+code, packaged resources or ambiguous inputs use full quality validation. Lint, formatting, strict typing,
 packaging, distribution and clean installed-wheel checks remain required. Routine green status does
 not establish fresh full multi-seed scientific qualification. Record the actual comparator mode and
 completed evidence; run applicable full checks before claiming their qualification or releasing. See

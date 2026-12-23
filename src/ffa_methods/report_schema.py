@@ -1,6 +1,7 @@
 """Shared settings identifiers and small validation/serialization primitives."""
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
@@ -39,22 +40,52 @@ class WorkflowSpec:
 
     schema: str
     route: str
-    distributions: tuple[str, ...]
+    estimators: tuple[tuple[str, str], ...]
     label: str
     method: str = "bayesian"
+    method_id: str = "quantile-estimands"
     exposure: bool = False
     flat_outputs: bool = False
     plot_refusal: str | None = None
 
+    @property
+    def distributions(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(family for _, family in self.estimators))
 
-_LN = ("ln",)
-_FAMILY = ("gev", "lp3")
-_ADDITIONAL = ("gumbel", "gp")
+    def fit_family(self, settings: Mapping[str, object]) -> str:
+        """Resolve a family from an exact estimator and any explicit family declaration."""
+        estimator = settings.get("estimator")
+        families = tuple(family for name, family in self.estimators if estimator == name)
+        if len(families) == 1 and "family" not in settings:
+            return families[0]
+        declared = settings.get("family")
+        family = "ln" if declared == "lognormal" else declared
+        if isinstance(family, str) and family in families:
+            return family
+        msg = f"estimator or family conflicts with workflow {self.schema}: {estimator!r}, {declared!r}"
+        raise ValueError(msg)
+
+
+_LN = (("lognormal_bayesian", "ln"),)
+_EXPOSURE_LN = (("classified_exposure_lognormal_bayesian", "ln"),)
+_FAMILY = (("gev_bayesian", "gev"), ("lp3_bayesian", "lp3"))
+_EXPOSURE_FAMILY = (("classified_exposure_gev_bayesian", "gev"), ("classified_exposure_lp3_bayesian", "lp3"))
+_ADDITIONAL = (
+    ("gumbel_bayesian", "gumbel"),
+    ("gp_annual_maxima_bayesian", "gp"),
+    ("gp_free_location_annual_maxima_bayesian", "gp"),
+)
+_RATING_METHOD = "correlated-rating-error"
 _RATING = "frequency reports cannot mix measured observations and true-discharge family fits"
 _COMBINED = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
 WORKFLOWS = (
     WorkflowSpec(BAYESIAN_SCHEMA, "lognormal", _LN, "lognormal Bayesian", flat_outputs=True),
-    WorkflowSpec(FLAT_LOGNORMAL_SCHEMA, "flat_lognormal", _LN, "analytic lognormal with an explicit flat prior"),
+    WorkflowSpec(
+        FLAT_LOGNORMAL_SCHEMA,
+        "flat_lognormal",
+        (("analytic_flat_lognormal", "ln"),),
+        "analytic lognormal with an explicit flat prior",
+    ),
     WorkflowSpec(SHAPE_SCHEMA, "shape", _FAMILY, "bounded-shape Bayesian"),
     WorkflowSpec(
         FIXED_LOCATION_SHAPE_SCHEMA,
@@ -68,7 +99,15 @@ WORKFLOWS = (
         _FAMILY,
         "fixed-scale bounded-shape GEV/LP3 Bayesian",
     ),
-    WorkflowSpec(GP_SHAPE_SCHEMA, "shape", ("gp",), "bounded-shape GP annual-maximum Bayesian"),
+    WorkflowSpec(
+        GP_SHAPE_SCHEMA,
+        "shape",
+        (
+            ("gp_fixed_location_estimated_shape_annual_maxima_bayesian", "gp"),
+            ("gp_free_location_estimated_shape_annual_maxima_bayesian", "gp"),
+        ),
+        "bounded-shape GP annual-maximum Bayesian",
+    ),
     WorkflowSpec(ADDITIONAL_SCHEMA, "additional", _ADDITIONAL, "Gumbel/GP annual-maximum Bayesian"),
     WorkflowSpec(FIXED_SHAPE_SCHEMA, "fixed_shape", _FAMILY, "fixed-shape GEV/LP3 Bayesian"),
     WorkflowSpec(
@@ -78,7 +117,7 @@ WORKFLOWS = (
     WorkflowSpec(
         REGIONAL_EXPOSURE_SCHEMA,
         "exposure",
-        _LN,
+        _EXPOSURE_LN,
         "regional-prior classified exposure lognormal Bayesian",
         exposure=True,
         flat_outputs=True,
@@ -86,7 +125,7 @@ WORKFLOWS = (
     WorkflowSpec(
         EXPOSURE_SETTINGS_SCHEMA,
         "exposure",
-        _LN,
+        _EXPOSURE_LN,
         "classified exposure lognormal Bayesian",
         exposure=True,
         flat_outputs=True,
@@ -94,7 +133,7 @@ WORKFLOWS = (
     WorkflowSpec(
         MARKED_HISTORY_SCHEMA,
         "exposure",
-        _LN,
+        (("marked_history_lognormal_bayesian", "ln"),),
         "marked historical lognormal Bayesian",
         exposure=True,
         flat_outputs=True,
@@ -103,7 +142,10 @@ WORKFLOWS = (
     WorkflowSpec(
         ADDITIONAL_EXPOSURE_SCHEMA,
         "additional",
-        _ADDITIONAL,
+        (
+            ("classified_exposure_gumbel_bayesian", "gumbel"),
+            ("classified_exposure_gp_annual_maxima_bayesian", "gp"),
+        ),
         "classified exposure Gumbel/GP Bayesian",
         exposure=True,
         flat_outputs=True,
@@ -111,70 +153,125 @@ WORKFLOWS = (
     WorkflowSpec(
         EXPOSURE_FAMILY_SCHEMA,
         "family_exposure",
-        _FAMILY,
+        _EXPOSURE_FAMILY,
         "fixed-shape GEV/LP3 classified exposure Bayesian",
         exposure=True,
         flat_outputs=True,
     ),
-    WorkflowSpec(SHARED_RATING_SCHEMA, "shared_rating", _LN, "shared-rating lognormal Bayesian", plot_refusal=_RATING),
     WorkflowSpec(
-        FAMILY_RATING_SCHEMA,
+        SHARED_RATING_SCHEMA,
         "shared_rating",
-        _FAMILY,
-        "fixed-shape GEV/LP3 shared-rating Bayesian",
+        (("shared_rating_lognormal_bayesian", "ln"),),
+        "shared-rating lognormal Bayesian",
+        method_id=_RATING_METHOD,
         plot_refusal=_RATING,
     ),
     WorkflowSpec(
-        ADDITIONAL_RATING_SCHEMA, "shared_rating", _ADDITIONAL, "shared-rating Gumbel/GP Bayesian", plot_refusal=_RATING
+        FAMILY_RATING_SCHEMA,
+        "shared_rating",
+        (("shared_rating_gev_bayesian", "gev"), ("shared_rating_lp3_bayesian", "lp3")),
+        "fixed-shape GEV/LP3 shared-rating Bayesian",
+        method_id=_RATING_METHOD,
+        plot_refusal=_RATING,
+    ),
+    WorkflowSpec(
+        ADDITIONAL_RATING_SCHEMA,
+        "shared_rating",
+        (("shared_rating_gumbel_bayesian", "gumbel"), ("shared_rating_gp_annual_maxima_bayesian", "gp")),
+        "shared-rating Gumbel/GP Bayesian",
+        method_id=_RATING_METHOD,
+        plot_refusal=_RATING,
     ),
     WorkflowSpec(
         EXPOSURE_RATING_SCHEMA,
         "exposure_rating",
-        _LN,
+        (
+            ("classified_exposure_shared_rating_lognormal_bayesian", "ln"),
+            ("pooled_group_shared_rating_lognormal_bayesian", "ln"),
+        ),
         "combined classified exposure and shared-rating lognormal Bayesian",
         exposure=True,
+        method_id=_RATING_METHOD,
         plot_refusal=_COMBINED,
     ),
     WorkflowSpec(
         FAMILY_EXPOSURE_RATING_SCHEMA,
         "exposure_rating",
-        _FAMILY,
+        (
+            ("classified_exposure_shared_rating_gev_bayesian", "gev"),
+            ("classified_exposure_shared_rating_lp3_bayesian", "lp3"),
+            ("pooled_group_shared_rating_gev_bayesian", "gev"),
+            ("pooled_group_shared_rating_lp3_bayesian", "lp3"),
+        ),
         "combined classified exposure and shared-rating GEV/LP3 Bayesian",
         exposure=True,
+        method_id=_RATING_METHOD,
         plot_refusal=_COMBINED,
     ),
     WorkflowSpec(
         ADDITIONAL_EXPOSURE_RATING_SCHEMA,
         "exposure_rating",
-        _ADDITIONAL,
+        (
+            ("classified_exposure_shared_rating_gumbel_bayesian", "gumbel"),
+            ("classified_exposure_shared_rating_gp_annual_maxima_bayesian", "gp"),
+        ),
         "combined classified exposure and shared-rating Gumbel/GP Bayesian",
         exposure=True,
+        method_id=_RATING_METHOD,
         plot_refusal=_COMBINED,
     ),
     WorkflowSpec(
         ARR_POSITIVE_THRESHOLD_SCHEMA,
         "arr_threshold",
-        ("ln", "lp3"),
+        (("arr_positive_threshold_bayesian", "ln"), ("arr_positive_threshold_bayesian", "lp3")),
         "ARR positive-threshold LN/LP3 Bayesian",
         plot_refusal="frequency report is not admitted for ARR positive-threshold annual maxima",
     ),
     WorkflowSpec(
         ARR_THRESHOLD_SCHEMA,
         "arr_threshold",
-        ("ln", "lp3"),
+        (("arr_zero_threshold_bayesian", "ln"), ("arr_zero_threshold_bayesian", "lp3")),
         "ARR zero-threshold LN/LP3 Bayesian",
         plot_refusal="frequency report is not admitted for ARR zero-threshold annual maxima",
     ),
-    WorkflowSpec(FIXED_GEV_SCHEMA, "fixed_gev", ("gev",), "fixed-H GEV", method="deterministic"),
     WorkflowSpec(
-        ORDINARY_SCHEMA, "ordinary", ("gumbel", "gp", "ln", "lp3"), "ordinary L-moments", method="deterministic"
+        FIXED_GEV_SCHEMA,
+        "fixed_gev",
+        (("gev_lh_fixed_h", "gev"),),
+        "fixed-H GEV",
+        method="deterministic",
+        method_id="lh-moments-gev",
     ),
-    WorkflowSpec(SELECTED_SCHEMA, "selected_gev", ("gev",), "selected-H GEV", method="deterministic"),
+    WorkflowSpec(
+        ORDINARY_SCHEMA,
+        "ordinary",
+        (
+            ("gumbel_lmoments", "gumbel"),
+            ("gp_lmoments", "gp"),
+            ("lognormal_lmoments", "ln"),
+            ("lp3_lmoments", "lp3"),
+        ),
+        "ordinary L-moments",
+        method="deterministic",
+        method_id="l-moments",
+    ),
+    WorkflowSpec(
+        SELECTED_SCHEMA,
+        "selected_gev",
+        (("gev_lh_selected_h", "gev"),),
+        "selected-H GEV",
+        method="deterministic",
+        method_id="lh-moments-gev",
+    ),
 )
 _BY_SCHEMA = {item.schema: item for item in WORKFLOWS}
 BAYESIAN_SCHEMAS = tuple(item.schema for item in WORKFLOWS if item.method == "bayesian")
 DETERMINISTIC_SCHEMAS = tuple(item.schema for item in WORKFLOWS if item.method == "deterministic")
 BAYESIAN_PLOT_SCHEMAS = tuple(item.schema for item in WORKFLOWS if item.method == "bayesian" and not item.plot_refusal)
+
+
+class PlotEligibilityError(ValueError):
+    """A requested frequency plot cannot represent the admitted inputs or fit."""
 
 
 class UnsupportedWorkflowError(ValueError):

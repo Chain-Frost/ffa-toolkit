@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 from scipy.special import roots_hermitenorm
 from scipy.stats import genextreme, genpareto, gumbel_r, pearson3
 
-from ffa_methods.bayesian_workflow import (
+from ffa_methods.bayesian_rating_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect the same target that the CLI samples
 )
 from ffa_methods.cli import main

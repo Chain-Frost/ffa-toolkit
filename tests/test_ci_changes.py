@@ -9,6 +9,7 @@ import pytest
 from scripts import ci_changes
 
 ROOT = Path(__file__).resolve().parents[1]
+RECEIPT = "docs/work/assignment-e-optimization-validation.md"
 
 
 def _git(root: Path, *args: str) -> str:
@@ -49,9 +50,11 @@ def repository(tmp_path: Path) -> Path:
     root.mkdir()
     _git(root, "init", "--quiet", "--initial-branch=main")
     _write(root, "pyproject.toml", (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    inventory = "docs/resource-inventory.txt"
+    _write(root, inventory, (ROOT / inventory).read_text(encoding="utf-8"))
     _write(root, "README.md", "# Package\n")
     _write(root, "docs/development.md", "# Development\n")
-    _write(root, "docs/work/receipt.md", "# Research receipt\n")
+    _write(root, RECEIPT, "# Reviewed research receipt\n")
     _write(root, "src/ffa_methods/example.py", "VALUE = 1\n")
     _commit(root)
     return root
@@ -84,7 +87,7 @@ def test_shallow_pr_merge_checks_earlier_code_change(repository: Path, tmp_path:
 
 
 def test_rename_into_documentation_cannot_hide_deleted_code(repository: Path) -> None:
-    (repository / "src/ffa_methods/example.py").rename(repository / "docs/work/moved-code.md")
+    (repository / "src/ffa_methods/example.py").replace(repository / RECEIPT)
     _commit(repository)
 
     assert ci_changes.check_changes(repository, "pull_request") is True
@@ -110,11 +113,13 @@ def test_main_whitespace_check_covers_all_pushed_commits(repository: Path) -> No
         "docs/references.md",
         "docs/examples/input.csv",
         "docs/example-inventory.txt",
+        "docs/resource-inventory.txt",
         "scripts/build_examples.py",
         "reference/fixture.json",
         "qualification/evidence.json",
         ".github/workflows/python-quality.yml",
         "docs/unreviewed-document.md",
+        "docs/work/unreviewed-evidence.md",
     ],
 )
 def test_protected_or_unreviewed_input_runs_full_suite(repository: Path, path: str) -> None:
@@ -161,7 +166,7 @@ def test_metadata_document_cannot_use_shortcut_after_admission(
 @pytest.mark.parametrize("pattern", ["/docs/**", "/docs/**/*.md"])
 def test_broader_package_glob_vetoes_previously_safe_document(repository: Path, pattern: str) -> None:
     manifest = repository / "pyproject.toml"
-    text = manifest.read_text(encoding="utf-8").replace('    "/docs/compatibility-contract.md",', f'    "{pattern}",')
+    text = manifest.read_text(encoding="utf-8").replace('    "/src/ffa_methods",', f'    "{pattern}",')
     manifest.write_text(text, encoding="utf-8", newline="\n")
     _commit(repository)
     _write(repository, "docs/development.md", "# Now packaged by a broad glob\n")
@@ -203,6 +208,49 @@ def test_first_party_consumer_vetoes_documentation_shortcut(repository: Path) ->
     assert ci_changes.check_changes(repository, "pull_request") is True
 
 
+def test_reviewed_receipt_shortcut_ignores_references_to_other_receipts(repository: Path) -> None:
+    _write(repository, "tests/test_evidence.py", '"""Evidence in docs/work/another-receipt.md."""\n')
+    _write(repository, RECEIPT, "# Updated historical receipt\n")
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is True
+
+    _write(repository, RECEIPT, "# Revised historical receipt\n")
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is False
+
+
+@pytest.mark.parametrize("consumer", ["tests/test_evidence.py", ".github/workflows/evidence.yml"])
+def test_reviewed_receipt_cannot_skip_after_adding_consumer(repository: Path, consumer: str) -> None:
+    _write(repository, consumer, f"# Opens {RECEIPT}\n")
+    _commit(repository)
+    _write(repository, RECEIPT, "# Updated evidence input\n")
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is True
+
+
+def test_ambiguous_work_directory_consumer_runs_full_suite(repository: Path) -> None:
+    _write(repository, "scripts/check_evidence.py", 'from pathlib import Path\n\nPath("docs/work").glob("*.md")\n')
+    _commit(repository)
+    _write(repository, RECEIPT, "# Updated evidence input\n")
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is True
+
+
+def test_reviewed_receipt_cannot_skip_after_adding_to_package(repository: Path) -> None:
+    inventory = repository / "docs/resource-inventory.txt"
+    names = sorted([*inventory.read_text(encoding="utf-8").splitlines(), RECEIPT])
+    inventory.write_text("\n".join(names) + "\n", encoding="utf-8", newline="\n")
+    _commit(repository)
+    _write(repository, RECEIPT, "# Updated offline evidence input\n")
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is True
+
+
 def test_unreadable_consumer_cannot_authorize_shortcut(repository: Path) -> None:
     (repository / "src/ffa_methods/input.bin").write_bytes(b"\xff\xfe")
     _commit(repository)
@@ -238,10 +286,21 @@ def test_failed_documentation_validation_never_emits_skip_output(
     assert output.read_text(encoding="utf-8") == "full=false\n"
 
 
-def test_document_deletion_checks_inbound_links(repository: Path) -> None:
-    _write(repository, "docs/development.md", "# Instructions\n\n[Receipt](work/receipt.md)\n")
+@pytest.mark.parametrize("event", ["pull_request", "push", "workflow_dispatch"])
+def test_full_scope_still_checks_relative_links(repository: Path, event: str) -> None:
+    before = _git(repository, "rev-parse", "HEAD")
+    _write(repository, "src/ffa_methods/example.py", "VALUE = 2\n")
+    _write(repository, RECEIPT, "# Updated receipt\n\n[Missing](missing.md)\n")
     _commit(repository)
-    (repository / "docs/work/receipt.md").unlink()
+
+    with pytest.raises(ValueError, match="Markdown target"):
+        ci_changes.check_changes(repository, event, before)
+
+
+def test_document_deletion_checks_inbound_links(repository: Path) -> None:
+    _write(repository, "docs/development.md", f"# Instructions\n\n[Receipt]({RECEIPT.removeprefix('docs/')})\n")
+    _commit(repository)
+    (repository / RECEIPT).unlink()
     _commit(repository)
 
     with pytest.raises(ValueError, match="Markdown target"):

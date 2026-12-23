@@ -12,7 +12,7 @@ from typing import Self, cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA, ExposureSource, parse_exposure_source
-from ffa_methods.frequency_layout import html_header, svg_header
+from ffa_methods.frequency_layout import html_header, svg_header, validate_svg_discharge_unit
 from ffa_methods.frequency_quantiles import (
     ADDITIONAL_PLOT_SCHEMA,
     ANALYTIC_LIMIT,
@@ -27,7 +27,6 @@ from ffa_methods.frequency_quantiles import (
     QuantilePlotRow,
     bayesian_quantile_rows,
     deterministic_quantile_rows,
-    validate_systematic_plot_settings,
 )
 from ffa_methods.legacy.models import ObservationKind
 from ffa_methods.report_schema import (
@@ -41,6 +40,7 @@ from ffa_methods.report_schema import (
     REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
+    PlotEligibilityError,
     workflow_for,
 )
 from ffa_methods.systematic_input import EXACT_ASSERTION, exact_maxima
@@ -81,16 +81,7 @@ def validate_frequency_schema(schema: object) -> None:
     """Reject unsupported measurement frames and thresholds before fitting or writing."""
     refusal = workflow_for(schema).plot_refusal
     if refusal:
-        raise ValueError(refusal)
-
-
-def validate_frequency_request(raw_ams: bytes, settings: Mapping[str, object]) -> None:
-    """Check systematic plot inputs before fitting. Exposure models validate their own source ledger."""
-    schema = settings.get("schema_version")
-    validate_frequency_schema(schema)
-    if schema in BAYESIAN_PLOT_SCHEMAS and not workflow_for(schema).exposure:
-        validate_systematic_plot_settings(settings)
-        exact_maxima(raw_ams, for_plot=True)
+        raise PlotEligibilityError(refusal)
 
 
 def _fitted_points(result: AnalysisResult, unit: str) -> tuple[PlotPoint, ...]:
@@ -113,7 +104,7 @@ def _fitted_points(result: AnalysisResult, unit: str) -> tuple[PlotPoint, ...]:
         previous = f
     if not points:
         msg = "frequency report requires fitted quantiles"
-        raise ValueError(msg)
+        raise PlotEligibilityError(msg)
     return tuple(points)
 
 
@@ -1351,12 +1342,7 @@ def render_frequency_files(
     if not isinstance(unit, str) or not isinstance(year_definition, str):
         msg = "frequency report requires explicit discharge units and year definition"
         raise TypeError(msg)
-    if any(
-        not (0x20 <= ord(char) <= 0xD7FF or 0xE000 <= ord(char) <= 0xFFFD or 0x10000 <= ord(char) <= 0x10FFFF)
-        for char in unit
-    ):
-        msg = "discharge unit contains a character forbidden in SVG XML"
-        raise ValueError(msg)
+    validate_svg_discharge_unit(unit)
     if (
         settings.get("schema_version") in (*BAYESIAN_PLOT_SCHEMAS, SELECTED_SCHEMA)
         or settings.get("bootstrap_status") == "completed"

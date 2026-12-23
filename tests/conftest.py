@@ -1,5 +1,8 @@
 """Select the routine or full synthetic scientific comparator scope."""
 
+import os
+from pathlib import Path
+
 import pytest
 
 
@@ -8,13 +11,29 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--routine-comparators",
         action="store_true",
         default=False,
-        help="Run only seed 87 in issue #13 comparators; default pytest retains both original seeds.",
+        help="Run only seed 87 in the shared comparator fixture; default pytest retains both original seeds.",
     )
+
+
+def _comparator_seeds(config: pytest.Config) -> tuple[int, ...]:
+    if config.getoption("--routine-comparators") is True:
+        return (87,)
+    return (51, 87)
 
 
 @pytest.fixture
 def issue13_seeds(request: pytest.FixtureRequest) -> tuple[int, ...]:
     """Use the existing WP06 seed for routine checks and both seeds for qualification."""
-    if request.config.getoption("--routine-comparators") is True:
-        return (87,)
-    return (51, 87)
+    return _comparator_seeds(request.config)
+
+
+def pytest_report_collectionfinish(config: pytest.Config, items: list[pytest.Item]) -> str:
+    """Report the selected seeds and the actual number of collected fixture consumers."""
+    count = sum(isinstance(item, pytest.Function) and "issue13_seeds" in item.fixturenames for item in items)
+    seeds = ", ".join(str(seed) for seed in _comparator_seeds(config))
+    summary = f"Comparator seed schedule for {count} collected cases: {seeds}"
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with Path(summary_path).open("a", encoding="utf-8") as output:
+            output.write(summary + "\n")
+    return summary

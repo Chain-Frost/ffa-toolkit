@@ -9,6 +9,7 @@ import pytest
 
 from ffa_methods.bayesian_outputs import (
     ImportanceParticles,
+    PosteriorEvaluator,
     posterior_moments,
     predictive_quantile,
     probability_outputs,
@@ -1181,3 +1182,35 @@ def test_quantile_series_reuses_components_across_levels() -> None:
     batch = quantile_series(posterior, levels, factory, interval_mass=0.9)
     assert calls == len(posterior.draws) + 1
     assert batch == tuple(quantile_outputs(posterior, p, factory, interval_mass=0.9) for p in levels)
+
+
+def test_fit_evaluator_reuses_only_the_requested_components() -> None:
+    posterior = particles(draws=((0.0,), (log(4.0),)), log_weights=(log(3.0), 0.0))
+    calls: list[tuple[float, ...]] = []
+
+    def kernel(draw: tuple[float, ...]) -> ExponentialKernel:
+        return ExponentialKernel(draw[0])
+
+    def factory(draw: tuple[float, ...]) -> ExponentialKernel:
+        calls.append(draw)
+        return kernel(draw)
+
+    evaluate = PosteriorEvaluator(posterior, factory)
+    assert evaluate.quantiles((), interval_mass=0.9) == ()
+    with pytest.raises(ValueError, match="finite"):
+        evaluate.probability(inf, interval_mass=0.9)
+    assert not calls
+    discharges = (0.5, 1.0, 20.0)
+    assert evaluate.probabilities(discharges, interval_mass=0.9) == tuple(
+        probability_outputs(posterior, q, kernel, interval_mass=0.9) for q in discharges
+    )
+    assert calls == list(posterior.draws)
+    for mass in (0.8, 0.9):
+        levels = (0.5, 0.9)
+        assert evaluate.quantiles(levels, interval_mass=mass) == quantile_series(
+            posterior, levels, kernel, interval_mass=mass
+        )
+    assert len(calls) == len(posterior.draws) + 1
+    other = PosteriorEvaluator(posterior, factory)
+    other.probability(0.5, interval_mass=0.9)
+    assert len(calls) == 2 * len(posterior.draws) + 1

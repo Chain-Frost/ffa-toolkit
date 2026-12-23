@@ -217,6 +217,7 @@ def test_undefined_log10_and_infinite_periods_are_explicit_omissions() -> None:
         ("empty", "at least one table"),
         ("missing_parameters", "source-coordinate parameters"),
         ("unit", "physical discharge unit"),
+        ("padded_unit", "physical discharge unit"),
         ("invalid_q_probability", "non-exceedance probability"),
         ("reversed_limits", "lower quantile probability limit exceeds"),
         ("bad_mass", "central interval mass"),
@@ -259,8 +260,8 @@ def test_bridge_rejects_mislabelled_and_inconsistent_wp06_outputs(kind: str, mat
         qs, ps = (), ()
     elif kind == "missing_parameters":
         parameters = ()
-    elif kind == "unit":
-        unit = "probability"
+    elif kind in {"unit", "padded_unit"}:
+        unit = "probability" if kind == "unit" else " Years "
     elif kind in q_variants:
         qs = (q_variants[kind],)
     else:

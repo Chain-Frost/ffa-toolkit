@@ -14,7 +14,11 @@ from hashlib import sha256
 from io import StringIO
 from math import isfinite
 from pathlib import Path
-from typing import TypeAlias, cast
+from platform import python_version
+from typing import Literal, TypeAlias, TypedDict, cast
+
+import numpy as np
+import scipy
 
 from ffa_methods import __version__
 from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
@@ -27,7 +31,8 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
-from ffa_methods.discharge_advisory import THRESHOLD_SETTING, pop_warning_threshold
+from ffa_methods.deterministic_workflow import RECORD_CAUTION_PREFIX, SELECTION_FAILURE_PREFIX
+from ffa_methods.discharge_advisory import THRESHOLD_SETTING, WARNING_PREFIX, pop_warning_threshold
 from ffa_methods.frequency_reporting import render_frequency_files, validate_frequency_schema
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
@@ -53,6 +58,33 @@ ReportScalar: TypeAlias = str | int | float | bool | None
 
 SCHEMA_VERSION = "ffa-analysis-report/1"
 OUTPUT_FILENAMES = ("results.json", "results.csv", "report.txt")
+
+_FORMATTER_NOTICE = (
+    "This formatter does not verify numerical correctness, legacy compatibility or engineering suitability."
+)
+WarningCode: TypeAlias = Literal[
+    "analysis_warning",
+    "low_discharge_advisory",
+    "record_caution",
+    "selection_bootstrap_failures",
+    "nonphysical_discharge",
+    "missing_input_hash",
+    "missing_settings_hash",
+    "missing_run_settings",
+]
+
+
+class ReportWarning(TypedDict):
+    code: WarningCode
+    message: str
+
+
+_ANALYSIS_WARNING_PREFIXES: tuple[tuple[str, WarningCode], ...] = (
+    (WARNING_PREFIX, "low_discharge_advisory"),
+    (RECORD_CAUTION_PREFIX, "record_caution"),
+    (SELECTION_FAILURE_PREFIX, "selection_bootstrap_failures"),
+)
+
 
 RESULT_MEANINGS: dict[ResultMeaning, str] = {
     ResultMeaning.DETERMINISTIC_FITTED_QUANTILE: ("Quantile of the reported GEV L/LH point estimate."),
@@ -578,7 +610,48 @@ def _parameter_precision_labels(result: AnalysisResult, parameters: list[dict[st
                 break
 
 
-def report_document(result: AnalysisResult, *, settings: Mapping[str, object]) -> dict[str, object]:
+def report_warnings(result: AnalysisResult, *, settings: Mapping[str, object]) -> tuple[ReportWarning, ...]:
+    """Collect fit and replay warnings once for every report and receipt."""
+    warnings: list[ReportWarning] = []
+    for warning in result.warnings:
+        code: WarningCode = "analysis_warning"
+        for prefix, advisory_code in _ANALYSIS_WARNING_PREFIXES:
+            if warning.startswith(prefix):
+                code = advisory_code
+                break
+        warnings.append({"code": code, "message": _text(warning, label="warning")})
+    warnings.extend(
+        {"code": "nonphysical_discharge", "message": _nonphysical_quantile_warning(point)}
+        for point in result.values
+        if point.meaning in MODELLED_DISCHARGE_MEANINGS and point.value < 0
+    )
+    if result.provenance.input_sha256 is None:
+        warnings.append(
+            {
+                "code": "missing_input_hash",
+                "message": "Input SHA-256 is absent: this file does not identify immutable input bytes.",
+            }
+        )
+    if result.provenance.settings_sha256 is None:
+        warnings.append(
+            {
+                "code": "missing_settings_hash",
+                "message": "Settings SHA-256 is absent: the exact analysis settings file cannot be replayed.",
+            }
+        )
+    if not settings:
+        warnings.append(
+            {
+                "code": "missing_run_settings",
+                "message": "No run settings supplied: this report cannot reproduce the analysis configuration.",
+            }
+        )
+    return tuple({warning["message"]: warning for warning in warnings}.values())
+
+
+def report_document(
+    result: AnalysisResult, *, settings: Mapping[str, object], warnings: tuple[ReportWarning, ...] | None = None
+) -> dict[str, object]:
     """Prepare replayable, finite JSON data from an already computed result."""
     provenance = result.provenance
     if provenance.compatibility_profile != LEGACY_FLIKE_PROFILE.identifier:
@@ -603,21 +676,7 @@ def report_document(result: AnalysisResult, *, settings: Mapping[str, object]) -
     points = [result_record(point, method_id=method_id) for point in result.values]
     if settings_data.get("schema_version") in BAYESIAN_SCHEMAS:
         _precision_labels(result, points, parameters)
-    warnings = [_text(warning, label="warning") for warning in result.warnings]
-    warnings.extend(
-        _nonphysical_quantile_warning(point)
-        for point in result.values
-        if point.meaning in MODELLED_DISCHARGE_MEANINGS and point.value < 0
-    )
-    if provenance.input_sha256 is None:
-        warnings.append("Input SHA-256 is absent: this file does not identify immutable input bytes.")
-    if provenance.settings_sha256 is None:
-        warnings.append("Settings SHA-256 is absent: the exact analysis settings file cannot be replayed.")
-    if not settings_data:
-        warnings.append("No run settings supplied: this report cannot reproduce the analysis configuration.")
-    warnings.append(
-        "This formatter does not verify numerical correctness, legacy compatibility or engineering suitability."
-    )
+    warning_details = report_warnings(result, settings=settings_data) if warnings is None else warnings
     return {
         "schema_version": SCHEMA_VERSION,
         "formatting_status": "completed",
@@ -632,6 +691,7 @@ def report_document(result: AnalysisResult, *, settings: Mapping[str, object]) -
             "method_id": method_id,
             "method_version": provenance.method_version,
             "package_version": provenance.package_version,
+            "runtime_versions": {"python": python_version(), "numpy": np.__version__, "scipy": scipy.__version__},
             "reference_evidence_status": provenance.evidence_status.value,
             "input_sha256": _hash(provenance.input_sha256, label="input hash"),
             "settings_sha256": _hash(provenance.settings_sha256, label="settings hash"),
@@ -649,7 +709,9 @@ def report_document(result: AnalysisResult, *, settings: Mapping[str, object]) -
         "parameters": parameters,
         "diagnostics": diagnostics,
         "results": points,
-        "warnings": warnings,
+        "warnings": [warning["message"] for warning in warning_details],
+        "warning_details": list(warning_details),
+        "formatter_notice": _FORMATTER_NOTICE,
         **_fitted_support_fields(result.fitted_gev_support),
         **_precision_fields(result),
         **(
@@ -784,9 +846,11 @@ def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> d
     lines = [
         "FFA ANALYSIS RESULT — UNQUALIFIED FORMATTER OUTPUT",
         "This is not a verified legacy Flike comparison or an adopted engineering estimate.",
+        str(doc["formatter_notice"]),
         f"Compatibility target: {LEGACY_FLIKE_PROFILE.identifier}",
         f"Method: {provenance['method_id']} (algorithm {provenance['method_version']})",
         f"Package version: {provenance['package_version']}",
+        f"Runtime versions: {provenance['runtime_versions']}",
         f"Reference case evidence status: {provenance['reference_evidence_status']} (not a solver qualification)",
         f"Input SHA-256: {provenance['input_sha256'] or 'not supplied'}",
         f"Settings SHA-256: {provenance['settings_sha256'] or 'not supplied'}",
@@ -894,13 +958,14 @@ def write_report_bundle(
     settings: Mapping[str, object],
     source_inputs: tuple[bytes, bytes] | None = None,
     frequency_report: bool = False,
+    warnings: tuple[ReportWarning, ...] | None = None,
 ) -> tuple[Path, Path, Path]:
     """Publish a staged bundle without silently overwriting an existing directory.
 
     A new directory is required. Files are staged beside the final destination, then
     the directory is renamed so consumers do not observe partially generated files.
     """
-    document = report_document(result, settings=settings)
+    document = report_document(result, settings=settings, warnings=warnings)
     files = _render_report_document(result, document)
     if frequency_report:
         validate_frequency_schema(settings.get("schema_version"))

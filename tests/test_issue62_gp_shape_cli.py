@@ -312,9 +312,9 @@ def test_gp_shape_plot_refuses_before_sampling(
         config["fixed_location"] = None
 
     def unexpected(*_args: object, **_kwargs: object) -> None:
-        pytest.fail("unsupported GP plot reached Bayesian dispatch")
+        pytest.fail("unsupported GP plot reached posterior execution")
 
-    monkeypatch.setattr("ffa_methods.deterministic_workflow.calculate_bayesian", unexpected)
+    monkeypatch.setattr("ffa_methods.bayesian_systematic_workflow.execute_shape_posterior", unexpected)
     source, config_path, target = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "refused"
     source.write_bytes(raw)
     config_path.write_text(json.dumps(config), encoding="utf-8")
@@ -326,10 +326,10 @@ def test_gp_shape_plot_refuses_before_sampling(
     message = {
         "classified": "requires exact systematic Year,AMS CSV",
         "incomplete": "requires consecutive systematic years",
-        "missing": "requires exact positive systematic annual maxima",
-        "zero": "requires exact positive systematic annual maxima",
+        "missing": "requires strictly positive annual maxima",
+        "zero": "requires strictly positive annual maxima",
         "no-quantiles": "requires requested quantiles",
-        "location": "requires matching estimator",
+        "location": "require the matching fixed-location or free-location estimator",
     }[case]
     assert message in capsys.readouterr().err
 

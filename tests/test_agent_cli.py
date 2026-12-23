@@ -72,6 +72,7 @@ def test_template_to_comparison(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert first["status"] == second["status"] == "fitted"
     report = _invoke(capsys, "compare", first["results"], str(tmp_path / "b"))
     assert report["input_sha256"] == source["source_sha256"]
+    assert [r["snapshot_status"] for r in report["reports"]] == ["unverified", "verified"]
     assert len(report["rows"]) == 2
     for row in report["rows"]:
         assert row["match"] == "complete"
@@ -183,3 +184,54 @@ def test_unknown_unified_workflow_has_stable_error(
         capsys, command, "--ams", str(EXAMPLES / "ordinary-ams.csv"), "--settings", str(settings), *output, status=2
     )
     assert result["error"]["code"] == "unsupported_workflow"
+
+
+@pytest.mark.parametrize(
+    ("source", "settings"),
+    [
+        ("bayesian-censored-ams.csv", "bayesian-censored-settings.json"),
+        ("bayesian-shared-rating-ams.csv", "bayesian-shared-rating-gev.json"),
+    ],
+)
+def test_plot_eligibility_error_matches_in_validation_and_fit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str, settings: str
+) -> None:
+    args = ("--ams", str(EXAMPLES / source), "--settings", str(EXAMPLES / settings))
+    assert _invoke(capsys, "validate", *args)["ok"] is True
+    target = tmp_path / "unsupported-plot"
+    validation = _invoke(capsys, "validate", *args, "--frequency-report", status=2)
+    fit = _invoke(capsys, "fit", *args, "--frequency-report", "--output", str(target), status=2)
+    assert validation["error"] == fit["error"]
+    assert fit["error"]["code"] == "plot_unsupported"
+    assert not target.exists()
+
+
+def test_fit_receipt_and_reports_carry_the_nonphysical_warning(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = json.loads((EXAMPLES / "ordinary-settings.json").read_bytes())
+    settings["non_exceedance_probabilities"] = [0.001, 0.9]
+    config = tmp_path / "settings.json"
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    args = (
+        "--ams",
+        str(EXAMPLES / "ordinary-ams.csv"),
+        "--settings",
+        str(config),
+        "--frequency-report",
+    )
+    target = tmp_path / "json-fit"
+    receipt = _invoke(capsys, "fit", *args, "--output", str(target))
+    saved = json.loads(Path(receipt["results"]).read_bytes())
+    assert saved["results"][0]["value"] < 0
+    assert receipt["warnings"] == saved["warnings"]
+    assert receipt["warning_details"] == saved["warning_details"]
+    warnings = [w["message"] for w in receipt["warning_details"] if w["code"] == "nonphysical_discharge"]
+    assert len(warnings) == 1
+    message = warnings[0]
+    assert saved["warnings"].count(message) == 1
+    assert saved["formatter_notice"] not in receipt["warnings"]
+    assert (target / "report.txt").read_text(encoding="utf-8").count(message) == 1
+    assert (target / "report.html").read_text(encoding="utf-8").count(message) == 1
+    assert main(["fit", *args, "--output", str(tmp_path / "text-fit")]) == 0
+    assert capsys.readouterr().err.count(message) == 1

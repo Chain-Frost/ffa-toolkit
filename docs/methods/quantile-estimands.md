@@ -23,6 +23,13 @@ Moments of `log10(q_p)` are **not** the natural-log LP3 parameter coordinates. A
 
 ## Required inputs, status and diagnostics
 
+Each fit reuses one set of component distributions and weights for the requested
+levels and discharges. The set belongs to one distribution law and one output
+particle population, after any model-specific filtering. Probability-only
+requests do not build a distribution at the mean parameters. Exceedance
+probabilities use the component survival functions directly, including in the
+upper tail where subtracting the averaged CDF from one can lose precision.
+
 The empirical posterior quantile selects the first ordered value whose cumulative positive
 weight reaches the requested fraction of the total. NumPy sorts the values and accumulates the
 weights once for the requested levels. If the cumulative comparison is close enough to a step

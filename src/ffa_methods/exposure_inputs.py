@@ -16,6 +16,7 @@ from ffa_methods.legacy.models import ExposureKind as PlotExposureKind
 from ffa_methods.legacy.models import ExposurePeriod, Observation
 from ffa_methods.legacy.models import ObservationKind as PlotObservationKind
 from ffa_methods.likelihood import HistoricalPeriod, exposure_intervals
+from ffa_methods.report_schema import PlotEligibilityError
 from ffa_methods.threshold_positions import (
     CensorRankBounds,
     ThresholdPosition,
@@ -214,7 +215,7 @@ class ExposureSource:
                 "Family exposure plots require a matching known-year historical threshold declaration "
                 "or systematic censor rank bounds"
             )
-            raise ValueError(msg)
+            raise PlotEligibilityError(msg)
 
     def for_additional_plot(self, fixed_location: float | None) -> Self:
         """Apply GP support to the display only, keeping the original bounds and ranks."""
@@ -223,13 +224,13 @@ class ExposureSource:
             return self
         if any(float(m.threshold) <= fixed_location for m in self.memberships):
             msg = "GP plotting thresholds must lie strictly above the fixed location"
-            raise ValueError(msg)
+            raise PlotEligibilityError(msg)
         for row in self.observations:
             if row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
                 continue
             if any(q is not None and float(q) <= fixed_location for q in (row.value, row.lower, row.upper)):
                 msg = "GP plotted observations and supplied censor bounds must lie strictly above the fixed location"
-                raise ValueError(msg)
+                raise PlotEligibilityError(msg)
         # Every supplied informative value exceeds m. Moving the common lower
         # display limit from zero to m preserves all endpoint orderings and ties.
         endpoint = Decimal(str(fixed_location))

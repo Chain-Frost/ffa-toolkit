@@ -3,6 +3,7 @@
 import csv
 import json
 from collections.abc import Callable
+from hashlib import sha256
 from math import comb, expm1, fsum, gamma, isclose, log
 from pathlib import Path
 from random import Random
@@ -240,6 +241,11 @@ def test_cli_candidate_and_bootstrap_reports(
         args.append("--frequency-report")
     assert main(args) == 0
     report = cast(dict[str, object], json.loads((target / "results.json").read_text(encoding="utf-8")))
+    assert (target / "source-ams.csv").read_bytes() == raw_ams.read_bytes()
+    assert (target / "source-settings.json").read_bytes() == path.read_bytes()
+    provenance = cast(dict[str, object], report["provenance"])
+    assert provenance["input_sha256"] == sha256(raw_ams.read_bytes()).hexdigest()
+    assert provenance["settings_sha256"] == sha256(path.read_bytes()).hexdigest()
     values = cast(list[dict[str, object]], report["results"])
     warnings = cast(list[str], report["warnings"])
     assert any("50 informative years (1951-2000)" in w for w in warnings)
@@ -290,6 +296,10 @@ def test_cli_candidate_and_bootstrap_reports(
         assert "Bootstrap could not run" in err
         assert str(refused) in err
         saved = json.loads((refused / "results.json").read_bytes())
+        assert (refused / "source-ams.csv").read_bytes() == raw_ams.read_bytes()
+        assert (refused / "source-settings.json").read_bytes() == path.read_bytes()
+        assert saved["provenance"]["input_sha256"] == sha256(raw_ams.read_bytes()).hexdigest()
+        assert saved["provenance"]["settings_sha256"] == sha256(path.read_bytes()).hexdigest()
         assert saved["results"] == []
         assert saved["candidate_gev_support"] == report["candidate_gev_support"]
         assert saved["settings"]["bootstrap_attempted"] == 0

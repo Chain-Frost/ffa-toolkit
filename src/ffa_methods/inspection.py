@@ -7,20 +7,16 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from io import StringIO
 from itertools import pairwise
-from math import isfinite
 from typing import cast
 
-from ffa_methods.bayesian_workflow import parse_classified_rows
 from ffa_methods.contracts import AnnualObservation, ObservationKind
 from ffa_methods.exposure_inputs import EXPOSURE_SOURCE_FORMAT, EXPOSURE_SOURCE_SCHEMA, parse_exposure_source
-from ffa_methods.family_posterior import (
-    _check_row,  # pyright: ignore[reportPrivateUsage]  # same censor admission as fit
-)
 from ffa_methods.legacy.models import ObservationKind as CSVKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.likelihood import exposure_intervals
 from ffa_methods.marked_history import MARKED_FORMAT, parse_marked_records
 from ffa_methods.report_schema import ARR_THRESHOLD_SCHEMA, MARKED_HISTORY_SCHEMA, WORKFLOWS, WorkflowSpec
+from ffa_methods.systematic_input import parse_classified_rows, positive_exact_discharge, validate_systematic_row
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,14 +41,18 @@ def _exact_record(raw: bytes) -> _Record:
     counts = Counter(row.kind.value for row in rows)
     warnings: list[str] = []
     candidates: list[str] = []
-    flows = [float(row.value) for row in rows if row.kind == CSVKind.EXACT and row.value is not None]
     if counts[CSVKind.REPORTED_ZERO]:
         warnings.append("A recorded zero requires explicit classification. No threshold has been inferred.")
     if counts[CSVKind.MISSING]:
         warnings.append(
             "The exact CSV fit requires a value for every row. Retain missing years in a classified source."
         )
-    if any(not isfinite(flow) or flow <= 0 for flow in flows):
+    try:
+        flows = [
+            positive_exact_discharge(row.value) for row in rows if row.kind == CSVKind.EXACT and row.value is not None
+        ]
+    except ValueError:
+        flows = []
         warnings.append("An exact flow is outside the positive binary64 range.")
     if not warnings:
         count = len(rows)
@@ -97,11 +97,7 @@ def _classified_record(raw: bytes) -> _Record:
         raise ValueError(msg)
     counts = Counter(row.kind.value for row in rows)
     for row in rows:
-        if row.kind != ObservationKind.AT_OR_BELOW_ZERO_THRESHOLD:
-            _check_row(row)
-        elif row.lower_bound is not None or row.upper_bound is not None:
-            msg = "threshold categories cannot carry censor bounds"
-            raise ValueError(msg)
+        validate_systematic_row(row, allow_threshold_category=True)
     warnings: list[str] = []
     candidates: list[str] = []
     if counts[ObservationKind.AT_OR_BELOW_ZERO_THRESHOLD]:

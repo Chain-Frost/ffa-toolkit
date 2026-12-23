@@ -12,7 +12,7 @@ import pytest
 from scipy.special import roots_hermitenorm
 from scipy.stats import genextreme, pearson3
 
-from ffa_methods.bayesian_workflow import (
+from ffa_methods.bayesian_rating_workflow import (
     _rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect exact CLI target
 )
 from ffa_methods.cli import main
