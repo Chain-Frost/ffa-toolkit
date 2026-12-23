@@ -1015,18 +1015,7 @@ def _additional_probabilities(
     result: list[ProbabilityOutputs] = []
     for q in outputs.discharges:
         if model.fixed_location is not None and q <= model.fixed_location:
-            # Exact support identity, not a rounded sum of normalized weights.
-            result.append(
-                ProbabilityOutputs(
-                    discharge=q,
-                    expected_non_exceedance=0.0,
-                    expected_aep=1.0,
-                    return_period=1.0,
-                    return_period_limits=(1.0, 1.0),
-                    interval_mass=outputs.interval_mass,
-                    zero_survival_weight=0.0,
-                )
-            )
+            result.append(ProbabilityOutputs.certain_exceedance(q, interval_mass=outputs.interval_mass))
             continue
         item = probability_outputs(particles, q, model.kernel, interval_mass=outputs.interval_mass)
         if item.expected_aep == 0.0 or item.expected_non_exceedance == 0.0:
