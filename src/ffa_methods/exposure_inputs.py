@@ -10,6 +10,7 @@ from typing import Self, cast
 
 from ffa_methods import report_schema
 from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_methods.discharge_units import discharge_exponent
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION, ClassifiedLognormalExposure
 from ffa_methods.legacy.models import CensorGroup as PlotGroup
 from ffa_methods.legacy.models import ExposureKind as PlotExposureKind
@@ -47,12 +48,12 @@ def _reject_constant(value: str) -> object:
     raise ValueError(msg)
 
 
-def _object(value: object, fields: str) -> dict[str, object]:
+def _object(value: object, fields: str, *, optional: str | None = None) -> dict[str, object]:
     if not isinstance(value, dict):
         msg = "classified exposure source requires JSON objects"
         raise TypeError(msg)
     result = cast(dict[str, object], value)
-    if set(result) != set(fields.split()):
+    if set(result) - {optional} != set(fields.split()):
         msg = f"exposure source keys must match exactly: {fields}"
         raise ValueError(msg)
     return result
@@ -103,7 +104,7 @@ def _span(values: dict[str, object]) -> tuple[int, int, frozenset[int]]:
     return start, end, frozenset(range(start, end + 1))
 
 
-def _decimal(value: object) -> Decimal:
+def _decimal(value: object, shift: int = 0) -> Decimal:
     if (
         not isinstance(value, str)
         or fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value) is None
@@ -112,6 +113,11 @@ def _decimal(value: object) -> Decimal:
         raise ValueError(msg)
     try:
         number = Decimal(value)
+        if shift:
+            # Move the decimal point without rounding through the active Decimal context.
+            sign, digits, exponent = number.as_tuple()
+            if isinstance(exponent, int):
+                number = Decimal((sign, digits, exponent + shift))
         binary = float(number)
     except (InvalidOperation, OverflowError) as exc:
         msg = "discharge decimal is not representable"
@@ -122,16 +128,16 @@ def _decimal(value: object) -> Decimal:
     return number
 
 
-def _optional_decimal(value: object) -> Decimal | None:
-    return None if value is None else _decimal(value)
+def _optional_decimal(value: object, shift: int = 0) -> Decimal | None:
+    return None if value is None else _decimal(value, shift)
 
 
 def _binary(value: Decimal | None) -> float | None:
     return None if value is None else float(value)
 
 
-def _threshold(value: object) -> Decimal:
-    threshold = _decimal(value)
+def _threshold(value: object, shift: int = 0) -> Decimal:
+    threshold = _decimal(value, shift)
     if threshold <= 0:
         msg = "explicit lognormal thresholds must be positive; zero-threshold laws are not admitted"
         raise ValueError(msg)
@@ -200,6 +206,11 @@ class ExposureSource:
     informative_year_count: int
     risk_sets: tuple[ThresholdRiskSet, ...] = ()
     censor_rank_bounds: tuple[CensorRankBounds, ...] = ()
+    source_discharge_unit: str | None = None
+
+    @property
+    def unit_metadata(self) -> dict[str, str]:
+        return {} if self.source_discharge_unit is None else {"source_discharge_unit": self.source_discharge_unit}
 
     @property
     def has_historical_positions(self) -> bool:
@@ -259,29 +270,29 @@ def _validate_decimal_bounds(row: SourceObservation) -> None:
         raise ValueError(msg)
 
 
-def _annual(value: object) -> SourceObservation:
+def _annual(value: object, shift: int = 0) -> SourceObservation:
     v = _object(value, "id year kind value lower upper reason")
     row = SourceObservation(
         identity=_text(v["id"]),
         exposure=ExposureKind.SYSTEMATIC,
         year=_year(v["year"]),
         kind=ObservationKind(_text(v["kind"])),
-        value=_optional_decimal(v["value"]),
-        lower=_optional_decimal(v["lower"]),
-        upper=_optional_decimal(v["upper"]),
+        value=_optional_decimal(v["value"], shift),
+        lower=_optional_decimal(v["lower"], shift),
+        upper=_optional_decimal(v["upper"], shift),
         reason=None if v["reason"] is None else _text(v["reason"]),
     )
     _validate_decimal_bounds(row)
     return row
 
 
-def _group(value: object) -> tuple[CensorGroup, CountedMembership]:
+def _group(value: object, shift: int = 0) -> tuple[CensorGroup, CountedMembership]:
     v = _object(value, "id exposure start_year end_year threshold count_at_or_below count_above")
     start, end, years = _span(v)
     membership = CountedMembership(
         _text(v["id"]),
         ExposureKind(_text(v["exposure"])),
-        _threshold(v["threshold"]),
+        _threshold(v["threshold"], shift),
         years,
         _integer(v["count_at_or_below"]),
         _integer(v["count_above"]),
@@ -300,9 +311,9 @@ def _group(value: object) -> tuple[CensorGroup, CountedMembership]:
     )
 
 
-def _known(value: object, threshold: Decimal) -> SourceObservation:
+def _known(value: object, threshold: Decimal, shift: int = 0) -> SourceObservation:
     v = _object(value, "id year value")
-    discharge = _decimal(v["value"])
+    discharge = _decimal(v["value"], shift)
     if discharge <= threshold:
         msg = "known historical discharge must exceed its exact decimal threshold"
         raise ValueError(msg)
@@ -311,14 +322,16 @@ def _known(value: object, threshold: Decimal) -> SourceObservation:
     )
 
 
-def _history(value: object) -> tuple[HistoricalPeriod, CountedMembership, tuple[SourceObservation, ...]]:
+def _history(
+    value: object, shift: int = 0
+) -> tuple[HistoricalPeriod, CountedMembership, tuple[SourceObservation, ...]]:
     v = _object(
         value,
         "id start_year end_year threshold known_exceedances remaining_years count_at_or_below count_above",
     )
     start, end, years = _span(v)
-    threshold = _threshold(v["threshold"])
-    known = tuple(_known(item, threshold) for item in _items(v["known_exceedances"]))
+    threshold = _threshold(v["threshold"], shift)
+    known = tuple(_known(item, threshold, shift) for item in _items(v["known_exceedances"]))
     measured = frozenset(row.year for row in known)
     remaining = _years(v["remaining_years"])
     if len(measured) != len(known) or measured & remaining or measured | remaining != years:
@@ -434,6 +447,7 @@ def _plot_positions(
     value: object,
     observations: tuple[SourceObservation, ...],
     memberships: tuple[CountedMembership, ...],
+    shift: int,
 ) -> tuple[ThresholdPosition, ...] | None:
     if value is None:
         return None
@@ -443,7 +457,7 @@ def _plot_positions(
     fields = "monitored_kind threshold monitored_years gauged_years"
     v = _object(cast(object, value), fields + " method" if count_bounds else fields)
     kind = ExposureKind(_text(v["monitored_kind"]))
-    threshold = _threshold(v["threshold"])
+    threshold = _threshold(v["threshold"], shift)
     monitored, gauged = _years(v["monitored_years"]), _years(v["gauged_years"])
     if kind not in (ExposureKind.SYSTEMATIC, ExposureKind.HISTORICAL):
         msg = "single-threshold monitored classification must be systematic or historical"
@@ -468,13 +482,17 @@ def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: b
     v = _object(
         json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant),
         "schema_version source source_classification discharge_unit year_definition annual groups historical_periods plotting",
+        optional="source_discharge_unit",
     )
     if v["schema_version"] != EXPOSURE_SOURCE_SCHEMA or v["source_classification"] != EXPOSURE_CLASSIFICATION:
         msg = "explicit classified exposure source schema and caller assertion are required"
         raise ValueError(msg)
-    annual = tuple(_annual(item) for item in _items(v["annual"]))
-    grouped = tuple(_group(item) for item in _items(v["groups"]))
-    historical = tuple(_history(item) for item in _items(v["historical_periods"]))
+    unit = _text(v["discharge_unit"])
+    source_unit = _text(v["source_discharge_unit"]) if "source_discharge_unit" in v else None
+    shift = discharge_exponent(source_unit, unit) if source_unit is not None else 0
+    annual = tuple(_annual(item, shift) for item in _items(v["annual"]))
+    grouped = tuple(_group(item, shift) for item in _items(v["groups"]))
+    historical = tuple(_history(item, shift) for item in _items(v["historical_periods"]))
     observations = (*annual, *(row for _, _, known in historical for row in known))
     memberships = (*(membership for _, membership in grouped), *(membership for _, membership, _ in historical))
     identities = (*(row.identity for row in observations), *(membership.identity for membership in memberships))
@@ -483,7 +501,7 @@ def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: b
         raise ValueError(msg)
     evidence = ClassifiedLognormalExposure(
         series=ObservationSeries(
-            discharge_unit=_text(v["discharge_unit"]),
+            discharge_unit=unit,
             year_definition=_text(v["year_definition"]),
             annual=tuple(row.annual() for row in annual),
             groups=tuple(group for group, _ in grouped),
@@ -513,14 +531,14 @@ def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: b
     elif (
         isinstance(plotting, dict) and cast(dict[str, object], plotting).get("method") == "historical_count_rank_bounds"
     ):
-        positions = _plot_positions(v["plotting"], observations, memberships)
+        positions = _plot_positions(v["plotting"], observations, memberships, shift)
     elif isinstance(plotting, dict) and "method" in plotting:
         if cast(dict[str, object], plotting)["method"] == "systematic_censor_rank_bounds":
             msg = "systematic_censor_rank_bounds admits only the optional rank_population set to informative_years"
             raise ValueError(msg)
         positions, risks = _multiple_positions(v["plotting"], observations, memberships, evidence.historical_periods)
     else:
-        positions = _plot_positions(v["plotting"], observations, memberships)
+        positions = _plot_positions(v["plotting"], observations, memberships, shift)
     return ExposureSource(
         evidence,
         (*(row.identity for row in annual), *(membership.identity for membership in memberships)),
@@ -531,4 +549,5 @@ def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: b
         declared - omitted,
         risks,
         censor_bounds,
+        source_unit,
     )

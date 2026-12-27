@@ -312,7 +312,12 @@ def _snapshot_status(
     original = _snapshot(directory / "source-settings.json", settings_hash)
     if source is not None and spec.exposure:
         exposure = _object(json.loads(source.decode("utf-8-sig"), object_pairs_hook=_unique), "source snapshot")
-        _check_snapshot_fields(exposure, settings, ("discharge_unit", "year_definition"), label="source snapshot")
+        if ("source_discharge_unit" in exposure) != ("source_discharge_unit" in settings):
+            msg = "source snapshot source_discharge_unit presence conflicts with report settings"
+            raise ValueError(msg)
+        _check_snapshot_fields(
+            exposure, settings, ("discharge_unit", "source_discharge_unit", "year_definition"), label="source snapshot"
+        )
     if original is not None:
         saved = parse_fit_settings(original)
         if (

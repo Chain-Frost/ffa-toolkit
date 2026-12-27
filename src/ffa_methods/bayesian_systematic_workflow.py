@@ -858,6 +858,7 @@ def _fit_additional(
         evaluation = exposure.evidence.evaluate(model.kernel(mean))
         settings.update(
             source_sha256=model.source_sha256,
+            **exposure.unit_metadata,
             declared_year_count=exposure.declared_year_count,
             informative_year_count=exposure.informative_year_count,
             likelihood_ledger_coordinate=_json(mean),

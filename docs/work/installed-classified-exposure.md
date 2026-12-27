@@ -12,6 +12,34 @@ tokens are not accepted for source discharges. Raw bytes preserve even the origi
 Conversions to binary64 for likelihood evaluation and graph coordinates are distinct from exact
 decimal comparison and rank ordering. Unknown fields and duplicate JSON keys are refused.
 
+## Discharge units
+
+For a series recorded in litres per second and a model in cubic metres per second, set
+`"source_discharge_unit": "L/s"` and `"discharge_unit": "m3/s"` in the source JSON.
+Update `source_sha256` in the fit settings after editing. A source threshold of `"10000"`
+then means 10 m³/s. Use the **effective** unit for all dimensional fit settings, including
+reference discharges, priors, locations, advisory thresholds and requested discharges.
+
+| Canonical unit | Accepted declarations for conversion | Equivalent flow |
+| --- | --- | --- |
+| m3/s | `m3/s`, `m³/s`, `m^3/s`, `cumec`, `cumecs` | 1 |
+| L/s | `L/s`, `l/s` | 1000 |
+
+Both directions are supported. The parser trims surrounding whitespace for matching and
+preserves the declared spellings. It shifts all annual values (including retained exclusions),
+censor bounds, measured historical peaks, group and period thresholds and plotting thresholds
+before checking ranks and fitting. It preserves decimal precision and rejects overflow or
+nonzero values that would become zero in binary64. Inspection and fit settings record both
+labels. Positions and historical rank CSVs use `effective_decimal_discharge` and `unit`
+when the source unit is explicit. The source snapshot retains the original values and units.
+
+Without `source_discharge_unit`, all discharges share the required `discharge_unit`.
+Existing custom labels remain caller assertions and trigger no conversion. CSV, marked history
+and low-flow screening retain their single-unit contracts. See [frequency conventions](../frequency-conventions.md)
+for F, AEP, EY and ARI.
+
+## Records and thresholds
+
 All source observations, counted groups, historical periods and known historical peaks have
 globally unique nonempty record IDs. Annual rows are explicitly systematic and retain kind,
 value, lower/upper bounds and reason (null where not applicable; reason required for exclusion).
