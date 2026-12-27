@@ -143,7 +143,7 @@ class _SystematicRatingSettings(TypedDict):
     scenarios: tuple[JointRatingScenario, ...]
 
 
-def _rating_model(data: bytes, v: dict[str, object]) -> _AnnualRating:
+def _rating_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> _AnnualRating:
     if v["schema_version"] == SHARED_RATING_SCHEMA and v["estimator"] != "shared_rating_lognormal_bayesian":
         msg = "explicit shared_rating_lognormal_bayesian estimator is required"
         raise ValueError(msg)
@@ -170,7 +170,9 @@ def _rating_model(data: bytes, v: dict[str, object]) -> _AnnualRating:
         if estimator not in ("shared_rating_gumbel_bayesian", "shared_rating_gp_annual_maxima_bayesian"):
             msg = "expected shared_rating_gumbel_bayesian or shared_rating_gp_annual_maxima_bayesian"
             raise ValueError(msg)
-        measured = additional_model(data, {**v, "estimator": estimator.removeprefix("shared_rating_")}, measured=True)
+        measured = additional_model(
+            data, {**v, "estimator": estimator.removeprefix("shared_rating_")}, shift=shift, measured=True
+        )
         if not isinstance(measured, MeasuredAdditionalSource):
             msg = "expected a measured systematic Gumbel or fixed-location GP model"
             raise ValueError(msg)
@@ -183,12 +185,12 @@ def _rating_model(data: bytes, v: dict[str, object]) -> _AnnualRating:
         ):
             msg = "family rating requires shared_rating_gev_bayesian or shared_rating_lp3_bayesian and null fixed_log_scale"
             raise ValueError(msg)
-        annual = fixed_shape_model(data, {**v, "estimator": estimator.removeprefix("shared_rating_")})
+        annual = fixed_shape_model(data, {**v, "estimator": estimator.removeprefix("shared_rating_")}, shift=shift)
         if not isinstance(annual, ClassifiedEstimatedScalePosterior):
             msg = "family rating requires estimated scale"
             raise ValueError(msg)
         return SharedRatingFamilyPosterior(annual_model=annual, **settings)
-    return SharedRatingLognormalPosterior(annual_model=lognormal_model(data, v), **settings)
+    return SharedRatingLognormalPosterior(annual_model=lognormal_model(data, v, shift=shift), **settings)
 
 
 def _family_rating_warnings(family: ClassifiedEstimatedScalePosterior) -> list[str]:
@@ -224,7 +226,7 @@ def prepare_shared_rating(request: BayesianRequest) -> PreparedFit:
     if values.get("schema_version") == ADDITIONAL_RATING_SCHEMA:
         fields = (fields - {"fixed_log_sd"}) | {"fixed_shape", "fixed_location"}
     v = parse_object(values, fields, name="shared rating Bayesian settings")
-    model = _rating_model(data, v)
+    model = _rating_model(data, v, shift=request.shift)
     if parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "shared rating output precision must be not_assessed"
         raise ValueError(msg)

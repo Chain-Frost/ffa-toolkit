@@ -1,6 +1,11 @@
 """Explicit scale changes for discharge, independent of event frequency conventions."""
 
+from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
+from math import isfinite
 from typing import Literal
+
+from ffa_methods.report_schema import settings_text
 
 DischargeUnit = Literal["m3/s", "L/s"]
 
@@ -22,3 +27,29 @@ def discharge_exponent(source: str, effective: str) -> int:
     return (
         units_per_cubic_metre[metric_discharge_unit(effective)] - units_per_cubic_metre[metric_discharge_unit(source)]
     )
+
+
+def shift_discharge(value: Decimal, shift: int) -> Decimal:
+    """Apply a power of ten exactly, independent of the active decimal context."""
+    try:
+        if shift:
+            sign, digits, exponent = value.as_tuple()
+            if isinstance(exponent, int):
+                value = Decimal((sign, digits, exponent + shift))
+        binary = float(value)
+    except (InvalidOperation, OverflowError) as exc:
+        msg = "discharge decimal is not representable"
+        raise ValueError(msg) from exc
+    if not value.is_finite() or not isfinite(binary) or (value != 0 and binary == 0):
+        msg = "discharge decimal is outside the finite representable range"
+        raise ValueError(msg)
+    return value
+
+
+def declared_discharge_shift(settings: Mapping[str, object]) -> int:
+    """Read explicit discharge units, leaving legacy single-unit declarations untouched."""
+    if "source_discharge_unit" not in settings:
+        return 0
+    source = settings_text(settings["source_discharge_unit"], name="source_discharge_unit")
+    effective = settings_text(settings.get("discharge_unit"), name="discharge_unit")
+    return discharge_exponent(source, effective)

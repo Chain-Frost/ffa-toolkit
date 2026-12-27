@@ -31,6 +31,7 @@ from ffa_methods.contracts import (
     RunProvenance,
 )
 from ffa_methods.discharge_advisory import apply_discharge_advisories, pop_warning_threshold
+from ffa_methods.discharge_units import declared_discharge_shift
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh, prepare_gev_sample
 from ffa_methods.estimators.gev_lh_calibration import (
@@ -163,6 +164,8 @@ def load_fixed_gev_settings(data: bytes) -> FixedGEVSettings:
     """Read mathematical settings, validating the optional report-only advisory threshold."""
     values = parse_fit_settings(data)
     pop_warning_threshold(values)
+    declared_discharge_shift(values)
+    values.pop("source_discharge_unit", None)
     return _fixed_gev_settings(values)
 
 
@@ -197,8 +200,8 @@ def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
     )
 
 
-def _positive_exact_ams_records(data: bytes) -> tuple[GEVSupportObservation, ...]:
-    return tuple(GEVSupportObservation(row.year, row.discharge) for row in exact_maxima(data))
+def _positive_exact_ams_records(data: bytes, shift: int) -> tuple[GEVSupportObservation, ...]:
+    return tuple(GEVSupportObservation(row.year, row.discharge) for row in exact_maxima(data, shift=shift))
 
 
 def _record_advisories(
@@ -286,11 +289,10 @@ def calculate_fixed_gev_from_files(ams_path: Path, settings_path: Path) -> tuple
     raw_ams = ams_path.read_bytes()
     raw_settings = settings_path.read_bytes()
     values = parse_fit_settings(raw_settings)
-    warning_threshold = pop_warning_threshold(values)
-    bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
-    config = _fixed_gev_settings(values)
-    records = _positive_exact_ams_records(raw_ams)
-    return _calculate_fixed_gev(raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold)
+    if values.get("schema_version") != SETTINGS_SCHEMA:
+        msg = "expected fixed-H GEV settings"
+        raise ValueError(msg)
+    return _calculate_request(raw_ams, raw_settings, values, frequency_report=False)
 
 
 def _calculate_fixed_gev(
@@ -918,20 +920,25 @@ def _prepare_settings(
     FixedGEVSettings | SelectedGEVSettings | OrdinarySettings | dict[str, object],
     BootstrapSettings | None,
     float | None,
+    int,
 ]:
     """Use the same input and settings admission for validation and calculation."""
     values = values.copy()
     warning_threshold = pop_warning_threshold(values)
     spec = workflow_for(values.get("schema_version"))
+    shift = 0
+    if not spec.exposure:
+        shift = declared_discharge_shift(values)
+        values.pop("source_discharge_unit", None)
     if spec.method == "bayesian":
-        return values, None, warning_threshold
+        return values, None, warning_threshold, shift
     bootstrap = _bootstrap_settings(values.pop("bootstrap")) if "bootstrap" in values else None
     if spec.route == "ordinary":
-        return _ordinary_settings(values), bootstrap, warning_threshold
+        return _ordinary_settings(values), bootstrap, warning_threshold, shift
     if spec.route == "selected_gev":
-        return _selected_gev_settings(values), bootstrap, warning_threshold
+        return _selected_gev_settings(values), bootstrap, warning_threshold, shift
     if spec.route == "fixed_gev":
-        return _fixed_gev_settings(values), bootstrap, warning_threshold
+        return _fixed_gev_settings(values), bootstrap, warning_threshold, shift
     msg = f"unsupported deterministic workflow: {spec.schema}"
     raise ValueError(msg)
 
@@ -943,10 +950,10 @@ def validate_from_bytes(raw_ams: bytes, raw_settings: bytes, *, frequency_report
 
 def validate_request(raw_ams: bytes, values: dict[str, object], *, frequency_report: bool = False) -> tuple[int, int]:
     """Validate parsed settings without mutating metadata used for CLI diagnostics."""
-    config, _, _ = _prepare_settings(values)
+    config, _, _, shift = _prepare_settings(values)
     if isinstance(config, dict):
-        return validate_bayesian(raw_ams, config, frequency_report=frequency_report)
-    flows = tuple(row.discharge for row in exact_maxima(raw_ams))
+        return validate_bayesian(raw_ams, config, shift=shift, frequency_report=frequency_report)
+    flows = tuple(row.discharge for row in exact_maxima(raw_ams, shift=shift))
     if isinstance(config, OrdinarySettings):
         prepare_ordinary_sample(flows, family=_ORDINARY_ESTIMATORS[config.estimator], location=config.gp_location)
         if max(flows) == min(flows):
@@ -971,12 +978,33 @@ def calculate_from_bytes(
     raw_ams: bytes, raw_settings: bytes, *, frequency_report: bool = False
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Single explicit schema dispatcher; consumed bytes are also the hashed bytes."""
-    config, bootstrap, warning_threshold = _prepare_settings(parse_fit_settings(raw_settings))
+    values = parse_fit_settings(raw_settings)
+    return _calculate_request(raw_ams, raw_settings, values, frequency_report=frequency_report)
+
+
+def _calculate_request(
+    raw_ams: bytes, raw_settings: bytes, values: dict[str, object], *, frequency_report: bool
+) -> tuple[AnalysisResult, dict[str, object]]:
+    result, metadata = _execute_fit(raw_ams, raw_settings, values, frequency_report=frequency_report)
+    if "source_discharge_unit" in values:
+        metadata["source_discharge_unit"] = values["source_discharge_unit"]
+    return result, metadata
+
+
+def _execute_fit(
+    raw_ams: bytes, raw_settings: bytes, values: dict[str, object], *, frequency_report: bool
+) -> tuple[AnalysisResult, dict[str, object]]:
+    config, bootstrap, warning_threshold, shift = _prepare_settings(values)
     if isinstance(config, dict):
         return calculate_bayesian(
-            raw_ams, raw_settings, config, frequency_report=frequency_report, warning_threshold=warning_threshold
+            raw_ams,
+            raw_settings,
+            config,
+            shift=shift,
+            frequency_report=frequency_report,
+            warning_threshold=warning_threshold,
         )
-    records = _positive_exact_ams_records(raw_ams)
+    records = _positive_exact_ams_records(raw_ams, shift)
     if frequency_report:
         validate_svg_discharge_unit(
             config.base.discharge_unit if isinstance(config, SelectedGEVSettings) else config.discharge_unit

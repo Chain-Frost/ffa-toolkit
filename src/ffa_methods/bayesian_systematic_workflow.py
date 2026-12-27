@@ -163,7 +163,7 @@ def lognormal_prior(
     return parse_gaussian_prior(v["prior"], coordinates), None
 
 
-def lognormal_model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPosterior:
+def lognormal_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> ClassifiedLognormalPosterior:
     if v["source_classification"] != SOURCE_CLASSIFICATION:
         msg = "source classification must explicitly assert classified systematic annual maxima"
         raise ValueError(msg)
@@ -182,6 +182,7 @@ def lognormal_model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPos
             discharge_unit=unit,
             year_definition=year,
             source_classification=SOURCE_CLASSIFICATION,
+            shift=shift,
             reference_discharge=reference,
             fixed_log_sd=fixed,
             prior=prior,
@@ -191,7 +192,9 @@ def lognormal_model(data: bytes, v: dict[str, object]) -> ClassifiedLognormalPos
         msg = "unsupported Bayesian source format"
         raise ValueError(msg)
     return ClassifiedLognormalPosterior(
-        series=ObservationSeries(discharge_unit=unit, annual=parse_classified_rows(data), year_definition=year),
+        series=ObservationSeries(
+            discharge_unit=unit, annual=parse_classified_rows(data, shift=shift), year_definition=year
+        ),
         source=source,
         source_sha256=sha256(data).hexdigest(),
         source_classification=SOURCE_CLASSIFICATION,
@@ -225,7 +228,7 @@ def _lognormal_settings(raw_ams: bytes, values: dict[str, object]) -> tuple[dict
 def prepare_lognormal(request: BayesianRequest) -> PreparedFit:
     raw_ams, values = request.data, request.values
     v, regional = _lognormal_settings(raw_ams, values)
-    model = lognormal_model(raw_ams, v)
+    model = lognormal_model(raw_ams, v, shift=request.shift)
     proposal_settings = parse_proposal(v["proposal"], model.coordinates)
     sampling = parse_sampling(v["sampling"])
     outputs = parse_outputs(v["outputs"])
@@ -400,27 +403,29 @@ def _shape_prior(raw: object) -> BoundedShapePrior:
     )
 
 
-def _family_series(data: bytes, v: dict[str, object]) -> ObservationSeries:
+def _family_series(data: bytes, v: dict[str, object], *, shift: int = 0) -> ObservationSeries:
     unit = _text(v["discharge_unit"], name="discharge unit")
     validate_discharge_unit(unit)
     year = _text(v["year_definition"], name="year definition")
     if v["source_format"] == "classified_systematic_csv":
         return ObservationSeries(
-            discharge_unit=unit, year_definition=year, annual=parse_classified_rows(data, retain_excluded_value=True)
+            discharge_unit=unit,
+            year_definition=year,
+            annual=parse_classified_rows(data, shift=shift, retain_excluded_value=True),
         )
     if v["source_format"] == "year_ams_csv":
-        return exact_annual_series(data, unit, year)
+        return exact_annual_series(data, unit, year, shift=shift)
     msg = "unsupported Bayesian source format"
     raise ValueError(msg)
 
 
-def _gp_shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
+def _gp_shape_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> ClassifiedShapePosterior:
     estimator = _text(v["estimator"], name="estimator")
     location = parse_optional_number(v["fixed_location"], name="fixed location")
     if v["reference_discharge"] is not None:
         msg = "GP annual maxima require a null log-flow reference"
         raise ValueError(msg)
-    series = _family_series(data, v)
+    series = _family_series(data, v, shift=shift)
     source = _text(v["source"], name="source")
     classification = _text(v["source_classification"], name="source classification")
     prior = _shape_prior(v["prior"])
@@ -449,9 +454,9 @@ def _gp_shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosteri
     raise ValueError(msg)
 
 
-def _shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
+def _shape_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> ClassifiedShapePosterior:
     if v["schema_version"] == GP_SHAPE_SCHEMA:
-        return _gp_shape_model(data, v)
+        return _gp_shape_model(data, v, shift=shift)
     estimator = _text(v["estimator"], name="estimator")
     families = {"gev_bayesian": PosteriorFamily.GEV, "lp3_bayesian": PosteriorFamily.LP3}
     if estimator not in families:
@@ -472,7 +477,7 @@ def _shape_model(data: bytes, v: dict[str, object]) -> ClassifiedShapePosterior:
         model = ClassifiedShapePosterior
     return model(
         family=families[estimator],
-        series=_family_series(data, v),
+        series=_family_series(data, v, shift=shift),
         source=_text(v["source"], name="source"),
         source_classification=_text(v["source_classification"], name="source_classification"),
         source_sha256=sha256(data).hexdigest(),
@@ -545,7 +550,7 @@ def prepare_shape(request: BayesianRequest) -> PreparedFit:
     if schema == FIXED_SCALE_SHAPE_SCHEMA:
         fields |= {"fixed_log_scale"}
     v = parse_object(values, fields, name="bounded shape settings")
-    model = _shape_model(data, v)
+    model = _shape_model(data, v, shift=request.shift)
     prop = parse_object(v["proposal"], frozenset({"law", "gamma"}), name="shape proposal")
     if (
         prop["law"] != "scaled_prior_innovations"
@@ -632,7 +637,9 @@ def _fit_shape(
     )
 
 
-def additional_model(data: bytes, v: dict[str, object], *, measured: bool = False) -> ClassifiedAdditionalPosterior:
+def additional_model(
+    data: bytes, v: dict[str, object], *, shift: int = 0, measured: bool = False
+) -> ClassifiedAdditionalPosterior:
     estimator = _text(v["estimator"], name="estimator")
     families = {
         "gumbel_bayesian": PosteriorFamily.GUMBEL,
@@ -643,7 +650,7 @@ def additional_model(data: bytes, v: dict[str, object], *, measured: bool = Fals
         msg = "expected an admitted Gumbel or GP annual-maximum estimator"
         raise ValueError(msg)
     family = families[estimator]
-    series = _family_series(data, v)
+    series = _family_series(data, v, shift=shift)
     model_type: type[ClassifiedAdditionalPosterior] = (
         MeasuredAdditionalSource if measured else ClassifiedAdditionalPosterior
     )
@@ -698,11 +705,11 @@ def additional_probabilities(
 
 
 def _additional_inputs(
-    data: bytes, v: dict[str, object]
+    data: bytes, v: dict[str, object], *, shift: int = 0
 ) -> tuple[ClassifiedAdditionalPosterior, ExposureSource | None]:
     fields = (SYSTEMATIC_FIELDS - {"fixed_log_sd"}) | {"fixed_location", "fixed_shape"}
     if v["schema_version"] == ADDITIONAL_SCHEMA:
-        return additional_model(data, parse_object(v, fields, name="Gumbel/GP Bayesian settings")), None
+        return additional_model(data, parse_object(v, fields, name="Gumbel/GP Bayesian settings"), shift=shift), None
 
     fields = (fields - {"source", "source_classification", "discharge_unit", "year_definition"}) | {"source_sha256"}
     parse_object(v, fields, name="classified Gumbel/GP exposure settings")
@@ -792,7 +799,7 @@ def _additional_warnings(model: ClassifiedAdditionalPosterior, *, exposure: bool
 
 def prepare_additional(request: BayesianRequest) -> PreparedFit:
     data, values = request.data, request.values
-    model, exposure = _additional_inputs(data, values)
+    model, exposure = _additional_inputs(data, values, shift=request.shift)
     prop = parse_object(values["proposal"], frozenset({"law", "gamma"}), name="additional family proposal")
     if prop["law"] != "supplied_prior" or parse_number(prop["gamma"], name="proposal gamma") != 1.0:
         msg = "this binding requires the explicitly supplied prior proposal with gamma=1"
@@ -876,7 +883,7 @@ def _fit_additional(
 
 
 def fixed_shape_model(
-    data: bytes, v: dict[str, object]
+    data: bytes, v: dict[str, object], *, shift: int = 0
 ) -> ClassifiedFixedFamilyPosterior | ClassifiedEstimatedScalePosterior:
     families = {"gev_bayesian": PosteriorFamily.GEV, "lp3_bayesian": PosteriorFamily.LP3}
     estimator = _text(v["estimator"], name="estimator")
@@ -884,7 +891,7 @@ def fixed_shape_model(
         msg = "expected gev_bayesian or lp3_bayesian for fixed-shape inference"
         raise ValueError(msg)
     family = families[estimator]
-    series = _family_series(data, v)
+    series = _family_series(data, v, shift=shift)
     fixed_scale = parse_optional_number(v["fixed_log_scale"], name="fixed log scale")
     coordinates = (GEV_LOCATION, GEV_LOG_SCALE) if family == PosteriorFamily.GEV else (LP3_MEAN, LP3_LOG_SD)
     fixed_location = (
@@ -990,7 +997,7 @@ def prepare_fixed_shape(request: BayesianRequest) -> PreparedFit:
     v = parse_object(
         values, fields | {"fixed_location"} if scale_only else fields, name="fixed-shape Bayesian settings"
     )
-    model = fixed_shape_model(data, v)
+    model = fixed_shape_model(data, v, shift=request.shift)
     if parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
         msg = "fixed-shape family output precision must be not_assessed"
         raise ValueError(msg)
@@ -1110,7 +1117,9 @@ def prepare_flat_lognormal(request: BayesianRequest) -> PreparedFit:
     _text(v["source"], name="source")
     unit = _text(v["discharge_unit"], name="discharge unit")
     validate_discharge_unit(unit, message="a physical discharge unit is required")
-    series = exact_annual_series(raw_ams, unit, _text(v["year_definition"], name="year definition"))
+    series = exact_annual_series(
+        raw_ams, unit, _text(v["year_definition"], name="year definition"), shift=request.shift
+    )
     outputs = parse_outputs(v["outputs"])
     reference = parse_number(v["reference_discharge"], name="reference discharge")
     peaks = tuple(exact_annual_discharges(series.annual))

@@ -31,7 +31,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
-from ffa_methods.deterministic_workflow import RECORD_CAUTION_PREFIX, SELECTION_FAILURE_PREFIX
+from ffa_methods.deterministic_workflow import RECORD_CAUTION_PREFIX, SELECTION_FAILURE_PREFIX, parse_fit_settings
 from ffa_methods.discharge_advisory import THRESHOLD_SETTING, WARNING_PREFIX, pop_warning_threshold
 from ffa_methods.frequency_reporting import render_frequency_files, validate_frequency_schema
 from ffa_methods.gev_support import GEVFittedSupport
@@ -977,6 +977,11 @@ def write_report_bundle(
             or str(settings.get("schema_version")) in _FAMILY_SNAPSHOT_FIELDS
         ):
             _check_family_plot_snapshot(result, settings, source_inputs[1])
+        if "discharge_unit" in settings and not workflow_for(settings.get("schema_version")).exposure:
+            saved = parse_fit_settings(source_inputs[1])
+            if any(saved.get(key) != settings.get(key) for key in ("source_discharge_unit", "discharge_unit")):
+                msg = "CSV plot discharge units must match the original settings"
+                raise ValueError(msg)
         # The plotted precision states must be the canonical numerical report states,
         # including any primary-estimate mismatch; do not recompute them in the renderer.
         numerical_rows = cast(list[dict[str, object]], document["results"])

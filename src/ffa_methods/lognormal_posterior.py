@@ -165,10 +165,11 @@ def bind_exact_lognormal_csv(
     fixed_log_sd: float | None,
     prior: JointGaussianPrior,
     regional_evidence: RegionalPriorEvidence | None = None,
+    shift: int = 0,
 ) -> ClassifiedLognormalPosterior:
     """Read actual Year,AMS bytes with WP02; refuse zero, missing or flagged values."""
     return ClassifiedLognormalPosterior(
-        series=exact_annual_series(data, discharge_unit, year_definition),
+        series=exact_annual_series(data, discharge_unit, year_definition, shift=shift),
         source=source,
         source_sha256=sha256(data).hexdigest(),
         source_classification=source_classification,
