@@ -103,6 +103,10 @@ Include `--frequency-report` during validation to check plot eligibility. Numeri
 convergence, support of the fitted model and report publication are checked during
 the actual fit. A preflight pass says nothing about hydrological reliability.
 
+For classified exposure JSON, see [discharge units](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/work/installed-classified-exposure.md#discharge-units)
+for explicit L/s and m³/s conversion. For a 1% AEP quantile use
+[non-exceedance fraction](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/frequency-conventions.md) 0.99.
+
 Add `--frequency-report` to a historical threshold example for positions of measured
 peaks or to a censor rank example for the range of possible ranks. The Gumbel
 and GP examples use the plotting declaration stored with the source.

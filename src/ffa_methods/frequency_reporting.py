@@ -817,6 +817,10 @@ def _exposure_points(source: ExposureSource) -> tuple[PlotPoint, ...]:
     return tuple(points)
 
 
+def _discharge_columns(effective_unit: str | None) -> tuple[str, ...]:
+    return ("effective_decimal_discharge", "unit") if effective_unit else ("original_decimal_discharge",)
+
+
 def _exposure_positions_csv(source: ExposureSource) -> str:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
@@ -825,7 +829,7 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
             "source_index",
             "source_id",
             "year",
-            "original_decimal_discharge",
+            *_discharge_columns(source.evidence.series.discharge_unit if source.source_discharge_unit else None),
             "stratum",
             "stratum_rank",
             "AEP_numerator",
@@ -843,6 +847,7 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
                 observation.source,
                 observation.year,
                 str(observation.value),
+                *((source.evidence.series.discharge_unit,) if source.source_discharge_unit else ()),
                 position.stratum,
                 position.stratum_rank,
                 position.aep.numerator,
@@ -866,7 +871,7 @@ def _historical_bounds(source: ExposureSource) -> tuple[tuple[ThresholdPosition,
 
 
 def _historical_ranges(
-    bounds: tuple[tuple[ThresholdPosition, PlotPoint, PlotPoint], ...], scale: PlotScale
+    bounds: tuple[tuple[ThresholdPosition, PlotPoint, PlotPoint], ...], scale: PlotScale, *, effective_unit: str | None
 ) -> tuple[tuple[str, ...], str]:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
@@ -874,7 +879,7 @@ def _historical_ranges(
         (
             "source_id",
             "year",
-            "original_decimal_discharge",
+            *_discharge_columns(effective_unit),
             "rank_min",
             "rank_max",
             "AEP_min",
@@ -894,6 +899,7 @@ def _historical_ranges(
                 row.source,
                 row.year,
                 row.value,
+                *((effective_unit,) if effective_unit else ()),
                 position.stratum_rank,
                 position.rank_max,
                 position.aep,
@@ -1154,7 +1160,7 @@ def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -
         "Missing and excluded years have blank ranks and coordinates. Any retained excluded values are for audit "
         "only. Rankings describe the retained sample. Selective omissions can bias interpretation for the full period. "
         f"{left_note}"
-        "The original decimal exact discharges and censor bounds are distinct. Blank upper censor bound "
+        f"The {'effective' if source.source_discharge_unit else 'original'} decimal exact discharges and censor bounds are distinct. Blank upper censor bound "
         "for a right-censored record means unbounded, not a finite estimate. Ascending year breaks ties. "
         "Rank endpoints use closed discharge envelopes conservatively; the AEP endpoints are Cunnane positions, "
         "not estimated flood probabilities. Dashed rectangles are outer envelopes, not jointly feasible regions "
@@ -1259,7 +1265,8 @@ def _plot_exposure(
         if settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA:
             exposure = exposure.for_additional_plot(cast(float | None, settings["fixed_location"]))
         if (
-            exposure.evidence.series.discharge_unit != unit
+            exposure.source_discharge_unit != settings.get("source_discharge_unit")
+            or exposure.evidence.series.discharge_unit != unit
             or exposure.evidence.series.year_definition != year_definition
         ):
             msg = "classified exposure plotting units and year definition must match source"
@@ -1304,7 +1311,11 @@ def _render_extended_frequency(
     observed = _observed_points(raw_ams) if exposure is None else _exposure_points(exposure)
     anchors = tuple(point for _, start, end in bounds for point in (start, end))
     scale = PlotScale.from_points((*observed, *anchors, *(_model_plot_point(row) for row in rows)))
-    shapes, ranges = _historical_ranges(bounds, scale) if bounds else ((), "")
+    shapes, ranges = (
+        _historical_ranges(bounds, scale, effective_unit=unit if exposure and exposure.source_discharge_unit else None)
+        if bounds
+        else ((), "")
+    )
     svg = _quantile_svg(
         observed,
         rows,

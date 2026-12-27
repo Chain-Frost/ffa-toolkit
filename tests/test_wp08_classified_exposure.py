@@ -14,8 +14,10 @@ from unittest.mock import patch
 import pytest
 
 from ffa_methods.cli import main
+from ffa_methods.comparison import compare_reports
 from ffa_methods.exposure_inputs import ExposureSource, parse_exposure_source
 from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.inspection import inspect_source
 from ffa_methods.lognormal_posterior import MEAN_COORDINATE
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 
@@ -282,6 +284,20 @@ def test_systematic_threshold_plot_and_decimal_rank_before_float_conversion() ->
     assert float(first.observation.value) == float(second.observation.value)
 
 
+def _litres_document() -> dict[str, object]:
+    converted = _document()
+    converted["discharge_unit"] = "L/s"
+    for row in _records(converted, "annual"):
+        row["value"] = str(Decimal(cast(str, row["value"])) * 1000)
+    for group in _records(converted, "groups"):
+        group["threshold"] = "10000.00"
+    history = _records(converted, "historical_periods")[0]
+    history["threshold"] = "10000.00"
+    _records(history, "known_exceedances")[0]["value"] = "15000.00"
+    cast(dict[str, object], converted["plotting"])["threshold"] = "10000.00"
+    return converted
+
+
 def test_labelled_count_equivalence_and_unit_jacobian() -> None:
     document = _document()
     document["plotting"] = None
@@ -305,16 +321,7 @@ def test_labelled_count_equivalence_and_unit_jacobian() -> None:
     for mu in (-0.8, 0.0, 0.7):
         assert isclose(counted.log_likelihood((mu,)) - other.log_likelihood((mu,)), log(2), abs_tol=1e-12)
 
-    converted = _document()
-    converted["discharge_unit"] = "L/s"
-    for row in _records(converted, "annual"):
-        row["value"] = str(Decimal(cast(str, row["value"])) * 1000)
-    for group in _records(converted, "groups"):
-        group["threshold"] = "10000.00"
-    history = _records(converted, "historical_periods")[0]
-    history["threshold"] = "10000.00"
-    _records(history, "known_exceedances")[0]["value"] = "15000.00"
-    cast(dict[str, object], converted["plotting"])["threshold"] = "10000.00"
+    converted = _litres_document()
     original = _parse(_document())
     scaled = _parse(converted)
     assert original.positions is not None
@@ -325,6 +332,110 @@ def test_labelled_count_equivalence_and_unit_jacobian() -> None:
         reference = 5 * log(normal.cdf(0.0)) + sum(log(normal.pdf(log(q / 10)) / q) for q in (13, 8, 6, 3, 15))
         assert isclose(_model(original).log_likelihood((mu,)), reference, abs_tol=1e-12)
         assert isclose(_model(scaled, 10000).log_likelihood((mu,)), reference - 5 * log(1000), abs_tol=1e-12)
+
+
+def test_explicit_source_scale_preserves_fit_and_plotted_flows(tmp_path: Path) -> None:
+    document = _litres_document()
+    document.update(source_discharge_unit="L/s", discharge_unit="m3/s")
+    source = tmp_path / "litres.json"
+    source.write_bytes(json.dumps(document).encode())
+    digest = sha256(source.read_bytes()).hexdigest()
+    inspection = inspect_source(source.read_bytes())
+    assert inspection["source_discharge_unit"] == "L/s"
+    assert inspection["discharge_unit"] == "m3/s"
+    assert [period["threshold"] for period in _records(inspection, "periods")] == [10, 10]
+    config = cast(dict[str, object], json.loads(SETTINGS.read_bytes()))
+    config["source_sha256"] = digest
+    settings = tmp_path / "settings.json"
+    settings.write_bytes(json.dumps(config).encode())
+    original, converted = tmp_path / "canonical", tmp_path / "converted"
+    for data, options, output in ((SOURCE, SETTINGS, original), (source, settings, converted)):
+        args = ["--ams", str(data), "--settings", str(options), "--frequency-report"]
+        assert main(["validate", *args]) == 0
+        assert main(["fit", *args, "--output", str(output)]) == 0
+    assert (converted / "source-exposure.json").read_bytes() == source.read_bytes()
+    assert (converted / "source-settings.json").read_bytes() == settings.read_bytes()
+    expected = cast(dict[str, object], json.loads((original / "results.json").read_bytes()))
+    actual = cast(dict[str, object], json.loads((converted / "results.json").read_bytes()))
+    recorded = cast(dict[str, object], actual["settings"])
+    assert recorded["source_sha256"] == digest
+    assert recorded["source_discharge_unit"] == "L/s"
+    assert recorded["discharge_unit"] == "m3/s"
+    for field in ("parameters", "results", "diagnostics"):
+        assert actual[field] == expected[field]
+    with (converted / "exposure-positions.csv").open(encoding="utf-8", newline="") as stream:
+        positions = list(csv.DictReader(stream))
+        assert [Decimal(row["effective_decimal_discharge"]) for row in positions] == [15, 13, 8, 6, 3]
+        assert {row["unit"] for row in positions} == {"m3/s"}
+    for directory in (original, converted):
+        with (directory / "frequency-coordinates.csv").open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        assert [float(row["discharge"]) for row in rows[:5]] == [15, 13, 8, 6, 3]
+
+    assert _records(compare_reports([converted, converted]), "reports")[0]["snapshot_status"] == "verified"
+    recorded["source_discharge_unit"] = "m3/s"
+    for change in ("changed", "missing"):
+        if change == "missing":
+            del recorded["source_discharge_unit"]
+        (converted / "results.json").write_text(json.dumps(actual), encoding="utf-8")
+        with pytest.raises(ValueError, match="source_discharge_unit"):
+            compare_reports([converted, converted])
+
+
+@pytest.mark.parametrize("label", ["AEP", "ey", " ARI ", "%", "dimensionless"])
+def test_frequency_labels_are_not_discharge_units(label: str) -> None:
+    with pytest.raises(ValueError, match="physical flow unit"):
+        _parse({**_document(), "discharge_unit": label})
+
+
+@pytest.mark.parametrize("unit", ["m3/s", "m³/s", "m^3/s", "cumec", "cumecs"])
+def test_explicit_reverse_scale_preserves_decimal_ranks_and_censor_bounds(unit: str) -> None:
+    document = _document()
+    document.update(
+        source_discharge_unit=unit,
+        discharge_unit="L/s",
+        groups=[],
+        historical_periods=[],
+        plotting={"method": "systematic_censor_rank_bounds"},
+    )
+    first, second, left, interval = _records(document, "annual")
+    first["value"] = "13.000000000000000000000000000001"
+    second["value"] = "13.000000000000000000000000000002"
+    left.update(kind="left_censored", value=None, upper="7")
+    interval.update(kind="interval_censored", value=None, lower="8", upper="12")
+    source = _parse(document)
+    assert source.observations[0].value == Decimal("13000.000000000000000000000000001")
+    assert source.observations[1].value == Decimal("13000.000000000000000000000000002")
+    annual = source.evidence.series.annual
+    assert annual[2].upper_bound == 7000
+    assert (annual[3].lower_bound, annual[3].upper_bound) == (8000, 12000)
+    assert [(row.rank_min, row.rank_max) for row in source.censor_rank_bounds[:2]] == [(2, 2), (1, 1)]
+
+
+@pytest.mark.parametrize("unit", [None, "", "mm", "AEP", "mL/s", "ML/s", 1000])
+def test_explicit_source_unit_must_name_a_supported_flow_scale(unit: object) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        _parse({**_document(), "source_discharge_unit": unit})
+
+
+def test_source_scale_requires_an_effective_flow_unit() -> None:
+    document = _document()
+    document["source_discharge_unit"] = "L/s"
+    del document["discharge_unit"]
+    with pytest.raises(ValueError, match="discharge_unit"):
+        _parse(document)
+    document["discharge_unit"] = "years"
+    with pytest.raises(ValueError, match=r"unit|flow"):
+        _parse(document)
+
+
+@pytest.mark.parametrize(("source", "effective", "value"), [("L/s", "m^3/s", "5e-324"), ("m3/s", "L/s", "1e308")])
+def test_converted_discharges_must_remain_representable(source: str, effective: str, value: str) -> None:
+    document = _document()
+    document.update(source_discharge_unit=source, discharge_unit=effective, plotting=None)
+    _records(document, "annual")[0]["value"] = value
+    with pytest.raises(ValueError, match=r"representable|finite|range"):
+        _parse(document)
 
 
 def test_installed_numeric_and_frequency_bundle(tmp_path: Path) -> None:

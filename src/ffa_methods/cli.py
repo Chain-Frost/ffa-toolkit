@@ -61,7 +61,11 @@ def make_parser(*, machine: bool = False) -> argparse.ArgumentParser:
     )
     init.add_argument("--output", type=Path, required=True, metavar="NEW_DIRECTORY")
     init.add_argument(
-        "--non-exceedance", nargs="+", type=float, metavar="F", help="Replace requested non-exceedance probabilities"
+        "--non-exceedance",
+        nargs="+",
+        type=float,
+        metavar="F",
+        help="Set increasing non-exceedance fractions 0 < F < 1 (0.99 for 1%% AEP)",
     )
     for command in (init, examples_parser):
         command.add_argument("--workflow", metavar="SCHEMA_ID")

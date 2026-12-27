@@ -29,6 +29,7 @@ class _Record:
     year_definition: str | None = None
     periods: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
     warnings: list[str] = field(default_factory=list[str])
+    source_unit: str | None = None
 
 
 def _systematic(spec: WorkflowSpec) -> bool:
@@ -157,6 +158,7 @@ def _exposure_record(raw: bytes, digest: str) -> _Record:
         series.discharge_unit,
         series.year_definition,
         periods,
+        source_unit=source.source_discharge_unit,
     )
 
 
@@ -236,6 +238,7 @@ def inspect_source(raw: bytes) -> dict[str, object]:
         "source_format": record.source_format,
         "source_sha256": digest,
         "discharge_unit": record.unit,
+        **({"source_discharge_unit": record.source_unit} if record.source_unit else {}),
         "year_definition": record.year_definition,
         "year_range": [record.intervals[0][0], record.intervals[-1][1]],
         "gap_ranges": gaps,

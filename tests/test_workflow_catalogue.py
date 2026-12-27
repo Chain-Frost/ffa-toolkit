@@ -116,3 +116,18 @@ def test_unified_rejects_conflicting_fields(field: str) -> None:
     cast(dict[str, object], request["model"])[field] = None
     with pytest.raises(ValueError, match="redefine"):
         normalize_fit_settings(request)
+
+
+@pytest.mark.parametrize(
+    ("source", "settings"),
+    [("ordinary-ams.csv", "ordinary-settings.json"), ("bayesian-flat-ams.csv", "bayesian-flat-fixed.json")],
+)
+@pytest.mark.parametrize(("field", "level"), [("aep_fraction", 0.1), ("aep_percent", 10), ("ey", 0.1), ("ari", 10)])
+def test_frequency_fields_cannot_replace_non_exceedance(source: str, settings: str, field: str, level: float) -> None:
+    files = read_examples()
+    request: dict[str, object] = json.loads(unified(files[settings]))
+    outputs = cast(dict[str, object], request["outputs"])
+    del outputs["non_exceedance_probabilities"]
+    outputs[field] = [level]
+    with pytest.raises(ValueError, match="non_exceedance_probabilities"):
+        validate_from_bytes(files[source], json.dumps(request).encode())

@@ -72,7 +72,7 @@ def validate_discharge_unit(unit: str, *, message: str = "discharge_unit must na
     """Compare reserved labels without changing the spelling of physical units."""
     if (
         not unit.strip()
-        or unit.strip().casefold() in {"years", "probability"}
+        or unit.strip().casefold() in {"years", "probability", "aep", "ey", "ari", "%", "percent", "dimensionless"}
         or any(ord(c) < 32 or ord(c) == 127 for c in unit)
     ):
         raise PosteriorBindingError(message)

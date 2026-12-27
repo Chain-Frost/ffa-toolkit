@@ -601,6 +601,7 @@ def _fit_exposure_rating(
         "proposal": _json(v["proposal"]),
         "sampling": _json(v["sampling"]),
         "outputs": normalized_report_outputs(outputs),
+        **source.unit_metadata,
         "declared_year_count": source.declared_year_count,
         "informative_year_count": source.informative_year_count,
         "source_observation_counts": _json(
