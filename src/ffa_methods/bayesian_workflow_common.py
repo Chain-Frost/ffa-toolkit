@@ -26,6 +26,7 @@ class BayesianRequest:
     data: bytes
     values: dict[str, object]
     frequency_report: bool
+    shift: int = 0
 
 
 @dataclass(frozen=True, slots=True)

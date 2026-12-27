@@ -1,6 +1,7 @@
 """Installed low-flow screening, explicit adoption and actual exposure fitting."""
 
 import json
+from decimal import Decimal
 from hashlib import sha256
 from math import exp, fsum, isclose, log
 from pathlib import Path
@@ -52,6 +53,63 @@ def _decision(report: bytes, **changes: object) -> bytes:
 def screened() -> tuple[bytes, bytes, bytes]:
     source, settings = _source_and_settings()
     return source, settings, calculate_screening(source, settings).report
+
+
+def _scaled_screening(source_unit: str, effective: str) -> tuple[bytes, bytes, bytes]:
+    source, settings = _source_and_settings()
+    data = _object(source)
+    data.update(source_discharge_unit=source_unit, discharge_unit=effective)
+    if source_unit == "L/s":
+        for row in cast(list[dict[str, object]], data["annual"]):
+            if row["value"] is not None:
+                row["value"] = str(Decimal(str(row["value"])) * 1000)
+    source = _json(data)
+    settings = _json({**_object(settings), "source_sha256": _digest(source)})
+    return source, settings, calculate_screening(source, settings).report
+
+
+def test_screen_and_adopt_litres_with_effective_cubic_metres(screened: tuple[bytes, bytes, bytes]) -> None:
+    source, settings, report = _scaled_screening("L/s", "m3/s")
+    data = _object(report)
+    assert data["source"] == _object(source)
+    assert data["source_sha256"] == _digest(source)
+    for key in ("statistics", "decision", "candidate_years", "binary64_tied_years"):
+        assert data[key] == _object(screened[2])[key]
+    threshold = "10.000000000000000000000000000002"
+    decision = _decision(report, discharge_unit="m³/s", censor_threshold=threshold)
+    derived, ledger = prepare_approved_source(source, settings, report, decision)
+    for record in (data, _object(ledger), _object(derived)):
+        assert record["source_discharge_unit"] == "L/s"
+        assert record["discharge_unit"] == "m3/s"
+    assert _object(ledger)["threshold_decimal"] == threshold
+    rows = cast(list[dict[str, object]], _object(derived)["annual"])
+    assert [row["value"] for row in rows[:2]] == ["1000.00", "1000.0"]
+    assert all(Decimal(str(row["upper"])) == Decimal("10000.000000000000000000000000002") for row in rows[:2])
+    parsed = parse_exposure_source(derived, _digest(derived))
+    assert parsed.observations[0].upper == Decimal(threshold)
+    original, _ = prepare_approved_source(*screened, _decision(screened[2], censor_threshold=threshold))
+    assert parsed.evidence.series == parse_exposure_source(original, _digest(original)).evidence.series
+
+
+def test_adoption_requires_explicit_effective_scale_and_writes_bound_in_source_units() -> None:
+    source, settings, report = _scaled_screening("m^3/s", "L/s")
+    approval = _decision(report, censor_threshold="10000")
+    with pytest.raises(ValueError, match="decision discharge_unit"):
+        prepare_approved_source(source, settings, report, approval)
+    with pytest.raises(ValueError, match="decision discharge_unit"):
+        prepare_approved_source(
+            source, settings, report, _decision(report, censor_threshold="10000", discharge_unit="m3/s")
+        )
+    decision = _decision(report, censor_threshold="10000", discharge_unit="L/s")
+    derived, _ = prepare_approved_source(source, settings, report, decision)
+    rows = cast(list[dict[str, object]], _object(derived)["annual"])
+    assert Decimal(str(rows[0]["upper"])) == 10
+    assert parse_exposure_source(derived, _digest(derived)).observations[0].upper == 10000
+
+
+def test_screening_refuses_incompatible_source_scale() -> None:
+    with pytest.raises(ValueError, match="unit"):
+        _scaled_screening("mm", "m3/s")
 
 
 def test_screen_report_source_and_independent_statistics(screened: tuple[bytes, bytes, bytes]) -> None:

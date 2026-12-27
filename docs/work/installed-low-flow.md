@@ -32,6 +32,27 @@ retained flow. Tied cutoff splits refuse in WP07; ties are not broken by
 the year or source identity. The statistic-only log floor never replaces a
 source zero. Screening is advisory, and writes no changed fitting source.
 
+## Explicit conversion between L/s and m³/s
+
+To screen measurements recorded in L/s using m³/s, set `"source_discharge_unit": "L/s"`
+and `"discharge_unit": "m3/s"` on the classified source. Update the screening
+settings hash to match the new source bytes. Both directions and the
+[classified exposure aliases](installed-classified-exposure.md#discharge-units)
+are supported. The embedded source retains the original measurements.
+The statistics, candidate decision and first retained flow use the effective
+`discharge_unit`. Keep this unit fixed when comparing equivalent inputs.
+The pinned MGBT logarithm floor is a fixed number in the effective unit,
+so changing that unit can change the statistic for zeros and very small flows.
+
+When the source declares `source_discharge_unit`, the analyst must include
+`discharge_unit` in the approval decision and specify the threshold in the
+effective unit. For example, `"censor_threshold": "10.00"` and
+`"discharge_unit": "m3/s"` approve 10 m³/s. The adoption ledger records
+that threshold and both units. The derived source retains its original
+measurements in L/s and stores the corresponding bound of 10,000 L/s.
+The fit parser then converts the measurements and bound together.
+Single-unit sources still accept the existing decision template without a unit.
+
 ## Approval and fitting
 
 The separate decision schema `ffa-low-flow-decision/1` requires the

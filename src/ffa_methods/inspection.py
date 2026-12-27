@@ -187,6 +187,7 @@ def _marked_record(raw: bytes) -> _Record:
         records.series.year_definition,
         periods,
         ["Undated peaks retain their eligible years. The independent reporting law must be supplied separately."],
+        source_unit=records.source_discharge_unit,
     )
 
 

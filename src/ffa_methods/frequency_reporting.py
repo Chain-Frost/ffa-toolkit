@@ -11,6 +11,7 @@ from math import ceil, isfinite, log10
 from typing import Self, cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
+from ffa_methods.discharge_units import declared_discharge_shift
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA, ExposureSource, parse_exposure_source
 from ffa_methods.frequency_layout import html_header, svg_header, validate_svg_discharge_unit
 from ffa_methods.frequency_quantiles import (
@@ -66,8 +67,8 @@ class PlotPoint:
     source_index: int | None = None
 
 
-def _observed_points(raw_ams: bytes) -> tuple[PlotPoint, ...]:
-    rows = exact_maxima(raw_ams, for_plot=True)
+def _observed_points(raw_ams: bytes, settings: Mapping[str, object]) -> tuple[PlotPoint, ...]:
+    rows = exact_maxima(raw_ams, shift=declared_discharge_shift(settings), for_plot=True)
     n = len(rows)
     ranked = sorted(rows, key=lambda row: (row.recorded.copy_negate(), row.year))
     points: list[PlotPoint] = []
@@ -1308,7 +1309,7 @@ def _render_extended_frequency(
             report_text=report_text,
             fit_label=_fit_label(settings),
         )
-    observed = _observed_points(raw_ams) if exposure is None else _exposure_points(exposure)
+    observed = _observed_points(raw_ams, settings) if exposure is None else _exposure_points(exposure)
     anchors = tuple(point for _, start, end in bounds for point in (start, end))
     scale = PlotScale.from_points((*observed, *anchors, *(_model_plot_point(row) for row in rows)))
     shapes, ranges = (
@@ -1376,7 +1377,7 @@ def render_frequency_files(
     if "bootstrap_status" in settings:
         msg = "frequency report requires a point fit without a bootstrap request"
         raise ValueError(msg)
-    observed = _observed_points(raw_ams)
+    observed = _observed_points(raw_ams, settings)
     points = (*observed, *_fitted_points(result, unit))
     scale = PlotScale.from_points(points)
     svg = _svg(points, scale, unit, _support_notice(result), _fit_label(settings))

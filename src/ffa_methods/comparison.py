@@ -11,6 +11,7 @@ from typing import Literal, cast
 
 from ffa_methods.contracts import MODELLED_DISCHARGE_MEANINGS, ProbabilityKind, ResultMeaning, ResultPoint
 from ffa_methods.deterministic_workflow import parse_fit_settings
+from ffa_methods.discharge_units import declared_discharge_shift
 from ffa_methods.importance_precision import PrecisionState
 from ffa_methods.report_schema import WorkflowSpec, settings_text, source_filename, workflow_for
 from ffa_methods.reporting import SCHEMA_VERSION, result_record
@@ -167,6 +168,7 @@ class _Fit:
     unit: str
     year: str
     rating: bool
+    source_shift: int
     metadata: _Record
     cells: dict[_Key, _Cell]
 
@@ -320,6 +322,9 @@ def _snapshot_status(
         )
     if original is not None:
         saved = parse_fit_settings(original)
+        if not spec.exposure and ("source_discharge_unit" in saved) != ("source_discharge_unit" in settings):
+            msg = "settings snapshot source_discharge_unit presence conflicts with report settings"
+            raise ValueError(msg)
         if (
             saved.get("schema_version") != spec.schema
             or saved.get("estimator") != settings.get("estimator")
@@ -332,6 +337,7 @@ def _snapshot_status(
             settings,
             (
                 "discharge_unit",
+                "source_discharge_unit",
                 "year_definition",
                 "source_sha256",
                 "source_format",
@@ -404,6 +410,7 @@ def _load(path: Path) -> _Fit:
         unit,
         year,
         spec.route in ("shared_rating", "exposure_rating"),
+        declared_discharge_shift(settings),
         metadata,
         _cells(report.get("results"), method, unit, bayesian=spec.method == "bayesian"),
     )
@@ -436,6 +443,9 @@ def compare_reports(paths: Sequence[Path]) -> dict[str, object]:
     fits = [_load(path) for path in paths]
     first = fits[0]
     for fit in fits[1:]:
+        if fit.source_shift != first.source_shift:
+            msg = "comparison requires the same source discharge scale"
+            raise ValueError(msg)
         if (fit.source, fit.unit, fit.year, fit.rating) != (first.source, first.unit, first.year, first.rating):
             msg = "comparison requires the same input SHA-256, discharge unit, year definition and rating frame"
             raise ValueError(msg)

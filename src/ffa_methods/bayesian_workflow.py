@@ -33,9 +33,11 @@ def _prepare(request: BayesianRequest) -> PreparedFit:
     return prepare(request)
 
 
-def validate_bayesian(raw_ams: bytes, values: dict[str, object], *, frequency_report: bool = False) -> tuple[int, int]:
+def validate_bayesian(
+    raw_ams: bytes, values: dict[str, object], *, shift: int = 0, frequency_report: bool = False
+) -> tuple[int, int]:
     """Bind the actual model and controls, returning declared and informative years."""
-    return _prepare(BayesianRequest(raw_ams, values, frequency_report)).counts
+    return _prepare(BayesianRequest(raw_ams, values, frequency_report, shift)).counts
 
 
 def calculate_bayesian(
@@ -45,9 +47,10 @@ def calculate_bayesian(
     *,
     frequency_report: bool = False,
     warning_threshold: float | None = None,
+    shift: int = 0,
 ) -> FitResult:
     """Compose the admitted target, proposal, posterior and report."""
-    prepared = _prepare(BayesianRequest(raw_ams, values, frequency_report))
+    prepared = _prepare(BayesianRequest(raw_ams, values, frequency_report, shift))
     return prepared.execute(FitContext(sha256(raw_settings).hexdigest(), warning_threshold))
 
 

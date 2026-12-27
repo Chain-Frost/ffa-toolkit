@@ -5,12 +5,14 @@ from hashlib import sha256
 from math import exp, fsum, isclose, log, prod, sqrt
 from pathlib import Path
 from statistics import NormalDist
+from typing import cast
 
 import pytest
 from scipy.integrate import quad
 
 from ffa_methods.cli import main
 from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.inspection import inspect_source
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
 from ffa_methods.marked_history import parse_marked_source
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
@@ -300,3 +302,75 @@ def test_marked_unit_jacobian_and_reporting_constant() -> None:
         assert isclose(metric.log_likelihood(values) - base, -5 * log(1000), abs_tol=1e-12, rel_tol=0)
         # Twice the dated mark probability and half each of two undated probabilities.
         assert isclose(changed.log_likelihood(values) - base, log(0.5), abs_tol=1e-12, rel_tol=0)
+
+
+def test_marked_source_scale_fit_inspection_and_replay(tmp_path: Path) -> None:
+    data = json.loads(_SOURCE.read_bytes())
+    data.update(source_discharge_unit="L/s", threshold="10000")
+    period = data["periods"][0]
+    peaks = (*data["annual"], *period["dated"], *period["undated"])
+    for row, value in zip(peaks, ("8000", "12000", "20000", "15000", "30000"), strict=True):
+        row["value"] = value
+    source = tmp_path / "litres.json"
+    source.write_bytes(json.dumps(data).encode())
+    digest = sha256(source.read_bytes()).hexdigest()
+    inspected = inspect_source(source.read_bytes())
+    assert inspected["source_discharge_unit"] == "L/s"
+    assert inspected["discharge_unit"] == "m3/s"
+    assert cast(list[dict[str, object]], inspected["periods"])[0]["threshold"] == 10
+    config = json.loads(_SETTINGS.read_bytes())
+    config["source_sha256"] = digest
+    options = tmp_path / "settings.json"
+    options.write_bytes(json.dumps(config).encode())
+    canonical, converted, replay = tmp_path / "canonical", tmp_path / "converted", tmp_path / "replay"
+    assert _fit(_SOURCE, _SETTINGS, canonical) == 0
+    assert main(["validate", "--ams", str(source), "--settings", str(options)]) == 0
+    assert _fit(source, options, converted) == 0
+    actual = json.loads((converted / "results.json").read_bytes())
+    expected = json.loads((canonical / "results.json").read_bytes())
+    for field in ("parameters", "results", "diagnostics"):
+        assert actual[field] == expected[field]
+    settings = actual["settings"]
+    assert settings["source_sha256"] == actual["provenance"]["input_sha256"] == digest
+    assert settings["source_discharge_unit"] == "L/s"
+    assert settings["discharge_unit"] == "m3/s"
+    assert float(settings["historical_threshold"]) == 10
+    assert json.loads(settings["reporting"]) == config["reporting"]
+    ledger = json.loads(settings["marked_periods"])[0]
+    assert [float(row["value"]) for row in ledger["dated"]] == [20]
+    assert [float(row["value"]) for row in ledger["undated"]] == [15, 30]
+    for key in ("eligible_years", "count_at_or_below", "count_only"):
+        assert ledger[key] == period[key]
+    snapshot, saved = converted / "source-exposure.json", converted / "source-settings.json"
+    assert snapshot.read_bytes() == source.read_bytes()
+    assert saved.read_bytes() == options.read_bytes()
+    assert _fit(snapshot, saved, replay) == 0
+    assert {p.name: p.read_bytes() for p in converted.iterdir()} == {p.name: p.read_bytes() for p in replay.iterdir()}
+
+
+def test_marked_reverse_scale_and_reporting_law_units() -> None:
+    data = json.loads(_SOURCE.read_bytes())
+    data.update(source_discharge_unit="m³/s", discharge_unit="L/s")
+    data["periods"][0]["undated"][0]["value"] = "15.000000000000000000000000000001"
+    raw = json.dumps(data).encode()
+    digest = sha256(raw).hexdigest()
+    law = json.loads(_SETTINGS.read_bytes())["reporting"]
+    with pytest.raises(ValueError, match="matching discharge units"):
+        parse_marked_source(raw, digest, law)
+    law["discharge_unit"] = "L/s"
+    source = parse_marked_source(raw, digest, law)
+    assert source.undated == (("peak-B", 15000), ("peak-C", 30000))
+    assert source.evidence.marked_periods[0].threshold == 10000
+    assert source.evidence.marked_periods[0].dated == ((1991, 20000),)
+    assert (
+        json.loads(source.report_fields["marked_periods"])[0]["undated"][0]["value"]
+        == "15000.000000000000000000000000001"
+    )
+
+
+@pytest.mark.parametrize("unit", [None, "", "m", "mm", "AEP", "ML/s"])
+def test_marked_refuses_invalid_source_scale(unit: object) -> None:
+    data = json.loads(_SOURCE.read_bytes())
+    data["source_discharge_unit"] = unit
+    with pytest.raises(ValueError, match=r"source text|Unsupported discharge unit"):
+        inspect_source(json.dumps(data).encode())

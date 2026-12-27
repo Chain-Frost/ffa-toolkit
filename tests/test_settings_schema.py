@@ -68,6 +68,7 @@ def test_schema_cli_round_trip(unified: bool, capsys: pytest.CaptureFixture[str]
             model = fields
         assert ("bootstrap" in model) == (spec.method == "deterministic")
         assert "low_discharge_warning_threshold" in model
+        assert ("source_discharge_unit" in model) == (not spec.exposure)
 
 
 def test_unknown_workflow_refused() -> None:

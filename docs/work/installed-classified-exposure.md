@@ -34,9 +34,39 @@ labels. Positions and historical rank CSVs use `effective_decimal_discharge` and
 when the source unit is explicit. The source snapshot retains the original values and units.
 
 Without `source_discharge_unit`, all discharges share the required `discharge_unit`.
-Existing custom labels remain caller assertions and trigger no conversion. CSV, marked history
-and low-flow screening retain their single-unit contracts. See [frequency conventions](../frequency-conventions.md)
-for F, AEP, EY and ARI.
+Existing custom labels remain caller assertions and trigger no conversion. For marked history,
+declare both units in the source JSON and keep the reporting law in the effective unit.
+[Low-flow approval](installed-low-flow.md#explicit-conversion-between-ls-and-m³s) requires
+the analyst to declare the effective threshold unit for converted records.
+
+### CSV settings
+
+Keep the CSV header and measured values unchanged. Put the following two fields in the
+fit settings (inside `model` for `ffa-fit/2`) for exact or classified CSV recorded in L/s.
+
+```json
+{
+  "source_discharge_unit": "L/s",
+  "discharge_unit": "m3/s"
+}
+```
+
+In this example an AMS of 1500 becomes 1.5 m³/s. The same rule applies to the classified
+Value, Lower and Upper columns. Keep settings such as an ARR threshold or GP location in
+m³/s. If a source hash is required, hash the original CSV bytes. Inspection of the CSV
+alone cannot see the settings. Use `ffa validate` with both files before fitting.
+Report comparisons reject different interpretations of the same CSV scale. See
+[frequency conventions](../frequency-conventions.md) for F, AEP, EY and ARI.
+
+### Quantity and reference level
+
+The installed workflows analyse discharge. A custom label does not qualify another quantity.
+A water depth needs a defined reference surface. For example, a level of 102.4 m above a
+datum corresponds to 2.4 m depth above a fixed bed at 100.0 m on that datum. This subtraction
+changes the origin. A change from metres to millimetres only changes the scale.
+For a logarithmic model the choice of origin changes the fitted relationship. A zero depth
+also needs an explicit interpretation, such as a dry observation or a detection limit.
+Do not enter depths or elevations as discharges.
 
 ## Records and thresholds
 
@@ -306,6 +336,14 @@ Use decimal strings for flows. The optional systematic evidence belongs in
 the required `annual` array, which may be empty. Use unique IDs throughout.
 No year can belong to two periods or to a period and an annual observation.
 
+The optional `source_discharge_unit` applies to the annual observations and
+bounds, constant detection threshold, dated peaks and undated peaks. For
+example, with `source_discharge_unit` set to `L/s` and `discharge_unit` set
+to `m3/s`, a threshold of `"10000"` and an undated peak of `"15000"` appear
+as 10 and 15 m³/s in `historical_threshold` and `marked_periods`. The original
+values remain in `source-exposure.json`. Counts, eligible years and reporting
+probabilities stay unchanged.
+
 Select `ffa-marked-history-lognormal/1` with estimator
 `marked_history_lognormal_bayesian`, source format `marked_history_json`
 and the SHA-256 of the exact source bytes. Supply a positive reference
@@ -314,7 +352,7 @@ ln(Q/reference). Thus `fixed_log_sd: 0` fixes this standard deviation at 1.
 Use the existing single-coordinate supplied Gaussian prior, Normal proposal,
 sampling and output controls, with null precision. In `reporting`, identify
 the independent evidence for the retention law in `source`, repeat the
-source discharge unit and year definition, and supply the three probabilities
+effective `discharge_unit` and year definition, and supply the three probabilities
 as decimal strings. They must sum to one, and each observed category requires
 positive probability. One reporting law and threshold apply across all
 periods. Supplying the declaration is an analyst assertion. The toolkit

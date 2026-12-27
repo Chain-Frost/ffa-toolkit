@@ -4,13 +4,12 @@ import json
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
-from math import isfinite
 from re import fullmatch
 from typing import Self, cast
 
 from ffa_methods import report_schema
 from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.discharge_units import discharge_exponent
+from ffa_methods.discharge_units import discharge_exponent, shift_discharge
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION, ClassifiedLognormalExposure
 from ffa_methods.legacy.models import CensorGroup as PlotGroup
 from ffa_methods.legacy.models import ExposureKind as PlotExposureKind
@@ -113,19 +112,10 @@ def _decimal(value: object, shift: int = 0) -> Decimal:
         raise ValueError(msg)
     try:
         number = Decimal(value)
-        if shift:
-            # Move the decimal point without rounding through the active Decimal context.
-            sign, digits, exponent = number.as_tuple()
-            if isinstance(exponent, int):
-                number = Decimal((sign, digits, exponent + shift))
-        binary = float(number)
+        return shift_discharge(number, shift)
     except (InvalidOperation, OverflowError) as exc:
         msg = "discharge decimal is not representable"
         raise ValueError(msg) from exc
-    if not number.is_finite() or not isfinite(binary) or (number != 0 and binary == 0):
-        msg = "discharge decimal is outside the finite representable range"
-        raise ValueError(msg)
-    return number
 
 
 def _optional_decimal(value: object, shift: int = 0) -> Decimal | None:

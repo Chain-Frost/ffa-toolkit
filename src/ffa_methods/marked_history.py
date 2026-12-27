@@ -6,6 +6,7 @@ from decimal import Decimal
 from hashlib import sha256
 
 from ffa_methods.contracts import ObservationKind, ObservationSeries
+from ffa_methods.discharge_units import discharge_exponent
 from ffa_methods.exposure_inputs import (
     ExposureSource,
     SourceObservation,
@@ -39,27 +40,34 @@ class MarkedSource(ExposureSource):
     report_fields: dict[str, str]
 
 
-def _undated(value: object) -> tuple[str, float]:
+def _undated(value: object, shift: int) -> tuple[str, Decimal]:
     row = _object(value, "id value")
-    return _text(row["id"]), float(_decimal(row["value"]))
+    return _text(row["id"]), _decimal(row["value"], shift)
 
 
 @dataclass(frozen=True, slots=True)
 class _Period:
+    report: dict[str, object]
     evidence: MarkedObservations
     dated: tuple[SourceObservation, ...]
     undated: tuple[tuple[str, float], ...]
 
 
-def _parse_period(value: object, threshold: Decimal) -> _Period:
+def _parse_period(value: object, threshold: Decimal, shift: int) -> _Period:
     v = _object(value, "id start_year end_year dated undated eligible_years count_only count_at_or_below")
     start, end, years = _span(v)
-    dated = tuple(_known(item, threshold) for item in _items(v["dated"]))
+    dated = tuple(_known(item, threshold, shift) for item in _items(v["dated"]))
     eligible = _years(v["eligible_years"])
     if eligible != years - {row.year for row in dated}:
         msg = "eligible years must be exactly the monitored years without dated peaks"
         raise ValueError(msg)
-    undated = tuple(_undated(item) for item in _items(v["undated"]))
+    measured = tuple(_undated(item, shift) for item in _items(v["undated"]))
+    undated = tuple((identity, float(flow)) for identity, flow in measured)
+    if shift:
+        # Retain exact decimal peaks in the report without changing the source.
+        v = v.copy()
+        v["dated"] = [{"id": row.identity, "year": row.year, "value": str(row.value)} for row in dated]
+        v["undated"] = [{"id": identity, "value": str(flow)} for identity, flow in measured]
     count = _integer(v["count_only"])
     if _integer(v["count_at_or_below"]) + count + len(undated) != len(eligible):
         msg = "undated peaks and both counts must account for every eligible year"
@@ -73,7 +81,7 @@ def _parse_period(value: object, threshold: Decimal) -> _Period:
         undated=tuple(flow for _, flow in undated),
         count_only=count,
     )
-    return _Period(evidence, dated, undated)
+    return _Period(v, evidence, dated, undated)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +89,9 @@ class MarkedRecords:
     """Structurally validated source records without imputed years or reporting probabilities."""
 
     fields: dict[str, object]
+    historical_threshold: str
+    period_reports: tuple[dict[str, object], ...]
+    source_discharge_unit: str | None
     series: ObservationSeries
     periods: tuple[MarkedObservations, ...]
     observations: tuple[SourceObservation, ...]
@@ -93,6 +104,7 @@ def parse_marked_records(raw: bytes) -> MarkedRecords:
     v = _object(
         json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant),
         "schema_version source source_classification discharge_unit year_definition annual detection threshold periods plotting",
+        optional="source_discharge_unit",
     )
     if (
         v["schema_version"] != "ffa-marked-history/1"
@@ -102,9 +114,13 @@ def parse_marked_records(raw: bytes) -> MarkedRecords:
     ):
         msg = "marked history requires complete measured detection, disjoint classification and null plotting"
         raise ValueError(msg)
-    annual = tuple(_annual(item) for item in _items(v["annual"]))
-    threshold = _threshold(v["threshold"])
-    periods = tuple(_parse_period(item, threshold) for item in _items(v["periods"]))
+    unit = _text(v["discharge_unit"])
+    validate_discharge_unit(unit)
+    source_unit = _text(v["source_discharge_unit"]) if "source_discharge_unit" in v else None
+    shift = discharge_exponent(source_unit, unit) if source_unit is not None else 0
+    annual = tuple(_annual(item, shift) for item in _items(v["annual"]))
+    threshold = _threshold(v["threshold"], shift)
+    periods = tuple(_parse_period(item, threshold, shift) for item in _items(v["periods"]))
     undated = tuple(peak for period in periods for peak in period.undated)
     if not undated:
         msg = "marked history requires at least one undated measured peak"
@@ -117,16 +133,25 @@ def parse_marked_records(raw: bytes) -> MarkedRecords:
         raise ValueError(msg)
     _text(v["source"])
     series = ObservationSeries(
-        discharge_unit=_text(v["discharge_unit"]),
+        discharge_unit=unit,
         year_definition=_text(v["year_definition"]),
         annual=tuple(row.annual() for row in annual),
     )
-    validate_discharge_unit(series.discharge_unit)
     for row in series.annual:
         validate_systematic_row(row, lognormal=True)
     measured = tuple(period.evidence for period in periods)
     exposure_intervals(series, measured)
-    return MarkedRecords(v, series, measured, (*annual, *known), terms, undated)
+    return MarkedRecords(
+        fields=v,
+        historical_threshold=str(threshold) if shift else _text(v["threshold"]),
+        period_reports=tuple(p.report for p in periods),
+        source_discharge_unit=source_unit,
+        series=series,
+        periods=measured,
+        observations=(*annual, *known),
+        terms=terms,
+        undated=undated,
+    )
 
 
 def parse_marked_source(raw: bytes, digest: str, reporting: object) -> MarkedSource:
@@ -170,6 +195,7 @@ def parse_marked_source(raw: bytes, digest: str, reporting: object) -> MarkedSou
     skipped = sum(row.kind in (ObservationKind.MISSING, ObservationKind.EXCLUDED) for row in records.series.annual)
     return MarkedSource(
         evidence=evidence,
+        source_discharge_unit=records.source_discharge_unit,
         term_identities=records.terms,
         observations=records.observations,
         memberships=(),
@@ -180,7 +206,7 @@ def parse_marked_source(raw: bytes, digest: str, reporting: object) -> MarkedSou
         report_fields={
             "reporting": compact_json(law),
             "detection": _text(v["detection"]),
-            "historical_threshold": _text(v["threshold"]),
-            "marked_periods": compact_json(v["periods"]),
+            "historical_threshold": records.historical_threshold,
+            "marked_periods": compact_json(records.period_reports),
         },
     )

@@ -48,7 +48,7 @@ from ffa_methods.zero_threshold_posterior import (
 )
 
 
-def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> ClassifiedZeroThresholdPosterior:
+def _arr_threshold_model(raw_ams: bytes, values: dict[str, object], *, shift: int) -> ClassifiedZeroThresholdPosterior:
     positive = values.get("schema_version") == ARR_POSITIVE_THRESHOLD_SCHEMA
     classification = POSITIVE_CLASSIFICATION if positive else THRESHOLD_CLASSIFICATION
     threshold_key = "threshold_discharge" if positive else "zero_threshold"
@@ -81,7 +81,7 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
         family=family,
         series=ObservationSeries(
             discharge_unit=unit,
-            annual=parse_classified_rows(raw_ams, retain_excluded_value=True, allow_threshold_zero=True),
+            annual=parse_classified_rows(raw_ams, shift=shift, retain_excluded_value=True, allow_threshold_zero=True),
             zero_threshold=parse_number(v[threshold_key], name=threshold_key),
             year_definition=_text(v["year_definition"], name="year_definition"),
             source_file_version="ffa-classified-threshold-annual/1",
@@ -99,7 +99,7 @@ def _arr_threshold_model(raw_ams: bytes, values: dict[str, object]) -> Classifie
 
 def prepare_arr_threshold(request: BayesianRequest) -> PreparedFit:
     raw_ams, values = request.data, request.values
-    model = _arr_threshold_model(raw_ams, values)
+    model = _arr_threshold_model(raw_ams, values, shift=request.shift)
     proposal = parse_exposure_proposal(
         values["proposal"], model.coordinates, name="threshold proposal", family_label="threshold-family"
     )

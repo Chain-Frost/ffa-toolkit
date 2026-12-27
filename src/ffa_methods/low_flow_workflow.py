@@ -12,6 +12,7 @@ from platform import python_version
 
 from ffa_methods import __version__
 from ffa_methods.contracts import ObservationKind, ObservationSeries
+from ffa_methods.discharge_units import declared_discharge_shift, discharge_exponent
 from ffa_methods.exposure_inputs import (
     EXPOSURE_SOURCE_SCHEMA,
     SourceObservation,
@@ -41,9 +42,11 @@ SOURCE_FIELDS = "schema_version source source_classification discharge_unit year
 ROW_FIELDS = "id year kind value lower upper reason"
 
 
-def _load(raw: bytes, fields: str) -> dict[str, object]:
+def _load(raw: bytes, fields: str, *, optional: str | None = None) -> dict[str, object]:
     return _object(
-        json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant), fields
+        json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant),
+        fields,
+        optional=optional,
     )
 
 
@@ -74,8 +77,14 @@ def _screening_settings(raw_source: bytes, raw_settings: bytes) -> dict[str, obj
     return settings
 
 
+def _unit_metadata(source: dict[str, object]) -> dict[str, str]:
+    if "source_discharge_unit" not in source:
+        return {}
+    return {key: _text(source[key]) for key in ("source_discharge_unit", "discharge_unit")}
+
+
 def _screening_source(raw_source: bytes) -> tuple[dict[str, object], tuple[SourceObservation, ...], ObservationSeries]:
-    source = _load(raw_source, SOURCE_FIELDS)
+    source = _load(raw_source, SOURCE_FIELDS, optional="source_discharge_unit")
     if source["schema_version"] != EXPOSURE_SOURCE_SCHEMA or source["source_classification"] != EXPOSURE_CLASSIFICATION:
         msg = "explicit classified exposure source is required; native flags are not interpreted"
         raise ValueError(msg)
@@ -85,7 +94,8 @@ def _screening_source(raw_source: bytes) -> tuple[dict[str, object], tuple[Sourc
     _text(source["source"])
     unit = _text(source["discharge_unit"])
     validate_discharge_unit(unit, message="discharge_unit must identify a physical flow unit")
-    observations = tuple(_annual(item) for item in _items(source["annual"]))
+    shift = declared_discharge_shift(source)
+    observations = tuple(_annual(item, shift) for item in _items(source["annual"]))
     if len({row.identity for row in observations}) != len(observations):
         msg = "duplicate source record identity"
         raise ValueError(msg)
@@ -154,6 +164,7 @@ def calculate_screening(raw_source: bytes, raw_settings: bytes) -> Screening:
                 "scipy": version("scipy"),
             },
             "source": source,
+            **_unit_metadata(source),
             "screened_years": years,
             "ordered_years": ordered_years,
             "binary64_tied_years": ties,
@@ -196,6 +207,12 @@ def _approved_years_and_threshold(screening: Screening, decision: dict[str, obje
     if any(row.kind == ObservationKind.EXACT and row.value == 0 for row in screening.observations):
         msg = "zero-valued exact observations require an admitted zero law; paired lognormal fitting is unsupported"
         raise ValueError(msg)
+    if "source_discharge_unit" in screening.source or "discharge_unit" in decision:
+        effective = _text(screening.source["discharge_unit"])
+        declared = decision.get("discharge_unit")
+        if declared != effective and (not isinstance(declared, str) or discharge_exponent(_text(declared), effective)):
+            msg = "decision discharge_unit must match the effective screening unit"
+            raise ValueError(msg)
     threshold = _decimal(decision["censor_threshold"])
     selected = set(years)
     low = [row.value for row in screening.observations if row.year in selected and row.value is not None]
@@ -219,11 +236,17 @@ def _derived_source(
     selected = {link.year for link in view.links}
     # Preserve every original source token and identity; only selected likelihood kinds/bounds change.
     source = dict(screening.source)
+    upper = decision["censor_threshold"]
+    if "source_discharge_unit" in source:
+        # The derived document retains the original measurement scale. The fit parser
+        # will convert all of its values and bounds to the effective scale together.
+        inverse = -declared_discharge_shift(source)
+        upper = str(_decimal(upper, inverse))
     annual: list[dict[str, object]] = []
     for item in _items(source["annual"]):
         row = dict(_object(item, ROW_FIELDS))
         if _year(row["year"]) in selected:
-            row.update(kind="left_censored", upper=decision["censor_threshold"], reason=view.approval_source)
+            row.update(kind="left_censored", upper=upper, reason=view.approval_source)
         annual.append(row)
     source["annual"] = annual
     source["source"] = (
@@ -249,6 +272,7 @@ def prepare_approved_source(
         raw_decision,
         "schema_version screening_sha256 treatment approve candidate_years approval_source "
         "censor_threshold threshold_source synthetic_start_year",
+        optional="discharge_unit",
     )
     if (
         decision["schema_version"] != DECISION_SCHEMA
@@ -282,6 +306,7 @@ def prepare_approved_source(
             "likelihood_source_sha256": _digest(derived),
             "approved_years": years,
             "threshold_decimal": decision["censor_threshold"],
+            **_unit_metadata(screening.source),
             "approval_source": view.approval_source,
             "threshold_source": proposal.threshold_source,
             "editor_placeholder_group_not_in_likelihood": asdict(proposal.censor_group),

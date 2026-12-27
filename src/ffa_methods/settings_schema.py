@@ -343,6 +343,8 @@ def _outputs(spec: catalog.WorkflowSpec) -> _Schema:
 def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
     fields = _source(spec)
     optional: _Schema = {"low_discharge_warning_threshold": _POSITIVE}
+    if not spec.exposure:
+        optional["source_discharge_unit"] = _UNIT
     if spec.method == "deterministic":
         optional["bootstrap"] = _obj(
             replications={"type": "integer", "minimum": 1, "maximum": 100000},
