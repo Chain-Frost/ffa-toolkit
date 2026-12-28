@@ -53,6 +53,7 @@ class Template:
     distribution: str
     method: str
     estimator: str
+    quantity: str
 
 
 def available_templates(
@@ -68,7 +69,9 @@ def available_templates(
         family = spec.fit_family(settings)
         if (method and spec.method != method) or (distribution and family != distribution):
             continue
-        templates.append(Template(source, name, spec.schema, family, spec.method, str(settings["estimator"])))
+        declaration = json.loads(files[source]) if spec.exposure else settings
+        quantity = str(declaration.get("quantity", "discharge"))
+        templates.append(Template(source, name, spec.schema, family, spec.method, str(settings["estimator"]), quantity))
     return templates
 
 

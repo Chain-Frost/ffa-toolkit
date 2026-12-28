@@ -77,8 +77,11 @@ def apply_discharge_advisories(
     observations: Iterable[tuple[int | str, float]],
     *,
     threshold: float | None = None,
+    depth: bool = False,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Record an effective advisory threshold and aggregate warnings after a fit."""
+    if depth or settings.get("quantity") == "depth":
+        return result, settings
     unit = str(settings["discharge_unit"])
     effective = default_warning_threshold(unit) if threshold is None else threshold
     settings[THRESHOLD_SETTING] = effective

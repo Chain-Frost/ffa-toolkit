@@ -9,7 +9,15 @@ from typing import Self, cast
 
 from ffa_methods import report_schema
 from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.discharge_units import discharge_exponent, shift_discharge
+from ffa_methods.depth_input import (
+    DEPTH_FIELDS,
+    DepthInput,
+    InputConversion,
+    convert_input,
+    read_depth_input,
+    require_positive_depth,
+)
+from ffa_methods.discharge_units import discharge_exponent
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION, ClassifiedLognormalExposure
 from ffa_methods.legacy.models import CensorGroup as PlotGroup
 from ffa_methods.legacy.models import ExposureKind as PlotExposureKind
@@ -103,7 +111,7 @@ def _span(values: dict[str, object]) -> tuple[int, int, frozenset[int]]:
     return start, end, frozenset(range(start, end + 1))
 
 
-def _decimal(value: object, shift: int = 0) -> Decimal:
+def _decimal(value: object, shift: InputConversion = 0) -> Decimal:
     if (
         not isinstance(value, str)
         or fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value) is None
@@ -112,13 +120,13 @@ def _decimal(value: object, shift: int = 0) -> Decimal:
         raise ValueError(msg)
     try:
         number = Decimal(value)
-        return shift_discharge(number, shift)
+        return convert_input(number, shift)
     except (InvalidOperation, OverflowError) as exc:
         msg = "discharge decimal is not representable"
         raise ValueError(msg) from exc
 
 
-def _optional_decimal(value: object, shift: int = 0) -> Decimal | None:
+def _optional_decimal(value: object, shift: InputConversion = 0) -> Decimal | None:
     return None if value is None else _decimal(value, shift)
 
 
@@ -126,8 +134,10 @@ def _binary(value: Decimal | None) -> float | None:
     return None if value is None else float(value)
 
 
-def _threshold(value: object, shift: int = 0) -> Decimal:
+def _threshold(value: object, shift: InputConversion = 0) -> Decimal:
     threshold = _decimal(value, shift)
+    if isinstance(shift, DepthInput):
+        require_positive_depth(threshold)
     if threshold <= 0:
         msg = "explicit lognormal thresholds must be positive; zero-threshold laws are not admitted"
         raise ValueError(msg)
@@ -197,9 +207,12 @@ class ExposureSource:
     risk_sets: tuple[ThresholdRiskSet, ...] = ()
     censor_rank_bounds: tuple[CensorRankBounds, ...] = ()
     source_discharge_unit: str | None = None
+    depth_input: DepthInput | None = None
 
     @property
     def unit_metadata(self) -> dict[str, str]:
+        if self.depth_input is not None:
+            return self.depth_input.metadata()
         return {} if self.source_discharge_unit is None else {"source_discharge_unit": self.source_discharge_unit}
 
     @property
@@ -260,7 +273,7 @@ def _validate_decimal_bounds(row: SourceObservation) -> None:
         raise ValueError(msg)
 
 
-def _annual(value: object, shift: int = 0) -> SourceObservation:
+def _annual(value: object, shift: InputConversion = 0) -> SourceObservation:
     v = _object(value, "id year kind value lower upper reason")
     row = SourceObservation(
         identity=_text(v["id"]),
@@ -272,11 +285,15 @@ def _annual(value: object, shift: int = 0) -> SourceObservation:
         upper=_optional_decimal(v["upper"], shift),
         reason=None if v["reason"] is None else _text(v["reason"]),
     )
+    if isinstance(shift, DepthInput) and row.kind not in (ObservationKind.MISSING, ObservationKind.EXCLUDED):
+        for depth in (row.value, row.lower, row.upper):
+            if depth is not None:
+                require_positive_depth(depth)
     _validate_decimal_bounds(row)
     return row
 
 
-def _group(value: object, shift: int = 0) -> tuple[CensorGroup, CountedMembership]:
+def _group(value: object, shift: InputConversion = 0) -> tuple[CensorGroup, CountedMembership]:
     v = _object(value, "id exposure start_year end_year threshold count_at_or_below count_above")
     start, end, years = _span(v)
     membership = CountedMembership(
@@ -301,7 +318,7 @@ def _group(value: object, shift: int = 0) -> tuple[CensorGroup, CountedMembershi
     )
 
 
-def _known(value: object, threshold: Decimal, shift: int = 0) -> SourceObservation:
+def _known(value: object, threshold: Decimal, shift: InputConversion = 0) -> SourceObservation:
     v = _object(value, "id year value")
     discharge = _decimal(v["value"], shift)
     if discharge <= threshold:
@@ -313,7 +330,7 @@ def _known(value: object, threshold: Decimal, shift: int = 0) -> SourceObservati
 
 
 def _history(
-    value: object, shift: int = 0
+    value: object, shift: InputConversion = 0
 ) -> tuple[HistoricalPeriod, CountedMembership, tuple[SourceObservation, ...]]:
     v = _object(
         value,
@@ -437,7 +454,7 @@ def _plot_positions(
     value: object,
     observations: tuple[SourceObservation, ...],
     memberships: tuple[CountedMembership, ...],
-    shift: int,
+    shift: InputConversion,
 ) -> tuple[ThresholdPosition, ...] | None:
     if value is None:
         return None
@@ -463,23 +480,51 @@ def _plot_positions(
     )
 
 
-def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: bool = False) -> ExposureSource:
+def _source_declarations(
+    raw: bytes, *, allow_depth: bool, discharge_advisory: bool
+) -> tuple[dict[str, object], str, str | None, DepthInput | None]:
+    raw_source: object = json.loads(
+        raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant
+    )
+    if not isinstance(raw_source, dict):
+        msg = "classified exposure source requires a JSON object"
+        raise TypeError(msg)
+    v = cast(dict[str, object], raw_source)
+    depth = read_depth_input(v)
+    if depth is not None and (not allow_depth or discharge_advisory):
+        msg = "this discharge workflow or advisory cannot be used with depth or elevation inputs"
+        raise ValueError(msg)
+    fields = "schema_version source source_classification year_definition annual groups historical_periods plotting"
+    _object(
+        {key: value for key, value in v.items() if key not in DEPTH_FIELDS},
+        fields if depth else f"{fields} discharge_unit",
+        optional=None if depth else "source_discharge_unit",
+    )
+    if v["schema_version"] != EXPOSURE_SOURCE_SCHEMA or v["source_classification"] != EXPOSURE_CLASSIFICATION:
+        msg = "explicit classified exposure source schema and caller assertion are required"
+        raise ValueError(msg)
+    unit = "m" if depth else _text(v["discharge_unit"])
+    source_unit = _text(v["source_discharge_unit"]) if "source_discharge_unit" in v else None
+    return v, unit, source_unit, depth
+
+
+def parse_exposure_source(
+    raw: bytes,
+    expected_sha256: str,
+    *,
+    unbounded_left: bool = False,
+    allow_depth: bool = True,
+    discharge_advisory: bool = False,
+) -> ExposureSource:
     """Validate the actual source bytes, classification, counts and optional plotting admission."""
     digest = sha256(raw).hexdigest()
     if digest != expected_sha256:
         msg = "classified exposure source bytes do not match the declared SHA-256"
         raise ValueError(msg)
-    v = _object(
-        json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant),
-        "schema_version source source_classification discharge_unit year_definition annual groups historical_periods plotting",
-        optional="source_discharge_unit",
+    v, unit, source_unit, depth = _source_declarations(
+        raw, allow_depth=allow_depth, discharge_advisory=discharge_advisory
     )
-    if v["schema_version"] != EXPOSURE_SOURCE_SCHEMA or v["source_classification"] != EXPOSURE_CLASSIFICATION:
-        msg = "explicit classified exposure source schema and caller assertion are required"
-        raise ValueError(msg)
-    unit = _text(v["discharge_unit"])
-    source_unit = _text(v["source_discharge_unit"]) if "source_discharge_unit" in v else None
-    shift = discharge_exponent(source_unit, unit) if source_unit is not None else 0
+    shift = depth if depth is not None else discharge_exponent(source_unit, unit) if source_unit is not None else 0
     annual = tuple(_annual(item, shift) for item in _items(v["annual"]))
     grouped = tuple(_group(item, shift) for item in _items(v["groups"]))
     historical = tuple(_history(item, shift) for item in _items(v["historical_periods"]))
@@ -540,4 +585,5 @@ def parse_exposure_source(raw: bytes, expected_sha256: str, *, unbounded_left: b
         risks,
         censor_bounds,
         source_unit,
+        depth,
     )

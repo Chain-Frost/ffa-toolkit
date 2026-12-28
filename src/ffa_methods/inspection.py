@@ -10,6 +10,7 @@ from itertools import pairwise
 from typing import cast
 
 from ffa_methods.contracts import AnnualObservation, ObservationKind
+from ffa_methods.depth_input import DepthInput
 from ffa_methods.exposure_inputs import EXPOSURE_SOURCE_FORMAT, EXPOSURE_SOURCE_SCHEMA, parse_exposure_source
 from ffa_methods.legacy.models import ObservationKind as CSVKind
 from ffa_methods.legacy.project import parse_ams_csv
@@ -30,6 +31,7 @@ class _Record:
     periods: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
     warnings: list[str] = field(default_factory=list[str])
     source_unit: str | None = None
+    depth_input: DepthInput | None = None
 
 
 def _systematic(spec: WorkflowSpec) -> bool:
@@ -154,11 +156,16 @@ def _exposure_record(raw: bytes, digest: str) -> _Record:
         EXPOSURE_SOURCE_FORMAT,
         evidence.prepared_likelihood.intervals,
         Counter(row.kind.value for row in series.annual),
-        [s.schema for s in WORKFLOWS if s.exposure and s.schema != MARKED_HISTORY_SCHEMA],
+        [
+            s.schema
+            for s in WORKFLOWS
+            if s.exposure and s.schema != MARKED_HISTORY_SCHEMA and (source.depth_input is None or s.supports_depth)
+        ],
         series.discharge_unit,
         series.year_definition,
         periods,
         source_unit=source.source_discharge_unit,
+        depth_input=source.depth_input,
     )
 
 
@@ -238,7 +245,11 @@ def inspect_source(raw: bytes) -> dict[str, object]:
         "schema_version": "ffa-inspection/1",
         "source_format": record.source_format,
         "source_sha256": digest,
-        "discharge_unit": record.unit,
+        **(
+            {"depth_unit": record.unit, **record.depth_input.metadata()}
+            if record.depth_input
+            else {"discharge_unit": record.unit}
+        ),
         **({"source_discharge_unit": record.source_unit} if record.source_unit else {}),
         "year_definition": record.year_definition,
         "year_range": [record.intervals[0][0], record.intervals[-1][1]],

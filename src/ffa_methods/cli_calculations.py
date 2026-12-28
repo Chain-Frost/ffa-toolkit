@@ -1,6 +1,7 @@
 """Command handlers that need the numerical and reporting stack."""
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from hashlib import sha256
@@ -45,6 +46,7 @@ _TERMINAL_ADVISORIES = {
     "selection_bootstrap_failures",
     "record_caution",
     "nonphysical_discharge",
+    "nonphysical_depth",
 }
 _BOOTSTRAP_REFUSALS = ("refused", "unavailable_without_selected_fit")
 
@@ -114,6 +116,8 @@ def _show_fit(directory: Path, settings: dict[str, object], warnings: Sequence[R
     mode = spec.label if spec.method == "bayesian" else "deterministic"
     if spec.schema == MARKED_HISTORY_SCHEMA:
         mode = ("estimated" if settings.get("fixed_log_sd") is None else "fixed") + "-log-SD " + mode
+    if settings.get("quantity") == "depth":
+        mode += " annual maximum depth"
     print(f"Independent {mode} mathematical fit only — not native Flike-qualified. Reports: {directory}")
     return 0
 
@@ -159,6 +163,7 @@ def _fit_receipt(directory: Path, settings: dict[str, object], warnings: Sequenc
             "schema_version": "ffa-fit-receipt/1",
             "ok": True,
             "workflow": settings["schema_version"],
+            **({"quantity": "depth", "depth_unit": "m"} if settings.get("quantity") == "depth" else {}),
             "status": "no_selection" if no_selection else "fitted",
             "results": artifact,
             "warnings": [warning["message"] for warning in warnings],
@@ -213,6 +218,10 @@ def run_validate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
         print(f"ffa: validation I/O failure: {exc}", file=sys.stderr)
         return 1
     if args.format == "json":
+        # The canonical validator already checked the declaration. CSV stores it
+        # in the settings and classified exposure stores it alongside the rows.
+        declaration = json.loads(source) if spec.exposure and spec.supports_depth else values
+        is_depth = declaration.get("quantity") in ("depth", "elevation")
         emit_json(
             {
                 "schema_version": "ffa-validation/1",
@@ -220,6 +229,7 @@ def run_validate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
                 "workflow": spec.schema,
                 "estimator": values["estimator"],
                 "fit_performed": False,
+                **({"quantity": "depth", "depth_unit": "m"} if is_depth else {}),
                 "frequency_report": args.frequency_report,
                 "declared_year_count": declared,
                 "informative_year_count": informative,

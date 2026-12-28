@@ -32,6 +32,7 @@ from ffa_methods.bayesian_systematic_workflow import (
     lognormal_model,
 )
 from ffa_methods.bayesian_workflow_common import (
+    MCSE_NOTE,
     BayesianRequest,
     FitContext,
     FitResult,
@@ -44,11 +45,13 @@ from ffa_methods.bayesian_workflow_common import (
     sampling_diagnostics,
 )
 from ffa_methods.contracts import ObservationKind
+from ffa_methods.depth_input import InputConversion
 from ffa_methods.discharge_advisory import apply_discharge_advisories, exact_annual_discharges
 from ffa_methods.exposure_inputs import EXPOSURE_SOURCE_FORMAT, ExposureSource, parse_exposure_source
-from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.exposure_posterior import ClassifiedExposureFamilyPosterior, ClassifiedExposureLognormalPosterior
 from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, PosteriorFamily
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
+from ffa_methods.lognormal_mcse import MCSE_MODE, check_mcse_proposal, with_predictive_mcse
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
 from ffa_methods.priors import LegacyPriorMode
 from ffa_methods.rating_errors import JointRatingScenario
@@ -84,6 +87,10 @@ EXPOSURE_RATING_ESTIMATOR = "classified_exposure_shared_rating_lognormal_bayesia
 POOLED_RATING_ESTIMATOR = "pooled_group_shared_rating_lognormal_bayesian"
 
 
+_POOLED_ADDITIONAL = {
+    "pooled_group_shared_rating_gumbel_bayesian": PosteriorFamily.GUMBEL,
+    "pooled_group_shared_rating_gp_annual_maxima_bayesian": PosteriorFamily.GP,
+}
 _POOLED_FAMILIES = {
     "pooled_group_shared_rating_gev_bayesian": PosteriorFamily.GEV,
     "pooled_group_shared_rating_lp3_bayesian": PosteriorFamily.LP3,
@@ -143,7 +150,7 @@ class _SystematicRatingSettings(TypedDict):
     scenarios: tuple[JointRatingScenario, ...]
 
 
-def _rating_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> _AnnualRating:
+def _rating_model(data: bytes, v: dict[str, object], *, shift: InputConversion = 0) -> _AnnualRating:
     if v["schema_version"] == SHARED_RATING_SCHEMA and v["estimator"] != "shared_rating_lognormal_bayesian":
         msg = "explicit shared_rating_lognormal_bayesian estimator is required"
         raise ValueError(msg)
@@ -373,7 +380,7 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _Exp
         raise ValueError(msg)
     named = tuple(_rating_scenario(item) for item in parse_items(rating["scenarios"], name="joint scenarios"))
     estimator = _text(v["estimator"], name="estimator")
-    pooled = estimator == POOLED_RATING_ESTIMATOR or estimator in _POOLED_FAMILIES
+    pooled = estimator == POOLED_RATING_ESTIMATOR or estimator in _POOLED_FAMILIES or estimator in _POOLED_ADDITIONAL
     settings = _ExposureRatingSettings(
         measurement_law=MEASUREMENT_LAW,
         threshold_frame=MEASURED_THRESHOLD_FRAME,
@@ -393,6 +400,7 @@ def _exposure_rating_model(source: ExposureSource, v: dict[str, object]) -> _Exp
         families = {
             "classified_exposure_shared_rating_gumbel_bayesian": PosteriorFamily.GUMBEL,
             "classified_exposure_shared_rating_gp_annual_maxima_bayesian": PosteriorFamily.GP,
+            **_POOLED_ADDITIONAL,
         }
         if estimator not in families:
             msg = (
@@ -477,22 +485,28 @@ def prepare_exposure_rating(request: BayesianRequest) -> PreparedFit:
     if not valid_estimator or v["source_format"] != EXPOSURE_SOURCE_FORMAT:
         msg = "explicit combined exposure rating estimator and classified exposure JSON are required"
         raise ValueError(msg)
-    if parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
-        msg = "combined exposure rating output precision must be not_assessed"
+    precision = parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"]
+    mcse = precision == MCSE_MODE and v["schema_version"] == FAMILY_EXPOSURE_RATING_SCHEMA
+    if not mcse and precision != "not_assessed":
+        msg = "combined exposure rating output precision must be not_assessed or eligible fixed-shape GEV/LP3 approximate_mcse"
         raise ValueError(msg)
     source = parse_exposure_source(
         raw_source,
         _text(v["source_sha256"], name="source_sha256"),
-        unbounded_left=v["estimator"] == "classified_exposure_shared_rating_gumbel_bayesian",
+        allow_depth=False,
+        unbounded_left=v["estimator"]
+        in ("classified_exposure_shared_rating_gumbel_bayesian", "pooled_group_shared_rating_gumbel_bayesian"),
     )
     model = _exposure_rating_model(source, v)
     pooled = any(epoch.pooled_group_years for epoch in model.membership)
     proposal = parse_rating_proposal(v["proposal"], model.coordinates)
+    if mcse and isinstance(model.exposure_model, ClassifiedExposureFamilyPosterior):
+        check_mcse_proposal(model.exposure_model, proposal)
     sampling = parse_sampling(v["sampling"])
     outputs = parse_outputs(v["outputs"])
     return PreparedFit(
         record_counts(source.evidence.series, source),
-        lambda context: _fit_exposure_rating(model, source, proposal, sampling, outputs, pooled, v, context),
+        lambda context: _fit_exposure_rating(model, source, proposal, sampling, outputs, pooled, mcse, v, context),
     )
 
 
@@ -503,6 +517,7 @@ def _fit_exposure_rating(
     sampling: ExplicitSamplingControls,
     outputs: OutputSettings,
     pooled: bool,
+    mcse: bool,
     v: dict[str, object],
     context: FitContext,
 ) -> FitResult:
@@ -577,9 +592,13 @@ def _fit_exposure_rating(
             else "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
             "All flood-frequency outputs refer to unshifted true discharge, not measured discharge.",
             *shape_warnings,
-            "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
+            MCSE_NOTE
+            if mcse
+            else "Output-specific numerical precision is not assessed; global weight gates are not precision certificates.",
         ),
     )
+    if mcse and isinstance(model.exposure_model, ClassifiedExposureFamilyPosterior):
+        result = with_predictive_mcse(result, model.exposure_model, run.particles)
     mean = tuple(parameter.mean for parameter in run.moments.parameters)
     joint_log_likelihood = model.log_likelihood(mean)
     settings: dict[str, object] = {
@@ -615,7 +634,7 @@ def _fit_exposure_rating(
         "joint_marginal_log_likelihood_at_posterior_mean": (
             joint_log_likelihood if isfinite(joint_log_likelihood) else str(joint_log_likelihood)
         ),
-        "precision_status": "not_assessed",
+        "precision_status": MCSE_MODE if mcse else "not_assessed",
         "replay_command": replay_command(v["schema_version"]),
         **replay_settings(run.particles, v["schema_version"]),
     }

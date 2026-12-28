@@ -15,6 +15,7 @@ from ffa_methods.contracts import (
     ObservationSeries,
     PosteriorBindingError,
 )
+from ffa_methods.depth_input import DepthInput, InputConversion, convert_input, require_positive_depth
 from ffa_methods.discharge_units import shift_discharge
 from ffa_methods.legacy.models import ObservationKind as LegacyObservationKind
 from ffa_methods.legacy.project import parse_ams_csv
@@ -33,10 +34,14 @@ class ExactMaximum:
     discharge: float
 
 
-def exact_maxima(data: bytes, *, shift: int = 0, for_plot: bool = False) -> tuple[ExactMaximum, ...]:
+def exact_maxima(data: bytes, *, shift: InputConversion = 0, for_plot: bool = False) -> tuple[ExactMaximum, ...]:
     """Keep source order and use the same admission conditions for plots and fits."""
     rows: list[ExactMaximum] = []
-    for index, record in enumerate(parse_ams_csv(data), start=1):
+    depth = shift if isinstance(shift, DepthInput) else None
+    records = parse_ams_csv(data, convert=depth.convert) if depth else parse_ams_csv(data)
+    for index, record in enumerate(records, start=1):
+        if depth and record.value is not None:
+            require_positive_depth(record.value)
         if record.kind != LegacyObservationKind.EXACT or record.value is None or record.value <= 0:
             msg = (
                 "frequency report requires exact positive systematic annual maxima"
@@ -45,7 +50,7 @@ def exact_maxima(data: bytes, *, shift: int = 0, for_plot: bool = False) -> tupl
             )
             raise ValueError(msg)
         try:
-            recorded = shift_discharge(record.value, shift) if shift else record.value
+            recorded = shift_discharge(record.value, shift) if isinstance(shift, int) and shift else record.value
             flow = positive_exact_discharge(recorded)
         except ValueError as exc:
             msg = (
@@ -93,15 +98,23 @@ def positive_exact_discharge(recorded: Decimal) -> float:
     return value
 
 
-def exact_annual_series(data: bytes, discharge_unit: str, year_definition: str, *, shift: int = 0) -> ObservationSeries:
+def exact_annual_series(
+    data: bytes, discharge_unit: str, year_definition: str, *, shift: InputConversion = 0
+) -> ObservationSeries:
     """Bind an exact CSV series without inferring exposure for unlisted years."""
     rows: list[AnnualObservation] = []
-    for record in parse_ams_csv(data):
+    depth = shift if isinstance(shift, DepthInput) else None
+    records = parse_ams_csv(data, convert=depth.convert) if depth else parse_ams_csv(data)
+    for record in records:
+        if depth and record.value is not None:
+            require_positive_depth(record.value)
         if record.kind != LegacyObservationKind.EXACT or record.value is None:
             msg = f"year {record.year}: the exact CSV path requires strictly positive annual maxima"
             raise PosteriorBindingError(msg)
         try:
-            value = positive_exact_discharge(shift_discharge(record.value, shift) if shift else record.value)
+            value = positive_exact_discharge(
+                shift_discharge(record.value, shift) if isinstance(shift, int) and shift else record.value
+            )
         except ValueError as exc:
             msg = f"year {record.year}: {exc}"
             raise PosteriorBindingError(msg) from exc
@@ -165,13 +178,20 @@ def validate_systematic_row(
         _validate_censor(row, "lognormal" if lognormal else "continuous")
 
 
-def _csv_flow(token: str, *, shift: int, retained_excluded: bool = False, allow_zero: bool = False) -> float | None:
+def _csv_flow(
+    token: str, *, shift: InputConversion, retained_excluded: bool = False, allow_zero: bool = False
+) -> float | None:
     if token == "":
         return None
     if fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", token) is None:
         msg = "classified CSV flow must be a decimal number or an explicitly empty cell"
         raise ValueError(msg)
     try:
+        if isinstance(shift, DepthInput):
+            depth = convert_input(Decimal(token), shift)
+            if not retained_excluded:
+                require_positive_depth(depth)
+            return float(depth)
         value = float(shift_discharge(Decimal(token), shift)) if shift else float(token)
     except InvalidOperation as exc:
         msg = "classified CSV discharge is not representable"
@@ -194,7 +214,7 @@ def _csv_flow(token: str, *, shift: int, retained_excluded: bool = False, allow_
 
 
 def parse_classified_rows(
-    data: bytes, *, shift: int = 0, retain_excluded_value: bool = False, allow_threshold_zero: bool = False
+    data: bytes, *, shift: InputConversion = 0, retain_excluded_value: bool = False, allow_threshold_zero: bool = False
 ) -> tuple[AnnualObservation, ...]:
     """Strict explicit per-year classifications; never interpret native flags."""
     if b"\x00" in data:
@@ -219,7 +239,8 @@ def parse_classified_rows(
                     value=_csv_flow(
                         value,
                         shift=shift,
-                        retained_excluded=retain_excluded_value and kind == ObservationKind.EXCLUDED,
+                        retained_excluded=(retain_excluded_value or isinstance(shift, DepthInput))
+                        and kind == ObservationKind.EXCLUDED,
                         allow_zero=allow_threshold_zero and kind == ObservationKind.AT_OR_BELOW_ZERO_THRESHOLD,
                     ),
                     lower_bound=_csv_flow(lower, shift=shift),

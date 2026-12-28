@@ -261,14 +261,34 @@ def _gp_epoch_supported(epoch: RatingEpoch, offset: float, location: float) -> b
     return supported
 
 
+# Measured threshold, required non-exceedances and contributing epoch sizes.
+_GpPool = tuple[float, int, tuple[tuple[str, int], ...]]
+
+
 def _validate_gp_scenarios(
-    location: float, epochs: tuple[RatingEpoch, ...], scenarios: tuple[JointRatingScenario, ...]
+    location: float,
+    epochs: tuple[RatingEpoch, ...],
+    scenarios: tuple[JointRatingScenario, ...],
+    pools: tuple[_GpPool, ...] = (),
 ) -> None:
     feasible = False
     for scenario in scenarios:
         offsets = dict(scenario.log_error_by_epoch)
         # Check endpoint resolution in every epoch, even for zero-likelihood scenarios.
         supported = [_gp_epoch_supported(e, offsets[e.identifier], location) for e in epochs]
+        # Years below a transformed endpoint must be exceedances. Other
+        # strata can supply the observed non-exceedances in any allocation.
+        for threshold, required, sizes in pools:
+            capacity = 0
+            for epoch_id, size in sizes:
+                offset = offsets[epoch_id]
+                q = threshold * exp(-offset)
+                if offset and abs(q - location) <= 2 * ulp(q):
+                    msg = "GP pooled threshold is unresolved at the fixed lower endpoint"
+                    raise PosteriorBindingError(msg)
+                if q > location:
+                    capacity += size
+            supported.append(capacity >= required)
         feasible |= all(supported)
     if not feasible:
         msg = "no joint rating scenario supports all GP observations above the lower endpoint"
@@ -526,9 +546,6 @@ class _SharedRatingExposurePosterior(ABC, Generic[_Exposure]):
         group_years = [(year, i) for i, epoch in enumerate(self.membership) for year in epoch.pooled_group_years]
         if not group_years:
             return ()
-        if isinstance(self.exposure_model, MeasuredAdditionalExposureSource):
-            msg = "pooled group years require a lognormal or fixed-shape GEV or LP3 model"
-            raise PosteriorBindingError(msg)
         owners = dict(group_years)
         if len(owners) != len(group_years):
             msg = "pooled group years must be assigned exactly once"
@@ -672,7 +689,7 @@ class SharedRatingExposureLognormalPosterior(_SharedRatingExposurePosterior[Clas
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[_FamilyExposure]):
-    """Estimated-scale measured exposure. GEV and LP3 also admit pooled counts."""
+    """Estimated-scale measured exposure with whole periods or pooled counts."""
 
     _minimum_log_scale: float = field(init=False, repr=False, compare=False)
 
@@ -680,7 +697,16 @@ class SharedRatingExposureFamilyPosterior(_SharedRatingExposurePosterior[_Family
         epochs = self._prepare()
         model = self.exposure_model
         if isinstance(model, MeasuredAdditionalExposureSource) and model.fixed_location is not None:
-            _validate_gp_scenarios(model.fixed_location, epochs, self.scenarios)
+            owners = {year: epoch.identifier for epoch in self.membership for year in epoch.pooled_group_years}
+            pools: list[_GpPool] = []
+            for group in model.evidence.series.groups:
+                if group.start_year in owners and group.end_year is not None:
+                    if group.count_at_or_below is None:
+                        msg = "GP pooled support requires complete non-exceedance counts"
+                        raise PosteriorBindingError(msg)
+                    sizes = Counter(owners[y] for y in range(group.start_year, group.end_year + 1))
+                    pools.append((group.threshold, group.count_at_or_below, tuple(sizes.items())))
+            _validate_gp_scenarios(model.fixed_location, epochs, self.scenarios, tuple(pools))
         minimum = _minimum_rating_log_scale(
             model.family, epochs, self.scenarios, self._prepared_likelihood.pooled_counts
         )

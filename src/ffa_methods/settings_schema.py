@@ -104,6 +104,8 @@ def _proposal(spec: catalog.WorkflowSpec) -> _Schema:
 
 
 def _precision(spec: catalog.WorkflowSpec) -> _Schema:
+    if spec.schema == catalog.FAMILY_EXPOSURE_RATING_SCHEMA:
+        return _obj(mode={"enum": ["not_assessed", "approximate_mcse"]})
     if spec.schema == catalog.EXPOSURE_FAMILY_SCHEMA:
         return {"oneOf": [_NULL, _obj(mode=_const("approximate_mcse"))]}
     if spec.route in ("exposure", "family_exposure"):
@@ -299,15 +301,16 @@ def _variants(spec: catalog.WorkflowSpec) -> list[_Schema]:
     prefix = "classified_exposure_" if spec.exposure else ""
     if spec.route in ("shared_rating", "exposure_rating"):
         prefix += "shared_rating_"
+    if spec.schema in (catalog.FAMILY_EXPOSURE_RATING_SCHEMA, catalog.ADDITIONAL_EXPOSURE_RATING_SCHEMA):
+        variants_for = _additional if "gp" in spec.distributions else _gev_lp3
+        return [
+            {**variant, "rating": _rating(exposure=True, pooled=pooled)}
+            for pooled in (False, True)
+            for variant in variants_for(spec, "pooled_group_shared_rating_" if pooled else prefix)
+        ]
     if "gp" in spec.distributions:
         return _additional(spec, prefix)
     if "gev" in spec.distributions:
-        if spec.schema == catalog.FAMILY_EXPOSURE_RATING_SCHEMA:
-            return [
-                {**variant, "rating": _rating(exposure=True, pooled=pooled)}
-                for pooled in (False, True)
-                for variant in _gev_lp3(spec, "pooled_group_shared_rating_" if pooled else prefix)
-            ]
         return _gev_lp3(spec, prefix)
     estimator = {
         catalog.FLAT_LOGNORMAL_SCHEMA: "analytic_flat_lognormal",
@@ -340,11 +343,58 @@ def _outputs(spec: catalog.WorkflowSpec) -> _Schema:
     return output
 
 
+def _csv_quantity_conditions() -> list[_Schema]:
+    length = {"enum": ["m", "mm"]}
+    length_fields = ("source_length_unit", "vertical_datum", "reference_elevation")
+    discharge_fields = ("discharge_unit", "source_discharge_unit", "low_discharge_warning_threshold")
+    depth = {
+        "properties": {
+            "source_length_unit": length,
+            "vertical_datum": _TEXT,
+            "reference_elevation": _obj(
+                value={"type": "string", "pattern": r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"},
+                unit=length,
+                datum=_TEXT,
+            ),
+        },
+        "required": ["source_length_unit"],
+        "not": {"anyOf": [{"required": [key]} for key in discharge_fields]},
+    }
+    return [
+        {
+            "if": {"properties": {"quantity": {"enum": ["depth", "elevation"]}}, "required": ["quantity"]},
+            "then": depth,
+            "else": {
+                "required": ["discharge_unit"],
+                "not": {"anyOf": [{"required": [key]} for key in length_fields]},
+            },
+        },
+        {
+            "if": {"properties": {"quantity": _const("elevation")}, "required": ["quantity"]},
+            "then": {"required": ["vertical_datum", "reference_elevation"]},
+            "else": {"not": {"anyOf": [{"required": [key]} for key in length_fields[1:]]}},
+        },
+    ]
+
+
 def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
     fields = _source(spec)
     optional: _Schema = {"low_discharge_warning_threshold": _POSITIVE}
+    conditions: _Schema = {}
     if not spec.exposure:
         optional["source_discharge_unit"] = _UNIT
+        optional["quantity"] = _const("discharge")
+        if spec.supports_depth:
+            optional.update(
+                discharge_unit=fields.pop("discharge_unit"),
+                quantity={"enum": ["discharge", "depth", "elevation"]},
+                source_length_unit={},
+                vertical_datum={},
+                reference_elevation={},
+            )
+            conditions["allOf"] = _csv_quantity_conditions()
+    else:
+        optional["quantity"] = _const("discharge")
     if spec.method == "deterministic":
         optional["bootstrap"] = _obj(
             replications={"type": "integer", "minimum": 1, "maximum": 100000},
@@ -360,6 +410,7 @@ def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
         if spec.route in ("shared_rating", "exposure_rating") and spec.schema not in (
             catalog.EXPOSURE_RATING_SCHEMA,
             catalog.FAMILY_EXPOSURE_RATING_SCHEMA,
+            catalog.ADDITIONAL_EXPOSURE_RATING_SCHEMA,
         ):
             fields["rating"] = _rating(exposure=spec.exposure, pooled=False)
     if not unified:
@@ -379,7 +430,7 @@ def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
         ]
     if len(variants) == 1:
         fields.update(variants[0])
-        return {**_obj(**fields), "properties": {**fields, **optional}}
+        return {**_obj(**fields), "properties": {**fields, **optional}, **conditions}
     # Only the selected estimator may contribute its variant-specific fields.
     branches = [{"properties": variant, "required": list(variant)} for variant in variants]
 
@@ -389,6 +440,7 @@ def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
         "required": list(fields),
         "oneOf": branches,
         "unevaluatedProperties": False,
+        **conditions,
     }
 
 

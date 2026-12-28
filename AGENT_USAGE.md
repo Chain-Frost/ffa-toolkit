@@ -4,6 +4,25 @@ Use the installed `ffa` command. Run `ffa --version` and record the version with
 Run `ffa agent-usage` to read this guide offline. All examples below use synthetic annual
 maxima. They exercise the software and carry no recommended site assumptions.
 
+## Prepare a gauge record
+
+Use an explicitly selected year convention. This example assumes a July start and June ending year.
+Replace `001` with the actual site identifier, preserving leading zeroes.
+
+```console
+ffa convert-dwer --input daily.xlsx --water-year-start-month 7 --year-label end --station 001 --output peaks --format json
+ffa screen-ams --ams peaks/AMS_001.csv --evidence peaks/QA_001.json --output review --format json
+```
+
+Inspect the extraction manifest and review register. Stop for analyst decisions.
+Never manufacture approval, replace blanks with zeros or assume missing quality evidence is satisfactory.
+Use `ffa adopt-ams-review --help` for adoption and optional classified output.
+These discharge checks are separate from statistical low-flow screening.
+
+For water depths use the explicit quantity declaration and length units.
+For elevations require the reference elevation and common datum before fitting.
+Never infer a bed elevation from a record minimum or identify a quantity by units alone.
+
 ## Try a comparison
 
 Run these commands from a writable directory. Each output directory must be new.
@@ -42,7 +61,8 @@ to verify command handling, file pairing, units and signed changes.
    method register and `ffa manual` for the offline HTML manual.
 3. Use `ffa examples --workflow SCHEMA_ID --format json` to obtain exact filenames.
    `ffa init --distribution gumbel --method deterministic --output starter` selects a
-   unique combination. Use `--example SETTINGS_FILENAME` when more than one matches.
+   unique discharge combination. Use `--example SETTINGS_FILENAME` for explicit depth or elevation
+   templates and when more than one discharge template matches.
    `--unified` selects the optional `ffa-fit/2` envelope. `--non-exceedance 0.5 0.9 0.99`
    replaces the probability grid in either format. The command validates and exports
    a synthetic source and settings together. Keep any real analysis in separate files.

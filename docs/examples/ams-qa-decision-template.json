@@ -1,0 +1,39 @@
+{
+  "schema_version": "ffa-ams-qa-decision/1",
+  "source_sha256": "REPLACE_WITH_SOURCE_SHA256",
+  "evidence_sha256": "REPLACE_WITH_EVIDENCE_SHA256",
+  "review_sha256": "REPLACE_WITH_REVIEW_SHA256",
+  "approve": false,
+  "analyst": "Synthetic example reviewer",
+  "decisions": [
+    {
+      "source_row_id": "gauge-2003",
+      "year": 2003,
+      "disposition": "exclude",
+      "justification": "The logger failure invalidates the measured peak and corroborating observations cannot establish the annual maximum.",
+      "evidence_refs": ["Synthetic logger log 2003"]
+    },
+    {
+      "source_row_id": "gauge-2005",
+      "year": 2005,
+      "disposition": "correct",
+      "corrected_discharge": "180.00",
+      "justification": "Replaced the transcription error with the checked instantaneous annual maximum.",
+      "evidence_refs": ["Synthetic checked archive 2005"]
+    },
+    {
+      "source_row_id": "gauge-2010",
+      "year": 2010,
+      "disposition": "retain",
+      "justification": "Genuine extreme flood corroborated by stage, rating and rainfall.",
+      "evidence_refs": ["Synthetic hydrograph 2010"]
+    },
+    {
+      "source_row_id": "gauge-2012",
+      "year": 2012,
+      "disposition": "missing",
+      "justification": "Preserve the source declaration of an unobserved annual maximum.",
+      "evidence_refs": []
+    }
+  ]
+}

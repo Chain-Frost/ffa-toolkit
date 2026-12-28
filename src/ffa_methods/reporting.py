@@ -31,6 +31,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunDiagnostic,
 )
+from ffa_methods.depth_input import DEPTH_FIELDS, depth_from_metadata, read_depth_input
 from ffa_methods.deterministic_workflow import RECORD_CAUTION_PREFIX, SELECTION_FAILURE_PREFIX, parse_fit_settings
 from ffa_methods.discharge_advisory import THRESHOLD_SETTING, WARNING_PREFIX, pop_warning_threshold
 from ffa_methods.frequency_reporting import render_frequency_files, validate_frequency_schema
@@ -68,6 +69,7 @@ WarningCode: TypeAlias = Literal[
     "record_caution",
     "selection_bootstrap_failures",
     "nonphysical_discharge",
+    "nonphysical_depth",
     "missing_input_hash",
     "missing_settings_hash",
     "missing_run_settings",
@@ -448,16 +450,16 @@ def _citations(method: dict[str, object]) -> dict[str, str]:
     return {key: references(key) for key in cast(list[str], keys)}
 
 
-def _nonphysical_quantile_warning(point: ResultPoint) -> str:
+def _nonphysical_quantile_warning(point: ResultPoint, quantity: str) -> str:
     """A signed mathematical quantile is not a feasible physical discharge."""
     return (
         f"Modelled {point.meaning.value} is negative ({point.value:.17g} {point.unit}): "
-        "this is a mathematical distribution output, not a physically possible discharge; "
+        f"this is a mathematical distribution output, not a physically possible {quantity}; "
         "review model support and engineering suitability."
     )
 
 
-def _fitted_support_fields(support: GEVFittedSupport | None) -> dict[str, object]:
+def _fitted_support_fields(support: GEVFittedSupport | None, quantity: str) -> dict[str, object]:
     """Serialize the optional fixed-GEV diagnostic without changing other report schemas."""
     if support is None:
         return {}
@@ -470,9 +472,9 @@ def _fitted_support_fields(support: GEVFittedSupport | None) -> dict[str, object
             "observation_count": support.observation_count,
             "outside_count": len(support.outside),
             "at_endpoint_count": len(support.at_endpoint),
-            "outside": [{"year": row.year, "discharge": row.discharge} for row in support.outside],
-            "at_endpoint": [{"year": row.year, "discharge": row.discharge} for row in support.at_endpoint],
-            "comparison": "exact rational endpoint of fitted binary64 coordinates and admitted binary64 flows",
+            "outside": [{"year": row.year, quantity: row.discharge} for row in support.outside],
+            "at_endpoint": [{"year": row.year, quantity: row.discharge} for row in support.at_endpoint],
+            "comparison": f"exact rational endpoint of fitted binary64 coordinates and admitted binary64 {'depths' if quantity == 'depth' else 'flows'}",
             "interpretation": (
                 "The algebraic L/LH fit is retained. Strictly outside observations have zero exact continuous "
                 "density; endpoint equality is distinct and does not certify likelihood admissibility. "
@@ -482,7 +484,7 @@ def _fitted_support_fields(support: GEVFittedSupport | None) -> dict[str, object
     }
 
 
-def _fitted_support_text(support: GEVFittedSupport | None) -> list[str]:
+def _fitted_support_text(support: GEVFittedSupport | None, quantity: str) -> list[str]:
     if support is None:
         return []
     lines = [
@@ -497,7 +499,7 @@ def _fitted_support_text(support: GEVFittedSupport | None) -> list[str]:
         ),
     ]
     for status, rows in (("outside", support.outside), ("at_endpoint", support.at_endpoint)):
-        lines.extend(f"  {status}: year={row.year}, discharge={row.discharge!r} {support.unit}" for row in rows)
+        lines.extend(f"  {status}: year={row.year}, {quantity}={row.discharge!r} {support.unit}" for row in rows)
     return lines
 
 
@@ -612,6 +614,8 @@ def _parameter_precision_labels(result: AnalysisResult, parameters: list[dict[st
 
 def report_warnings(result: AnalysisResult, *, settings: Mapping[str, object]) -> tuple[ReportWarning, ...]:
     """Collect fit and replay warnings once for every report and receipt."""
+    depth = settings.get("quantity") == "depth"
+    quantity = "depth" if depth else "discharge"
     warnings: list[ReportWarning] = []
     for warning in result.warnings:
         code: WarningCode = "analysis_warning"
@@ -619,9 +623,13 @@ def report_warnings(result: AnalysisResult, *, settings: Mapping[str, object]) -
             if warning.startswith(prefix):
                 code = advisory_code
                 break
-        warnings.append({"code": code, "message": _text(warning, label="warning")})
+        message = warning.replace("discharge", "depth") if depth else warning
+        warnings.append({"code": code, "message": _text(message, label="warning")})
     warnings.extend(
-        {"code": "nonphysical_discharge", "message": _nonphysical_quantile_warning(point)}
+        {
+            "code": "nonphysical_depth" if depth else "nonphysical_discharge",
+            "message": _nonphysical_quantile_warning(point, quantity),
+        }
         for point in result.values
         if point.meaning in MODELLED_DISCHARGE_MEANINGS and point.value < 0
     )
@@ -667,6 +675,8 @@ def report_document(
     if provenance.package_version != __version__:
         msg = "provenance package version does not match the installed package"
         raise ValueError(msg)
+    depth = settings.get("quantity") == "depth"
+    quantity = "depth" if depth else "discharge"
     settings_data = _report_settings(settings)
     if not result.values and not result.candidate_gev_support:
         msg = "cannot export an analysis with no numerical result points"
@@ -674,12 +684,19 @@ def report_document(
     parameters = [_parameter(parameter) for parameter in result.parameters]
     diagnostics = [_diagnostic(diagnostic) for diagnostic in result.diagnostics]
     points = [result_record(point, method_id=method_id) for point in result.values]
+    if depth:
+        for row in points:
+            row["interpretation"] = str(row["interpretation"]).replace("discharge", "depth")
+        for diagnostic in diagnostics:
+            if diagnostic["unit"] == "m":
+                diagnostic["quantity"] = quantity
     if settings_data.get("schema_version") in BAYESIAN_SCHEMAS:
         _precision_labels(result, points, parameters)
     warning_details = report_warnings(result, settings=settings_data) if warnings is None else warnings
     return {
         "schema_version": SCHEMA_VERSION,
         "formatting_status": "completed",
+        **({"quantity": quantity, "depth_unit": "m"} if depth else {}),
         "method_qualification": "not_established_by_formatter",
         "legacy_comparison_status": "not_established_by_formatter",
         "compatibility_target": {
@@ -712,12 +729,12 @@ def report_document(
         "warnings": [warning["message"] for warning in warning_details],
         "warning_details": list(warning_details),
         "formatter_notice": _FORMATTER_NOTICE,
-        **_fitted_support_fields(result.fitted_gev_support),
+        **_fitted_support_fields(result.fitted_gev_support, quantity),
         **_precision_fields(result),
         **(
             {
                 "candidate_gev_support": {
-                    str(h): _fitted_support_fields(s)["gev_fitted_support"]
+                    str(h): _fitted_support_fields(s, quantity)["gev_fitted_support"]
                     for h, s in enumerate(result.candidate_gev_support)
                 }
             }
@@ -755,7 +772,7 @@ def _parameter_text_lines(params: list[dict[str, object]]) -> list[str]:
     return lines
 
 
-def _result_text_lines(points: list[dict[str, object]]) -> list[str]:
+def _result_text_lines(points: list[dict[str, object]], quantity: str) -> list[str]:
     lines: list[str] = []
     for point in points:
         components = [
@@ -769,7 +786,7 @@ def _result_text_lines(points: list[dict[str, object]]) -> list[str]:
                 f"AEP={_display(point['input_annual_exceedance_probability'])}"
             )
         if point["input_discharge"] is not None:
-            components.append(f"input discharge={point['input_discharge']} {point['input_discharge_unit']}")
+            components.append(f"input {quantity}={point['input_discharge']} {point['input_discharge_unit']}")
         if point["reported_probability_level"] is not None:
             components.append(
                 f"probability limit: {point['probability_limit_side']} "
@@ -794,6 +811,8 @@ def render_report_files(result: AnalysisResult, *, settings: Mapping[str, object
 def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> dict[str, str]:
     settings = cast(dict[str, ReportScalar], doc["settings"])
     typed_points = cast(list[dict[str, object]], doc["results"])
+    depth = doc.get("quantity") == "depth"
+    quantity = "depth" if depth else "discharge"
     keys: tuple[str, ...] = (
         "meaning",
         "value",
@@ -824,7 +843,8 @@ def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> d
             "method_qualification",
             "legacy_comparison_status",
             "reference_evidence_status",
-            *keys,
+            *(("quantity",) if depth else ()),
+            *(key.replace("discharge", "depth") if depth else key for key in keys),
             *(f"{key}_json" for key in support_keys),
         )
     )
@@ -838,6 +858,7 @@ def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> d
                 doc["method_qualification"],
                 doc["legacy_comparison_status"],
                 provenance["reference_evidence_status"],
+                *((quantity,) if depth else ()),
                 *("" if point.get(key) is None else str(point[key]) for key in keys),
                 *support_cells,
             )
@@ -857,11 +878,13 @@ def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> d
         f"Method source keys: {method_guidance['source_keys']}",
         f"Method source location: {method_guidance['source_location']}",
         "Full citations: packaged resources/references.md; method guidance: ffa explain METHOD_ID",
+        *(("Quantity: annual maximum water depth (m)",) if depth else ()),
         "",
         "RUN SETTINGS",
     ]
     for key, value in settings.items():
-        lines.append(f"  {key}: {value!r}")
+        label = key.replace("discharge", "depth") if depth else key
+        lines.append(f"  {label}: {value!r}")
     lines.extend(("", "PARAMETERS (reported source coordinates)"))
     params = cast(list[dict[str, object]], doc["parameters"])
     lines.extend(_parameter_text_lines(params))
@@ -870,12 +893,12 @@ def _render_report_document(result: AnalysisResult, doc: dict[str, object]) -> d
     if not diagnostics:
         lines.append("  None supplied")
     lines.extend(f"  {item['name']}: {item['value']} {item['unit']}" for item in diagnostics)
-    lines.extend(_fitted_support_text(result.fitted_gev_support))
+    lines.extend(_fitted_support_text(result.fitted_gev_support, quantity))
     for shift, candidate_support in enumerate(result.candidate_gev_support):
         lines.append(f"Candidate H={shift}")
-        lines.extend(_fitted_support_text(candidate_support))
+        lines.extend(_fitted_support_text(candidate_support, quantity))
     lines.extend(("", "RESULT POINTS"))
-    lines.extend(_result_text_lines(typed_points))
+    lines.extend(_result_text_lines(typed_points, quantity))
     lines.extend(("", "WARNINGS"))
     warnings = cast(list[str], doc["warnings"])
     lines.extend(f"  - {warning}" for warning in warnings)
@@ -925,6 +948,12 @@ def _check_family_plot_snapshot(result: AnalysisResult, settings: Mapping[str, o
         raise TypeError(msg)
     saved = normalize_fit_settings(cast(dict[str, object], original))
     schema = settings.get("schema_version")
+    depth = read_depth_input(saved)
+    if depth is not None:
+        saved = {key: value for key, value in saved.items() if key not in DEPTH_FIELDS}
+        saved["discharge_unit"] = "m"
+    else:
+        saved.pop("quantity", None)
     fields = ("schema_version", "estimator", "source_format", "reference_discharge")
     if settings.get("schema_version") == FLAT_LOGNORMAL_SCHEMA:
         # Match the normalized advisory and the two serialized settings from the analytic workflow.
@@ -979,7 +1008,13 @@ def write_report_bundle(
             _check_family_plot_snapshot(result, settings, source_inputs[1])
         if "discharge_unit" in settings and not workflow_for(settings.get("schema_version")).exposure:
             saved = parse_fit_settings(source_inputs[1])
-            if any(saved.get(key) != settings.get(key) for key in ("source_discharge_unit", "discharge_unit")):
+            depth = read_depth_input(saved)
+            if depth != depth_from_metadata(settings):
+                msg = "CSV plot quantity, units and reference must match the original settings"
+                raise ValueError(msg)
+            if depth is None and any(
+                saved.get(key) != settings.get(key) for key in ("source_discharge_unit", "discharge_unit")
+            ):
                 msg = "CSV plot discharge units must match the original settings"
                 raise ValueError(msg)
         # The plotted precision states must be the canonical numerical report states,

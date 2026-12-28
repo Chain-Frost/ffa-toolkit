@@ -19,6 +19,7 @@ from ffa_methods.contracts import (
     PosteriorBindingError,
     RunProvenance,
 )
+from ffa_methods.depth_input import InputConversion
 from ffa_methods.distributions import LogCoordinates, Lognormal
 from ffa_methods.importance_proposal import CurvatureControls, CurvatureProposalResult, build_curvature_proposal
 from ffa_methods.importance_sampling import (
@@ -165,7 +166,7 @@ def bind_exact_lognormal_csv(
     fixed_log_sd: float | None,
     prior: JointGaussianPrior,
     regional_evidence: RegionalPriorEvidence | None = None,
-    shift: int = 0,
+    shift: InputConversion = 0,
 ) -> ClassifiedLognormalPosterior:
     """Read actual Year,AMS bytes with WP02; refuse zero, missing or flagged values."""
     return ClassifiedLognormalPosterior(

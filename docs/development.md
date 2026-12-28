@@ -24,7 +24,7 @@ a preparation function.
 
 ## Remaining software requirements
 
-- Extend the accepted bounded operational evidence (#66) prospectively for reliability/coverage (#2).
+- Keep wider selected-H reliability research paused under #1. The configured workflow was accepted in #2.
 - Simplify numerical components using maintained statistical libraries, verify practical output-specific
   accuracy and representative end-to-end engineering runtime (#5); see [library-first numerical policy](work/library-first-numerics.md).
 - Extend the remaining family, prior, exposure and rating combinations under #63, #8, #9

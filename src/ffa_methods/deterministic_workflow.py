@@ -30,7 +30,8 @@ from ffa_methods.contracts import (
     RunDiagnostic,
     RunProvenance,
 )
-from ffa_methods.discharge_advisory import apply_discharge_advisories, pop_warning_threshold
+from ffa_methods.depth_input import DEPTH_FIELDS, DepthInput, InputConversion, read_depth_input
+from ffa_methods.discharge_advisory import THRESHOLD_SETTING, apply_discharge_advisories, pop_warning_threshold
 from ffa_methods.discharge_units import declared_discharge_shift
 from ffa_methods.distributions import GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
 from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh, prepare_gev_sample
@@ -163,9 +164,17 @@ def parse_fit_settings(data: bytes) -> dict[str, object]:
 def load_fixed_gev_settings(data: bytes) -> FixedGEVSettings:
     """Read mathematical settings, validating the optional report-only advisory threshold."""
     values = parse_fit_settings(data)
+    depth = read_depth_input(values)
+    if depth is not None and THRESHOLD_SETTING in values:
+        msg = "the discharge advisory cannot be used with depth or elevation inputs"
+        raise ValueError(msg)
     pop_warning_threshold(values)
     declared_discharge_shift(values)
     values.pop("source_discharge_unit", None)
+    for field in DEPTH_FIELDS:
+        values.pop(field, None)
+    if depth is not None:
+        values["discharge_unit"] = "m"
     return _fixed_gev_settings(values)
 
 
@@ -200,7 +209,7 @@ def _fixed_gev_settings(values: dict[str, object]) -> FixedGEVSettings:
     )
 
 
-def _positive_exact_ams_records(data: bytes, shift: int) -> tuple[GEVSupportObservation, ...]:
+def _positive_exact_ams_records(data: bytes, shift: InputConversion) -> tuple[GEVSupportObservation, ...]:
     return tuple(GEVSupportObservation(row.year, row.discharge) for row in exact_maxima(data, shift=shift))
 
 
@@ -210,6 +219,8 @@ def _record_advisories(
     records: tuple[GEVSupportObservation, ...],
     largest_f: float,
     warning_threshold: float | None,
+    *,
+    depth: bool,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     """Describe complete exact exposure only. Do not treat interval limits as fitted quantiles."""
     years = [row.year for row in records]
@@ -247,6 +258,7 @@ def _record_advisories(
         settings,
         ((row.year, row.discharge) for row in records),
         threshold=warning_threshold,
+        depth=depth,
     )
 
 
@@ -303,6 +315,7 @@ def _calculate_fixed_gev(
     bootstrap: BootstrapSettings | None = None,
     *,
     warning_threshold: float | None = None,
+    depth: bool = False,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     values = tuple(record.discharge for record in records)
     fitted = fit_gev_lh(values, shift=config.lh_shift)
@@ -317,7 +330,7 @@ def _calculate_fixed_gev(
             fitted.quantile,
             lambda record: fit_gev_lh(record, shift=config.lh_shift).quantile,
         )
-    return _record_advisories(report, settings, records, config.probabilities[-1], warning_threshold)
+    return _record_advisories(report, settings, records, config.probabilities[-1], warning_threshold, depth=depth)
 
 
 def _report_fixed_gev(
@@ -463,6 +476,7 @@ def _calculate_selected_gev(
     bootstrap: BootstrapSettings | None,
     *,
     warning_threshold: float | None = None,
+    depth: bool = False,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     config, critical_z, seed = settings.base, settings.critical_z, settings.seed
     values = tuple(record.discharge for record in records)
@@ -584,7 +598,9 @@ def _calculate_selected_gev(
             report = _selection_failures(
                 report, failures, cast(int, report_settings["bootstrap_failed"]), bootstrap.replications
             )
-    return _record_advisories(report, report_settings, records, config.probabilities[-1], warning_threshold)
+    return _record_advisories(
+        report, report_settings, records, config.probabilities[-1], warning_threshold, depth=depth
+    )
 
 
 _ORDINARY_FIELDS = _FIELDS - {"lh_shift"}
@@ -751,6 +767,7 @@ def _calculate_ordinary(
     bootstrap: BootstrapSettings | None = None,
     *,
     warning_threshold: float | None = None,
+    depth: bool = False,
 ) -> tuple[AnalysisResult, dict[str, object]]:
     values = tuple(record.discharge for record in records)
     fit = _ordinary_fit(values, config)
@@ -804,7 +821,7 @@ def _calculate_ordinary(
             fit.quantile,
             lambda record: _ordinary_fit(record, config).quantile,
         )
-    return _record_advisories(result, settings, records, config.probabilities[-1], warning_threshold)
+    return _record_advisories(result, settings, records, config.probabilities[-1], warning_threshold, depth=depth)
 
 
 def _bootstrap_settings(raw: object) -> BootstrapSettings:
@@ -920,15 +937,26 @@ def _prepare_settings(
     FixedGEVSettings | SelectedGEVSettings | OrdinarySettings | dict[str, object],
     BootstrapSettings | None,
     float | None,
-    int,
+    InputConversion,
 ]:
     """Use the same input and settings admission for validation and calculation."""
     values = values.copy()
-    warning_threshold = pop_warning_threshold(values)
     spec = workflow_for(values.get("schema_version"))
-    shift = 0
+    depth = read_depth_input(values)
+    if depth is not None:
+        if spec.exposure:
+            msg = "declare depth or elevation quantity in the classified exposure source JSON"
+            raise ValueError(msg)
+        if not spec.supports_depth or THRESHOLD_SETTING in values:
+            msg = "this discharge workflow or advisory cannot be used with depth or elevation inputs"
+            raise ValueError(msg)
+        values["discharge_unit"] = "m"
+    for field in DEPTH_FIELDS:
+        values.pop(field, None)
+    warning_threshold = pop_warning_threshold(values)
+    shift: InputConversion = 0
     if not spec.exposure:
-        shift = declared_discharge_shift(values)
+        shift = depth if depth is not None else declared_discharge_shift(values)
         values.pop("source_discharge_unit", None)
     if spec.method == "bayesian":
         return values, None, warning_threshold, shift
@@ -950,9 +978,11 @@ def validate_from_bytes(raw_ams: bytes, raw_settings: bytes, *, frequency_report
 
 def validate_request(raw_ams: bytes, values: dict[str, object], *, frequency_report: bool = False) -> tuple[int, int]:
     """Validate parsed settings without mutating metadata used for CLI diagnostics."""
-    config, _, _, shift = _prepare_settings(values)
+    config, _, warning_threshold, shift = _prepare_settings(values)
     if isinstance(config, dict):
-        return validate_bayesian(raw_ams, config, shift=shift, frequency_report=frequency_report)
+        return validate_bayesian(
+            raw_ams, config, shift=shift, frequency_report=frequency_report, warning_threshold=warning_threshold
+        )
     flows = tuple(row.discharge for row in exact_maxima(raw_ams, shift=shift))
     if isinstance(config, OrdinarySettings):
         prepare_ordinary_sample(flows, family=_ORDINARY_ESTIMATORS[config.estimator], location=config.gp_location)
@@ -986,6 +1016,8 @@ def _calculate_request(
     raw_ams: bytes, raw_settings: bytes, values: dict[str, object], *, frequency_report: bool
 ) -> tuple[AnalysisResult, dict[str, object]]:
     result, metadata = _execute_fit(raw_ams, raw_settings, values, frequency_report=frequency_report)
+    if (depth := read_depth_input(values)) is not None:
+        metadata.update(depth.metadata())
     if "source_discharge_unit" in values:
         metadata["source_discharge_unit"] = values["source_discharge_unit"]
     return result, metadata
@@ -1005,16 +1037,19 @@ def _execute_fit(
             warning_threshold=warning_threshold,
         )
     records = _positive_exact_ams_records(raw_ams, shift)
+    depth = isinstance(shift, DepthInput)
     if frequency_report:
         validate_svg_discharge_unit(
             config.base.discharge_unit if isinstance(config, SelectedGEVSettings) else config.discharge_unit
         )
     if isinstance(config, OrdinarySettings):
         return _calculate_ordinary(
-            raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold
+            raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold, depth=depth
         )
     if isinstance(config, SelectedGEVSettings):
         return _calculate_selected_gev(
-            raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold
+            raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold, depth=depth
         )
-    return _calculate_fixed_gev(raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold)
+    return _calculate_fixed_gev(
+        raw_ams, raw_settings, records, config, bootstrap, warning_threshold=warning_threshold, depth=depth
+    )

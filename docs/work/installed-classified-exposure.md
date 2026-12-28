@@ -60,13 +60,11 @@ Report comparisons reject different interpretations of the same CSV scale. See
 
 ### Quantity and reference level
 
-The installed workflows analyse discharge. A custom label does not qualify another quantity.
-A water depth needs a defined reference surface. For example, a level of 102.4 m above a
-datum corresponds to 2.4 m depth above a fixed bed at 100.0 m on that datum. This subtraction
-changes the origin. A change from metres to millimetres only changes the scale.
-For a logarithmic model the choice of origin changes the fitted relationship. A zero depth
-also needs an explicit interpretation, such as a dry observation or a detection limit.
-Do not enter depths or elevations as discharges.
+Declare water depth or water elevation explicitly for the admitted [depth workflows](depth.md).
+Discharge is the default. A depth is measured above a fixed reference surface; for example,
+a level of 102.4 m AHD above a fixed bed at 100.0 m AHD gives 2.4 m of depth. The depth adapter
+converts any declared elevation bounds and historical thresholds using the same reference before
+the fit or rank calculation.
 
 ## Records and thresholds
 

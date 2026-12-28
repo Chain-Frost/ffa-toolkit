@@ -1,0 +1,18 @@
+{
+  "schema_version": "ffa-ordinary-lmoments/1",
+  "estimator": "gumbel_lmoments",
+  "year_definition": "synthetic_calendar_year",
+  "source_classification": "caller_asserted_complete_exact_positive_annual_maxima",
+  "non_exceedance_probabilities": [
+    0.5,
+    0.9
+  ],
+  "quantity": "elevation",
+  "source_length_unit": "m",
+  "vertical_datum": "AHD",
+  "reference_elevation": {
+    "value": "100.0",
+    "unit": "m",
+    "datum": "AHD"
+  }
+}

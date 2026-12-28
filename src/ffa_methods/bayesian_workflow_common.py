@@ -7,6 +7,7 @@ from math import isfinite
 from ffa_methods import report_schema
 from ffa_methods.bayesian_outputs import ImportanceParticles, PosteriorMoments
 from ffa_methods.contracts import AnalysisResult, ObservationKind, ObservationSeries, RunDiagnostic
+from ffa_methods.depth_input import InputConversion
 from ffa_methods.exposure_inputs import ExposureSource
 from ffa_methods.family_posterior import ClassifiedFamilySource
 from ffa_methods.importance_proposal import CurvatureProposalResult
@@ -26,7 +27,8 @@ class BayesianRequest:
     data: bytes
     values: dict[str, object]
     frequency_report: bool
-    shift: int = 0
+    shift: InputConversion = 0
+    warning_threshold: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +37,7 @@ class FitContext:
 
     settings_sha256: str
     warning_threshold: float | None
+    depth: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal, cast
 
 from ffa_methods.contracts import MODELLED_DISCHARGE_MEANINGS, ProbabilityKind, ResultMeaning, ResultPoint
+from ffa_methods.depth_input import DepthInput, depth_from_metadata, read_depth_input
 from ffa_methods.deterministic_workflow import parse_fit_settings
 from ffa_methods.discharge_units import declared_discharge_shift
 from ffa_methods.importance_precision import PrecisionState
@@ -169,6 +170,7 @@ class _Fit:
     year: str
     rating: bool
     source_shift: int
+    depth_input: DepthInput | None
     metadata: _Record
     cells: dict[_Key, _Cell]
 
@@ -314,6 +316,9 @@ def _snapshot_status(
     original = _snapshot(directory / "source-settings.json", settings_hash)
     if source is not None and spec.exposure:
         exposure = _object(json.loads(source.decode("utf-8-sig"), object_pairs_hook=_unique), "source snapshot")
+        if read_depth_input(exposure) != depth_from_metadata(settings):
+            msg = "source snapshot depth conversion conflicts with report settings"
+            raise ValueError(msg)
         if ("source_discharge_unit" in exposure) != ("source_discharge_unit" in settings):
             msg = "source snapshot source_discharge_unit presence conflicts with report settings"
             raise ValueError(msg)
@@ -322,6 +327,9 @@ def _snapshot_status(
         )
     if original is not None:
         saved = parse_fit_settings(original)
+        if not spec.exposure and read_depth_input(saved) != depth_from_metadata(settings):
+            msg = "settings snapshot depth conversion conflicts with report settings"
+            raise ValueError(msg)
         if not spec.exposure and ("source_discharge_unit" in saved) != ("source_discharge_unit" in settings):
             msg = "settings snapshot source_discharge_unit presence conflicts with report settings"
             raise ValueError(msg)
@@ -378,6 +386,12 @@ def _load(path: Path) -> _Fit:
     spec = workflow_for(settings.get("schema_version"))
     unit = settings_text(settings.get("discharge_unit"), name="discharge unit")
     validate_discharge_unit(unit)
+    depth = depth_from_metadata(settings)
+    if (report.get("quantity") == "depth") != (depth is not None) or (
+        depth is not None and report.get("depth_unit") != unit
+    ):
+        msg = "report depth metadata conflicts with its analysis settings"
+        raise ValueError(msg)
     year = settings_text(settings.get("year_definition"), name="year definition")
     provenance = _object(report.get("provenance"), "provenance")
     method = settings_text(provenance.get("method_id"), name="method ID")
@@ -411,6 +425,7 @@ def _load(path: Path) -> _Fit:
         year,
         spec.route in ("shared_rating", "exposure_rating"),
         declared_discharge_shift(settings),
+        depth,
         metadata,
         _cells(report.get("results"), method, unit, bayesian=spec.method == "bayesian"),
     )
@@ -443,6 +458,9 @@ def compare_reports(paths: Sequence[Path]) -> dict[str, object]:
     fits = [_load(path) for path in paths]
     first = fits[0]
     for fit in fits[1:]:
+        if fit.depth_input != first.depth_input:
+            msg = "comparison requires the same source quantity, units and elevation reference"
+            raise ValueError(msg)
         if fit.source_shift != first.source_shift:
             msg = "comparison requires the same source discharge scale"
             raise ValueError(msg)
@@ -453,19 +471,19 @@ def compare_reports(paths: Sequence[Path]) -> dict[str, object]:
     return {
         "schema_version": "ffa-comparison/1",
         "input_sha256": first.source,
-        "discharge_unit": first.unit,
+        **({"quantity": "depth", "depth_unit": first.unit} if first.depth_input else {"discharge_unit": first.unit}),
         "year_definition": first.year,
         "reports": [fit.metadata for fit in fits],
         "rows": [_align(key, fits) for key in keys],
     }
 
 
-def _label(row: _Record) -> str:
+def _label(row: _Record, symbol: str) -> str:
     probability = row["input_annual_exceedance_probability"]
     at = (
         f"AEP {100 * cast(float, probability):.10g}%"
         if probability is not None
-        else f"Q {row['input_discharge']} {row['input_discharge_unit']}"
+        else f"{symbol} {row['input_discharge']} {row['input_discharge_unit']}"
     )
     if row["probability_limit_side"]:
         at += f" {row['reported_probability_level']} {row['probability_limit_side']} ({row['probability_limit_construction']})"
@@ -476,7 +494,9 @@ def _label(row: _Record) -> str:
 
 def render_comparison(report: dict[str, object]) -> str:
     """Show aligned values and signed changes while leaving model choice to the analyst."""
-    lines = [f"Input SHA-256 {report['input_sha256']} | {report['year_definition']} | {report['discharge_unit']}"]
+    depth = report.get("quantity") == "depth"
+    unit = f"depth ({report['depth_unit']})" if depth else report["discharge_unit"]
+    lines = [f"Input SHA-256 {report['input_sha256']} | {report['year_definition']} | {unit}"]
     reports = cast(list[_Record], report["reports"])
     for index, fit in enumerate(reports, 1):
         family = f" ({fit['family']})" if fit["family"] else ""
@@ -489,7 +509,7 @@ def render_comparison(report: dict[str, object]) -> str:
         for i, change in enumerate(changes[1:], 1):
             if change is not None:
                 cells[i] += f" ({change:+.10g})"
-        lines.append(" | ".join([_label(row), *cells, str(row["match"])]))
+        lines.append(" | ".join([_label(row, "Depth" if depth else "Q"), *cells, str(row["match"])]))
     lines.append(
         "Parentheses show differences from fit 1. Missing results are marked with a dash. Review individual fit warnings."
     )

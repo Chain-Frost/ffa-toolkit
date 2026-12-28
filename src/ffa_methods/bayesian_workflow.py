@@ -16,6 +16,7 @@ from ffa_methods.bayesian_systematic_workflow import (
 )
 from ffa_methods.bayesian_threshold_workflow import prepare_arr_threshold
 from ffa_methods.bayesian_workflow_common import BayesianRequest, FitContext, FitResult, PreparedFit
+from ffa_methods.depth_input import DepthInput, InputConversion
 
 BAYESIAN_SCHEMAS = report_schema.BAYESIAN_SCHEMAS
 
@@ -26,6 +27,9 @@ def _prepare(request: BayesianRequest) -> PreparedFit:
     if prepare is None:
         msg = "expected a registered Bayesian fit schema"
         raise ValueError(msg)
+    if isinstance(request.shift, DepthInput) and not spec.supports_depth:
+        msg = "this discharge workflow cannot be used with depth or elevation inputs"
+        raise ValueError(msg)
     if request.frequency_report and spec.plot_refusal:
         # Check the fit inputs before returning the workflow's unconditional plot refusal.
         prepare(replace(request, frequency_report=False))
@@ -34,10 +38,15 @@ def _prepare(request: BayesianRequest) -> PreparedFit:
 
 
 def validate_bayesian(
-    raw_ams: bytes, values: dict[str, object], *, shift: int = 0, frequency_report: bool = False
+    raw_ams: bytes,
+    values: dict[str, object],
+    *,
+    shift: InputConversion = 0,
+    frequency_report: bool = False,
+    warning_threshold: float | None = None,
 ) -> tuple[int, int]:
     """Bind the actual model and controls, returning declared and informative years."""
-    return _prepare(BayesianRequest(raw_ams, values, frequency_report, shift)).counts
+    return _prepare(BayesianRequest(raw_ams, values, frequency_report, shift, warning_threshold)).counts
 
 
 def calculate_bayesian(
@@ -47,11 +56,13 @@ def calculate_bayesian(
     *,
     frequency_report: bool = False,
     warning_threshold: float | None = None,
-    shift: int = 0,
+    shift: InputConversion = 0,
 ) -> FitResult:
     """Compose the admitted target, proposal, posterior and report."""
-    prepared = _prepare(BayesianRequest(raw_ams, values, frequency_report, shift))
-    return prepared.execute(FitContext(sha256(raw_settings).hexdigest(), warning_threshold))
+    prepared = _prepare(BayesianRequest(raw_ams, values, frequency_report, shift, warning_threshold))
+    return prepared.execute(
+        FitContext(sha256(raw_settings).hexdigest(), warning_threshold, isinstance(shift, DepthInput))
+    )
 
 
 _PREPARE_FIT: dict[str, Callable[[BayesianRequest], PreparedFit]] = {

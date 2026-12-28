@@ -49,7 +49,12 @@ from ffa_methods.lognormal_mcse import MCSE_MODE, check_mcse_proposal, with_pred
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
 from ffa_methods.marked_history import MARKED_ESTIMATOR, MARKED_FORMAT, MarkedSource, parse_marked_source
 from ffa_methods.priors import LegacyPriorMode
-from ffa_methods.report_schema import EXPOSURE_FAMILY_SCHEMA, MARKED_HISTORY_SCHEMA, PlotEligibilityError
+from ffa_methods.report_schema import (
+    EXPOSURE_FAMILY_SCHEMA,
+    MARKED_HISTORY_SCHEMA,
+    REGIONAL_EXPOSURE_SCHEMA,
+    PlotEligibilityError,
+)
 from ffa_methods.report_schema import compact_json as _json
 from ffa_methods.report_schema import settings_text as _text
 from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
@@ -85,7 +90,14 @@ def prepare_exposure(request: BayesianRequest) -> PreparedFit:
         raise ValueError(msg)
     digest = _text(v["source_sha256"], name="source_sha256")
     source = (
-        parse_marked_source(raw_source, digest, v["reporting"]) if marked else parse_exposure_source(raw_source, digest)
+        parse_marked_source(raw_source, digest, v["reporting"])
+        if marked
+        else parse_exposure_source(
+            raw_source,
+            digest,
+            allow_depth=v["schema_version"] != REGIONAL_EXPOSURE_SCHEMA,
+            discharge_advisory=request.warning_threshold is not None,
+        )
     )
     fixed = parse_optional_number(v["fixed_log_sd"], name="fixed_log_sd")
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
@@ -269,7 +281,12 @@ def prepare_family_exposure(request: BayesianRequest) -> PreparedFit:
         raise ValueError(msg)
     family = families[estimator]
     is_gev = family == PosteriorFamily.GEV
-    source = parse_exposure_source(raw_source, _text(v["source_sha256"], name="source_sha256"), unbounded_left=is_gev)
+    source = parse_exposure_source(
+        raw_source,
+        _text(v["source_sha256"], name="source_sha256"),
+        unbounded_left=is_gev,
+        discharge_advisory=request.warning_threshold is not None,
+    )
     model = family_exposure_model(source, v, family)
     proposal = parse_exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
     if mcse:
