@@ -275,6 +275,7 @@ class VerifiedMaximum:
     discharge: str
     reference: str
     peak_date: date | None
+    event_id: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,11 +346,13 @@ def _quality(items: object) -> tuple[tuple[str, EvidenceFinding], ...]:
 
 
 def _verified_maximum(data: object) -> VerifiedMaximum:
-    v = fields(data, "discharge reference", "peak_date")
+    v = fields(data, "discharge reference", "peak_date event_id")
     if _decimal(v["discharge"]) < 0:
         msg = "a verified annual maximum must be nonnegative"
         raise ValueError(msg)
-    return VerifiedMaximum(_text(v["discharge"]), _text(v["reference"]), _optional_date(v, "peak_date"))
+    return VerifiedMaximum(
+        _text(v["discharge"]), _text(v["reference"]), _optional_date(v, "peak_date"), optional_text(v, "event_id")
+    )
 
 
 def _optional_date(data: dict[str, object], key: str) -> date | None:

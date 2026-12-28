@@ -148,8 +148,19 @@ Add `--derive` to also write `likelihood-source.json`, a separately validated
 classified exposure source. A real year keeps its ID and membership. Missing
 and excluded years occupy the declared ledger without likelihood terms.
 Existing valid censor bounds keep their real-year likelihood contributions.
+Two informative years cannot both be approved or exported with the same documented
+flood event ID. For a replacement, cite an independently established alternative
+maximum and provide its distinct `verified_maximum.event_id` with supporting evidence.
+Supply the new peak date when known. A different date or magnitude alone
+cannot establish independence. Event IDs are unique to a flood across the
+station record, even when peak dates are unavailable. A report-only partial review can
+leave the other year unresolved. Mere proximity of peak dates remains advisory.
+
 The original CSV or JSON and evidence remain in immutable audit snapshots.
-The derivative preserves decimal tokens accepted by its schema. Fortran
+The likelihood derivative sets `plotting` to null because the original rank
+population may no longer apply. The adoption report records
+`source_plotting_omitted`. Review plotting assumptions separately before
+requesting a frequency report. The derivative preserves decimal tokens accepted by its schema. Fortran
 exponents and surrounding CSV field whitespace are normalised only for
 JSON admission. Review/adoption preserves the exact originals. Cases
 outside classified exposure admission, including an exact zero, can be

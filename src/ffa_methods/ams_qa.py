@@ -431,7 +431,7 @@ def _derive(review: Review, outcome: tuple[AnnualRow, ...], review_sha: str, dec
         "annual": [_source_row(row) for row in outcome],
         "groups": [],
         "historical_periods": [],
-        "plotting": source.plotting,
+        "plotting": None,
     }
     if source.effective_unit is not None and evidence.unit != source.effective_unit:
         document["source_discharge_unit"] = evidence.unit
@@ -456,6 +456,36 @@ def _entry(
     }
 
 
+def _check_shared_events(
+    review: Review, outcomes: list[AnnualRow], decisions: dict[int, Decision], *, derive: bool
+) -> None:
+    """A documented flood cannot survive twice as independent annual evidence."""
+    retained: dict[str, int] = {}
+    for record, outcome in zip(review.annual, outcomes, strict=True):
+        meta = record.evidence
+        if outcome.kind in {ObservationKind.MISSING, ObservationKind.EXCLUDED}:
+            continue
+        decision = decisions.get(outcome.year)
+        if not derive and decision is None:
+            continue
+        event = meta.event_id
+        replacement = meta.verified_maximum
+        if decision is not None and decision.disposition == "correct" and replacement and replacement.event_id:
+            if replacement.event_id != event and meta.peak_date is not None and replacement.peak_date == meta.peak_date:
+                msg = "a different flood event cannot be assigned to the original peak date"
+                raise ValueError(msg)
+            event = replacement.event_id
+        if not event:
+            continue
+        previous = retained.setdefault(event, outcome.year)
+        if previous != outcome.year:
+            msg = (
+                f"years {previous} and {outcome.year} retain the same documented flood event. "
+                "Resolve the duplicate with a verified replacement peak or supported exclusion."
+            )
+            raise ValueError(msg)
+
+
 def prepare_adoption(
     raw_source: bytes, raw_evidence: bytes | None, raw_review: bytes, raw_decision: bytes, *, derive: bool
 ) -> tuple[bytes, bytes | None, list[dict[str, object]]]:
@@ -474,6 +504,7 @@ def prepare_adoption(
         outcome, peak_date = _apply(row, decision, review.evidence)
         outcomes.append(outcome)
         entries.append({**_entry(row, outcome, peak_date, decision, analyst), **review.labels()})
+    _check_shared_events(review, outcomes, decisions, derive=derive)
     review_sha, decision_sha = digest(raw_review), digest(raw_decision)
     derived = _derive(review, tuple(outcomes), review_sha, decision_sha) if derive else None
     report = json_bytes(
@@ -483,6 +514,7 @@ def prepare_adoption(
             "evidence_sha256": review.evidence_sha256,
             "review_sha256": review_sha,
             "decision_sha256": decision_sha,
+            "source_plotting_omitted": derive and review.source.plotting is not None,
             "likelihood_source_sha256": None if derived is None else digest(derived),
             **review.labels(),
             "analyst": analyst,

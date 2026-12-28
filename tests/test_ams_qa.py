@@ -361,3 +361,70 @@ def _fit_example(directory: Path, label: str, source: Path, expected_informative
     target = directory / label
     assert main(["fit", *inputs, "--output", str(target)]) == 0
     assert (target / "results.json").is_file()
+
+
+def test_shared_boundary_event_cannot_be_approved_twice() -> None:
+    source = b"Year,AMS\n2001,12\n2002,11\n2003,10\n"
+    left: dict[str, object] = {
+        "year": 2001,
+        "peak_date": "2001-06-30",
+        "event_id": "one flood",
+        "evidence_refs": ["hydrograph"],
+    }
+    right: dict[str, object] = {
+        "year": 2002,
+        "peak_date": "2001-07-01",
+        "event_id": "one flood",
+        "evidence_refs": ["hydrograph"],
+    }
+    evidence = _evidence(left, right)
+    review = calculate_review(source, evidence).report()
+    first = _disposition(2001, "retain", ("hydrograph",))
+    second = _disposition(2002, "retain", ("hydrograph",))
+    for derive in (False, True):
+        with pytest.raises(ValueError, match="same documented flood"):
+            prepare_adoption(source, evidence, review, _decision(review, first, second), derive=derive)
+    partial = _decision(review, first)
+    report, _, _ = prepare_adoption(source, evidence, review, partial, derive=False)
+    assert _read(report)["unresolved_flag_count"] == 1
+    with pytest.raises(ValueError, match="same documented flood"):
+        prepare_adoption(source, evidence, review, partial, derive=True)
+    exclude = _disposition(2002, "exclude", ("hydrograph",))
+    _, derived, _ = prepare_adoption(source, evidence, review, _decision(review, first, exclude), derive=True)
+    assert derived is not None
+    assert parse_exposure_source(derived, digest(derived)).informative_year_count == 2
+    correct = _disposition(2002, "correct", ("independent peak",), corrected_discharge="9")
+    for event in ("one flood", "another flood"):
+        replacement = {"reference": "independent peak", "peak_date": "2002-01-15", "event_id": event, "discharge": "9"}
+        evidence = _evidence(left, {**right, "verified_maximum": replacement})
+        review = calculate_review(source, evidence).report()
+        decision = _decision(review, first, correct)
+        if event == "one flood":
+            with pytest.raises(ValueError, match="same documented flood"):
+                prepare_adoption(source, evidence, review, decision, derive=True)
+        else:
+            _, derived, _ = prepare_adoption(source, evidence, review, decision, derive=True)
+            assert derived is not None
+            assert parse_exposure_source(derived, digest(derived)).informative_year_count == 3
+
+    del left["peak_date"], right["peak_date"]
+    evidence = _evidence(left, right)
+    review = calculate_review(source, evidence).report()
+    assert _statuses(_records(_read(review))[2001])["boundary_dependency"] == "verified_problem"
+    prepare_adoption(source, evidence, review, _decision(review, first, exclude), derive=True)
+
+
+def test_derivative_does_not_reuse_an_obsolete_plot_population() -> None:
+    source = (EXAMPLES / "classified-censor-ranks.json").read_bytes()
+    evidence = _evidence(
+        {"year": 2000, "value_status": "invalid", "evidence_refs": ["instrument log"]},
+        water_year_start="01-01",
+        water_year_label="start",
+    )
+    review = calculate_review(source, evidence).report()
+    action = _disposition(2000, "exclude", ("instrument log",), source_row_id="annual-2000")
+    report, derived, _ = prepare_adoption(source, evidence, review, _decision(review, action), derive=True)
+    assert derived is not None
+    assert _read(derived)["plotting"] is None
+    assert _read(report)["source_plotting_omitted"] is True
+    assert parse_exposure_source(derived, digest(derived)).informative_year_count == 5

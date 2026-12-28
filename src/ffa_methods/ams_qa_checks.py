@@ -1,5 +1,6 @@
 """Explicit hydrological evidence checks for the annual maxima review."""
 
+from collections import Counter
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -194,11 +195,21 @@ def _extraction(row: AnnualRow, meta: YearEvidence, evidence: Evidence) -> list[
 
 
 def boundary_findings(evidence: Evidence) -> dict[int, Finding]:
-    """Compare adjacent declared years using actual peak dates and optional event evidence."""
+    """Check explicit event identities independently of date-based boundary screening."""
+    counts = Counter(meta.event_id for meta in evidence.years.values() if meta.event_id)
+    findings = {
+        year: Finding(
+            "boundary_dependency",
+            "verified_problem",
+            f"The documented flood event {meta.event_id} occurs in {counts[meta.event_id]} annual records.",
+            meta.evidence_refs,
+        )
+        for year, meta in evidence.years.items()
+        if meta.event_id and counts[meta.event_id] > 1
+    }
     if evidence.water_year is None:
-        return {}
+        return findings
     dated = [(year, meta) for year, meta in sorted(evidence.years.items()) if meta.peak_date is not None]
-    findings: dict[int, Finding] = {}
     for (y1, left), (y2, right) in pairwise(dated):
         item = _boundary_pair(evidence, y1, y2, left, right)
         if item is not None:
@@ -217,13 +228,6 @@ def _boundary_pair(evidence: Evidence, y1: int, y2: int, left: YearEvidence, rig
         return None
     code = "boundary_dependency"
     refs = tuple(sorted({*left.evidence_refs, *right.evidence_refs}))
-    if left.event_id and left.event_id == right.event_id:
-        return Finding(
-            code,
-            "verified_problem",
-            f"Peak observations in {y1} and {y2} share the documented event identifier {left.event_id}.",
-            refs,
-        )
     days = (end - start).days
     if evidence.boundary_days is not None and days <= evidence.boundary_days:
         return Finding(
