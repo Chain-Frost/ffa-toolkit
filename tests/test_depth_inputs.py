@@ -263,3 +263,17 @@ def test_exposure_has_one_quantity_declaration(quantity: str) -> None:
     settings["quantity"] = quantity
     with pytest.raises(ValueError, match="only in the classified exposure source"):
         validate_from_bytes(source, _bytes(settings))
+
+
+@pytest.mark.parametrize("unit", ["m", "mm", "metres"])
+def test_length_label_cannot_substitute_for_quantity(unit: str) -> None:
+    settings = _read("ordinary-settings.json")
+    settings["discharge_unit"] = unit
+    source = (EXAMPLES / "elevation-annual.csv").read_bytes()
+    with pytest.raises(ValueError, match="length unit"):
+        validate_from_bytes(source, _bytes(settings))
+    exposure = _read("classified-exposure.json")
+    exposure["discharge_unit"] = unit
+    raw = _bytes(exposure)
+    with pytest.raises(ValueError, match="length unit"):
+        parse_exposure_source(raw, sha256(raw).hexdigest())

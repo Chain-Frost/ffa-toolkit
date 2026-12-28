@@ -16,7 +16,7 @@ from decimal import (
 from re import fullmatch
 from typing import cast
 
-from ffa_methods.discharge_units import shift_discharge
+from ffa_methods.discharge_units import reject_length_unit, shift_discharge
 from ffa_methods.report_schema import settings_text
 
 DEPTH_FIELDS = frozenset({"quantity", "source_length_unit", "vertical_datum", "reference_elevation"})
@@ -102,6 +102,7 @@ def read_depth_input(values: Mapping[str, object]) -> DepthInput | None:
     """Read only an explicit quantity declaration; never infer it from units."""
     quantity = values.get("quantity", "discharge")
     if quantity == "discharge":
+        reject_length_unit(values.get("discharge_unit"))
         if (DEPTH_FIELDS - {"quantity"}) & values.keys():
             msg = "length units and elevation references require explicit quantity depth or elevation"
             raise ValueError(msg)

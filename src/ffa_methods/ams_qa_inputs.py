@@ -11,7 +11,7 @@ from re import fullmatch
 from typing import cast
 
 from ffa_methods.contracts import ObservationKind
-from ffa_methods.discharge_units import declared_discharge_shift
+from ffa_methods.discharge_units import declared_discharge_shift, reject_length_unit
 from ffa_methods.exposure_inputs import (
     EXPOSURE_SOURCE_SCHEMA,
     _annual,  # pyright: ignore[reportPrivateUsage]
@@ -87,9 +87,7 @@ def choice(value: object, allowed: tuple[str, ...]) -> str:
 
 def _validate_unit(unit: str) -> None:
     validate_discharge_unit(unit)
-    if unit.strip().casefold() in {"m", "mm", "cm", "ft", "metre", "meter", "metres", "meters"}:
-        msg = "AMS QA requires discharge measurements; a length unit is not admitted"
-        raise ValueError(msg)
+    reject_length_unit(unit)
 
 
 def iso_date(value: object) -> date:
