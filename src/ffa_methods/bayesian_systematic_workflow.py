@@ -67,6 +67,7 @@ from ffa_methods.contracts import (
     RunDiagnostic,
     RunProvenance,
 )
+from ffa_methods.depth_input import InputConversion
 from ffa_methods.discharge_advisory import apply_discharge_advisories, exact_annual_discharges
 from ffa_methods.exposure_inputs import EXPOSURE_SOURCE_FORMAT, ExposureSource, parse_exposure_source
 from ffa_methods.exposure_posterior import ClassifiedAdditionalExposurePosterior
@@ -163,7 +164,7 @@ def lognormal_prior(
     return parse_gaussian_prior(v["prior"], coordinates), None
 
 
-def lognormal_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> ClassifiedLognormalPosterior:
+def lognormal_model(data: bytes, v: dict[str, object], *, shift: InputConversion = 0) -> ClassifiedLognormalPosterior:
     if v["source_classification"] != SOURCE_CLASSIFICATION:
         msg = "source classification must explicitly assert classified systematic annual maxima"
         raise ValueError(msg)
@@ -375,6 +376,7 @@ def _fit_lognormal(
         settings,
         exact_annual_discharges(model.series.annual),
         threshold=context.warning_threshold,
+        depth=context.depth,
     )
 
 
@@ -403,7 +405,7 @@ def _shape_prior(raw: object) -> BoundedShapePrior:
     )
 
 
-def _family_series(data: bytes, v: dict[str, object], *, shift: int = 0) -> ObservationSeries:
+def _family_series(data: bytes, v: dict[str, object], *, shift: InputConversion = 0) -> ObservationSeries:
     unit = _text(v["discharge_unit"], name="discharge unit")
     validate_discharge_unit(unit)
     year = _text(v["year_definition"], name="year definition")
@@ -419,7 +421,7 @@ def _family_series(data: bytes, v: dict[str, object], *, shift: int = 0) -> Obse
     raise ValueError(msg)
 
 
-def _gp_shape_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> ClassifiedShapePosterior:
+def _gp_shape_model(data: bytes, v: dict[str, object], *, shift: InputConversion = 0) -> ClassifiedShapePosterior:
     estimator = _text(v["estimator"], name="estimator")
     location = parse_optional_number(v["fixed_location"], name="fixed location")
     if v["reference_discharge"] is not None:
@@ -454,7 +456,7 @@ def _gp_shape_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> Cla
     raise ValueError(msg)
 
 
-def _shape_model(data: bytes, v: dict[str, object], *, shift: int = 0) -> ClassifiedShapePosterior:
+def _shape_model(data: bytes, v: dict[str, object], *, shift: InputConversion = 0) -> ClassifiedShapePosterior:
     if v["schema_version"] == GP_SHAPE_SCHEMA:
         return _gp_shape_model(data, v, shift=shift)
     estimator = _text(v["estimator"], name="estimator")
@@ -634,11 +636,12 @@ def _fit_shape(
         settings,
         exact_annual_discharges(model.series.annual),
         threshold=context.warning_threshold,
+        depth=context.depth,
     )
 
 
 def additional_model(
-    data: bytes, v: dict[str, object], *, shift: int = 0, measured: bool = False
+    data: bytes, v: dict[str, object], *, shift: InputConversion = 0, measured: bool = False
 ) -> ClassifiedAdditionalPosterior:
     estimator = _text(v["estimator"], name="estimator")
     families = {
@@ -705,7 +708,7 @@ def additional_probabilities(
 
 
 def _additional_inputs(
-    data: bytes, v: dict[str, object], *, shift: int = 0
+    data: bytes, v: dict[str, object], *, shift: InputConversion = 0, discharge_advisory: bool = False
 ) -> tuple[ClassifiedAdditionalPosterior, ExposureSource | None]:
     fields = (SYSTEMATIC_FIELDS - {"fixed_log_sd"}) | {"fixed_location", "fixed_shape"}
     if v["schema_version"] == ADDITIONAL_SCHEMA:
@@ -723,7 +726,12 @@ def _additional_inputs(
         raise ValueError(msg)
     family = families[estimator]
     gumbel = family == PosteriorFamily.GUMBEL
-    source = parse_exposure_source(data, _text(v["source_sha256"], name="source_sha256"), unbounded_left=gumbel)
+    source = parse_exposure_source(
+        data,
+        _text(v["source_sha256"], name="source_sha256"),
+        unbounded_left=gumbel,
+        discharge_advisory=discharge_advisory,
+    )
     return additional_exposure_model(source, v, family, ClassifiedAdditionalExposurePosterior), source
 
 
@@ -799,7 +807,9 @@ def _additional_warnings(model: ClassifiedAdditionalPosterior, *, exposure: bool
 
 def prepare_additional(request: BayesianRequest) -> PreparedFit:
     data, values = request.data, request.values
-    model, exposure = _additional_inputs(data, values, shift=request.shift)
+    model, exposure = _additional_inputs(
+        data, values, shift=request.shift, discharge_advisory=request.warning_threshold is not None
+    )
     prop = parse_object(values["proposal"], frozenset({"law", "gamma"}), name="additional family proposal")
     if prop["law"] != "supplied_prior" or parse_number(prop["gamma"], name="proposal gamma") != 1.0:
         msg = "this binding requires the explicitly supplied prior proposal with gamma=1"
@@ -879,11 +889,12 @@ def _fit_additional(
         settings,
         exact_annual_discharges(observations),
         threshold=context.warning_threshold,
+        depth=context.depth,
     )
 
 
 def fixed_shape_model(
-    data: bytes, v: dict[str, object], *, shift: int = 0
+    data: bytes, v: dict[str, object], *, shift: InputConversion = 0
 ) -> ClassifiedFixedFamilyPosterior | ClassifiedEstimatedScalePosterior:
     families = {"gev_bayesian": PosteriorFamily.GEV, "lp3_bayesian": PosteriorFamily.LP3}
     estimator = _text(v["estimator"], name="estimator")
@@ -1089,6 +1100,7 @@ def _fit_fixed_shape(
         settings,
         exact_annual_discharges(model.series.annual),
         threshold=context.warning_threshold,
+        depth=context.depth,
     )
 
 
@@ -1188,4 +1200,4 @@ def _fit_flat_lognormal(
         ),
         "replay_command": replay_command(v["schema_version"]),
     }
-    return apply_discharge_advisories(result, settings, peaks, threshold=context.warning_threshold)
+    return apply_discharge_advisories(result, settings, peaks, threshold=context.warning_threshold, depth=context.depth)

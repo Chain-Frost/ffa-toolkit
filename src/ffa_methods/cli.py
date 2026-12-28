@@ -7,8 +7,10 @@ from dataclasses import asdict
 from pathlib import Path
 
 from ffa_methods import __version__
+from ffa_methods.ams_qa_cli import add_ams_qa_commands, run_ams_qa
 from ffa_methods.cli_support import CommandError, JsonArgumentParser, emit_failure, emit_json
 from ffa_methods.discovery import DISTRIBUTIONS, METHODS, available_templates, capabilities
+from ffa_methods.dwer_cli import add_convert_dwer_parser, run_convert_dwer
 from ffa_methods.guidance import agent_usage, explain, method_manual, read_examples, references
 from ffa_methods.output_path import validate_output_path
 from ffa_methods.report_schema import UnsupportedWorkflowError
@@ -17,7 +19,7 @@ from ffa_methods.templates import initialise
 
 def make_parser(*, machine: bool = False) -> argparse.ArgumentParser:
     """Expose only validated, explicit-settings mathematical calculations."""
-    parser_type = JsonArgumentParser if machine else argparse.ArgumentParser
+    parser_type: type[argparse.ArgumentParser] = JsonArgumentParser if machine else argparse.ArgumentParser
     parser = parser_type(
         prog="ffa",
         allow_abbrev=False,
@@ -33,7 +35,7 @@ def make_parser(*, machine: bool = False) -> argparse.ArgumentParser:
         action="version",
         version=f"%(prog)s {__version__} (legacy target: Flike 5.0.306.0; file 3.10)",
     )
-    commands = parser.add_subparsers(dest="command", required=False)
+    commands = parser.add_subparsers(dest="command", required=False, parser_class=parser_type)
     explain_parser = commands.add_parser(
         "explain",
         allow_abbrev=False,
@@ -129,6 +131,8 @@ def make_parser(*, machine: bool = False) -> argparse.ArgumentParser:
     adopt_parser.add_argument("--screening", required=True, type=Path)
     adopt_parser.add_argument("--decision", required=True, type=Path)
     adopt_parser.add_argument("--output", required=True, type=Path)
+    add_ams_qa_commands(commands)
+    add_convert_dwer_parser(commands)
     return parser
 
 
@@ -228,6 +232,10 @@ def _run_analysis_tool(args: argparse.Namespace) -> int:
 
 
 def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if args.command in ("screen-ams", "adopt-ams-review"):
+        return run_ams_qa(args)
+    if args.command == "convert-dwer":
+        return run_convert_dwer(args)
     if args.command in ("schema", "inspect", "compare"):
         return _run_analysis_tool(args)
     if args.command == "agent-usage":

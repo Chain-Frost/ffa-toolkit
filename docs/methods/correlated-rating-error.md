@@ -547,7 +547,24 @@ vectors follow the combined lognormal workflow above. Supply `fixed_shape`
 and the same reference, ordered joint Gaussian prior and explicit Normal
 proposal as for systematic GEV or LP3 shared rating. Location and log-scale
 are always estimated together. Omit both `fixed_log_sd` and `fixed_log_scale`.
-Use `{"mode":"not_assessed"}` for precision.
+Use `{"mode":"not_assessed"}` for precision or request
+`{"mode":"approximate_mcse"}` for expected AEP and predictive discharge.
+This choice also applies to the pooled GEV and LP3 estimators below.
+
+For either estimator, use the original draws and the normalized weights w
+from the full scenario mixture. For true-flow survival h at the requested
+flow and its weighted mean p, estimate sampling error as
+`sqrt(sum((w * (h - p))²))`. At a predictive quantile divide the
+corresponding probability error by the weighted **true-flow** density
+at the fitted quantile. Offsets apply to the data likelihood only.
+The [mixed exposure derivation](../wp08-bayesian-cli.md#fixed-shape-gev-and-lp3-exposure)
+still applies because the likelihood is a finite weighted sum of the same
+conditional bounds with fixed measurement factors. The squared sum is
+bounded by the weighted sum of squares. Keep the existing Gaussian
+proposal second-moment check and refuse unresolved weights or inverses.
+These are single-run approximations. They can miss rare contributions
+and do not quantify hydrological uncertainty. Tests replay the measured
+scenario likelihood independently with SciPy for both whole and pooled records.
 
 Run the synthetic examples from a fresh directory.
 
@@ -617,7 +634,7 @@ mean of ln(Q/r) and ln(SD of ln(Q/r)) for LP3. The reference r is positive.
 These are the sampling coordinates, so the prior needs no further Jacobian.
 GEV shape uses EVT xi and LP3 uses natural-log flow skew. The same shape
 bounds, measurement Jacobians, scenario weights and finite-moment checks
-as for whole periods apply. Use `not_assessed` output precision.
+as for whole periods apply, including the optional numerical error estimate.
 
 For each joint scenario, replace only the contribution of the grouped
 count. At measured threshold T and epoch log-offset b_i, compute
@@ -695,6 +712,40 @@ reported flow estimates describe true discharge. The GP fit uses annual
 maxima with fixed location and fixed shape. Pooled groups, undated
 magnitudes, true-frame detection and frequency plots remain unsupported
 for these two estimators.
+
+### Pooled counts for Gumbel and annual-maximum GP
+
+With the same combined schema choose `pooled_group_shared_rating_gumbel_bayesian`
+or `pooled_group_shared_rating_gp_annual_maxima_bayesian`. Keep dated periods
+whole. Assign each year of a pooled, complete measured count to exactly one
+epoch using `pooled_group_years`. The examples below use three epochs.
+
+```console
+ffa fit --ams inputs/classified-exposure-three-epochs.json --settings inputs/classified-exposure-three-epochs-gumbel.json --output gumbel-pool
+ffa fit --ams inputs/classified-exposure-three-epochs.json --settings inputs/classified-exposure-three-epochs-gp.json --output gp-pool
+```
+
+At measured threshold T in scenario s, epoch e has non-exceedance
+probability F(T exp(-b_se)). Use the complete-count convolution below and
+multiply it by the remaining likelihood **inside** the scenario sum.
+Each additional factor is a probability bounded by one. The whole-period
+propriety and moment arguments therefore still apply subject to positive
+joint support. Predictions use the unshifted distribution.
+
+For GP, if T exp(-b_se) is at or below the fixed lower endpoint, all years
+in that epoch must exceed T. Sum the sizes of the other strata in each
+group. This capacity must cover the recorded non-exceedances in at least
+one common scenario that also supports all other observations. Near-endpoint
+transforms within two floating-point spacings at nonzero offset are refused.
+Zero-likelihood scenarios retain their original weights in the mixture.
+For negative shape the upper endpoint is checked at each draw.
+
+The independent test enumerates which epoch contains the single exceedance,
+uses SciPy distributions in the measured frame, checks the unshifted limit
+and compares posterior quantities against 48- and 72-node prior quadrature.
+It also checks that multiplying separately mixed likelihoods gives a different
+answer. These examples do not admit unknown detection mechanisms, true-frame
+thresholds, free GP endpoints or peaks-over-threshold data.
 
 ### Independent synthetic references
 
@@ -891,7 +942,7 @@ report before interpreting the true-discharge outputs.
 - Fixed-shape GEV and LP3 admit whole measured periods and pooled count-only
   groups spanning two or more explicitly assigned epochs.
 - Gumbel and fixed-location, fixed-shape GP admit systematic rated records and
-  whole measured periods assigned individually to a single epoch.
+  whole measured periods and explicitly pooled complete measured counts.
 - For GEV, LP3, Gumbel or GP beyond the cases above, the conditional density/Jacobian
   and CDF transform can be composed when the true-discharge support is
   established, but family-specific priors, moving endpoints, nonpositive

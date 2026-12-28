@@ -8,6 +8,12 @@ For automation, see [AGENT_USAGE.md](https://github.com/Chain-Frost/ffa-toolkit/
 or run `ffa agent-usage` offline. The guide covers source inspection, JSON Schema export,
 template selection, validation, fit receipts, error handling and comparing reports.
 
+## Prepare annual maxima
+
+- [DWER cross-tabs](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/work/dwer.md) can be converted with `ffa convert-dwer`. Select the water-year start and year label explicitly.
+- [Hydrological review](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/work/ams-qa.md) uses `ffa screen-ams` and `ffa adopt-ams-review` to keep evidence and analyst decisions separate.
+- [Depth analysis](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/work/depth.md) accepts declared depths or elevations with a fixed reference and common datum. The fitted quantity is depth in metres.
+
 ## Install and run
 
 The alpha covers the [documented CLI workflows](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/initial-delivery-matrix.md).

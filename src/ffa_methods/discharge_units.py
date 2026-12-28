@@ -10,6 +10,28 @@ from ffa_methods.report_schema import settings_text
 DischargeUnit = Literal["m3/s", "L/s"]
 
 
+def reject_length_unit(label: object) -> None:
+    """Reject a length at a discharge input boundary without guessing what it represents."""
+    if isinstance(label, str) and label.strip().casefold() in {
+        "m",
+        "mm",
+        "cm",
+        "ft",
+        "metre",
+        "meter",
+        "metres",
+        "meters",
+        "millimetre",
+        "millimeter",
+        "millimetres",
+        "millimeters",
+        "foot",
+        "feet",
+    }:
+        msg = "a length unit cannot denote discharge. Declare depth or elevation explicitly where supported."
+        raise ValueError(msg)
+
+
 def metric_discharge_unit(label: str) -> DischargeUnit:
     """Restrict conversion to declared aliases. SI prefixes are case sensitive."""
     name = label.strip()

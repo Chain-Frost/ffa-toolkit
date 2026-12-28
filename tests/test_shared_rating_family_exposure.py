@@ -5,6 +5,7 @@ from dataclasses import replace
 from hashlib import sha256
 from math import exp, log, sqrt
 from pathlib import Path
+from random import Random
 from typing import cast
 
 import numpy as np
@@ -331,14 +332,16 @@ def _pool_settings(name: str) -> bytes:
     return (EXAMPLES / f"classified-exposure-three-epochs-{name}.json").read_bytes()
 
 
-@pytest.mark.parametrize("name", ["gev", "lp3"])
+@pytest.mark.parametrize("name", ["gev", "lp3", "gp", "gumbel"])
 def test_three_epoch_family_posterior(name: str, tmp_path: Path) -> None:
     request = _pool_settings(name)
     result, settings = calculate_from_bytes(THREE_EPOCHS, request)
-    points = {point.meaning: point.value for point in result.values}
+    points = {point.meaning: point.value for point in result.values if point.input_discharge != 0.5}
     actual = [p.mean for p in result.parameters]
     actual.append(points[ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY])
     predictive = points[ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE]
+    if name in ("gp", "gumbel"):
+        actual.extend([points[ResultMeaning.POSTERIOR_MEAN_QUANTILE], 0.9])
     for value, (mean, se), (coarse, _) in zip(
         actual,
         _reference(name, 72, predictive, pooled=True),
@@ -347,7 +350,7 @@ def test_three_epoch_family_posterior(name: str, tmp_path: Path) -> None:
     ):
         assert abs(mean - coarse) < 1e-5
         assert abs(value - mean) < 6 * se
-    assert (ResultMeaning.POSTERIOR_MEAN_QUANTILE in points) == (name == "gev")
+    assert (ResultMeaning.POSTERIOR_MEAN_QUANTILE in points) == (name != "lp3")
     assert settings["pooled_count_law"] == "multi_epoch_conditional_binomial_convolution"
     assert settings["pooled_group_year_count"] == settings["epoch_count"] == 3
     assert settings["declared_year_count"] == 9
@@ -361,10 +364,10 @@ def test_three_epoch_family_posterior(name: str, tmp_path: Path) -> None:
     assert (dest / "source-settings.json").read_bytes() == request
 
 
-@pytest.mark.parametrize("name", ["gev", "lp3"])
+@pytest.mark.parametrize("name", ["gev", "lp3", "gp", "gumbel"])
 def test_two_epoch_family_joint_law_and_support(name: str) -> None:
     config = json.loads(_settings(name))
-    config["estimator"] = f"pooled_group_shared_rating_{name}_bayesian"
+    config["estimator"] = json.loads(_pool_settings(name))["estimator"]
     config["rating"] = json.loads(_settings("pooled"))["rating"]
     source = parse_exposure_source(SOURCE, sha256(SOURCE).hexdigest())
     model = _exposure_rating_model(source, config)
@@ -372,7 +375,8 @@ def test_two_epoch_family_joint_law_and_support(name: str) -> None:
     point = model.exposure_model.prior.means
     joint = left = right = 0.0
     for weight, a, b in SCENARIOS:
-        first, second = _components(name, np.array([point[0]]), np.array([exp(point[-1])]), a, b, pooled=True)
+        loc = 0.5 if name == "gp" else point[0]
+        first, second = _components(name, np.array([loc]), np.array([exp(point[-1])]), a, b, pooled=True)
         joint += weight * float(first[0] * second[0])
         left += weight * float(first[0])
         right += weight * float(second[0])
@@ -380,8 +384,11 @@ def test_two_epoch_family_joint_law_and_support(name: str) -> None:
     assert abs(joint - left * right) > 1e-6
     zero = JointRatingScenario(weight=1, log_error_by_epoch=(("A", 0.0), ("B", 0.0)))
     plain = replace(model, scenarios=(zero,), scenario_ids=("plain",))
-    assert near(plain.log_likelihood(point), model.exposure_model.log_likelihood(point), rel_tol=1e-12)
-    assert model.log_likelihood((-10 if name == "gev" else 10, -0.5)) == -float("inf")
+    direct = model.exposure_model.evidence.prepared_likelihood.log_value(model.kernel(point))
+    assert near(plain.log_likelihood(point), direct, rel_tol=1e-12)
+    if name in ("gev", "lp3"):
+        assert near(plain.log_likelihood(point), model.exposure_model.log_likelihood(point), rel_tol=1e-12)
+        assert model.log_likelihood((-10 if name == "gev" else 10, -0.5)) == -float("inf")
     with pytest.raises(ValueError, match="exactly once"):
         calculate_from_bytes(THREE_EPOCHS, _pool_settings(name).replace(b"1999", b"1998"))
 
@@ -393,3 +400,67 @@ def test_pooled_threshold_resolution_guard_in_empty_epoch() -> None:
     )
     with pytest.raises(ValueError, match="unresolved"):
         model.log_likelihood((1.1, -0.45))
+
+
+def test_gp_pooled_support_counts_only_eligible_years() -> None:
+    def pooled(threshold: float) -> SharedRatingExposureFamilyPosterior:
+        raw = THREE_EPOCHS.replace(b"1.1051709180756477", str(threshold).encode())
+        config = json.loads(_pool_settings("gp"))
+        config["source_sha256"] = sha256(raw).hexdigest()
+        model = _exposure_rating_model(parse_exposure_source(raw, config["source_sha256"]), config)
+        assert isinstance(model, SharedRatingExposureFamilyPosterior)
+        return model
+
+    # For 0.5 only A and C in the first scenario can supply non-exceedances.
+    # B alone in the second cannot supply both. Keep the original scenario mass.
+    model = pooled(0.5)
+    supported = replace(model, scenarios=(replace(model.scenarios[0], weight=1.0),), scenario_ids=("first",))
+    assert near(model.log_likelihood((0.0,)), log(0.35) + supported.log_likelihood((0.0,)), rel_tol=1e-12)
+    with pytest.raises(ValueError, match="no joint rating scenario"):
+        pooled(0.4)
+    with pytest.raises(ValueError, match="fixed lower endpoint"):
+        pooled(0.5 * exp(-0.2))
+
+
+@pytest.mark.parametrize("name", ["gev", "lp3"])
+@pytest.mark.parametrize("pooled", [True, False])
+def test_rating_mcse_uses_joint_weights_and_true_flow(name: str, pooled: bool) -> None:
+    raw = THREE_EPOCHS if pooled else SOURCE
+    config = json.loads(_pool_settings(name) if pooled else _settings(name))
+    config["precision"] = {"mode": "approximate_mcse"}
+    result, settings = calculate_from_bytes(raw, json.dumps(config).encode())
+    assert settings["precision_status"] == "approximate_mcse"
+    rng = Random(87)  # noqa: S311
+    x, z = np.array([(rng.gauss(0, 1), rng.gauss(0, 1)) for _ in range(1600)]).T
+    mu = (0.25 if name == "lp3" else 1.1) + 0.25 * x
+    scale = np.exp(-0.45 + 0.072 * x + sqrt(0.0256 - 0.072**2) * z)
+    weights = np.zeros_like(mu)
+    for (weight, a, b), c in zip(SCENARIOS, (-0.2, 0.25), strict=True):
+        left, right = _components(name, mu, scale, a, b, pooled=pooled, c=c)
+        weights += weight * left * right
+    weights /= weights.sum()
+    checked = 0
+    for row in result.values:
+        predictive = row.meaning == ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE
+        if not predictive and row.meaning != ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY:
+            assert row.approximate_mcse is None
+            continue
+        q = row.value if predictive else 2.0
+        if name == "gev":
+            survival = np.asarray(genextreme.sf(q, 0.2, loc=mu, scale=scale))
+            density = np.asarray(genextreme.pdf(q, 0.2, loc=mu, scale=scale))
+        else:
+            survival = np.asarray(pearson3.sf(log(q), 1.0, loc=mu, scale=scale))
+            density = np.asarray(pearson3.pdf(log(q), 1.0, loc=mu, scale=scale)) / q
+        mean = float(weights @ survival)
+        assert near(mean, 0.1 if predictive else row.value, rel_tol=2e-10)
+        error = float(np.linalg.norm(weights * (survival - mean)))
+        if predictive:
+            error /= float(weights @ density)
+        assert row.approximate_mcse is not None
+        assert near(row.approximate_mcse, error, rel_tol=2e-10)
+        checked += 1
+    assert checked == 2
+    config["proposal"]["covariance"] = [[0.001, 0], [0, 0.001]]
+    with pytest.raises(ValueError, match="second moment"):
+        calculate_from_bytes(raw, json.dumps(config).encode())

@@ -7,7 +7,7 @@ settings, coefficients, prior blocks or flag values.
 
 import csv
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
@@ -110,7 +110,7 @@ def parse_fld(data: bytes) -> LegacyProject:
     )
 
 
-def parse_ams_csv(data: bytes) -> tuple[Observation, ...]:
+def parse_ams_csv(data: bytes, *, convert: Callable[[Decimal], Decimal] | None = None) -> tuple[Observation, ...]:
     """Read a year/AMS series, preserving empty cells as explicitly missing."""
     if b"\x00" in data:
         msg = "CSV contains NUL bytes"
@@ -132,7 +132,7 @@ def parse_ams_csv(data: bytes) -> tuple[Observation, ...]:
     if header != ["Year", "AMS"]:
         msg = "Expected exact Year,AMS CSV header"
         raise LegacyInputError(msg)
-    observations = _parse_csv_rows(reader)
+    observations = _parse_csv_rows(reader, convert=convert)
     if not observations:
         msg = "No AMS observations"
         raise LegacyInputError(msg)
@@ -168,7 +168,7 @@ def _parse_project_observations(lines: list[str]) -> list[Observation]:
     return observations
 
 
-def _parse_csv_rows(reader: Iterable[list[str]]) -> list[Observation]:
+def _parse_csv_rows(reader: Iterable[list[str]], *, convert: Callable[[Decimal], Decimal] | None) -> list[Observation]:
     observations: list[Observation] = []
     years: set[int] = set()
     try:
@@ -186,6 +186,8 @@ def _parse_csv_rows(reader: Iterable[list[str]]) -> list[Observation]:
                 observations.append(Observation(year, ObservationKind.MISSING, None, "year_ams_csv"))
                 continue
             flow = parse_number(token, context=f"CSV row {line_number}")
+            if convert is not None:
+                flow = convert(flow)
             if flow < 0:
                 msg = f"Negative AMS in CSV row {line_number}"
                 raise LegacyInputError(msg)

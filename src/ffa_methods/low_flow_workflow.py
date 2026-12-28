@@ -9,9 +9,11 @@ from importlib.metadata import version
 from itertools import groupby
 from pathlib import Path
 from platform import python_version
+from typing import cast
 
 from ffa_methods import __version__
 from ffa_methods.contracts import ObservationKind, ObservationSeries
+from ffa_methods.depth_input import read_depth_input
 from ffa_methods.discharge_units import declared_discharge_shift, discharge_exponent
 from ffa_methods.exposure_inputs import (
     EXPOSURE_SOURCE_SCHEMA,
@@ -42,12 +44,12 @@ SOURCE_FIELDS = "schema_version source source_classification discharge_unit year
 ROW_FIELDS = "id year kind value lower upper reason"
 
 
-def _load(raw: bytes, fields: str, *, optional: str | None = None) -> dict[str, object]:
-    return _object(
-        json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant),
-        fields,
-        optional=optional,
-    )
+def _load(raw: bytes, fields: str, *, optional: str | None = None, discharge_only: bool = False) -> dict[str, object]:
+    value: object = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    if discharge_only and isinstance(value, dict) and read_depth_input(cast(dict[str, object], value)) is not None:
+        msg = "low-flow screening and adoption require discharge data"
+        raise ValueError(msg)
+    return _object(cast(object, value), fields, optional=optional)
 
 
 def _json(value: object) -> bytes:
@@ -84,7 +86,7 @@ def _unit_metadata(source: dict[str, object]) -> dict[str, str]:
 
 
 def _screening_source(raw_source: bytes) -> tuple[dict[str, object], tuple[SourceObservation, ...], ObservationSeries]:
-    source = _load(raw_source, SOURCE_FIELDS, optional="source_discharge_unit")
+    source = _load(raw_source, SOURCE_FIELDS, optional="source_discharge_unit", discharge_only=True)
     if source["schema_version"] != EXPOSURE_SOURCE_SCHEMA or source["source_classification"] != EXPOSURE_CLASSIFICATION:
         msg = "explicit classified exposure source is required; native flags are not interpreted"
         raise ValueError(msg)

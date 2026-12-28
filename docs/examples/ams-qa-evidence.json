@@ -1,0 +1,43 @@
+{
+  "schema_version": "ffa-ams-qa-evidence/1",
+  "source_sha256": "ebe86e2efe41299aa44ecf81d30ad51941c6209c872c2f514a8c9e5ad9986a22",
+  "station_id": "SYNTHETIC-QA",
+  "discharge_unit": "m3/s",
+  "water_year_start": "01-01",
+  "water_year_label": "start",
+  "high_peak_threshold": "500",
+  "years": [
+    {
+      "year": 2003,
+      "peak_date": "2003-03-11",
+      "completeness": "incomplete",
+      "monitoring_gaps": [
+        {"start": "2003-03-12", "end": "2003-04-15", "reference": "Synthetic logger log 2003"}
+      ],
+      "quality_flags": [
+        {
+          "code": "invalid-logger",
+          "status": "verified_problem",
+          "reference": "Synthetic logger log 2003",
+          "meaning": "Logger failure invalidated the reported peak and left a gap during the flood season."
+        }
+      ]
+    },
+    {
+      "year": 2005,
+      "peak_date": "2005-02-09",
+      "verified_maximum": {"discharge": "180.00", "peak_date": "2005-02-09", "reference": "Synthetic checked archive 2005"}
+    },
+    {
+      "year": 2010,
+      "peak_date": "2010-04-05",
+      "checks": {
+        "extreme_high_peak": {
+          "status": "clear",
+          "reference": "Synthetic hydrograph 2010",
+          "detail": "Checked stage, rating and rainfall confirm a genuine flood peak."
+        }
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@ from decimal import Decimal
 from hashlib import sha256
 
 from ffa_methods.contracts import ObservationKind, ObservationSeries
-from ffa_methods.discharge_units import discharge_exponent
+from ffa_methods.discharge_units import discharge_exponent, reject_length_unit
 from ffa_methods.exposure_inputs import (
     ExposureSource,
     SourceObservation,
@@ -116,6 +116,7 @@ def parse_marked_records(raw: bytes) -> MarkedRecords:
         raise ValueError(msg)
     unit = _text(v["discharge_unit"])
     validate_discharge_unit(unit)
+    reject_length_unit(unit)
     source_unit = _text(v["source_discharge_unit"]) if "source_discharge_unit" in v else None
     shift = discharge_exponent(source_unit, unit) if source_unit is not None else 0
     annual = tuple(_annual(item, shift) for item in _items(v["annual"]))

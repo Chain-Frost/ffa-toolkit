@@ -11,6 +11,7 @@ from math import ceil, isfinite, log10
 from typing import Self, cast
 
 from ffa_methods.contracts import AnalysisResult, ProbabilityKind, ResultMeaning
+from ffa_methods.depth_input import depth_from_metadata
 from ffa_methods.discharge_units import declared_discharge_shift
 from ffa_methods.exposure_inputs import EXPOSURE_SETTINGS_SCHEMA, ExposureSource, parse_exposure_source
 from ffa_methods.frequency_layout import html_header, svg_header, validate_svg_discharge_unit
@@ -68,7 +69,8 @@ class PlotPoint:
 
 
 def _observed_points(raw_ams: bytes, settings: Mapping[str, object]) -> tuple[PlotPoint, ...]:
-    rows = exact_maxima(raw_ams, shift=declared_discharge_shift(settings), for_plot=True)
+    conversion = depth_from_metadata(settings) or declared_discharge_shift(settings)
+    rows = exact_maxima(raw_ams, shift=conversion, for_plot=True)
     n = len(rows)
     ranked = sorted(rows, key=lambda row: (row.recorded.copy_negate(), row.year))
     points: list[PlotPoint] = []
@@ -131,7 +133,7 @@ class PlotScale:
         return x, y
 
 
-def _axis_svg(scale: PlotScale, unit: str) -> list[str]:
+def _axis_svg(scale: PlotScale, unit: str, quantity: str) -> list[str]:
     lines: list[str] = []
     step = 1 if scale.decades <= 8 else 2
     # Leave room for the final label when a two-decade step ends one decade early.
@@ -167,7 +169,7 @@ def _axis_svg(scale: PlotScale, unit: str) -> list[str]:
         (
             f'<path d="M{_LEFT} {_TOP} V{_BOTTOM} H{_RIGHT}" fill="none" stroke="#202c39"/>',
             '<text x="535" y="500" text-anchor="middle">Annual exceedance probability (AEP, log scale)</text>',
-            f'<text x="17" y="250" text-anchor="middle" transform="rotate(-90 17 250)">Discharge ({escape(unit)})</text>',
+            f'<text x="17" y="250" text-anchor="middle" transform="rotate(-90 17 250)">{quantity.capitalize()} ({escape(unit)})</text>',
         )
     )
     return lines
@@ -278,7 +280,10 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
 
 def _fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] in BAYESIAN_PLOT_SCHEMAS:
-        return _bayesian_fit_label(settings)
+        label = _bayesian_fit_label(settings)
+        if settings.get("quantity") == "depth":
+            return label.replace("log-flow", "log-depth").replace("ln(Q/r)", "ln(depth/r)")
+        return label
     if settings["schema_version"] == SELECTED_SCHEMA:
         return f"GEV, selected H={settings['lh_shift']} (provisional)"
     if settings["schema_version"] == "ffa-gev-fixed-h/1":
@@ -289,17 +294,20 @@ def _fit_label(settings: Mapping[str, object]) -> str:
     return f"{families[str(settings['estimator'])]}, ordinary L-moments"
 
 
-def _svg(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str, fit_label: str) -> str:
+def _svg(
+    points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str, fit_label: str, *, quantity: str
+) -> str:
     lines = [
         *svg_header(
             heading="Annual maximum flood frequency", summary=f"{_LIMITS} {notice}", fit_label=fit_label, height=580
         ),
-        *_axis_svg(scale, unit),
+        *_axis_svg(scale, unit, quantity),
     ]
     fitted = [scale.xy(point) for point in points if point.series == "fitted"]
     if len(fitted) > 1:
         coords = " ".join(f"{x},{y}" for x, y in fitted)
         lines.append(f'<polyline points="{coords}" fill="none" stroke="#1767a0" stroke-width="2"/>')
+    symbol = "Depth" if quantity == "depth" else "Q"
     for point in points:
         x, y = scale.xy(point)
         # Open fitted markers leave coincident observed points visible.
@@ -313,7 +321,7 @@ def _svg(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str
             if point.series == "observed"
             else "Requested fitted quantile"
         )
-        label = f"{identity}, F={point.non_exceedance!r}, AEP={point.aep!r}, Q={point.discharge!r} {unit}"
+        label = f"{identity}, F={point.non_exceedance!r}, AEP={point.aep!r}, {symbol}={point.discharge!r} {unit}"
         lines.append(
             f'<circle data-series="{point.series}" cx="{x}" cy="{y}" {style}><title>{escape(label)}</title></circle>'
         )
@@ -331,11 +339,11 @@ def _svg(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, notice: str
     return "\n".join(lines) + "\n"
 
 
-def _coordinate_csv(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str) -> str:
+def _coordinate_csv(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str, quantity: str) -> str:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(
-        ("series", "source_index", "year", "descending_rank", "F", "AEP", "discharge", "unit", "svg_x", "svg_y")
+        ("series", "source_index", "year", "descending_rank", "F", "AEP", quantity, "unit", "svg_x", "svg_y")
     )
     for point in points:
         writer.writerow(
@@ -354,19 +362,23 @@ def _coordinate_csv(points: tuple[PlotPoint, ...], scale: PlotScale, unit: str) 
     return stream.getvalue()
 
 
-def _systematic_table(observed: tuple[PlotPoint, ...], unit: str) -> str:
+def _systematic_table(observed: tuple[PlotPoint, ...], unit: str, quantity: str) -> str:
+    symbol = "Depth" if quantity == "depth" else "Q"
     rows = "".join(
         f"<tr><td>{point.source_index}</td><td>{point.year}</td><td>{point.rank}</td>"
         f"<td>{point.discharge!r}</td><td>{point.non_exceedance!r}</td><td>{point.aep!r}</td></tr>"
         for point in sorted(observed, key=lambda point: point.source_index or 0)
     )
     return (
-        f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>Q ({escape(unit)})</th>"
+        f"<table><thead><tr><th>Source record</th><th>Year</th><th>Rank</th><th>{symbol} ({escape(unit)})</th>"
         f"<th>F</th><th>AEP</th></tr></thead><tbody>{rows}</tbody></table>"
     )
 
 
-def _html_report(svg: str, points: tuple[PlotPoint, ...], report_text: str, unit: str, year_definition: str) -> str:
+def _html_report(
+    svg: str, points: tuple[PlotPoint, ...], report_text: str, unit: str, year_definition: str, quantity: str
+) -> str:
+    symbol = "Depth" if quantity == "depth" else "Q"
     observed = tuple(point for point in points if point.series == "observed")
     fitted_rows = "".join(
         f"<tr><td>{point.non_exceedance!r}</td><td>{point.aep!r}</td><td>{point.discharge!r}</td></tr>"
@@ -376,15 +388,15 @@ def _html_report(svg: str, points: tuple[PlotPoint, ...], report_text: str, unit
     return (
         html_header(heading="Flood frequency analysis", summary=_LIMITS, svg=svg, quantile_table=False)
         + f"<p>Plotting basis: {escape(_SOURCE)}. Cunnane AEP = (rank - 0.4)/(n + 0.2); F = 1 - AEP. "
-        "Equal discharges receive consecutive ranks ordered by ascending year (presentation decision). "
-        "The horizontal axis shows AEP in percent. Tables show F and AEP as fractions. Discharge is linear and signed.</p>"
+        f"Equal {quantity}s receive consecutive ranks ordered by ascending year (presentation decision). "
+        f"The horizontal axis shows AEP in percent. Tables show F and AEP as fractions. {quantity.capitalize()} is linear and signed.</p>"
         "<h2>Requested deterministic design quantiles</h2>"
-        f"<table><thead><tr><th>F</th><th>AEP</th><th>Q ({escape(unit)})</th></tr></thead>"
+        f"<table><thead><tr><th>F</th><th>AEP</th><th>{symbol} ({escape(unit)})</th></tr></thead>"
         f"<tbody>{fitted_rows}</tbody></table>"
         f"<h2>Systematic record and exposure</h2><p>{len(observed)} consecutive supplied years; "
         f"year definition: {escape(year_definition)}. The source classification and units are caller assertions. "
         "No historical, censored, missing, excluded or zero observations are admitted to this report.</p>"
-        + _systematic_table(observed, unit)
+        + _systematic_table(observed, unit, quantity)
         + "<h2>Calculated results, assumptions, diagnostics and warnings</h2>"
         f"<pre>{escape(report_text)}</pre>"
         "<h2>Plot reference and replay</h2><p>Cunnane, C. (1978), Unbiased plotting positions — A review, "
@@ -423,7 +435,7 @@ def _model_plot_point(row: QuantilePlotRow) -> PlotPoint:
     return PlotPoint(row.point.meaning.value, row.point.value, row.aep, row.f)
 
 
-def _quantile_marker(row: QuantilePlotRow, scale: PlotScale) -> str:
+def _quantile_marker(row: QuantilePlotRow, scale: PlotScale, quantity: str) -> str:
     x, y = scale.xy(_model_plot_point(row))
     if row.point.meaning in (POSTERIOR_LIMIT, ANALYTIC_LIMIT, BOOTSTRAP_LIMIT):
         color, radius = "#64748b", 3.0
@@ -435,7 +447,8 @@ def _quantile_marker(row: QuantilePlotRow, scale: PlotScale) -> str:
         label = f"{interval} interval {row.point.probability_limit_side}, mass={row.point.confidence_level!r}"
     else:
         label, color, _, radius = _QUANTILE_STYLES[row.point.meaning]
-    title = f"{label}, F={row.f!r}, AEP={row.aep!r}, Q={row.point.value!r} {row.point.unit}"
+    symbol = "Depth" if quantity == "depth" else "Q"
+    title = f"{label}, F={row.f!r}, AEP={row.aep!r}, {symbol}={row.point.value!r} {row.point.unit}"
     if row.precision_state:
         title += f"; numerical precision={row.precision_state}"
     return (
@@ -478,7 +491,9 @@ def _interval_bars(rows: tuple[QuantilePlotRow, ...], scale: PlotScale) -> list[
     return lines
 
 
-def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool) -> list[str]:
+def _bayesian_legend(
+    rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool, quantity: str
+) -> list[str]:
     limit = next(row.point for row in rows if row.point.meaning in (POSTERIOR_LIMIT, ANALYTIC_LIMIT))
     mass = limit.confidence_level
     lines = [
@@ -503,7 +518,7 @@ def _bayesian_legend(rows: tuple[QuantilePlotRow, ...], observed_label: str, *, 
             )
     if any(row.point.value < 0 for row in rows):
         y = 604 if censor_bounds else 579
-        lines.append(f'<text x="110" y="{y}">Negative model discharges are nonphysical.</text>')
+        lines.append(f'<text x="110" y="{y}">Negative model {quantity}s are nonphysical.</text>')
     requested = {row.f for row in rows}
     mean_probabilities = {row.f for row in rows if row.point.meaning == ResultMeaning.POSTERIOR_MEAN_QUANTILE}
     if mean_probabilities == requested:
@@ -577,7 +592,7 @@ def _deterministic_description(
 
 
 def _bayesian_description(
-    rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool = False
+    rows: tuple[QuantilePlotRow, ...], observed_label: str, *, censor_bounds: bool = False, quantity: str = "discharge"
 ) -> QuantilePlotDescription:
     analytic = any(row.point.meaning == ANALYTIC_LIMIT for row in rows)
     summary = (
@@ -588,16 +603,17 @@ def _bayesian_description(
         else _BAYESIAN_LIMITS
     )
     estimands = "central" if analytic else "four central"
+    variable = "depth" if quantity == "depth" else "flow"
     return QuantilePlotDescription(
         "Bayesian annual maximum flood frequency",
         summary,
         (
             f"The {estimands} estimands are different quantities. The posterior predictive quantile inverts "
-            "the averaged CDF; it is not the mean or median of component quantiles. Probability-at-flow and "
+            f"the averaged CDF; it is not the mean or median of component quantiles. Probability-at-{variable} and "
             "return-period rows remain in the numerical report, not the quantile plot. "
             "Missing or undefined outputs are not reconstructed."
         ),
-        tuple(_bayesian_legend(rows, observed_label, censor_bounds=censor_bounds)),
+        tuple(_bayesian_legend(rows, observed_label, censor_bounds=censor_bounds, quantity=quantity)),
     )
 
 
@@ -609,28 +625,30 @@ def _quantile_svg(
     description: QuantilePlotDescription,
     fit_label: str,
     *,
+    quantity: str,
     stratified: bool = False,
     rank_shapes: tuple[str, ...] = (),
 ) -> str:
     lines = [
         *svg_header(heading=description.heading, summary=description.summary, fit_label=fit_label, height=705),
-        *_axis_svg(scale, unit),
+        *_axis_svg(scale, unit, quantity),
         *rank_shapes,
         *_interval_bars(rows, scale),
         *_quantile_segments(rows, scale),
     ]
+    symbol = "Depth" if quantity == "depth" else "Q"
     for point in observed:
         x, y = scale.xy(point)
         rank_label = "stratum rank" if stratified else "rank"
         title = (
             f"Observed year {point.year}, {rank_label} {point.rank}, "
-            f"F={point.non_exceedance!r}, Q={point.discharge!r} {unit}"
+            f"F={point.non_exceedance!r}, {symbol}={point.discharge!r} {unit}"
         )
         lines.append(
             f'<circle data-series="observed" cx="{x}" cy="{y}" r="4" fill="#202c39">'
             f"<title>{escape(title)}</title></circle>"
         )
-    lines.extend(_quantile_marker(row, scale) for row in rows)
+    lines.extend(_quantile_marker(row, scale, quantity) for row in rows)
     lines.extend(description.legend)
     lines.append("</g></svg>")
     return "\n".join(lines) + "\n"
@@ -642,6 +660,7 @@ def _quantile_csv(
     scale: PlotScale,
     unit: str,
     *,
+    quantity: str,
     stratified: bool = False,
 ) -> str:
     stream = StringIO(newline="")
@@ -654,7 +673,7 @@ def _quantile_csv(
             "stratum_rank" if stratified else "descending_rank",
             "F",
             "AEP",
-            "discharge",
+            quantity,
             "unit",
             "svg_x",
             "svg_y",
@@ -719,8 +738,11 @@ def _quantile_html(
     report_text: str,
     description: QuantilePlotDescription,
     *,
+    quantity: str,
     exposure: ExposureSource | None = None,
 ) -> str:
+    symbol = "Depth" if quantity == "depth" else "Q"
+
     def cell(value: object) -> str:
         return f"<td>{escape('' if value is None else str(value))}</td>"
 
@@ -730,7 +752,7 @@ def _quantile_html(
             f"year definition: {escape(year_definition)}. {escape(_SOURCE)}. "
             "Cunnane AEP=(rank-0.4)/(n+0.2); rank at original decimal precision, ascending year for ties. "
             "Units and classification are caller assertions. No censored or historical exposure is inferred.</p>"
-            '<div class="quantile-table">' + _systematic_table(observed, unit) + "</div>"
+            '<div class="quantile-table">' + _systematic_table(observed, unit, quantity) + "</div>"
         )
         replay_source = "source-ams.csv"
     else:
@@ -770,7 +792,7 @@ def _quantile_html(
         "<h2>Requested quantiles and pointwise limits</h2><p>Result row is the one-based data row of results.csv "
         "(excluding its header), or the corresponding results.json entry. F and AEP are fractions.</p>"
         '<div class="quantile-table"><table><thead><tr><th>Result row</th><th>Meaning</th><th>F</th><th>AEP</th>'
-        f"<th>Q ({escape(unit)})</th><th>Interval mass</th><th>Side</th><th>Construction</th>"
+        f"<th>{symbol} ({escape(unit)})</th><th>Interval mass</th><th>Side</th><th>Construction</th>"
         f"<th>Numerical precision</th></tr></thead><tbody>{model_rows}</tbody></table></div>"
         f"{exposure_section}"
         "<h2>Calculated results, diagnostics and warnings</h2>"
@@ -818,11 +840,15 @@ def _exposure_points(source: ExposureSource) -> tuple[PlotPoint, ...]:
     return tuple(points)
 
 
-def _discharge_columns(effective_unit: str | None) -> tuple[str, ...]:
-    return ("effective_decimal_discharge", "unit") if effective_unit else ("original_decimal_discharge",)
+def _magnitude_columns(effective_unit: str | None, quantity: str) -> tuple[str, ...]:
+    return (f"effective_decimal_{quantity}", "unit") if effective_unit else ("original_decimal_discharge",)
 
 
 def _exposure_positions_csv(source: ExposureSource) -> str:
+    quantity = "depth" if source.depth_input else "discharge"
+    effective_unit = (
+        source.evidence.series.discharge_unit if source.source_discharge_unit or source.depth_input else None
+    )
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(
@@ -830,7 +856,7 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
             "source_index",
             "source_id",
             "year",
-            *_discharge_columns(source.evidence.series.discharge_unit if source.source_discharge_unit else None),
+            *_magnitude_columns(effective_unit, quantity),
             "stratum",
             "stratum_rank",
             "AEP_numerator",
@@ -848,7 +874,7 @@ def _exposure_positions_csv(source: ExposureSource) -> str:
                 observation.source,
                 observation.year,
                 str(observation.value),
-                *((source.evidence.series.discharge_unit,) if source.source_discharge_unit else ()),
+                *((effective_unit,) if effective_unit else ()),
                 position.stratum,
                 position.stratum_rank,
                 position.aep.numerator,
@@ -872,7 +898,11 @@ def _historical_bounds(source: ExposureSource) -> tuple[tuple[ThresholdPosition,
 
 
 def _historical_ranges(
-    bounds: tuple[tuple[ThresholdPosition, PlotPoint, PlotPoint], ...], scale: PlotScale, *, effective_unit: str | None
+    bounds: tuple[tuple[ThresholdPosition, PlotPoint, PlotPoint], ...],
+    scale: PlotScale,
+    *,
+    effective_unit: str | None,
+    quantity: str,
 ) -> tuple[tuple[str, ...], str]:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
@@ -880,7 +910,7 @@ def _historical_ranges(
         (
             "source_id",
             "year",
-            *_discharge_columns(effective_unit),
+            *_magnitude_columns(effective_unit, quantity),
             "rank_min",
             "rank_max",
             "AEP_min",
@@ -891,6 +921,7 @@ def _historical_ranges(
         )
     )
     shapes: list[str] = []
+    symbol = "Depth" if quantity == "depth" else "Q"
     for position, start, end in bounds:
         row = position.observation
         x1, y = scale.xy(start)
@@ -912,7 +943,7 @@ def _historical_ranges(
         )
         shapes.append(
             f'<path data-series="historical-rank-bound" d="M{x1} {y} H{x2} M{x1} {y - 4} v8 M{x2} {y - 4} v8" '
-            f'stroke="#202c39" stroke-width="2" fill="none"><title>Year {row.year}, Q={row.value}, '
+            f'stroke="#202c39" stroke-width="2" fill="none"><title>Year {row.year}, {symbol}={row.value}, '
             f"ranks {position.stratum_rank} to {position.rank_max}, AEP {position.aep} to {position.aep_max}</title></path>"
         )
     return tuple(shapes), stream.getvalue()
@@ -937,6 +968,8 @@ def _risk_table(source: ExposureSource) -> str:
 
 
 def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> str:
+    quantity = "depth" if source.depth_input else "discharge"
+    symbol = "Depth" if source.depth_input else "Q"
     positions = _admitted_positions(source)
     indices = _source_indices(source)
     rows = "".join(
@@ -964,7 +997,7 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
             f"Threshold {source.memberships[0].threshold} {escape(unit)}. Above it, {measured} measured and {count} count-only "
             f"peaks give an exceedance fraction of {measured + count}/{source.declared_year_count}. "
             "Horizontal bars span possible ranks of measured peaks across all placements of count-only floods. "
-            "These are discrete plotting positions, not confidence limits. No date or discharge is assigned to a count. "
+            f"These are discrete plotting positions, not confidence limits. No date or {quantity} is assigned to a count. "
             "See historical-rank-bounds.csv for ranges and exposure-positions.csv for determined positions. "
         )
     variant = "multiple-threshold" if source.risk_sets else "single-threshold"
@@ -981,7 +1014,7 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
         "within-stratum Cunnane positions. Source classification is caller-declared. "
         "Ranks use original decimal precision; exact-rational AEP fractions are recorded below "
         "and in the associated CSV files. The original period and group membership is in source-exposure.json.</p>"
-        f"<table><thead><tr><th>Source index</th><th>Source ID</th><th>Year</th><th>Q ({escape(unit)})</th>"
+        f"<table><thead><tr><th>Source index</th><th>Source ID</th><th>Year</th><th>{symbol} ({escape(unit)})</th>"
         f"<th>Stratum</th><th>Stratum rank</th><th>Exact AEP</th></tr></thead><tbody>{rows}</tbody></table>"
         + (_risk_table(source) if source.risk_sets else "")
     )
@@ -1122,7 +1155,10 @@ def _rank_records(source: ExposureSource) -> Iterator[tuple[tuple[object, ...], 
 def _censor_rank_csv(source: ExposureSource, scale: PlotScale, unit: str) -> str:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow((*_RANK_COLUMNS, "unit", "svg_x_at_AEP_min", "svg_x_at_AEP_max", "svg_y_lower", "svg_y_upper"))
+    rank_columns = (
+        tuple(name.replace("discharge", "depth") for name in _RANK_COLUMNS) if source.depth_input else _RANK_COLUMNS
+    )
+    writer.writerow((*rank_columns, "unit", "svg_x_at_AEP_min", "svg_x_at_AEP_max", "svg_y_lower", "svg_y_upper"))
     for record, bounds in _rank_records(source):
         if bounds is None:
             writer.writerow((*record, unit, None, None, None, None))
@@ -1135,7 +1171,8 @@ def _censor_rank_csv(source: ExposureSource, scale: PlotScale, unit: str) -> str
 
 
 def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -> str:
-    header = "".join(f"<th>{escape(label)}</th>" for label in _RANK_COLUMNS)
+    quantity = "depth" if source.depth_input else "discharge"
+    header = "".join(f"<th>{label.replace('discharge', quantity)}</th>" for label in _RANK_COLUMNS)
     rows = "".join(
         "<tr>" + "".join(f"<td>{escape('' if v is None else str(v))}</td>" for v in record) + "</tr>"
         for record, _ in _rank_records(source)
@@ -1152,18 +1189,18 @@ def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -
         lower = "zero" if left.discharge_lower == 0 else f"the fixed GP location {left.discharge_lower} {escape(unit)}"
         left_note = (
             f"A left-censored maximum lies above {lower} and at or below its upper bound. The dashed envelope touches "
-            f"{lower} only as a display limit. No zero flow is inferred. "
+            f"{lower} only as a display limit. No zero {'depth' if source.depth_input else 'flow'} is inferred. "
         )
     return (
         f"<h2>Systematic censor rank bounds</h2><p>{source.declared_year_count} fully accounted consecutive years; "
-        f"year definition: {escape(year_definition)}; discharge unit: {escape(unit)}. "
+        f"year definition: {escape(year_definition)}; {quantity} unit: {escape(unit)}. "
         f"Ranks use n = {source.informative_year_count} informative years only. "
         "Missing and excluded years have blank ranks and coordinates. Any retained excluded values are for audit "
         "only. Rankings describe the retained sample. Selective omissions can bias interpretation for the full period. "
         f"{left_note}"
-        f"The {'effective' if source.source_discharge_unit else 'original'} decimal exact discharges and censor bounds are distinct. Blank upper censor bound "
+        f"The {'effective' if source.source_discharge_unit or source.depth_input else 'original'} decimal exact {quantity}s and censor bounds are distinct. Blank upper censor bound "
         "for a right-censored record means unbounded, not a finite estimate. Ascending year breaks ties. "
-        "Rank endpoints use closed discharge envelopes conservatively; the AEP endpoints are Cunnane positions, "
+        f"Rank endpoints use closed {quantity} envelopes conservatively; the AEP endpoints are Cunnane positions, "
         "not estimated flood probabilities. Dashed rectangles are outer envelopes, not jointly feasible regions "
         "or posterior confidence intervals. Up arrows mean no upper bound. "
         "Exact observations with uncertain rank have horizontal segments, not artificial point ranks. "
@@ -1183,6 +1220,7 @@ def _render_censor_frequency(
     report_text: str,
     fit_label: str,
 ) -> dict[str, str]:
+    quantity = "depth" if source.depth_input else "discharge"
     observed = _definite_rank_points(source)
     anchors = tuple(point for bounds in source.censor_rank_bounds for point in _rank_anchors(bounds))
     scale = PlotScale.from_points((*anchors, *(_model_plot_point(row) for row in rows)))
@@ -1190,15 +1228,17 @@ def _render_censor_frequency(
     down = any(bounds.discharge_lower is None for bounds in source.censor_rank_bounds)
     pad = 0.1 * (scale.high - scale.low)
     scale = PlotScale(scale.decades, scale.magnitude, scale.low - pad if down else scale.low, scale.high + pad)
-    arrows = "Arrows: no bound in that direction" if down else "Up arrows: no upper discharge bound"
-    description = _bayesian_description(rows, "Exact observations with determined ranks", censor_bounds=True)
+    arrows = "Arrows: no bound in that direction" if down else f"Up arrows: no upper {quantity} bound"
+    description = _bayesian_description(
+        rows, "Exact observations with determined ranks", censor_bounds=True, quantity=quantity
+    )
     description = QuantilePlotDescription(
         description.heading,
         description.summary,
         description.explanation,
         (
             *description.legend,
-            '<text x="110" y="568">Dashed: outer rank / discharge envelopes</text>',
+            f'<text x="110" y="568">Dashed: outer rank / {quantity} envelopes</text>',
             f'<text x="110" y="586">{arrows}</text>',
             (
                 f'<text x="960" y="686" font-size="12" text-anchor="end">Ranks conditional on '
@@ -1212,13 +1252,13 @@ def _render_censor_frequency(
         for bounds in source.censor_rank_bounds
         if not _definite_rank(bounds)
     )
-    svg = _quantile_svg(observed, rows, scale, unit, description, fit_label, rank_shapes=shapes)
+    svg = _quantile_svg(observed, rows, scale, unit, description, fit_label, quantity=quantity, rank_shapes=shapes)
     return {
         "frequency.svg": svg,
-        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit),
+        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit, quantity=quantity),
         "censor-rank-bounds.csv": _censor_rank_csv(source, scale, unit),
         "report.html": _quantile_html(
-            svg, observed, rows, unit, year_definition, report_text, description, exposure=source
+            svg, observed, rows, unit, year_definition, report_text, description, quantity=quantity, exposure=source
         ),
     }
 
@@ -1266,7 +1306,8 @@ def _plot_exposure(
         if settings.get("schema_version") == ADDITIONAL_EXPOSURE_SCHEMA:
             exposure = exposure.for_additional_plot(cast(float | None, settings["fixed_location"]))
         if (
-            exposure.source_discharge_unit != settings.get("source_discharge_unit")
+            exposure.depth_input != depth_from_metadata(settings)
+            or exposure.source_discharge_unit != settings.get("source_discharge_unit")
             or exposure.evidence.series.discharge_unit != unit
             or exposure.evidence.series.year_definition != year_definition
         ):
@@ -1285,6 +1326,7 @@ def _render_extended_frequency(
     year_definition: str,
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> dict[str, str]:
+    quantity = "depth" if settings.get("quantity") == "depth" else "discharge"
     exposure = _plot_exposure(result, settings, raw_ams, unit, year_definition)
     bounds = _historical_bounds(exposure) if exposure is not None and exposure.positions is not None else ()
     if settings.get("schema_version") in BAYESIAN_PLOT_SCHEMAS:
@@ -1296,7 +1338,7 @@ def _render_extended_frequency(
             )
         if bounds:
             observed_label = "Exact ranks and horizontal rank ranges"
-        description = _bayesian_description(rows, observed_label)
+        description = _bayesian_description(rows, observed_label, quantity=quantity)
     else:
         rows = deterministic_quantile_rows(result, settings=settings, unit=unit, numerical_rows=numerical_rows)
         description = _deterministic_description(result, settings, rows)
@@ -1313,7 +1355,12 @@ def _render_extended_frequency(
     anchors = tuple(point for _, start, end in bounds for point in (start, end))
     scale = PlotScale.from_points((*observed, *anchors, *(_model_plot_point(row) for row in rows)))
     shapes, ranges = (
-        _historical_ranges(bounds, scale, effective_unit=unit if exposure and exposure.source_discharge_unit else None)
+        _historical_ranges(
+            bounds,
+            scale,
+            quantity=quantity,
+            effective_unit=unit if exposure and (exposure.source_discharge_unit or exposure.depth_input) else None,
+        )
         if bounds
         else ((), "")
     )
@@ -1324,14 +1371,17 @@ def _render_extended_frequency(
         unit,
         description,
         _fit_label(settings),
+        quantity=quantity,
         stratified=exposure is not None,
         rank_shapes=shapes,
     )
     files = {
         "frequency.svg": svg,
-        "frequency-coordinates.csv": _quantile_csv(observed, rows, scale, unit, stratified=exposure is not None),
+        "frequency-coordinates.csv": _quantile_csv(
+            observed, rows, scale, unit, quantity=quantity, stratified=exposure is not None
+        ),
         "report.html": _quantile_html(
-            svg, observed, rows, unit, year_definition, report_text, description, exposure=exposure
+            svg, observed, rows, unit, year_definition, report_text, description, quantity=quantity, exposure=exposure
         ),
     }
     if bounds:
@@ -1380,9 +1430,10 @@ def render_frequency_files(
     observed = _observed_points(raw_ams, settings)
     points = (*observed, *_fitted_points(result, unit))
     scale = PlotScale.from_points(points)
-    svg = _svg(points, scale, unit, _support_notice(result), _fit_label(settings))
+    quantity = "depth" if settings.get("quantity") == "depth" else "discharge"
+    svg = _svg(points, scale, unit, _support_notice(result), _fit_label(settings), quantity=quantity)
     return {
         "frequency.svg": svg,
-        "frequency-coordinates.csv": _coordinate_csv(points, scale, unit),
-        "report.html": _html_report(svg, points, report_text, unit, year_definition),
+        "frequency-coordinates.csv": _coordinate_csv(points, scale, unit, quantity),
+        "report.html": _html_report(svg, points, report_text, unit, year_definition, quantity),
     }

@@ -41,7 +41,7 @@ def initialise(
     """Never select a parameterisation by ordering, or rebind priors to real inputs."""
     from ffa_methods.deterministic_workflow import validate_from_bytes  # noqa: PLC0415 - offline listings need no SciPy
 
-    matches = [t for t in templates if example is None or t.settings == example]
+    matches = [t for t in templates if (t.quantity == "discharge" if example is None else t.settings == example)]
     if not matches:
         msg = "No matching fit template. Use ffa examples --format json to list choices."
         raise CommandError(msg, code="template_not_found")

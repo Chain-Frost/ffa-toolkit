@@ -30,6 +30,7 @@ from ffa_methods.bayesian_workflow_common import (
     sampling_metadata,
 )
 from ffa_methods.contracts import ObservationKind, ObservationSeries
+from ffa_methods.depth_input import InputConversion
 from ffa_methods.discharge_advisory import apply_discharge_advisories, exact_annual_discharges
 from ffa_methods.family_posterior import LP3_MEAN
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
@@ -48,7 +49,9 @@ from ffa_methods.zero_threshold_posterior import (
 )
 
 
-def _arr_threshold_model(raw_ams: bytes, values: dict[str, object], *, shift: int) -> ClassifiedZeroThresholdPosterior:
+def _arr_threshold_model(
+    raw_ams: bytes, values: dict[str, object], *, shift: InputConversion
+) -> ClassifiedZeroThresholdPosterior:
     positive = values.get("schema_version") == ARR_POSITIVE_THRESHOLD_SCHEMA
     classification = POSITIVE_CLASSIFICATION if positive else THRESHOLD_CLASSIFICATION
     threshold_key = "threshold_discharge" if positive else "zero_threshold"

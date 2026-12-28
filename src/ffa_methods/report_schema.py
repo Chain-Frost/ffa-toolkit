@@ -52,6 +52,14 @@ class WorkflowSpec:
     def distributions(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(family for _, family in self.estimators))
 
+    @property
+    def supports_depth(self) -> bool:
+        return self.route not in ("arr_threshold", "shared_rating", "exposure_rating") and self.schema not in (
+            REGIONAL_LOGNORMAL_SCHEMA,
+            REGIONAL_EXPOSURE_SCHEMA,
+            MARKED_HISTORY_SCHEMA,
+        )
+
     def fit_family(self, settings: Mapping[str, object]) -> str:
         """Resolve a family from an exact estimator and any explicit family declaration."""
         estimator = settings.get("estimator")
@@ -214,6 +222,8 @@ WORKFLOWS = (
         (
             ("classified_exposure_shared_rating_gumbel_bayesian", "gumbel"),
             ("classified_exposure_shared_rating_gp_annual_maxima_bayesian", "gp"),
+            ("pooled_group_shared_rating_gumbel_bayesian", "gumbel"),
+            ("pooled_group_shared_rating_gp_annual_maxima_bayesian", "gp"),
         ),
         "combined classified exposure and shared-rating Gumbel/GP Bayesian",
         exposure=True,
