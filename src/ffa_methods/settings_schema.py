@@ -393,8 +393,6 @@ def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
                 reference_elevation={},
             )
             conditions["allOf"] = _csv_quantity_conditions()
-    else:
-        optional["quantity"] = _const("discharge")
     if spec.method == "deterministic":
         optional["bootstrap"] = _obj(
             replications={"type": "integer", "minimum": 1, "maximum": 100000},

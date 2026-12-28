@@ -280,7 +280,10 @@ def _bayesian_fit_label(settings: Mapping[str, object]) -> str:
 
 def _fit_label(settings: Mapping[str, object]) -> str:
     if settings["schema_version"] in BAYESIAN_PLOT_SCHEMAS:
-        return _bayesian_fit_label(settings)
+        label = _bayesian_fit_label(settings)
+        if settings.get("quantity") == "depth":
+            return label.replace("log-flow", "log-depth").replace("ln(Q/r)", "ln(depth/r)")
+        return label
     if settings["schema_version"] == SELECTED_SCHEMA:
         return f"GEV, selected H={settings['lh_shift']} (provisional)"
     if settings["schema_version"] == "ffa-gev-fixed-h/1":
@@ -600,12 +603,13 @@ def _bayesian_description(
         else _BAYESIAN_LIMITS
     )
     estimands = "central" if analytic else "four central"
+    variable = "depth" if quantity == "depth" else "flow"
     return QuantilePlotDescription(
         "Bayesian annual maximum flood frequency",
         summary,
         (
             f"The {estimands} estimands are different quantities. The posterior predictive quantile inverts "
-            "the averaged CDF; it is not the mean or median of component quantiles. Probability-at-flow and "
+            f"the averaged CDF; it is not the mean or median of component quantiles. Probability-at-{variable} and "
             "return-period rows remain in the numerical report, not the quantile plot. "
             "Missing or undefined outputs are not reconstructed."
         ),
@@ -1185,7 +1189,7 @@ def _censor_rank_html(source: ExposureSource, unit: str, year_definition: str) -
         lower = "zero" if left.discharge_lower == 0 else f"the fixed GP location {left.discharge_lower} {escape(unit)}"
         left_note = (
             f"A left-censored maximum lies above {lower} and at or below its upper bound. The dashed envelope touches "
-            f"{lower} only as a display limit. No zero flow is inferred. "
+            f"{lower} only as a display limit. No zero {'depth' if source.depth_input else 'flow'} is inferred. "
         )
     return (
         f"<h2>Systematic censor rank bounds</h2><p>{source.declared_year_count} fully accounted consecutive years; "

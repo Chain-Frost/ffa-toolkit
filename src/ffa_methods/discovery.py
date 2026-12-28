@@ -27,6 +27,7 @@ def capabilities(distribution: str | None, method: str | None, *, as_json: bool)
                     "method": s.method,
                     "distributions": s.distributions,
                     "description": s.label,
+                    "input_quantities": ["discharge", "depth", "elevation"] if s.supports_depth else ["discharge"],
                     "source": "json" if s.exposure else "csv",
                     "frequency_report": "unsupported" if s.plot_refusal else "conditional",
                     "reason": s.plot_refusal,

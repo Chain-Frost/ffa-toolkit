@@ -623,7 +623,7 @@ def report_warnings(result: AnalysisResult, *, settings: Mapping[str, object]) -
             if warning.startswith(prefix):
                 code = advisory_code
                 break
-        message = warning.replace("discharge", "depth") if depth else warning
+        message = warning.replace("discharge", "depth").replace("log-flow", "log-depth") if depth else warning
         warnings.append({"code": code, "message": _text(message, label="warning")})
     warnings.extend(
         {

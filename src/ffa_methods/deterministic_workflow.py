@@ -942,11 +942,11 @@ def _prepare_settings(
     """Use the same input and settings admission for validation and calculation."""
     values = values.copy()
     spec = workflow_for(values.get("schema_version"))
+    if spec.exposure and not DEPTH_FIELDS.isdisjoint(values):
+        msg = "declare quantity and any length conversion only in the classified exposure source JSON"
+        raise ValueError(msg)
     depth = read_depth_input(values)
     if depth is not None:
-        if spec.exposure:
-            msg = "declare depth or elevation quantity in the classified exposure source JSON"
-            raise ValueError(msg)
         if not spec.supports_depth or THRESHOLD_SETTING in values:
             msg = "this discharge workflow or advisory cannot be used with depth or elevation inputs"
             raise ValueError(msg)

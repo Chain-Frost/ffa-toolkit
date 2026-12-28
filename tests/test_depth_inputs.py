@@ -40,7 +40,10 @@ def _fit(
     assert document["quantity"] == "depth"
     assert document["depth_unit"] == "m"
     assert "Depth (m)" in (output / "frequency.svg").read_text(encoding="utf-8")
-    assert "Depth (m)" in (output / "report.html").read_text(encoding="utf-8")
+    html = (output / "report.html").read_text(encoding="utf-8")
+    assert "Depth (m)" in html
+    assert "Probability-at-flow" not in html
+    assert "No zero flow" not in html
     assert "low-discharge advisory" not in (output / "report.txt").read_text(encoding="utf-8").lower()
     with (output / "results.csv").open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
@@ -251,3 +254,12 @@ def test_validation_reports_effective_quantity(source: str, settings: str, capsy
     receipt = json.loads(capsys.readouterr().out)
     assert receipt["quantity"] == "depth"
     assert receipt["depth_unit"] == "m"
+
+
+@pytest.mark.parametrize("quantity", ["discharge", "depth", "elevation"])
+def test_exposure_has_one_quantity_declaration(quantity: str) -> None:
+    source = (EXAMPLES / "elevation-classified-exposure.json").read_bytes()
+    settings = _read("elevation-classified-exposure-settings.json")
+    settings["quantity"] = quantity
+    with pytest.raises(ValueError, match="only in the classified exposure source"):
+        validate_from_bytes(source, _bytes(settings))
