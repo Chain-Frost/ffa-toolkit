@@ -514,7 +514,54 @@ def prepare_likelihood(
     historical_periods: tuple[HistoricalPeriod, ...] = (),
     marked_periods: tuple[MarkedHistoricalPeriod, ...] = (),
 ) -> PreparedLikelihood:
-    """Validate and prepare one fixed, explicitly classified observation series."""
+    """Prepare disjoint annual and historical evidence for repeated evaluation.
+
+    Parameters
+    ----------
+    series : ObservationSeries
+        Classified annual rows and counted groups, in the model's discharge unit.
+    historical_periods : tuple of HistoricalPeriod, optional
+        Complete detection periods with known-year measured exceedances and
+        exhaustive counts for the other years.
+    marked_periods : tuple of MarkedHistoricalPeriod, optional
+        Complete periods with an explicit independent reporting law for dated,
+        undated and count-only exceedances.
+
+    Returns
+    -------
+    PreparedLikelihood
+        Validated exposure intervals and fixed likelihood terms.
+
+    Raises
+    ------
+    LikelihoodEvidenceError
+        If exposure overlaps, classification is inconsistent, or marked
+        exposure is paired with a zero-threshold model.
+
+    Notes
+    -----
+    For conditionally independent continuous annual peaks with CDF F and
+    density f, exact observations contribute f(q), left-censored values
+    contribute F(U), right-censored values contribute 1 - F(L), and interval
+    censoring contributes F(U) - F(L). Missing and excluded years retain
+    their declared year membership and contribute no likelihood term.
+    Counted strata retain their multiplicities.
+    Historical measured peaks contribute densities and are removed from
+    the remaining-year count. Marked histories require complete detection
+    above the declared threshold and reporting probabilities independent of
+    peak size.
+
+    References
+    ----------
+    ARR Book 3, chapter 2, sections 2.6.3.1-2.6.3.4; method register entry
+    ``censored-historical-likelihood``.
+
+    Examples
+    --------
+    The bundled synthetic `classified-exposure.json` has five measured
+    peaks and five known non-exceedances at 10 m³/s. Its companion
+    `classified-exposure-settings.json` exercises the same prepared terms.
+    """
     intervals = exposure_intervals(series, (*historical_periods, *marked_periods))
     if marked_periods:
         names = {period.source_record for period in marked_periods}
@@ -539,5 +586,36 @@ def log_likelihood(
     *,
     historical_periods: tuple[HistoricalPeriod, ...] = (),
 ) -> LikelihoodResult:
-    """Evaluate explicitly classified evidence once, retaining every ledger term."""
+    """Evaluate classified evidence once and retain its likelihood ledger.
+
+    Parameters
+    ----------
+    kernel : DistributionKernel
+        Conditional annual-maximum distribution in the same unit as the data.
+    series : ObservationSeries
+        Classified annual rows and counted groups to evaluate.
+    historical_periods : tuple of HistoricalPeriod, optional
+        Disjoint complete detection periods with measured peaks assigned to years.
+
+    Returns
+    -------
+    LikelihoodResult
+        Sum of log contributions, individual terms and skipped source rows.
+
+    Raises
+    ------
+    LikelihoodEvidenceError
+        If evidence is inconsistent or a contribution cannot be resolved.
+
+    Notes
+    -----
+    Use `prepare_likelihood` for repeated parameter evaluations or data
+    with independent reporting marks. A zero probability gives a negative
+    infinite log contribution; missing and excluded rows supply no density.
+
+    References
+    ----------
+    ARR Book 3, chapter 2, sections 2.6.3.1-2.6.3.4; method register entry
+    ``censored-historical-likelihood``.
+    """
     return prepare_likelihood(series, historical_periods=historical_periods).evaluate(kernel)

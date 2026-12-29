@@ -9,7 +9,7 @@ precision audit. No additional dependency or external raw input.
 ## Frozen case and settings
 
 Use the existing correlated mixed-observation reference case from
-[WP06](wp06-estimated-scale-reference.md): R=1 m3/s, Y=ln(Q/R), Y|mu,eta
+[WP06](../validation/lognormal-reference-enclosures.md#joint-reference-enclosures): R=1 m3/s, Y=ln(Q/R), Y|mu,eta
 ~ N(mu,exp(2 eta)). Prior N(0,P) in the exact free source coordinates
 (mu,eta=ln(SD[Y])), P=((0.16,0.02),(0.02,0.0144)). Full untruncated R^2
 support; no parameter Jacobian in the supplied source coordinates; a raw SD

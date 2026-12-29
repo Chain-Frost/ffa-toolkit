@@ -185,10 +185,48 @@ def independent_importance_sample(
     controls: ExplicitSamplingControls,
     provenance: RunProvenance,
 ) -> IndependentSamplingResult:
-    """Draw real iid proposal particles and evaluate source-coordinate log ratios.
+    """Draw independent proposal particles and evaluate posterior weights.
 
-    Global ESS and weight gates are necessary health checks, NOT evidence of
-    rare design-quantile precision. No unverified legacy Flike default exists.
+    Parameters
+    ----------
+    proposal : IndependentProposal
+        Sampling law and log density in the target's ordered source coordinates.
+    target : ExplicitPosteriorTarget
+        Log likelihood and prior density in those same coordinates.
+    controls : ExplicitSamplingControls
+        Seed, fixed draw count and caller-supplied proposal-quality gates.
+    provenance : RunProvenance
+        Method, software and source identity for this independent calculation.
+
+    Returns
+    -------
+    IndependentSamplingResult
+        Weighted particles, density terms and numerical diagnostics.
+
+    Raises
+    ------
+    SamplingError
+        If coordinates disagree, native qualification is asserted, density
+        evaluation fails, or the sample does not satisfy the numerical gates.
+
+    Notes
+    -----
+    The unnormalised weight is L(data | theta) * prior(theta) / proposal(theta).
+    The proposal must cover the relevant posterior support. Normalised weights
+    estimate posterior expectations by a weighted sum. Global effective
+    sample size and maximum weight screen proposal quality. Neither measures
+    precision of an individual tail estimate. Monte Carlo error describes
+    integration variability conditional on the model, not flood uncertainty.
+
+    References
+    ----------
+    ARR Book 3, chapter 2, section 2.5; method register entry
+    ``importance-sampling-reference``.
+
+    Examples
+    --------
+    The bundled `bayesian-fixed-settings.json` and `bayesian-fixed-ams.csv`
+    define a seeded lognormal example with a one-coordinate Gaussian prior.
     """
     if proposal.coordinates != target.coordinates:
         msg = "target/proposal source-coordinate names and order must match exactly"

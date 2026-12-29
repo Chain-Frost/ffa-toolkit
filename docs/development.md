@@ -26,6 +26,25 @@ check the [resource inventory](resource-inventory.txt) before adding packaged fi
 Keep dated experiments with their settings and revision. Link current capabilities
 to the matrix and record user-visible changes in the [changelog](../CHANGELOG.md).
 
+## Scientific docstring pilot
+
+Document internal calculations in NumPy style. Define physical units, parameter coordinates,
+probability direction, input restrictions, estimator assumptions and uncertainty where relevant.
+Preserve scientific references and link a synthetic example. Internal imports have no public API guarantee.
+
+The scoped Ruff rules cover `distributions`, `frequency_quantiles`, `likelihood`, `importance_sampling`,
+`lognormal_posterior`, `bayesian_outputs` and the `ordinary_lmoments`, `gev_lh` and
+`parametric_bootstrap` estimator modules. Use the existing developer installation and run
+`python -m pytest -q tests/test_scientific_documentation.py`. It checks the six listed
+callables with numpydoc PR01–PR03 and RT03 and runs pytest doctests on four selected modules.
+A missing Returns section is outside RT03. Manual review must check the scientific meaning,
+including units and coverage claims. Keep broader enforcement subject to separate review.
+
+When changing a [work record](validation/README.md), update its index row. Use a stable
+second-level heading with simple words for a consolidated topic and link the original
+file at its full commit SHA in that section. CI checks the path, anchor and pinned link.
+Verify the actual pinned object separately when retiring a source.
+
 ## Bayesian workflow changes
 
 Use the existing workflow catalogue to select a preparation function in

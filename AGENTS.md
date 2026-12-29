@@ -5,6 +5,10 @@ method register, development requirements, owning issue and current branch befor
 actual base commit, inspect existing work and preserve unrelated changes. Keep focused branches and PRs;
 coordinate shared files and do not duplicate active assignments during cutover.
 
+Start with the [engineering guide](docs/engineering-guide.md) for user workflows and
+the [evidence index](docs/validation/README.md) for validation records. Add new work records
+to the index. Keep retired evidence linked to the full source commit and preserve cited fixture paths.
+
 Preserve admitted parameter coordinates, priors including Jacobians, estimator modes, censor/zero and
 rating-error rules, and output estimands. Do not substitute preferred mathematics for unresolved native
 behaviour and call it replication. Verify mathematics independently using ARR and primary literature;

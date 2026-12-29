@@ -148,11 +148,43 @@ _MAIN_LINKS = (
 )
 
 
+def _check_evidence_index(root: Path, tracked: set[str]) -> None:
+    """Require a route for each work record and a pinned source for retired paths."""
+    index = root / "docs/validation/README.md"
+    entries = re.findall(
+        r"^\| `([^`]+\.md)` \| [^|]+ \| \[.*?\]\(([^)]+)\)", index.read_text(encoding="utf-8"), re.MULTILINE
+    )
+    indexed: set[str] = set()
+    for name, target in entries:
+        original = f"docs/work/{name}"
+        if original in indexed:
+            msg = f"duplicate work record: {name}"
+            raise ValueError(msg)
+        indexed.add(original)
+        if original in tracked and target == f"../work/{name}":
+            continue
+        report, _, anchor = target.partition("#")
+        if not anchor or f"docs/validation/{report}" not in tracked:
+            msg = f"missing indexed evidence: {target}"
+            raise ValueError(msg)
+        sections = (index.parent / report).read_text(encoding="utf-8").split("\n## ")[1:]
+        pin = rf"https://github\.com/Chain-Frost/ffa-toolkit/blob/[0-9a-f]{{40}}/{re.escape(original)}\)"
+        if not any(
+            section.partition("\n")[0].lower().replace(" ", "-") == anchor and re.search(pin, section)
+            for section in sections
+        ):
+            msg = f"missing evidence section or immutable source for {name}: {target}"
+            raise ValueError(msg)
+    missing = sorted(path for path in tracked - indexed if path.startswith("docs/work/"))
+    if missing:
+        msg = f"unindexed work records: {missing}"
+        raise ValueError(msg)
+
+
 def check_documentation(root: Path) -> None:
     """Check tracked Markdown text and relative and main-branch link targets, including deleted targets."""
-    for name in _git(root, "ls-files", "-z", "--", "*.md").split("\0"):
-        if not name:
-            continue
+    tracked = set(_git(root, "ls-files", "-z", "--", "*.md").split("\0")) - {""}
+    for name in sorted(tracked):
         path = root / name
         text = path.read_text(encoding="utf-8")
         if "\0" in text:
@@ -175,6 +207,7 @@ def check_documentation(root: Path) -> None:
             if not destination.is_relative_to(root.resolve()) or not destination.exists():
                 msg = f"missing or outside-checkout Markdown target in {name}: {target}"
                 raise ValueError(msg)
+    _check_evidence_index(root, tracked)
 
 
 def check_changes(root: Path, event_name: str, before_sha: str = "") -> bool:

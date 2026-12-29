@@ -31,6 +31,14 @@ Start with [ordinary L-moments](methods/l-moments.md), [GEV LH-moments](methods/
 or [Bayesian fits](wp08-bayesian-cli.md). The [method register](method-registry.json)
 and [reference list](references.md) connect calculations to their scientific sources.
 
+Use the [scientific evidence index](validation/README.md) to trace a record by topic or original filename.
+The WP06 reports distinguish historical accuracy checks from current requirements.
+
+- [Censored lognormal normalisation and cost](validation/lognormal-reference-enclosures.md)
+- [Lognormal design moments and divergence](validation/lognormal-design-moments.md)
+- [Design, predictive and return-period inverses](validation/lognormal-inverse-estimands.md)
+- [GP endpoint and tail calculations](validation/gp-tail-and-inverses.md)
+
 [Independent validation](validation.md), [external comparisons](external-evidence.md)
 and [native compatibility](compatibility-contract.md) answer different questions.
 Check the [engineering beta assessment](work/engineering-beta.md) for outstanding evidence.

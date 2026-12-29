@@ -92,7 +92,45 @@ def _lmoments(sample: list[float], order: int) -> tuple[float, ...]:
 
 
 def fit_gumbel_lmoments(values: Iterable[float]) -> OrdinaryLMomentFit[Gumbel]:
-    """H=0 Gumbel: L1=u+gamma*a and L2=a*ln(2)."""
+    """Fit a Gumbel annual-maximum distribution by ordinary L-moments.
+
+    Parameters
+    ----------
+    values : iterable of float
+        At least two finite exact maxima in a common unit.
+
+    Returns
+    -------
+    OrdinaryLMomentFit
+        Fitted Gumbel kernel, sample moments and their coordinate label.
+
+    Raises
+    ------
+    ValueError
+        If the sample or parameter domain is invalid or the fit is unresolved.
+
+    Notes
+    -----
+    Match raw L1 = u + gamma * a and L2 = a * ln(2), with location u,
+    scale a and Euler's constant gamma. The kernel stores ln(a).
+
+    Use complete, independent, stationary annual maxima. The installed
+    workflow requires positive exact maxima. These equations give point
+    estimates in the original unit at a non-exceedance fraction F, with
+    AEP = 1 - F. The fit supplies no interval and establishes no native
+    Flike qualification.
+
+    References
+    ----------
+    Hosking (1990), doi:10.1111/j.2517-6161.1990.tb01775.x.
+    See the l-moments entry in docs/method-registry.json and the worked
+    method details in docs/methods/l-moments.md.
+
+    Examples
+    --------
+    Export the synthetic source/settings pair with
+    ``ffa init --example ordinary-settings.json --output example-input``.
+    """
     sample = prepare_ordinary_sample(values, family="gumbel")
     moments = _lmoments(sample, 2)
     scale = moments[1] / log(2.0)
@@ -107,9 +145,48 @@ def fit_gumbel_lmoments(values: Iterable[float]) -> OrdinaryLMomentFit[Gumbel]:
 def fit_lognormal_lmoments(
     values: Iterable[float], *, reference_discharge: float = 1.0
 ) -> OrdinaryLMomentFit[Lognormal]:
-    """Zero-location LN2, matching L1 and L2 of *discharge*, not log discharge.
+    """Fit a two-parameter lognormal model by ordinary L-moments.
 
-    For a lognormal law, L2/L1 = erf(sigma_ln/2). No shift is fitted.
+    Parameters
+    ----------
+    values : iterable of float
+        At least two strictly positive finite exact maxima in a common unit.
+    reference_discharge : float, optional
+        Positive finite reference in the same unit as the maxima.
+
+    Returns
+    -------
+    OrdinaryLMomentFit
+        Fitted Lognormal kernel, sample moments and their coordinate label.
+
+    Raises
+    ------
+    ValueError
+        If the sample or parameter domain is invalid or the fit is unresolved.
+
+    Notes
+    -----
+    Match raw-discharge L1 and L2. Their ratio is erf(sigma / 2),
+    where sigma is the standard deviation of ln(Q / reference_discharge).
+    The kernel stores the mean and ln(sigma) of those natural-log coordinates.
+    The discharge location is fixed at zero.
+
+    Use complete, independent, stationary annual maxima. The installed
+    workflow requires positive exact maxima. These equations give point
+    estimates in the original unit at a non-exceedance fraction F, with
+    AEP = 1 - F. The fit supplies no interval and establishes no native
+    Flike qualification.
+
+    References
+    ----------
+    Hosking (1990), doi:10.1111/j.2517-6161.1990.tb01775.x.
+    See the l-moments entry in docs/method-registry.json and the worked
+    method details in docs/methods/l-moments.md.
+
+    Examples
+    --------
+    Export the synthetic source/settings pair with
+    ``ffa init --example ordinary-ln2-settings.json --output example-input``.
     """
     reference = _reference(reference_discharge)
     sample = prepare_ordinary_sample(values, family="lognormal")
@@ -238,10 +315,49 @@ def _exact_log_l3_zero_for_small_sample(values: list[float]) -> bool:
 
 
 def fit_lp3_lmoments(values: Iterable[float], *, reference_discharge: float = 1.0) -> OrdinaryLMomentFit[LogPearsonIII]:
-    """H=0 Pearson III L1-L3 of ln(Q/reference), then log-space LP3 kernel.
+    """Fit log-Pearson III by ordinary L-moments in log-flow coordinates.
 
-    At exactly zero sample L-skew the Pearson III law is its Normal limit.
-    For a nonzero L-skew an exact incomplete-beta root yields the gamma shape.
+    Parameters
+    ----------
+    values : iterable of float
+        At least three strictly positive finite exact maxima in a common unit.
+    reference_discharge : float, optional
+        Positive finite reference in the same unit as the maxima.
+
+    Returns
+    -------
+    OrdinaryLMomentFit
+        Fitted LogPearsonIII kernel, sample moments and their coordinate label.
+
+    Raises
+    ------
+    ValueError
+        If the sample or parameter domain is invalid or the fit is unresolved.
+
+    Notes
+    -----
+    Match L1 through L3 of ln(Q / reference_discharge). A verified zero
+    L-skew yields the Normal limit in log space. Otherwise invert the exact
+    incomplete-beta relation for the gamma shape and preserve the sign of
+    sample L-skew. The kernel stores log-flow mean, ln(standard deviation)
+    and signed ordinary skew.
+
+    Use complete, independent, stationary annual maxima. The installed
+    workflow requires positive exact maxima. These equations give point
+    estimates in the original unit at a non-exceedance fraction F, with
+    AEP = 1 - F. The fit supplies no interval and establishes no native
+    Flike qualification.
+
+    References
+    ----------
+    Hosking (1990), doi:10.1111/j.2517-6161.1990.tb01775.x.
+    See the l-moments entry in docs/method-registry.json and the worked
+    method details in docs/methods/l-moments.md.
+
+    Examples
+    --------
+    Export the synthetic source/settings pair with
+    ``ffa init --example ordinary-lp3-settings.json --output example-input``.
     """
     reference = _reference(reference_discharge)
     sample = prepare_ordinary_sample(values, family="lp3")
@@ -334,10 +450,50 @@ def _gp_stable_moment_combinations(sample: list[float]) -> tuple[float, float, f
 
 
 def fit_gp_lmoments(values: Iterable[float], *, location: float | None = None) -> OrdinaryLMomentFit[GeneralizedPareto]:
-    """H=0 three-parameter GP, or a two-parameter GP with explicit fixed location.
+    """Fit a generalized Pareto distribution by ordinary L-moments.
 
-    Hosking's kappa = -EVT xi = -SciPy genpareto.c. A fixed location
-    consumes L1/L2; a free location consumes L1/L2/L3.
+    Parameters
+    ----------
+    values : iterable of float
+        Finite exact maxima in a common unit. Use at least two with fixed
+        location and at least three with estimated location.
+    location : float or None, optional
+        Fixed finite lower endpoint in the input unit, or None to estimate it.
+
+    Returns
+    -------
+    OrdinaryLMomentFit
+        Fitted GeneralizedPareto kernel, sample moments and their coordinate label.
+
+    Raises
+    ------
+    ValueError
+        If the sample or parameter domain is invalid or the fit is unresolved.
+
+    Notes
+    -----
+    Match raw L1 and L2 with fixed location, and also L3 with free
+    location. Shape xi uses the EVT/SciPy sign, xi = -kappa in Hosking's
+    convention. The finite-mean moment fit requires xi < 1. The kernel
+    stores ln(scale) and has a finite upper endpoint for xi < 0. This is
+    an annual-maximum fit.
+
+    Use complete, independent, stationary annual maxima. The installed
+    workflow requires positive exact maxima. These equations give point
+    estimates in the original unit at a non-exceedance fraction F, with
+    AEP = 1 - F. The fit supplies no interval and establishes no native
+    Flike qualification.
+
+    References
+    ----------
+    Hosking (1990), doi:10.1111/j.2517-6161.1990.tb01775.x.
+    See the l-moments entry in docs/method-registry.json and the worked
+    method details in docs/methods/l-moments.md.
+
+    Examples
+    --------
+    Export the synthetic source/settings pair with
+    ``ffa init --example ordinary-gp-free-settings.json --output example-input``.
     """
     if location is not None and not isfinite(location):
         msg = "fixed generalized Pareto location must be finite"

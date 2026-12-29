@@ -1,5 +1,11 @@
 # Validation and accepted integration receipts
 
+Use the [scientific evidence index](validation/README.md) for numerical studies and the
+[delivery matrix](initial-delivery-matrix.md) for current scope. The dated receipts below
+record results on specific revisions. For a proposed external comparison, check
+[reference admission](external-reference-audit.md) before following the
+[execution and comparison procedures](external-evidence.md).
+
 ## Estimated-scale combined exposure/rating candidate — 6 December 2026
 
 Independent two-dimensional quadrature for the mixed measured-frame example and its numerical
@@ -8,7 +14,7 @@ The candidate preserves the #85/#88/#89/#155 likelihood and inference contracts.
 validation and independent scientific review are separate receipts on #10 and tracker #1;
 no acceptance or native qualification follows from the independent reference alone.
 
-## Current integrated baseline — 29 November 2026
+## Historical integrated baseline — 29 November 2026
 
 Accepted baseline: `b17c0ef1e17305e72c5b355fad7c1c4984ee8367`. [Main CI](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/46242014911) passed 1,014 tests
 (one warning per lane) on Ubuntu Python 3.11/3.14 and Windows Python 3.14, including applicable

@@ -4,6 +4,10 @@ Use the installed `ffa` command. Run `ffa --version` and record the version with
 Run `ffa agent-usage` to read this guide offline. All examples below use synthetic annual
 maxima. They exercise the software and carry no recommended site assumptions.
 
+For current [engineering examples](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/engineering-guide.md)
+and [validation evidence](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/validation/README.md),
+check the revision against your installed version. Use `ffa capabilities` for available workflows.
+
 ## Prepare a gauge record
 
 Use an explicitly selected year convention. This example assumes a July start and June ending year.

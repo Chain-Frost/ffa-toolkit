@@ -168,7 +168,61 @@ def bind_exact_lognormal_csv(
     regional_evidence: RegionalPriorEvidence | None = None,
     shift: InputConversion = 0,
 ) -> ClassifiedLognormalPosterior:
-    """Read actual Year,AMS bytes with WP02; refuse zero, missing or flagged values."""
+    """Bind a complete positive annual-maximum CSV to an explicit lognormal model.
+
+    Parameters
+    ----------
+    data : bytes
+        Original Year,AMS CSV bytes for parsing and provenance hashing.
+    source : str
+        Analyst's source identifier.
+    discharge_unit : str
+        Effective physical unit after any conversion.
+    year_definition : str
+        Annual sampling period and year labelling.
+    source_classification : str
+        Explicit classification of the annual observations.
+    reference_discharge : float
+        Positive reference in the effective unit.
+    fixed_log_sd : float or None
+        Natural logarithm of the fixed log-flow standard deviation, or None
+        when it is estimated.
+    prior : JointGaussianPrior
+        Gaussian density in the free source coordinates.
+    regional_evidence : RegionalPriorEvidence or None, optional
+        Provenance and coordinate translation for a supplied regional prior.
+    shift : InputConversion, optional
+        Source-to-model conversion applied when parsing the CSV.
+
+    Returns
+    -------
+    ClassifiedLognormalPosterior
+        Validated model with its source digest and prepared likelihood.
+
+    Raises
+    ------
+    ValueError
+        If the CSV or model is invalid, including zero or missing peaks or
+        a prior inconsistent with the free coordinates.
+
+    Notes
+    -----
+    The normal variable is ln(Q/reference_discharge), with mean mu and
+    standard deviation exp(eta). The joint prior uses (mu, eta) when
+    estimating scale and mu alone at fixed scale. The density for an exact
+    discharge contains the 1/Q Jacobian. The prior already lives in the
+    source coordinates, so the target adds no parameter Jacobian.
+
+    References
+    ----------
+    ARR Book 3, chapter 2, sections 2.5 and 2.6.3; method register entry
+    ``censored-historical-likelihood``.
+
+    Examples
+    --------
+    In the bundled `bayesian-fixed-settings.json`, fixed_log_sd is zero,
+    so the SD of ln(Q/reference_discharge) is one.
+    """
     return ClassifiedLognormalPosterior(
         series=exact_annual_series(data, discharge_unit, year_definition, shift=shift),
         source=source,
@@ -197,7 +251,40 @@ def execute_lognormal_posterior(
     curvature: CurvatureControls,
     sampling: ExplicitSamplingControls,
 ) -> ExecutedLognormalPosterior:
-    """Execute the reviewed WP06 components; no native qualification or CLI implied."""
+    """Run an explicit lognormal posterior fit with a local curvature proposal.
+
+    Parameters
+    ----------
+    model : ClassifiedLognormalPosterior
+        Prepared observation likelihood and same-coordinate Gaussian prior.
+    starting_point : tuple of (str, float)
+        Named initial coordinates in the model's order.
+    curvature : CurvatureControls
+        Numerical controls for the mode and curvature calculation.
+    sampling : ExplicitSamplingControls
+        Seed, fixed budget and proposal-quality gates.
+
+    Returns
+    -------
+    ExecutedLognormalPosterior
+        Model, proposal construction evidence and weighted posterior draws.
+
+    Raises
+    ------
+    ValueError
+        If the proposal cannot be constructed or sampling fails its gates.
+
+    Notes
+    -----
+    This helper uses unit proposal expansion and retains declared source
+    coordinates. Posterior sample diagnostics cannot establish finite
+    population moments or qualify a native Flike run.
+
+    References
+    ----------
+    ARR Book 3, chapter 2, section 2.5; method register entry
+    ``importance-sampling-reference``.
+    """
     target = model.target()
     construction = build_curvature_proposal(target=target, starting_point=starting_point, controls=curvature, gamma=1.0)
     result = independent_importance_sample(

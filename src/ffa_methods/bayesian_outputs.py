@@ -412,11 +412,51 @@ def _widen_bracket(bound: float, score: Callable[[float], float], *, upper: bool
 def predictive_quantile(
     particles: ImportanceParticles, non_exceedance: float, factory: KernelFactory, *, direct_upper_tail: bool = False
 ) -> float:
-    """Generalized inverse of the posterior-predictive CDF, including atoms.
+    """Invert the weighted posterior-predictive annual-maximum CDF.
 
-    Component PPFs bracket the mixture inverse. The continuous root is
-    resolved to practical float64 discharge tolerance, with the upper crossing
-    retained for discontinuities rather than interpolating across their mass.
+    Parameters
+    ----------
+    particles : ImportanceParticles
+        Weighted draws in the source parameter coordinates.
+    non_exceedance : float
+        Annual non-exceedance fraction F strictly between zero and one.
+    factory : KernelFactory
+        Maps source coordinates to the conditional annual-maximum law.
+    direct_upper_tail : bool, optional
+        Use the component survival functions to resolve the upper tail.
+
+    Returns
+    -------
+    float
+        Predictive quantile in the distribution's discharge unit.
+
+    Raises
+    ------
+    ValueError
+        If the level, component quantiles or inverse cannot be resolved.
+
+    Notes
+    -----
+    The predictive CDF is the weighted sum of conditional CDFs. Component
+    quantiles bracket its inverse in practical float64 discharge tolerance.
+    At an atom, retain the crossing instead of interpolating across the
+    jump. This quantity includes annual variability and differs from the
+    posterior median of conditional design quantiles.
+
+    References
+    ----------
+    ARR Book 3, chapter 2, sections 2.5 and 2.6.3; method register entry
+    ``quantile-estimands``.
+
+    Examples
+    --------
+    For a design request at F = 0.99, compute the AEP fraction as:
+
+    >>> round(1.0 - 0.99, 2)
+    0.01
+
+    The bundled `bayesian-fixed-settings.json` illustrates both conditional
+    design and predictive quantiles.
     """
     _level(non_exceedance)
     kernels = _kernels(particles, factory)
@@ -571,7 +611,49 @@ def quantile_outputs(
     log_undefined_reason: str | None = None,
     direct_upper_tail: bool = False,
 ) -> QuantileOutputs:
-    """Compute separate posterior quantile estimands and explicit log10 warnings."""
+    """Summarise distinct Bayesian flood quantile estimands at one level.
+
+    Parameters
+    ----------
+    particles : ImportanceParticles
+        Weighted draws in the source parameter coordinates.
+    non_exceedance : float
+        Annual non-exceedance fraction F strictly between zero and one.
+    factory : KernelFactory
+        Maps source coordinates to the conditional annual-maximum law.
+    interval_mass : float
+        Central posterior interval mass as a fraction strictly inside (0, 1).
+    mean_undefined_reason : str or None, optional
+        Model-based reason to omit a mathematically undefined raw mean.
+    log_undefined_reason : str or None, optional
+        Model-based reason to omit log10 summaries.
+    direct_upper_tail : bool, optional
+        Use the component survival functions to resolve the upper tail.
+
+    Returns
+    -------
+    QuantileOutputs
+        Expected-parameter quantile, posterior design-quantile summaries,
+        interval limits, predictive quantile and applicable warnings.
+
+    Raises
+    ------
+    ValueError
+        If probabilities or a required component evaluation are invalid.
+
+    Notes
+    -----
+    Expected-parameter output evaluates the law at the posterior mean of
+    source coordinates. Conditional design summaries take the quantile
+    within each component first. Predictive output inverts the mixture CDF.
+    Design limits are pointwise posterior probability limits. A finite
+    sample average cannot supply a model mean known to diverge.
+
+    References
+    ----------
+    ARR Book 3, chapter 2, sections 2.5 and 2.6.3; method register entry
+    ``quantile-estimands``.
+    """
     return quantile_series(
         particles,
         (non_exceedance,),
