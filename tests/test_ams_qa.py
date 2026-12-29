@@ -272,6 +272,10 @@ def test_ams_qa_csv_escapes_text_with_numeric_tokens_and_canonical_evidence_inta
     ("source", "evidence", "error"),
     [
         (b"Year,AMS\n2001,3\n2001,5\n", None, "duplicate annual years"),
+        (b"Year,Peak\n2001,3\n", None, "requires Year,AMS"),
+        (b"Year,AMS\n2001,3,4\n", None, "unexpected number of cells"),
+        (b'Year,AMS\n2001,"3\n', None, "malformed AMS QA CSV"),
+        (b"Year,AMS\n2001,3\x00\n", None, "contains NUL bytes"),
         (b"Year,AMS\n2001,3\n", _evidence({"year": 2001}, {"year": 2001}), "duplicate AMS QA evidence year"),
         (b"Year,AMS\n2001,3\n", _evidence({"year": 2002}), "unobserved declaration"),
         (b"Year,AMS\n2001,3\n", _evidence(discharge_unit="mm"), "length unit"),
@@ -281,6 +285,65 @@ def test_ams_qa_csv_escapes_text_with_numeric_tokens_and_canonical_evidence_inta
 def test_ams_qa_refuses_ambiguous_sources(source: bytes, evidence: bytes | None, error: str) -> None:
     with pytest.raises(ValueError, match=error):
         calculate_review(source, evidence)
+
+
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"peak_date": "20010701"}, "dates must be ISO"),
+        (
+            {"monitoring_gaps": [{"start": "2001-07-28", "end": "2001-07-05", "reference": "gauge log"}]},
+            "monitoring gap dates are reversed",
+        ),
+        ({"verified_maximum": {"discharge": "-1", "reference": "gauge log"}}, "maximum must be nonnegative"),
+        ({"value_status": "true_zero"}, "require evidence_refs"),
+        ({"event_id": "flood-2001"}, "require evidence_refs"),
+    ],
+)
+def test_ams_qa_refuses_unusable_annual_evidence(changes: dict[str, object], error: str) -> None:
+    with pytest.raises(ValueError, match=error):
+        calculate_review(b"Year,AMS\n2001,3\n", _evidence({"year": 2001, **changes}))
+
+
+@pytest.mark.parametrize(
+    ("changes", "evidence_unit", "error"),
+    [
+        ({"source_classification": "unresolved"}, "m3/s", "explicitly classified exposure source"),
+        ({"groups": [{"start_year": 1900, "end_year": 1909}]}, "m3/s", "grouped and historical exposure"),
+        ({"historical_periods": [{"start_year": 1900, "end_year": 1909}]}, "m3/s", "grouped and historical exposure"),
+        ({"annual": []}, "m3/s", "at least one annual source row"),
+        ({}, "ft3/s", "must match the source measurement unit"),
+    ],
+)
+def test_ams_qa_refuses_mismatched_classified_exposure(
+    changes: dict[str, object], evidence_unit: str, error: str
+) -> None:
+    source = json_bytes(
+        {
+            "schema_version": "ffa-classified-exposure/1",
+            "source": "synthetic systematic series",
+            "source_classification": "caller_asserted_disjoint_classified_annual_maximum_exposure",
+            "discharge_unit": "m3/s",
+            "year_definition": "July-June ending year",
+            "annual": [
+                {
+                    "id": "row-a",
+                    "year": 2001,
+                    "kind": "exact",
+                    "value": "3",
+                    "lower": None,
+                    "upper": None,
+                    "reason": None,
+                }
+            ],
+            "groups": [],
+            "historical_periods": [],
+            "plotting": None,
+            **changes,
+        }
+    )
+    with pytest.raises(ValueError, match=error):
+        calculate_review(source, _evidence(discharge_unit=evidence_unit))
 
 
 def test_ams_qa_replay_and_contradictory_decisions() -> None:

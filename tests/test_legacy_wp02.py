@@ -318,3 +318,48 @@ def test_malformed_later_gauged_row_is_not_a_table_terminator() -> None:
     )
     with pytest.raises(LegacyInputError, match="Malformed report observation"):
         parse_report(bad_rank)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "reason"),
+    [
+        (b"Report created on", b"Unknown date", "creation provenance"),
+        (b"2002  0.10000", b"2001  0.10000", "duplicate gauged years"),
+        (b"   2       0.00 2002", b"   3       0.00 2002", "not consecutive"),
+        (b"threshold:    0.000", b"threshold:   -0.001", "Negative zero flow threshold"),
+        (b"38.32          159.4", b"160.0          159.4", "quantile return period or limits"),
+        (b"0.49357", b"1.00001", "expected-probability column"),
+        (b"0.020 -0.450", b"0.020 -1.001", "moments/correlations"),
+    ],
+)
+def test_flike_report_rejects_inconsistent_evidence(before: bytes, after: bytes, reason: str) -> None:
+    with pytest.raises(LegacyInputError, match=reason):
+        parse_report(REPORT.replace(before, after))
+
+
+def test_flike_redaction_requires_matching_bytes_and_one_manifest_entry(tmp_path: Path) -> None:
+    path = tmp_path / "report.txt"
+    path.write_bytes(REPORT)
+    redaction = {"type": "source_path_redaction", "replacement": "[REDACTED_SOURCE_PATH]", "occurrences": 1}
+    item: dict[str, object] = {
+        "staged_path": path.name,
+        "source_member": path.name,
+        "source_archive_sha256": "a" * 64,
+        "original_sha256": "b" * 64,
+        "staged_sha256": sha256(REPORT).hexdigest(),
+        "original_size_bytes": len(REPORT) + 10,
+        "staged_size_bytes": len(REPORT),
+        "transformations": [redaction],
+    }
+    manifest: dict[str, object] = {"schema_version": 1, "files": [item]}
+    checked, unresolved = verify_manifest_files(tmp_path, manifest)
+    assert checked == len(unresolved) == 1
+    with pytest.raises(LegacyInputError, match="Repeated staged path"):
+        verify_manifest_files(tmp_path, {**manifest, "files": [item, item]})
+
+    # Matching checksums alone cannot substantiate a claim that a path was removed.
+    altered = REPORT.replace(b"[REDACTED_SOURCE_PATH]", b"synthetic.fld")
+    path.write_bytes(altered)
+    item.update(staged_size_bytes=len(altered), staged_sha256=sha256(altered).hexdigest())
+    with pytest.raises(LegacyInputError, match="redaction metadata"):
+        verify_manifest_files(tmp_path, manifest)

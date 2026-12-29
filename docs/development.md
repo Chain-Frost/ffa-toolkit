@@ -154,8 +154,8 @@ A build or green workflow does not authorize a release or publication.
 | Installed command or packaged resource | Clean wheel in a new environment, using the exported example outside the source tree |
 
 Share immutable example inputs and unchanged fits where the test concerns report handling.
-Always render a fresh document before mutating it. In the selected-H comparison test only the
-bootstrap refits are substituted. The point fit and settings path run normally. Keep the real
+Always render a fresh document before mutating it. The selected-H comparison test supplies a synthetic
+bootstrap result. The point fit and settings path run normally. Keep the real
 success and refusal exercises in the installed checks. Preserve independent references when
 consolidating helpers.
 

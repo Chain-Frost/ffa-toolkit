@@ -76,3 +76,27 @@ def test_completed_interval_rows_are_not_mc_error() -> None:
             unit="m3/s",
             numerical_rows=rows,
         )
+    with pytest.raises(ValueError, match="successful-refit target"):
+        deterministic_quantile_rows(
+            result,
+            settings={**settings, "bootstrap_interval_target": "unconditional"},
+            unit="m3/s",
+            numerical_rows=rows,
+        )
+    point_settings = {name: value for name, value in settings.items() if not name.startswith("bootstrap_")}
+    with pytest.raises(ValueError, match="bootstrap endpoints require a completed bootstrap"):
+        deterministic_quantile_rows(result, settings=point_settings, unit="m3/s", numerical_rows=rows)
+    with pytest.raises(ValueError, match="complete canonical numerical rows"):
+        deterministic_quantile_rows(result, settings=settings, unit="m3/s", numerical_rows=rows[:-1])
+
+    lower, upper = endpoints[:2]
+    for replacement, error in (
+        (replace(upper, probability_limit_side="lower"), "paired lower and upper endpoints"),
+        (replace(upper, value=lower.value / 2), "interval level, construction or endpoint ordering"),
+        (replace(upper, confidence_level=0.9), "interval level, construction or endpoint ordering"),
+    ):
+        # Regenerate canonical rows so the interval checks see the malformed result itself.
+        invalid = replace(result, values=(*original, lower, replacement, *endpoints[2:]))
+        invalid_rows = cast(list[dict[str, object]], report_document(invalid, settings=settings)["results"])
+        with pytest.raises(ValueError, match=error):
+            deterministic_quantile_rows(invalid, settings=settings, unit="m3/s", numerical_rows=invalid_rows)
