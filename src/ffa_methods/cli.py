@@ -12,7 +12,7 @@ from ffa_methods.cli_support import CommandError, JsonArgumentParser, emit_failu
 from ffa_methods.discovery import DISTRIBUTIONS, METHODS, available_templates, capabilities
 from ffa_methods.dwer_cli import add_convert_dwer_parser, run_convert_dwer
 from ffa_methods.guidance import agent_usage, explain, method_manual, read_examples, references
-from ffa_methods.output_path import validate_output_path
+from ffa_methods.output_path import publish_bundle, validate_output_path
 from ffa_methods.report_schema import UnsupportedWorkflowError
 from ffa_methods.templates import initialise
 
@@ -194,10 +194,7 @@ def _export_examples(
             print("Export with: ffa examples --output NEW_DIRECTORY")
         else:
             target = validate_output_path(args.output)
-            target.mkdir()
-            for name, content in examples.items():
-                with (target / name).open("xb") as stream:
-                    stream.write(content)
+            publish_bundle(target, examples, mode=0o777)
             print(f"Exported {len(examples)} example files to {target}. Templates require analyst input.")
     except (ValueError, TypeError, FileExistsError) as exc:
         parser.error(str(exc))

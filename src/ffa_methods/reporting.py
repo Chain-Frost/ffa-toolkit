@@ -6,8 +6,6 @@ not be exposed as an independent unverified-input-to-analysis CLI command.
 
 import csv
 import json
-import shutil
-import tempfile
 from collections.abc import Mapping
 from dataclasses import asdict
 from hashlib import sha256
@@ -38,7 +36,7 @@ from ffa_methods.frequency_reporting import render_frequency_files, validate_fre
 from ffa_methods.gev_support import GEVFittedSupport
 from ffa_methods.guidance import get_method, references
 from ffa_methods.importance_precision import Attempt
-from ffa_methods.output_path import validate_output_path
+from ffa_methods.output_path import staged_bundle
 from ffa_methods.report_schema import (
     ADDITIONAL_EXPOSURE_SCHEMA,
     BAYESIAN_SCHEMAS,
@@ -1029,16 +1027,10 @@ def write_report_bundle(
                 numerical_rows=numerical_rows,
             )
         )
-    target = validate_output_path(destination)
-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent))
-    try:
+    target = destination.absolute()
+    with staged_bundle(destination) as staging:
         for filename, content in files.items():
             (staging / filename).write_text(content, encoding="utf-8", newline="\n")
         if source_inputs is not None:
             _write_source_inputs(staging, result, source_inputs, schema=settings.get("schema_version"))
-        validate_output_path(destination)
-        staging.rename(target)
-    finally:
-        if staging.exists():
-            shutil.rmtree(staging)
     return (target / OUTPUT_FILENAMES[0], target / OUTPUT_FILENAMES[1], target / OUTPUT_FILENAMES[2])

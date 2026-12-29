@@ -8,6 +8,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
+from ryan_core.functions.csv_safety import safe_cell
+
 from ffa_methods.ams_qa_checks import ACTIONABLE_STATUSES, Finding, boundary_findings, check_year
 from ffa_methods.ams_qa_inputs import (
     CENSORED,
@@ -34,8 +36,7 @@ from ffa_methods.exposure_inputs import (
     parse_exposure_source,
 )
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION
-from ffa_methods.low_flow_workflow import _publish  # pyright: ignore[reportPrivateUsage]
-from ffa_methods.output_path import validate_output_path
+from ffa_methods.output_path import publish_bundle, validate_output_path
 
 REVIEW_SCHEMA = "ffa-ams-qa-register/1"
 DECISION_SCHEMA = "ffa-ams-qa-decision/1"
@@ -530,10 +531,12 @@ def prepare_adoption(
     return report, derived, entries
 
 
-def _csv_cell(value: object) -> object:
+def _csv_cell(column: str, value: object) -> object:
     if isinstance(value, (list, tuple, dict)):
         data = cast(list[object] | tuple[object, ...] | dict[str, object], value)
         return json_bytes(data).decode("utf-8").strip().replace("\n", " ")
+    if column in {"station_id", "source", "discharge_unit", "id"}:
+        return safe_cell(value)
     return value
 
 
@@ -563,7 +566,7 @@ def _table(rows: list[dict[str, object]], *, adoption: bool) -> bytes:
     for row in sorted(rows, key=lambda item: _year(item["year"])):
         evidence = fields(row["evidence"], "", allow_unknown=True)
         writer.writerow(
-            _csv_cell(row.get(col, evidence.get("gaps" if col == "monitoring_gaps" else col))) for col in columns
+            _csv_cell(col, row.get(col, evidence.get("gaps" if col == "monitoring_gaps" else col))) for col in columns
         )
     return stream.getvalue().encode("utf-8")
 
@@ -579,7 +582,7 @@ def write_review_bundle(raw_source: bytes, raw_evidence: bytes | None, output: P
     validate_output_path(output)
     review = calculate_review(raw_source, raw_evidence)
     report = review.report()
-    _publish(
+    publish_bundle(
         output,
         {
             **_snapshots(raw_source, raw_evidence),
@@ -599,7 +602,7 @@ def write_adoption_bundle(review: Path, raw_decision: bytes, output: Path, *, de
         raw_evidence = None
     raw_review = (review / REVIEW_REPORT).read_bytes()
     report, derived, rows = prepare_adoption(raw_source, raw_evidence, raw_review, raw_decision, derive=derive)
-    _publish(
+    publish_bundle(
         output,
         {
             **_snapshots(raw_source, raw_evidence),

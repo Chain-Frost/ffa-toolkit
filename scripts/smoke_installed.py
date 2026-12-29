@@ -305,6 +305,100 @@ def _check_ordinary_walkthrough(console: Path, output: Path, env: dict[str, str]
 
 
 @_timed
+def _check_dwer_installed(console: Path, interpreter: Path, output: Path, env: dict[str, str]) -> None:
+    """Exercise installed XLSX extraction, advisory review, validation and fitting."""
+    source = output / "dwer-synthetic.xlsx"
+    workbook = """
+import sys
+from datetime import date, timedelta
+from openpyxl import DEFUSEDXML, Workbook
+
+assert DEFUSEDXML
+workbook = Workbook(write_only=True)
+sheet = workbook.create_sheet("Daily export")
+sheet.append(["Site Ref", "Collected Date", "Discharge (m3/s) MAX", "Quality", "Stage (m) MAX", "Quality"])
+start, stop = date(1999, 7, 1), date(2002, 7, 1)
+for offset in reversed(range((stop - start).days)):
+    day = start + timedelta(days=offset)
+    peak = (1, 2, 4)[day.year - 1999] if (day.month, day.day) == (12, 10) else 0
+    sheet.append(["001", day, str(peak), "A", 100, "B"])
+workbook.create_sheet("Derived").append(["Year", "AMS"])
+workbook.save(sys.argv[1])
+"""
+    _invoke(
+        [str(interpreter), "-I", "-c", workbook, str(source)],
+        cwd=output,
+        env=env,
+        expected_code=0,
+        label="create synthetic DWER workbook with installed dependencies",
+    )
+    source_hash = sha256(source.read_bytes()).hexdigest()
+    extraction, review = output / "dwer-extraction", output / "dwer-review"
+    _invoke(
+        [
+            str(console),
+            "convert-dwer",
+            "--input",
+            str(source),
+            "--water-year-start-month",
+            "7",
+            "--year-label",
+            "end",
+            "--output",
+            str(extraction),
+        ],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    ams, evidence = extraction / "AMS_001.csv", extraction / "QA_001.json"
+    ams_bytes = ams.read_bytes()
+    manifest = json.loads((extraction / "dwer-extraction.json").read_bytes())
+    if (
+        ams_bytes != b"Year,AMS\n2000,1\n2001,2\n2002,4\n"
+        or manifest["source"]["sha256"] != source_hash
+        or manifest["source"]["worksheet"] != "Daily export"
+        or manifest["summary"]["warning_count"] != 0
+    ):
+        msg = "installed DWER extraction changed annual peaks, source identity or coverage"
+        raise RuntimeError(msg)
+    _invoke(
+        [str(console), "screen-ams", "--ams", str(ams), "--evidence", str(evidence), "--output", str(review)],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    register = json.loads((review / "review.json").read_bytes())
+    ams_hash = sha256(ams_bytes).hexdigest()
+    if (
+        register["station_id"] != "001"
+        or register["source_sha256"] != ams_hash
+        or register["evidence_sha256"] != sha256(evidence.read_bytes()).hexdigest()
+        or register["counts"]["exact_positive"] != 3
+    ):
+        msg = "installed DWER advisory review changed site identity, evidence or positive-year counts"
+        raise RuntimeError(msg)
+    settings = output / "dwer-settings.json"
+    config = json.loads((output / "ordinary-settings.json").read_bytes())
+    settings.write_text(json.dumps({**config, "year_definition": "July-June ending year"}), encoding="utf-8")
+    validation = _invoke(
+        [str(console), "validate", "--ams", str(ams), "--settings", str(settings), "--format", "json"],
+        cwd=output,
+        env=env,
+        expected_code=0,
+    )
+    result = json.loads(validation.stdout)
+    if result["informative_year_count"] != 3 or result["input_sha256"] != ams_hash:
+        msg = "installed DWER validation changed peak identity or informative-year counts"
+        raise RuntimeError(msg)
+    destination = output / "dwer-fit"
+    _FitCase(console, ams, settings, destination).invoke(env)
+    probabilities = (0.5, 0.9)
+    expected, quantiles = _ordinary_reference("gumbel_lmoments", {}, probabilities)
+    _check_ordinary_result(destination, settings.read_bytes(), ams_bytes, expected, quantiles, probabilities)
+
+
+@_timed
 def _check_ordinary_installed(console: Path, output: Path, env: dict[str, str]) -> None:
     """Execute every documented configuration through the actual installed console."""
     config = json.loads((output / "ordinary-settings.json").read_text(encoding="utf-8"))
@@ -1811,6 +1905,7 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
             independent = worker.submit(_check_exposure_and_selection, console, second, env)
             _check_ordinary_walkthrough(console, output, env)
             _check_ordinary_installed(console, output, env)
+            _check_dwer_installed(console, interpreter, output, env)
             _check_agent_commands(console, output, env)
             _check_gev_support_report(console, output, env)
             _check_bayesian_installed(console, output, env)

@@ -12,6 +12,8 @@ The library-first repair #104 withdraws directed reference certificates; ordinar
 known-scale exact-record conjugate `fixed_budget` diagnostic remain. See [current numerical policy](work/library-first-numerics.md).
 No independent software acceptance establishes native qualification.
 
+See [shared engineering libraries](work/ryan-integration.md) for dependency, publication and exchange requirements.
+
 ## Bayesian workflow changes
 
 Use the existing workflow catalogue to select a preparation function in
