@@ -16,7 +16,7 @@ from decimal import (
 from re import fullmatch
 from typing import cast
 
-from ffa_methods.discharge_units import reject_length_unit, shift_discharge
+from ffa_methods.discharge_units import metric_exponent, reject_length_unit, shift_discharge
 from ffa_methods.report_schema import settings_text
 
 DEPTH_FIELDS = frozenset({"quantity", "source_length_unit", "vertical_datum", "reference_elevation"})
@@ -35,7 +35,7 @@ def _metres(value: Decimal, unit: str) -> Decimal:
     if not isinstance(exponent, int):
         msg = "length must be a finite decimal"
         raise TypeError(msg)
-    return Decimal((sign, digits, exponent - 3)) if unit == "mm" else value
+    return Decimal((sign, digits, exponent + metric_exponent(unit, "m"))) if unit != "m" else value
 
 
 def _difference(level: Decimal, reference: Decimal) -> Decimal:
