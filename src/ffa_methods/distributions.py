@@ -135,7 +135,19 @@ def _point(value: float) -> float:
 class LogCoordinates:
     """Mean and ln(standard deviation) of log_base(Q / reference).
 
-    reference_discharge is expressed in the same physical units as Q.
+    Parameters
+    ----------
+    mean : float
+        Expected log-base ratio, not the logarithm of the expected peak.
+    log_sd : float
+        Natural logarithm of the standard deviation on that log-base scale.
+    base : float, optional
+        Logarithm base greater than one. Defaults to Euler's number.
+    reference_discharge : float, optional
+        Positive reference in the same physical units as Q. Defaults to one.
+
+    Notes
+    -----
     The outer logarithm of the SD is always natural even when base != e.
     Bases > 1 make the log transform monotone increasing.
     """
@@ -290,6 +302,14 @@ class _LogFlowKernel(_ContinuousKernel):
 
 @dataclass(frozen=True, slots=True)
 class Lognormal(_LogFlowKernel):
+    """Model positive annual maxima with a normal log ratio.
+
+    Parameters
+    ----------
+    log : LogCoordinates
+        Mean and log standard deviation of log_base(Q / reference). Both physical quantities use the same units.
+    """
+
     log: LogCoordinates
 
     def __post_init__(self) -> None:
@@ -548,7 +568,34 @@ class _GammaPearson3:
 def pearson3_probabilities(
     laws: Sequence[_ContinuousLaw | GEV], values: NDArray[np.float64], *, survival: bool
 ) -> NDArray[np.float64] | None:
-    """Pair each bounded-skew coordinate with its own scalar gamma transform."""
+    """Pair each bounded-skew coordinate with its own scalar gamma transform.
+
+    Parameters
+    ----------
+    laws : sequence
+        Nonempty sequence of per-draw laws in the coordinates of the evaluation points.
+    values : ndarray
+        One evaluation point per law. For LP3 these are transformed log flows.
+    survival : bool
+        Request the upper tail if true, otherwise the lower tail.
+
+    Returns
+    -------
+    ndarray or None
+        Paired probabilities as fractions, or None to request the scalar path
+        for incompatible kernels, mixed skew signs or lower-tail quadrature.
+
+    Raises
+    ------
+    ValueError
+        If the strict pairing encounters unequal lengths.
+
+    Notes
+    -----
+    Negative skew reverses the gamma tail. These conditional probabilities
+    still require weighting before they describe a posterior predictive event.
+    See docs/distribution-kernels.md and docs/examples/ordinary-lp3-settings.json.
+    """
     first = laws[0]
     if not isinstance(first, _GammaPearson3):
         return None
@@ -569,6 +616,17 @@ def pearson3_probabilities(
 
 @dataclass(frozen=True, slots=True)
 class LogPearsonIII(_LogFlowKernel):
+    """Model positive annual maxima with a Pearson III log ratio.
+
+    Parameters
+    ----------
+    log : LogCoordinates
+        Mean and log standard deviation of log_base(Q / reference). Both physical quantities use the same units.
+    skew : float
+        Signed skewness of log ratios. The normal limit is used for absolute
+        skew below 1.6e-5, as described in docs/distribution-kernels.md.
+    """
+
     log: LogCoordinates
     skew: float
 
@@ -598,6 +656,16 @@ class LogPearsonIII(_LogFlowKernel):
 
 @dataclass(frozen=True, slots=True)
 class Gumbel(_ContinuousKernel):
+    """Represent the maximum-type Gumbel law for annual peaks.
+
+    Parameters
+    ----------
+    location : float
+        Location in the fitted physical unit.
+    log_scale : float
+        Natural log of the numerical scale in that unit.
+    """
+
     location: float
     log_scale: float
 
@@ -610,12 +678,73 @@ class Gumbel(_ContinuousKernel):
 
 
 def gev_xi_to_scipy_c(xi: float) -> float:
-    """For F(q)=exp(-(1+xi*(q-mu)/scale)**(-1/xi)), SciPy c=-xi."""
+    """Convert the extreme-value GEV shape to the SciPy convention.
+
+    Parameters
+    ----------
+    xi : float
+        Dimensionless EVT shape. Positive values give an unbounded upper tail.
+
+    Returns
+    -------
+    float
+        SciPy genextreme shape c = -xi.
+
+    Raises
+    ------
+    ValueError
+        If the shape is nonfinite.
+
+    Notes
+    -----
+    For F(q) = exp(-(1 + xi * (q - mu) / scale)**(-1/xi)), SciPy uses
+    c = -xi. This sign change does not apply to scipy.stats.genpareto.
+
+    References
+    ----------
+    See docs/method-registry.json and docs/distribution-kernels.md.
+
+    Examples
+    --------
+    >>> gev_xi_to_scipy_c(0.2)
+    -0.2
+    """
     _finite(xi, "xi")
     return -xi
 
 
 def gev_scipy_c_to_xi(c: float) -> float:
+    """Recover the extreme-value GEV shape from SciPy.
+
+    Parameters
+    ----------
+    c : float
+        Dimensionless genextreme shape. Positive values give a finite upper endpoint.
+
+    Returns
+    -------
+    float
+        EVT shape xi = -c. Zero is the Gumbel limit.
+
+    Raises
+    ------
+    ValueError
+        If the shape is nonfinite.
+
+    Notes
+    -----
+    For F(q) = exp(-(1 + xi * (q - mu) / scale)**(-1/xi)), SciPy uses
+    c = -xi. This sign change does not apply to scipy.stats.genpareto.
+
+    References
+    ----------
+    See docs/method-registry.json and docs/distribution-kernels.md.
+
+    Examples
+    --------
+    >>> gev_scipy_c_to_xi(0.2)
+    -0.2
+    """
     _finite(c, "c")
     return -c
 
@@ -624,6 +753,17 @@ def gev_scipy_c_to_xi(c: float) -> float:
 class GEV(_ContinuousKernel):
     """Extreme-value xi convention: xi>0 has an unbounded upper tail.
 
+    Parameters
+    ----------
+    location : float
+        Location in the fitted physical unit.
+    log_scale : float
+        Natural log of the numerical scale in that unit.
+    xi : float
+        Dimensionless EVT shape. The zero limit is Gumbel.
+
+    Notes
+    -----
     Flike's reported k sign is NOT yet proven to equal xi or -xi.
     The reported u and ln(a) may be supplied as location and log_scale;
     mapping k must be independently verified before claiming replication.
@@ -672,7 +812,23 @@ class GEV(_ContinuousKernel):
 
 @dataclass(frozen=True, slots=True)
 class GeneralizedPareto(_ContinuousKernel):
-    """Continuous GP kernel; does not model POT exposure or event arrival."""
+    """Represent a continuous GP law for annual maxima.
+
+    Parameters
+    ----------
+    location : float
+        Lower endpoint in the fitted physical unit.
+    log_scale : float
+        Natural log of the numerical scale in that unit.
+    xi : float
+        Dimensionless shape with the same sign as SciPy genpareto.c.
+        Negative values give a finite upper endpoint.
+
+    Notes
+    -----
+    The model excludes peaks-over-threshold event rates and arrival times.
+    See docs/examples/bayesian-gp-settings.json.
+    """
 
     location: float
     log_scale: float

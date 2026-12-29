@@ -12,6 +12,7 @@ line-ending = "lf"
 
 [lint]
 select = [
+    "D103", "D205", "D209", "D400", "D403", "D405", "D407", "D409", "D410", "D411", "D412", "D414",
     "E", "W", "F", "B", "PLE", "PLW", "RUF",
     "UP", "FURB", "FLY", "SLOT", "ANN",
     "I", "ICN", "INP",
@@ -30,7 +31,12 @@ ignore = [
 [lint.mccabe]
 max-complexity = 10
 
+[lint.pydocstyle]
+convention = "numpy"
+
 [lint.per-file-ignores]
+# Limit the scientific docstring migration to these modules.
+"!src/ffa_methods/{bayesian_outputs,distributions,frequency_quantiles,importance_sampling,likelihood,lognormal_posterior,estimators/gev_lh,estimators/ordinary_lmoments,estimators/parametric_bootstrap}.py" = ["D"]
 "tests/**/*.py" = [
     "INP001", # Pytest tests need not be importable packages.
     "S101",   # Pytest assertions are expected.

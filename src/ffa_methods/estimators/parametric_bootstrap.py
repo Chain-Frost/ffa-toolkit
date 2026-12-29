@@ -115,7 +115,60 @@ def parametric_bootstrap(
     probabilities: tuple[float, ...],
     settings: BootstrapSettings,
 ) -> BootstrapResult:
-    """Refit every generated record and commit only complete finite replicate vectors."""
+    """Estimate pointwise percentile limits from complete parametric refits.
+
+    Parameters
+    ----------
+    generate : callable
+        Fitted annual-maximum quantile function accepting a non-exceedance
+        fraction and returning one simulated maximum in the input unit.
+    refit : callable
+        Fits a complete synthetic sample and returns its quantile function
+        or a BootstrapRefit carrying that function and selection metadata.
+    count : int
+        Number of independent maxima generated per replicate.
+    probabilities : tuple of float
+        Requested non-exceedance fractions F strictly between zero and one.
+        The corresponding annual exceedance fraction is 1 - F.
+    settings : BootstrapSettings
+        Validated replicate count, seed, interval confidence fraction,
+        maximum failure fraction and endpoint tolerance in the input unit.
+
+    Returns
+    -------
+    BootstrapResult
+        Lower and upper percentile endpoints for each requested fraction,
+        Monte Carlo brackets for those endpoints, and the full attempt ledger.
+
+    Raises
+    ------
+    BootstrapRefusalError
+        If the refits exceed the failure allowance, there are too few
+        successful draws for the endpoint ranks, or a Monte Carlo bracket
+        exceeds the endpoint tolerance.
+
+    Notes
+    -----
+    Simulate independent exact maxima from the fitted stationary model.
+    Record every attempted refit and include only complete finite quantile
+    vectors. For confidence C, take the type-7 empirical quantiles at
+    (1 - C) / 2 and (1 + C) / 2 across successful refits. These are
+    pointwise sampling intervals conditional on successful refits.
+    The binomial rank brackets assess finite-simulation precision
+    separately from sampling uncertainty and model adequacy.
+
+    References
+    ----------
+    Australian Rainfall and Runoff, Book 3 v4.2, section 2.6.4.6.
+    See l-moments and lh-moments-gev in docs/method-registry.json and the
+    operational evidence in docs/wp04-bootstrap-evidence.md.
+
+    Examples
+    --------
+    Export the selected-H GEV example with an explicit bootstrap block using
+    ``ffa init --example selected-h-settings.json --output bootstrap-input``.
+    See docs/wp04-bootstrap-evidence.md for interpretation.
+    """
     rng = Random(settings.seed)  # noqa: S311  # Reproducible, non-security simulation.
     attempts: list[BootstrapAttempt] = []
     draws: list[tuple[float, ...]] = []

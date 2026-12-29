@@ -78,11 +78,44 @@ def _ordinary_lmoments(sample: list[float], order: int) -> tuple[float, ...]:
 
 
 def sample_lh_moments(values: Iterable[float], *, shift: int = 0, order: int = 4) -> tuple[float, ...]:
-    """Unbiased Wang (1997) order-statistic LH estimators, 1 <= order <= 4.
+    """Estimate unbiased sample L or LH moments from exact observations.
 
-    H=0 delegates the ordinary Hosking sample L-moments to SciPy; H>0 retains
-    Wang's shifted definition. The input must contain complete, exact, equally
-    weighted observations; no flags are discarded.
+    Parameters
+    ----------
+    values : iterable of float
+        Finite exact observations with a common unit and equal weights.
+    shift : int, optional
+        LH shift H, from zero to four.
+    order : int, optional
+        Largest moment order, from one to four. At least H + order
+        observations are required.
+
+    Returns
+    -------
+    tuple of float
+        Raw moments in increasing order, each in the input unit.
+
+    Raises
+    ------
+    ValueError
+        If the settings, sample size or values are invalid, or the moments
+        cannot be represented.
+
+    Notes
+    -----
+    H = 0 uses unbiased ordinary L-moments. At positive H the Wang
+    order-statistic weights emphasize the upper sample. Missing, censored,
+    historical or unequally weighted records require other methods.
+
+    References
+    ----------
+    Wang (1997), doi:10.1029/97WR02134. See lh-moments-gev in
+    docs/method-registry.json and docs/methods/lh-moments-gev.md.
+
+    Examples
+    --------
+    >>> [round(value, 6) for value in sample_lh_moments([1.0, 2.0, 3.0], order=2)]
+    [2.0, 0.666667]
     """
     _validate_shift(shift)
     if type(order) is not int or not 1 <= order <= 4:
@@ -246,9 +279,53 @@ def prepare_gev_sample(values: Iterable[float], *, shift: int) -> list[float]:
 
 
 def fit_gev_lh(values: Iterable[float], *, shift: int = 0) -> GEVLHFit:
-    """Match the first three sample LH moments to GEV; retain fourth-moment misfit.
+    """Fit a GEV distribution at a fixed LH shift.
 
-    Does not perform optimized-H selection, censor treatment or uncertainty fitting.
+    Parameters
+    ----------
+    values : iterable of float
+        Complete, finite exact maxima in the same unit, with at least H + 3
+        observations and positive second LH moment.
+    shift : int, optional
+        Fixed integer shift H from zero to four. H = 0 uses L-moments.
+
+    Returns
+    -------
+    GEVLHFit
+        Location and scale in the input unit, dimensionless ARR shape,
+        sample and fitted moments, and the fourth-moment ratio residual
+        when at least H + 4 observations are available.
+
+    Raises
+    ------
+    ValueError
+        If the sample, shift or implied GEV parameters are inadmissible or
+        cannot be resolved numerically.
+
+    Notes
+    -----
+    For independent, stationary annual maxima, match LH1, LH2 and
+    LH3 / LH2. In ARR coordinates the quantile is
+    q(F) = u + a * (1 - (-ln(F))**k) / k, with location u, positive scale
+    a and shape k. At k = 0 use the Gumbel limit. F is a non-exceedance
+    fraction in (0, 1), and AEP = 1 - F. The residual is descriptive.
+    The fit uses neither censoring nor uncertainty estimation and supplies
+    no native Flike qualification.
+
+    References
+    ----------
+    Wang (1997), doi:10.1029/97WR02134. See lh-moments-gev in
+    docs/method-registry.json and docs/methods/lh-moments-gev.md.
+
+    Examples
+    --------
+    A non-exceedance fraction of 0.99 represents 1% annual exceedance.
+
+    >>> round(1.0 - 0.99, 4)
+    0.01
+
+    For the installed synthetic fixed-H example, run
+    ``ffa init --example fixed-gev-settings.json --output fixed-gev-input``.
     """
     sample = prepare_gev_sample(values, shift=shift)
     order = 4 if len(sample) >= shift + 4 else 3

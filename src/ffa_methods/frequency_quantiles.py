@@ -84,6 +84,25 @@ class QuantilePlotRow:
 
     @property
     def aep(self) -> float:
+        """Return annual exceedance probability as a fraction.
+
+        Notes
+        -----
+        The validated row stores non-exceedance F as a fraction in (0, 1).
+        AEP = 1 - F. Display percentages only after conversion.
+        See docs/frequency-conventions.md and docs/examples/ordinary-settings.json.
+
+        Examples
+        --------
+        >>> point = ResultPoint(
+        ...     meaning=ResultMeaning.DETERMINISTIC_FITTED_QUANTILE,
+        ...     value=42.0, unit="m3/s", input_probability=0.99,
+        ...     input_probability_kind=ProbabilityKind.NON_EXCEEDANCE,
+        ... )
+        >>> row = QuantilePlotRow(0, point, 0.99, "")
+        >>> round(row.aep, 12)
+        0.01
+        """
         return 1.0 - self.f
 
 
@@ -237,7 +256,21 @@ def _check_gp_free_location_plot_identity(settings: Mapping[str, object]) -> Non
 
 
 def validate_systematic_plot_settings(settings: Mapping[str, object]) -> None:
-    """Check the source and requested quantiles shared by exact-record posterior plots."""
+    """Check the source and requested quantiles shared by exact-record posterior plots.
+
+    Parameters
+    ----------
+    settings : mapping
+        Recorded source declaration, workflow and ordered non-exceedance
+        fractions with central interval mass.
+
+    Raises
+    ------
+    PlotEligibilityError
+        If the admitted input has no eligible quantile series.
+    TypeError, ValueError
+        If declarations or probability settings are malformed.
+    """
     source_format = settings.get("source_format")
     if source_format != "year_ams_csv" or settings.get("source_classification") != BAYESIAN_PLOT_SOURCE:
         msg = "Bayesian frequency report requires exact systematic Year,AMS CSV"
@@ -406,7 +439,35 @@ def bayesian_quantile_rows(
     unit: str,
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> tuple[QuantilePlotRow, ...]:
-    """Select only design quantiles and their actual pointwise posterior limits."""
+    """Select posterior quantiles and their recorded pointwise limits.
+
+    Parameters
+    ----------
+    result : AnalysisResult
+        Fit results and method provenance in canonical order.
+    settings : mapping
+        Recorded estimator and requested non-exceedance fractions.
+    unit : str
+        Physical unit expected on each plotted quantile.
+    numerical_rows : sequence of mappings
+        Serialised results to check against the fit, including interval metadata.
+
+    Returns
+    -------
+    tuple of QuantilePlotRow
+        Verified rows retaining the source indices and probability coordinates.
+
+    Raises
+    ------
+    ValueError
+        If workflow identifiers or numerical rows disagree with the fit.
+
+    Notes
+    -----
+    Design-quantile limits describe parameter uncertainty. Keep predictive
+    quantiles and Monte Carlo precision separate.
+    See docs/methods/frequency-plots.md.
+    """
     identity = (settings.get("schema_version"), settings.get("estimator"), result.provenance.method_version)
     systematic = (
         identity
@@ -621,7 +682,35 @@ def deterministic_quantile_rows(
     unit: str,
     numerical_rows: Sequence[Mapping[str, object]],
 ) -> tuple[QuantilePlotRow, ...]:
-    """Admit selected-H point fits and completed, typed percentile bootstrap endpoints."""
+    """Select fitted point estimates and completed bootstrap endpoints.
+
+    Parameters
+    ----------
+    result : AnalysisResult
+        Fit results and method provenance in canonical order.
+    settings : mapping
+        Recorded estimator and requested non-exceedance fractions.
+    unit : str
+        Physical unit expected on each plotted quantile.
+    numerical_rows : sequence of mappings
+        Serialised results to check against the fit, including interval metadata.
+
+    Returns
+    -------
+    tuple of QuantilePlotRow
+        Verified rows retaining the source indices and probability coordinates.
+
+    Raises
+    ------
+    ValueError
+        If workflow identifiers or numerical rows disagree with the fit.
+
+    Notes
+    -----
+    Selected-H fits retain the selected shift. An unavailable bootstrap
+    interval must never be reconstructed from the point estimate.
+    See docs/methods/frequency-plots.md.
+    """
     schema = settings.get("schema_version")
     if schema not in DETERMINISTIC_SCHEMAS or settings.get("source_classification") != DETERMINISTIC_SOURCE:
         msg = "frequency report requires an admitted deterministic systematic-AMS settings schema"

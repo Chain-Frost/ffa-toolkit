@@ -55,6 +55,8 @@ def repository(tmp_path: Path) -> Path:
     _write(root, "README.md", "# Package\n")
     _write(root, "docs/development.md", "# Development\n")
     _write(root, RECEIPT, "# Reviewed research receipt\n")
+    name = Path(RECEIPT).name
+    _write(root, "docs/validation/README.md", f"| `{name}` | Evidence | [Receipt](../work/{name}) |\n")
     _write(root, "src/ffa_methods/example.py", "VALUE = 1\n")
     _commit(root)
     return root
@@ -123,6 +125,11 @@ def test_main_whitespace_check_covers_all_pushed_commits(repository: Path) -> No
     ],
 )
 def test_protected_or_unreviewed_input_runs_full_suite(repository: Path, path: str) -> None:
+    if path.startswith("docs/work/"):
+        name = Path(path).name
+        with (repository / "docs/validation/README.md").open("a", encoding="utf-8") as index:
+            index.write(f"| `{name}` | Evidence | [New](../work/{name}) |\n")
+        _commit(repository)
     _write(repository, path, "Changed input\n")
     _commit(repository)
 
@@ -336,3 +343,31 @@ def test_absolute_main_links_follow_proposed_tree(repository: Path, prefix: str)
     target.unlink()
     with pytest.raises(ValueError, match="missing or outside-checkout"):
         ci_changes.check_documentation(repository)
+
+
+def test_evidence_index_requires_new_records_and_pinned_replacements(repository: Path) -> None:
+    _write(repository, "docs/work/new.md", "# Investigation\n")
+    _commit(repository)
+    with pytest.raises(ValueError, match="unindexed work"):
+        ci_changes.check_documentation(repository)
+
+    name = Path(RECEIPT).name
+    _git(repository, "rm", RECEIPT)
+    _write(
+        repository,
+        "docs/validation/README.md",
+        f"| `{name}` | Historical | [Study](study.md#first-result) |\n"
+        "| `new.md` | Evidence | [New](../work/new.md) |\n",
+    )
+    report = "docs/validation/study.md"
+    _write(repository, report, "# Study\n\n## First result\n")
+    _commit(repository)
+    with pytest.raises(ValueError, match="immutable source"):
+        ci_changes.check_documentation(repository)
+    pin = _git(repository, "rev-parse", "HEAD^").strip()
+    _write(
+        repository,
+        report,
+        f"# Study\n\n## First result\n[Source](https://github.com/Chain-Frost/ffa-toolkit/blob/{pin}/{RECEIPT})\n",
+    )
+    ci_changes.check_documentation(repository)

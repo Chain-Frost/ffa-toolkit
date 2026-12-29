@@ -1,5 +1,10 @@
 # Optional external evidence
 
+Start with [reference admission](external-reference-audit.md) to determine what may be used
+and stored. This page covers running comparisons and interpreting their results.
+The [evidence index](validation/README.md) separates synthetic comparators from
+published benchmarks and native qualification.
+
 Ordinary public tests run without external private files or credentials. Owner-authorized sanitized
 scenarios are committed for parser and report-internal mathematical tests, with their limits recorded
 in the fixture manifest. They are not native qualification evidence.

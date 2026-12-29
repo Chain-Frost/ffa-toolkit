@@ -19,7 +19,7 @@ Flike qualification. Native qualification remains separate.
 
 The former internal fixed-budget audit also admitted parameter mean and expected
 CDF/direct AEP for classified fixed-scale censored records when explicitly
-configured with the now-retired [deterministic reference controls](work/wp06-censored-precision-admission.md).
+configured with the now-retired [deterministic reference controls](validation/lognormal-reference-enclosures.md#gaussian-envelopes).
 Each successful check requires both endpoints of the Decimal reference
 enclosure inside the relevant interval. The exact-record route retains
 its conjugate reference and existing criteria.
@@ -500,7 +500,7 @@ indeterminate and never promotes an unsuccessful attempt to a pass.
 ### Censored and estimated-scale follow-up
 
 For a fixed-scale model with censored records, explicit internal
-`PrecisionPlan.censored_reference_controls` selects the [deterministic enclosure route](work/wp06-censored-precision-admission.md)
+`PrecisionPlan.censored_reference_controls` selects the [deterministic enclosure route](validation/lognormal-reference-enclosures.md#gaussian-envelopes)
 for the location mean, expected F and direct expected AEP. Failure under those
 controls withholds admission. Without the controls, nonconjugate models may
 use the [exact reflection route](wp06-censored-scale-precision.md), subject
@@ -511,15 +511,15 @@ The [Bayesian CLI](wp08-bayesian-cli.md) dispatches the reflection route and the
 ### Estimated-scale reference audits
 
 Explicit internal controls select the [two-dimensional tilted-Gaussian
-reference audit](work/wp06-estimated-scale-reference.md), which retains
+reference audit](validation/lognormal-reference-enclosures.md#joint-reference-enclosures), which retains
 complete reference intervals and source and proposal identities. The
-[transformed audit](work/wp06-estimated-scale-transforms.md) adds quantiles
+[transformed audit](validation/lognormal-design-moments.md#transformation-and-estimands) adds quantiles
 at expected source coordinates and the mean of log10 design quantiles.
 Centered log10 SD was subsequently integrated by #55. The installed reference controls are covered by #59; additional inverse admission remains bounded as below.
 
 ### Centered estimated-scale log10 standard deviation (integrated #55)
 
-See [centered reference construction](work/wp06-estimated-scale-log-moments.md) and [runtime centered SD audit](work/wp06-estimated-scale-sd-audit.md). The new opt-in path fixes a natural-log centering constant before sampling, encloses both centered moments, and requires the complete deterministic and replicate intervals to meet the declared precision checks. Posterior SD is still not numerical integration error. The internal #55 increment did not change installed settings or default admission; #59 exposes it through explicit settings.
+See [centered reference construction](validation/lognormal-design-moments.md#centred-log-moments) and [runtime centered SD audit](work/wp06-estimated-scale-sd-audit.md). The new opt-in path fixes a natural-log centering constant before sampling, encloses both centered moments, and requires the complete deterministic and replicate intervals to meet the declared precision checks. Posterior SD is still not numerical integration error. The internal #55 increment did not change installed settings or default admission; #59 exposes it through explicit settings.
 
 
 
@@ -590,7 +590,7 @@ reference. Production wall time, RSS and further enclosure refinements
 remain separate measured acceptance work. No universal enclosure
 tightness is claimed; the existing route refuses when insufficient.
 
-Residual ownership (#5): the separate [finite lower raw design mean candidate](work/wp06-estimated-scale-lower-means.md) addresses p<=0.5 for the explicitly configured estimated-scale lognormal route. Remaining inverse and family admissions, targeted enclosure
+Residual ownership (#5): the separate [finite lower raw design mean candidate](validation/lognormal-design-moments.md#finite-lower-raw-means) addresses p<=0.5 for the explicitly configured estimated-scale lognormal route. Remaining inverse and family admissions, targeted enclosure
 improvements, and adaptive stopping under a separately justified
 policy remain WP06 tasks. New model bindings owned under #8/#9/#10
 do not inherit this qualification. Agent F independently checks
@@ -598,7 +598,7 @@ posterior outputs; coordinator owns integration and endpoint CI.
 
 ### Estimated-scale predictive inverse precision (separate candidate)
 
-See [the estimated-scale predictive inverse specification](work/wp06-estimated-predictive-inverse.md).
+See [the estimated-scale predictive inverse specification](validation/lognormal-inverse-estimands.md#predictive-mixture-inverse).
 The explicit estimated_scale_predictive_inverse route extends the existing
 estimated-scale systematic lognormal reference only to predictive quantiles.
 It retains the four-bound audit policy, full direct CDF/SF endpoint
@@ -608,7 +608,7 @@ tolerance, native equivalence or adaptive stopping policy is implied.
 
 ### Estimated-scale posterior design inverse precision (separate candidate)
 
-See [the estimated-scale design inverse specification](work/wp06-estimated-design-inverse.md).
+See [the estimated-scale design inverse specification](validation/lognormal-inverse-estimands.md#posterior-design-limits).
 The explicit estimated_scale_inverse route admits the predictive outputs
 of the narrower route and posterior design medians/equal-tail limits.
 The design indicator compares mu+Phi^-1(p) exp(eta) against the directed
@@ -620,7 +620,7 @@ not admitted by this increment.
 
 ### Posterior return-period inverse precision (separate candidate)
 
-See [the return-period inverse specification](work/wp06-return-period-inverse.md).
+See [the return-period inverse specification](validation/lognormal-inverse-estimands.md#posterior-return-period-inverse).
 The new explicit fixed_scale_censored_period_inverse and estimated_scale_period_inverse
 routes add posterior return-period probability limits at a fixed discharge,
 not the reciprocal of expected AEP. Endpoint units are years. Bound the
@@ -631,7 +631,7 @@ model admission or native qualification.
 
 ### Full fixed-scale censored scalar precision (separate candidate)
 
-See [the fixed-scale scalar specification](work/wp06-fixed-scale-moments.md).
+See [the fixed-scale scalar specification](validation/lognormal-design-moments.md#fixed-scale-moments).
 The explicit fixed_scale_censored_full route retains the preceding inverse
 and period-limit checks, and admits the finite raw design mean, quantile at
 mean location, log10 design mean and SD, and reciprocal expected AEP.
