@@ -267,3 +267,11 @@ the stated model. The QA evidence justifies the input decisions. For an
 engineering assessment also compare the reported posterior uncertainty,
 sampling diagnostics and effective informative record length. These results
 were reproduced in a CPython 3.11 CLI regression on the synthetic source.
+
+### Spreadsheet handling
+
+In `review.csv` and `adoption.csv`, the text columns `station_id`, `source`,
+`discharge_unit` and `id` receive a leading apostrophe if the first
+non-whitespace character is `=`, `+`, `-` or `@`. Numeric tokens keep their
+original sign and precision. Use the JSON reports and source snapshots for
+exact identifiers and evidence replay.

@@ -8,6 +8,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
+from ryan_core.functions.csv_safety import safe_cell
+
 from ffa_methods.ams_qa_checks import ACTIONABLE_STATUSES, Finding, boundary_findings, check_year
 from ffa_methods.ams_qa_inputs import (
     CENSORED,
@@ -529,10 +531,12 @@ def prepare_adoption(
     return report, derived, entries
 
 
-def _csv_cell(value: object) -> object:
+def _csv_cell(column: str, value: object) -> object:
     if isinstance(value, (list, tuple, dict)):
         data = cast(list[object] | tuple[object, ...] | dict[str, object], value)
         return json_bytes(data).decode("utf-8").strip().replace("\n", " ")
+    if column in {"station_id", "source", "discharge_unit", "id"}:
+        return safe_cell(value)
     return value
 
 
@@ -562,7 +566,7 @@ def _table(rows: list[dict[str, object]], *, adoption: bool) -> bytes:
     for row in sorted(rows, key=lambda item: _year(item["year"])):
         evidence = fields(row["evidence"], "", allow_unknown=True)
         writer.writerow(
-            _csv_cell(row.get(col, evidence.get("gaps" if col == "monitoring_gaps" else col))) for col in columns
+            _csv_cell(col, row.get(col, evidence.get("gaps" if col == "monitoring_gaps" else col))) for col in columns
         )
     return stream.getvalue().encode("utf-8")
 
