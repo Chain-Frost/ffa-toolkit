@@ -176,7 +176,8 @@ project or that the corresponding fit reproduces native Flike.
 ### Coverage and runtime
 
 [Routine coverage](../.github/workflows/coverage.yml) runs weekly and on manual dispatch.
-It measures the source package under pytest on Linux Python 3.12. It excludes development
+Changes to the coverage workflow also measure the PR base and candidate to verify the instrumentation.
+It measures the source package under pytest on Linux Python 3.11. It excludes development
 scripts and the separate clean-wheel processes. To reproduce from a development install, run
 
 ```sh
@@ -186,9 +187,7 @@ python -m coverage report -m
 python -m coverage html
 ```
 
-The initial Linux 3.12 baseline at `275421c` combined six disjoint routine test groups.
-It covered 13,491 of 15,096 statements (89.37%) and 4,208 of 5,000 branches (84.16%).
-The workflow compares percentages with this fixed baseline and retains HTML, JSON and XML
+The workflow retains HTML, JSON and XML
 for 30 days. Inspect missed branches and changed denominators before attributing a shift to
 a regression. Coverage is advisory and cannot establish scientific correctness.
 
