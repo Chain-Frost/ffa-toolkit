@@ -176,7 +176,7 @@ project or that the corresponding fit reproduces native Flike.
 ### Coverage and runtime
 
 [Routine coverage](../.github/workflows/coverage.yml) runs weekly and on manual dispatch.
-Changes to the coverage workflow also measure the PR base and candidate to verify the instrumentation.
+PRs run this job only when the coverage workflow itself changes.
 It measures the source package under pytest on Linux Python 3.11. It excludes development
 scripts and the separate clean-wheel processes. To reproduce from a development install, run
 
@@ -187,8 +187,9 @@ python -m coverage report -m
 python -m coverage html
 ```
 
-The workflow retains HTML, JSON and XML
-for 30 days. Inspect missed branches and changed denominators before attributing a shift to
+The summary compares coverage with the [measured baseline at 9088503](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/52599339336/job/162760870683).
+That Linux Python 3.11 run covered 13,491 of 15,096 statements and 4,208 of 5,000 branches.
+The workflow retains HTML, JSON and XML for 30 days. Inspect missed branches and changed denominators before attributing a shift to
 a regression. Coverage is advisory and cannot establish scientific correctness.
 
 The quality job summary reports pytest and clean-wheel elapsed time. On ordinary runs,
