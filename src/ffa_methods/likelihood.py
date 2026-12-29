@@ -543,8 +543,9 @@ def prepare_likelihood(
     For conditionally independent continuous annual peaks with CDF F and
     density f, exact observations contribute f(q), left-censored values
     contribute F(U), right-censored values contribute 1 - F(L), and interval
-    censoring contributes F(U) - F(L). Missing and excluded years reserve
-    exposure without a term. Counted strata retain their multiplicities.
+    censoring contributes F(U) - F(L). Missing and excluded years retain
+    their declared year membership and contribute no likelihood term.
+    Counted strata retain their multiplicities.
     Historical measured peaks contribute densities and are removed from
     the remaining-year count. Marked histories require complete detection
     above the declared threshold and reporting probabilities independent of
