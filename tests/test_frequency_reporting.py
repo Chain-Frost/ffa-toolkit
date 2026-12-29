@@ -14,8 +14,7 @@ from ffa_methods.cli import main
 from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.frequency_reporting import render_frequency_files
-
-EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
+from tests.report_fixtures import EXAMPLES, fit_report_example
 
 
 def _run(ams: Path, config: Path, destination: Path, *, plot: bool = True) -> int:
@@ -200,8 +199,7 @@ def test_gev_support_violations_remain_visible(tmp_path: Path) -> None:
 
 
 def test_non_deterministic_estimand_rejected() -> None:
-    raw_ams = (EXAMPLES / "ordinary-ams.csv").read_bytes()
-    result, settings = calculate_from_bytes(raw_ams, (EXAMPLES / "ordinary-settings.json").read_bytes())
+    result, settings, (raw_ams, _) = fit_report_example("ordinary-ams.csv", "ordinary-settings.json")
     posterior = replace(
         result, values=(replace(result.values[0], meaning=ResultMeaning.POSTERIOR_PREDICTIVE_QUANTILE),)
     )
@@ -210,8 +208,7 @@ def test_non_deterministic_estimand_rejected() -> None:
 
 
 def test_intermediate_aep_ticks_and_coincident_marker_visibility() -> None:
-    raw_ams = (EXAMPLES / "ordinary-ams.csv").read_bytes()
-    result, settings = calculate_from_bytes(raw_ams, (EXAMPLES / "ordinary-settings.json").read_bytes())
+    result, settings, (raw_ams, _) = fit_report_example("ordinary-ams.csv", "ordinary-settings.json")
     # Synthetic coincidence checks the renderer, not the calculated model.
     coincident = replace(result, values=(replace(result.values[0], value=2.0), *result.values[1:]))
     files = render_frequency_files(coincident, settings=settings, raw_ams=raw_ams, report_text="")
@@ -250,8 +247,7 @@ def test_frequency_output_collision_preserves_existing_directory(tmp_path: Path)
 
 @pytest.mark.parametrize("value", [5e-324, 1.7976931348623157e308])
 def test_extreme_discharge_and_rare_aep(value: float) -> None:
-    source = (EXAMPLES / "ordinary-ams.csv").read_bytes()
-    result, settings = calculate_from_bytes(source, (EXAMPLES / "ordinary-settings.json").read_bytes())
+    result, settings, _ = fit_report_example("ordinary-ams.csv", "ordinary-settings.json")
     altered = replace(
         result,
         values=(replace(result.values[0], value=-value, input_probability=nextafter(1.0, 0.0)),),

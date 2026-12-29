@@ -210,6 +210,35 @@ def test_reject_selected_year_mapping_tampering() -> None:
     invalid_audit = replace(proposal.audit, candidate_low_outlier_years=(2002, 2001))
     with pytest.raises(PairedCensorEvidenceError, match="candidate year mapping differs"):
         _approved(replace(proposal, audit=invalid_audit))
+    # Preserve the selected years while changing the probabilities that justify their selection.
+    altered_decision = replace(proposal.audit.decision, rank_pvalues=(0.3, 0.3, 0.3))
+    with pytest.raises(PairedCensorEvidenceError, match="disagrees with recomputed source ranks"):
+        _approved(replace(proposal, audit=replace(proposal.audit, decision=altered_decision)))
+
+
+def test_pairing_refuses_duplicate_unscreened_annual_year() -> None:
+    proposal = _proposal()
+    series = proposal.audit.original_series
+    source = replace(series, annual=(*series.annual, series.annual[-1]))
+    with pytest.raises(PairedCensorEvidenceError, match="invalid or unverified ARR") as caught:
+        _approved(replace(proposal, audit=replace(proposal.audit, original_series=source)))
+    assert "duplicate annual year" in str(caught.value.__cause__)
+
+
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"start_year": -2, "end_year": -1}, "real, bounded calendar years"),
+        ({"exposure": ExposureKind.UNRESOLVED}, "exposure classification is unresolved"),
+        ({"count_above": None}, "counts are incomplete"),
+    ],
+)
+def test_pairing_refuses_unresolved_preexisting_group(
+    changes: dict[str, int | ExposureKind | None], error: str
+) -> None:
+    group = _source_series().groups[0]
+    with pytest.raises(PairedCensorEvidenceError, match=error):
+        _approved(_proposal(_source_series(groups=(replace(group, **changes),))))
 
 
 def test_reject_other_group_overlaps_and_unbounded_exposure() -> None:
@@ -389,6 +418,17 @@ def test_wp02_mapping_bridge_rejects_changed_custody_and_wrong_approval() -> Non
         checked(mapped, approve=False)
     with pytest.raises(PairedCensorEvidenceError, match="unverified original project flag"):
         checked(mapped, source=None)
+
+    with pytest.raises(PairedCensorEvidenceError, match="does not match the proposed original cohort"):
+        checked(replace(mapped, series=replace(mapped.series, discharge_unit="ft3/s")))
+    with pytest.raises(PairedCensorEvidenceError, match="does not cover every original annual row"):
+        checked(replace(mapped, source_records=mapped.source_records[:-1]))
+    with pytest.raises(PairedCensorEvidenceError, match="source records contain repeated years"):
+        checked(replace(mapped, source_records=(*mapped.source_records[:-1], mapped.source_records[0])))
+    # Correct source bytes and Decimal records cannot repair a changed exposure declaration.
+    period = mapped.source_periods[0]
+    with pytest.raises(PairedCensorEvidenceError, match="cannot be re-admitted"):
+        checked(replace(mapped, source_periods=(replace(period, years=period.years - {2001}),)))
 
     # The critical Codex regression: a different full-precision Decimal can
     # round to the same binary64 float and formerly passed a self-replay.

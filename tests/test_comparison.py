@@ -7,18 +7,22 @@ from typing import cast
 
 import pytest
 
+from ffa_methods import deterministic_workflow
 from ffa_methods.comparison import compare_reports, render_comparison
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_methods.estimators.parametric_bootstrap import (
+    BootstrapAttempt,
+    BootstrapEndpoint,
+    BootstrapResult,
+    BootstrapSettings,
+)
 from ffa_methods.reporting import report_document, write_report_bundle
+from tests.report_fixtures import EXAMPLES, fit_report_example
 
-_EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 _Record = dict[str, object]
 
 
 def _fit(stem: str, source: str = "ordinary") -> _Record:
-    result, settings = calculate_from_bytes(
-        (_EXAMPLES / f"{source}-ams.csv").read_bytes(), (_EXAMPLES / f"{stem}.json").read_bytes()
-    )
+    result, settings, _ = fit_report_example(f"{source}-ams.csv", f"{stem}.json")
     return report_document(result, settings=settings)
 
 
@@ -49,7 +53,7 @@ def test_ordinary_distributions_align_by_exact_probability(tmp_path: Path) -> No
     assert a["values"] == [first["value"], third["value"], _rows(lp3)[0]["value"]]
     assert b["values"] == [second["value"], fourth["value"], None]
     assert b["differences_from_first"] == [0.0, cast(float, fourth["value"]) - cast(float, second["value"]), None]
-    assert report["input_sha256"] == sha256((_EXAMPLES / "ordinary-ams.csv").read_bytes()).hexdigest()
+    assert report["input_sha256"] == sha256((EXAMPLES / "ordinary-ams.csv").read_bytes()).hexdigest()
     for metadata, path in zip(_rows(report, "reports"), paths, strict=True):
         assert metadata["report_sha256"] == sha256(path.read_bytes()).hexdigest()
     assert _rows(report, "reports")[1]["provenance"] == ln["provenance"]
@@ -143,10 +147,8 @@ def test_invalid_precision_rejected(tmp_path: Path, state: str | None) -> None:
 
 
 def _bundle(directory: Path, stem: str) -> None:
-    raw = (_EXAMPLES / "ordinary-ams.csv").read_bytes()
-    config = (_EXAMPLES / f"{stem}.json").read_bytes()
-    result, settings = calculate_from_bytes(raw, config)
-    write_report_bundle(result, directory, settings=settings, source_inputs=(raw, config))
+    result, settings, source_inputs = fit_report_example("ordinary-ams.csv", f"{stem}.json")
+    write_report_bundle(result, directory, settings=settings, source_inputs=source_inputs)
 
 
 def test_directory_comparison_checks_distinct_settings_snapshots_and_format(tmp_path: Path) -> None:
@@ -191,6 +193,16 @@ def test_matching_settings_digest_cannot_validate_contradictory_snapshot(tmp_pat
         compare_reports([first, second])
 
 
+def _comparison_bootstrap(*_args: object, settings: BootstrapSettings, **_kwargs: object) -> BootstrapResult:
+    # Comparison tests run the real point fit and report settings assembly. The installed
+    # selected-H smoke checks exercise real bootstrap refits, endpoints, and refusal.
+    return BootstrapResult(
+        endpoints=((BootstrapEndpoint(20.0, 19.0, 21.0), BootstrapEndpoint(25.0, 24.0, 26.0)),),
+        failures=(),
+        attempts=(BootstrapAttempt(0),) * settings.replications,
+    )
+
+
 @pytest.mark.parametrize(
     ("stem", "changes"),
     [
@@ -198,14 +210,21 @@ def test_matching_settings_digest_cannot_validate_contradictory_snapshot(tmp_pat
         ("selected-h", {"bootstrap_seed": "999999"}),
     ],
 )
-def test_verified_inputs_do_not_excuse_changed_run_controls(tmp_path: Path, stem: str, changes: _Record) -> None:
-    raw = (_EXAMPLES / f"{stem}-ams.csv").read_bytes()
-    config = (_EXAMPLES / f"{stem}-settings.json").read_bytes()
-    result, settings = calculate_from_bytes(raw, config)
+def test_verified_inputs_do_not_excuse_changed_run_controls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stem: str, changes: _Record
+) -> None:
+    if stem == "selected-h":
+        monkeypatch.setattr(deterministic_workflow, "parametric_bootstrap", _comparison_bootstrap)
+        raw = (EXAMPLES / "selected-h-ams.csv").read_bytes()
+        config = (EXAMPLES / "selected-h-settings.json").read_bytes()
+        result, settings = deterministic_workflow.calculate_from_bytes(raw, config)
+    else:
+        result, settings, (raw, config) = fit_report_example(f"{stem}-ams.csv", f"{stem}-settings.json")
     directory = tmp_path / stem
     write_report_bundle(result, directory, settings=settings, source_inputs=(raw, config))
     file = directory / "results.json"
-    compare_reports([directory, file])
+    report = compare_reports([directory, file])
+    assert [row["snapshot_status"] for row in _rows(report, "reports")] == ["verified", "unverified"]
     original = file.read_bytes()
     for field, value in changes.items():
         report = json.loads(original)
