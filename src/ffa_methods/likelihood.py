@@ -535,8 +535,9 @@ def prepare_likelihood(
     Raises
     ------
     LikelihoodEvidenceError
-        If exposure overlaps, classification is inconsistent, or marked
-        exposure is paired with a zero-threshold model.
+        If exposure overlaps, classification is inconsistent, an annual row
+        uses ``AT_OR_BELOW_ZERO_THRESHOLD``, or marked exposure is paired
+        with a zero-threshold model.
 
     Notes
     -----
@@ -545,7 +546,9 @@ def prepare_likelihood(
     contribute F(U), right-censored values contribute 1 - F(L), and interval
     censoring contributes F(U) - F(L). Missing and excluded years retain
     their declared year membership and contribute no likelihood term.
-    Counted strata retain their multiplicities.
+    Counted strata retain their multiplicities. The probability mass at a
+    zero threshold is unspecified, so an annual zero-threshold classification
+    cannot be treated as ordinary left censoring.
     Historical measured peaks contribute densities and are removed from
     the remaining-year count. Marked histories require complete detection
     above the declared threshold and reporting probabilities independent of
@@ -605,7 +608,11 @@ def log_likelihood(
     Raises
     ------
     LikelihoodEvidenceError
-        If evidence is inconsistent or a contribution cannot be resolved.
+        If evidence is inconsistent, includes an annual zero-threshold
+        classification or has unresolved exposure.
+    ValueError
+        If a kernel returns invalid or misordered interval probabilities,
+        or a log contribution is NaN or positive infinity.
 
     Notes
     -----
