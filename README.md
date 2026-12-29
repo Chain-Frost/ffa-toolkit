@@ -48,7 +48,10 @@ walkthroughs: [ordinary L-moments](https://github.com/Chain-Frost/ffa-toolkit/bl
 [explicit fixed-log-SD Bayesian lognormal](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/methods/manual.html#bayesian-example).
 Inspect the exported `Year,AMS` files and settings before fitting. For real work, use admitted
 annual maxima and record the actual year definition, units, source and justified model settings.
-Non-exceedance F=0.9 means AEP=0.1 (10%) and a 10-year return period, not a periodic event.
+Non-exceedance F=0.9 means an annual AEP of 0.1 (10%) and a 10-year return period.
+See [frequency conventions](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/frequency-conventions.md)
+and the [Ryan Hydrology regional comparison example](https://github.com/Chain-Frost/ryan-hydrology/blob/main/docs/ffa-comparison.md) before
+comparing at-site and regional discharges.
 Read `results.json`, `results.csv`, `report.txt` and `report.html`; retain the exact
 `source-ams.csv` and `source-settings.json` and their recorded hashes. A point fit does not
 provide uncertainty limits. Bayesian pointwise quantile limits describe parameter uncertainty,
@@ -66,6 +69,10 @@ annual maxima, including fixed- or bounded estimated-shape GP with fixed or posi
 location, and completed bootstrap intervals. Classified estimated-shape GP remains numerical-only.
 See the [Bayesian workflow scope](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/wp08-bayesian-cli.md) and
 [supported-calculation matrix](https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/initial-delivery-matrix.md) for exact settings and limitations.
+
+[Ryan Core](https://github.com/Chain-Frost/ryan-core) is installed as a dependency. It supplies exact
+physical unit conversions, exclusive output publication and safe CSV text for
+QA tables. FFA owns the fitted quantities and their statistical interpretation.
 
 ### Interpreting a short record
 
