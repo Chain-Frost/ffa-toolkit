@@ -2,10 +2,16 @@
 
 ## Runtime boundary
 
-Install FFA normally. The base package requires `ryan-core>=26.12.29.1` for
-exclusive output publication and exact multiplicative factors. Resolve the
+This draft requires the local `ryan-core==26.12.29.1` candidate wheel from
+[Core #8](https://github.com/Chain-Frost/ryan-core/pull/8). The published
+26.12.29.21 wheel lacks `convert_exact`. Replace the temporary pin with the
+first verified published version floor before merging this change.
+
+Use Core for exclusive output publication and exact multiplicative factors.
+Resolve the
 physical scale with `convert_exact(Fraction(1), source, target)`. A scale must
-be an exact power of ten to shift the original decimal token. Keep the full Ryan Tools installation, GIS, dashboards, pandas and
+be an exact power of ten to shift the original decimal token.
+Keep the full Ryan Tools installation, GIS, dashboards, pandas and
 regional calculation packages outside the FFA dependency list. Import the
 specialist package directly. Never import a generated Ryan Tools forwarder.
 An offline wheelhouse must include Core and its declared dependencies.
