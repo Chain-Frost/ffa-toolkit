@@ -113,6 +113,27 @@ def test_bayesian_series_contract_rejects_bad_rows() -> None:
             unit="m3/s",
             numerical_rows=_result_rows(report_document(incomplete, settings=settings)),
         )
+    without_precision = [dict(row) for row in canonical]
+    without_precision[rows[0].index - 1].pop("precision_state")
+    with pytest.raises(ValueError, match="canonical per-result numerical precision state"):
+        bayesian_quantile_rows(result, settings=settings, unit="m3/s", numerical_rows=without_precision)
+    with pytest.raises(ValueError, match="complete canonical rows and matching omitted means"):
+        bayesian_quantile_rows(result, settings=settings, unit="m3/s", numerical_rows=canonical[:-1])
+
+    two_lower_limits = replace(
+        result,
+        values=tuple(
+            replace(point, probability_limit_side="lower") if point.probability_limit_side == "upper" else point
+            for point in result.values
+        ),
+    )
+    with pytest.raises(ValueError, match="lower/upper posterior quantile interval pair"):
+        bayesian_quantile_rows(
+            two_lower_limits,
+            settings=settings,
+            unit="m3/s",
+            numerical_rows=_result_rows(report_document(two_lower_limits, settings=settings)),
+        )
 
 
 def test_estimated_scale_retains_only_defined_means(tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ import pytest
 
 from ffa_methods import importance_precision
 from ffa_methods.bayesian_outputs import ImportanceParticles
-from ffa_methods.contracts import ResultMeaning, RunProvenance
+from ffa_methods.contracts import EvidenceStatus, ResultMeaning, RunProvenance
 from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
 from ffa_methods.importance_sampling import (
     ExplicitNormalProposal,
@@ -247,6 +247,67 @@ def test_explicit_preflight_seed_and_budget_validation() -> None:
             interval_mass=0.9,
             absolute_tolerance=1.0,
         )
+    request = PrecisionRequest(meaning="parameter_mean", absolute_tolerance=0.1)
+    for requests in ((), (request, request)):
+        with pytest.raises(ValueError, match="nonempty unique precision request set"):
+            plan.preflight(requests)
+
+
+def test_upper_posterior_limit_refuses_rounded_probability_of_one() -> None:
+    nearest_interior = nextafter(1.0, 0.0)
+    request = PrecisionRequest(
+        meaning=ResultMeaning.QUANTILE_MONTE_CARLO_PROBABILITY_LIMIT,
+        non_exceedance=0.99,
+        interval_mass=nearest_interior,
+        side="lower",
+        absolute_tolerance=1.0,
+    )
+    assert request.inverse_level == 2.0**-54
+    with pytest.raises(ValueError, match="strictly between zero and one"):
+        replace(request, side="upper")
+    resolved = replace(request, interval_mass=nextafter(nearest_interior, 0.0), side="upper")
+    assert resolved.inverse_level == nearest_interior
+
+
+def test_unrepresentable_precision_window_retains_estimates() -> None:
+    model = _model()
+    plan = _plan(draws=100)
+    request = PrecisionRequest(meaning="parameter_mean", absolute_tolerance=nextafter(0.0, 1.0))
+    result = audit_lognormal_precision(
+        model=model, proposal=_proposal(), provenance=_provenance(model), plan=plan, requests=(request,)
+    )
+    assert result.state == PrecisionState.INDETERMINATE
+    assert result.completed_count == len(plan.seeds)
+    primary, *audits = (attempt.outputs[0] for attempt in result.attempts)
+    assert primary.reason == "requested precision window cannot be represented"
+    assert all(output.reason == "primary precision window unavailable" for output in audits)
+    for output in (primary, *audits):
+        assert output.state == PrecisionState.INDETERMINATE
+        assert output.reference is not None
+        assert isclose(output.reference, 1.5, rel_tol=1e-14)
+        assert output.estimate is not None
+        assert output.estimate > 0.0
+        assert output.window is None
+        assert output.integration_interval is None
+
+
+def test_precision_audit_refuses_mismatched_source_or_proposal() -> None:
+    model = _model()
+    proposal = _proposal()
+    provenance = _provenance(model)
+    for candidate, origin in (
+        (proposal, replace(provenance, input_sha256="0" * 64)),
+        (proposal, replace(provenance, evidence_status=EvidenceStatus.QUALIFIED_REFERENCE)),
+        (_proposal(free=True), provenance),
+    ):
+        with pytest.raises(ValueError, match="does not identify the bound source model"):
+            audit_lognormal_precision(
+                model=model,
+                proposal=candidate,
+                provenance=origin,
+                plan=_plan(draws=100),
+                requests=(PrecisionRequest(meaning="parameter_mean", absolute_tolerance=0.1),),
+            )
 
 
 def test_unadmitted_proposal_and_divergent_free_scale_mean() -> None:

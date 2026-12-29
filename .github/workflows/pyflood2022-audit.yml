@@ -7,14 +7,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: pyflood2022-audit-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pyflood2022-audit-${{ github.ref }}
 
 jobs:
   audit:
-    # A skipped draft job must not emit the normal audit validation context.
-    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft audit (not validation)' || github.event_name == 'workflow_dispatch' && 'Manual audit' || 'audit' }}
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    name: Manual audit
     runs-on: windows-latest
     timeout-minutes: 20
     steps:

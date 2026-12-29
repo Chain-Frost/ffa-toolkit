@@ -163,6 +163,60 @@ A build or green workflow does not authorize a release or publication.
 
 [External evidence](external-evidence.md) is optional and separate from ordinary public tests.
 
+## Choosing the right test
+
+| What changed | Evidence to add or rerun |
+| --- | --- |
+| Estimator or posterior law | Independent published or numerical reference, edge cases and applicable two-seed comparators |
+| Input or review decision | A valid case and a nearby invalid case, including preservation of years, units and exposure |
+| Report or comparison | Fresh output in a temporary directory, checked against the recorded settings and numerical results |
+| Installed command or packaged resource | Clean wheel in a new environment, using the exported example outside the source tree |
+
+Share immutable example inputs and unchanged fits where the test concerns report handling.
+Always render a fresh document before mutating it. The selected-H comparison test supplies a synthetic
+bootstrap result. The point fit and settings path run normally. Keep the real
+success and refusal exercises in the installed checks. Preserve independent references when
+consolidating helpers.
+
+Run `python scripts/smoke_installed.py dist` after building and verifying the distributions.
+The [installed checks](../scripts/installed_smoke/runner.py) use two independent working directories.
+Keep dependent commands in order within each group. Repeating a command against an existing
+output tests overwrite protection. Plain and plotted fits check numerical reproducibility.
+
+### Flike file compatibility
+
+The internal [legacy package](../src/ffa_methods/legacy/__init__.py) reads Flike 3.10 projects
+and 5.0.306.0 reports. It also contains observation types and parsers used by current CSV,
+DWER and plotting workflows. Use synthetic inputs for malformed files and provenance checks.
+The two [sanitised candidate cases](../reference/legacy-candidates/README.md) are excluded
+from distributions. Passing parser tests does not establish that a report came from a given
+project or that the corresponding fit reproduces native Flike.
+
+### Coverage and runtime
+
+[Routine coverage](../.github/workflows/coverage.yml) runs weekly and on manual dispatch.
+PRs run this job only when the coverage workflow itself changes.
+It measures the source package under pytest on Linux Python 3.11. It excludes development
+scripts and the separate clean-wheel processes. To reproduce from a development install, run
+
+```sh
+python -m pip install coverage==7.18.1
+python -m coverage run --branch --source=src/ffa_methods -m pytest --routine-comparators --durations=25
+python -m coverage report -m
+python -m coverage html
+```
+
+The summary compares coverage with the [measured baseline at 9088503](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/52599339336/job/162760870683).
+That Linux Python 3.11 run covered 13,491 of 15,096 statements and 4,208 of 5,000 branches.
+The workflow retains HTML, JSON and XML for 30 days. Inspect missed branches and changed denominators before attributing a shift to
+a regression. Coverage is advisory and cannot establish scientific correctness.
+
+The quality job summary reports pytest and clean-wheel elapsed time. On ordinary runs,
+investigate repeated pytest times above 480 seconds or installed checks above 180 seconds.
+Use the slowest pytest calls and the individual smoke workflow timings to locate the cause.
+Compare like runners and settings. These advisory levels leave about four minutes for setup,
+typing and packaging within the existing 15-minute job budget.
+
 ## Work-package issues
 
 Use the live [active work register](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for issue
