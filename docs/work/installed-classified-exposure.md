@@ -1,9 +1,12 @@
-# Installed classified exposure — proposed version 1
+# Installed classified exposure, version 1
 
-Refs #9, #7. Stacked on #56. This is caller-declared independent mathematics, not a native
-project reader, verified Flike configuration, or an admission of rating-error or zero-threshold laws.
+The installed workflows use caller-declared exposure and independently specified likelihoods.
+See the [delivery matrix](../initial-delivery-matrix.md) for fit, rating and threshold admissions
+and [tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1) for acceptance receipts.
+Native project interpretation and qualification are separate. For lengths, see the
+[depth and elevation declarations](depth.md) and their narrower workflow limits.
 
-The separate UTF-8 source JSON schema `ffa-classified-exposure/1` declares the physical discharge
+For discharge, the separate UTF-8 source JSON schema `ffa-classified-exposure/1` declares the physical discharge
 unit, year definition, source name and exact classification
 `caller_asserted_disjoint_classified_annual_maximum_exposure`. The settings schema
 `ffa-classified-exposure-lognormal/1` pins SHA-256 of the **actual source bytes**, including their
@@ -84,8 +87,10 @@ monitored and gauged year memberships. Set it to null if no supported plot is re
 It must describe the entire admitted source: fully gauged additional years have exact positive
 measurements; monitored years have measured exceedances and fully accounted below-threshold
 observations/groups. Group and historical thresholds must equal the declared decimal threshold;
-unmeasured exceedance counts, multiple thresholds, gaps, omitted rows, right/interval ranks and
-retained censored values outside the accepted plotting contract do not acquire positions.
+the standard declaration requires every exceedance to have a measured peak. Gaps, omitted
+rows and right/interval censoring fall outside this single-threshold contract. The separate
+[historical count rank declaration](../methods/frequency-plots.md#historical-counts-with-unknown-magnitudes)
+allows count-only exceedances at one threshold and retains rank ranges for measured peaks.
 This uses #46's existing Stedinger et al. (1993) single-threshold implementation; the
 likelihood may admit cases for which that plotting law is not available. The alternative
 `historical_multiple_thresholds` declaration names existing historical IDs and gauged years.
@@ -106,7 +111,7 @@ for the bounds, explicit unsupported cases and companion coordinate CSV.
 The accepted fixed-scale settings supply fixed **log SD** (natural logarithm of the SD of
 ln(Q/reference)), explicit positive reference discharge, supplied Gaussian prior and an
 explicit Gaussian proposal in `lognormal.mean_loge_flow`, plus sampler RNG, seed, draw and
-weight controls and requested outputs. The estimated-scale candidate below extends the same
+weight controls and requested outputs. The estimated-scale fit extends the same
 schema with an explicit null fixed_log_sd and two-coordinate prior/proposal. Precision must
 be null (not assessed); no rating or further-family switches.
 The posterior uses the existing likelihood, sampler and output bridge without inventing defaults.
@@ -123,14 +128,11 @@ The direct SNIS variance coefficients are 0.16587273200710628 and 0.017342495239
 The exact AEP positions for Q=15,13,8,6,3 are 3/55, 8/55, 7/20, 3/5, 17/20.
 These independent reference calculations are not production test execution or general precision guarantees.
 
-The installed candidate command is:
+Run the fixed-scale example from the exported examples directory.
+
 ```console
 ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
 ```
-
-Broader posterior families, estimated-scale candidate qualification, rating integration,
-precision admission and native interpretation remain separate work. No publication or native
-qualification is implied.
 
 The normalized report records the declared and informative year counts and the original source IDs
 of every likelihood term. The ledger is evaluated at the posterior mean log-location, not an
@@ -139,8 +141,8 @@ byte-identical `source-exposure.json` snapshot. The settings bytes are independe
 retained in `source-settings.json`. The plots add `exposure-positions.csv`, containing exact-rational
 AEP and decimal discharge with source ID and stratum rank, plus the ordinary SVG, coordinate CSV
 and HTML. Both numeric and graphical reports retain distinct output estimands and unassessed
-numerical precision. The fixed-scale contribution was integrated through #70; qualification of the new
-estimated-scale candidate and independent review remain pending.
+numerical precision. The fixed-scale contribution was integrated through #70 and the
+estimated-scale contribution through #89 and #152.
 
 
 ## Estimated log-SD continuation (Assignment K; Refs #9/#7)
@@ -242,9 +244,8 @@ at F=0.9 it is undefined by divergence. All three predictive quantiles and
 pointwise parameter uncertainty intervals remain separate. The numerical-only and
 plotted output bytes must match; observed positions remain the same exact fractions.
 
-Candidate implementation, actual production test execution, installed endpoint
-qualification and independent review must be recorded separately. Further
-historical plotting admission and undated magnitudes are not implied.
+This example uses dated measured peaks. Separate [marked-history examples](#fixed-scale-lognormal-fit-for-measured-peaks-without-dates)
+cover numerical fitting of undated peaks under a declared reporting law.
 
 
 The mixed-source installed regression constructs the complete source bytes from
@@ -443,7 +444,8 @@ byte-pinned source schema and complete membership validation. Choose estimator
 reference, supplied Gaussian prior and explicit Gaussian proposal in the existing ordered
 family location/log-scale coordinates. Estimated location and log-scale are intrinsic to this
 schema; a fixed scale/location, estimated shape, rating or regional prior field is not admitted.
-Precision is null (not assessed). Numerical reports and exact source/settings replay are supported.
+Set precision to null for unassessed precision or select [approximate Monte Carlo standard errors](../wp08-bayesian-cli.md#fixed-shape-gev-and-lp3-exposure)
+for expected AEP and predictive discharge. Numerical reports and exact source/settings replay are supported.
 The [known-year historical plots](../methods/frequency-plots.md#historical-gev-and-lp3-frequency-reports)
 require a single or multiple historical threshold declaration and measured exceedances.
 Independent [systematic GEV and LP3 rank envelopes](../methods/frequency-plots.md#systematic-gev-and-lp3-examples)
@@ -502,5 +504,6 @@ ffa fit --ams classified-exposure-lp3.json --settings classified-exposure-lp3-se
 ffa fit --ams gev-exposure-report/source-exposure.json --settings gev-exposure-report/source-settings.json --output gev-exposure-replay
 ```
 
-Implementation candidate; execution, pinned checks, independent review and coordinator acceptance
-must be recorded on the owning PR. No native qualification or publication.
+The [#163 integration PR](https://github.com/Chain-Frost/ffa-toolkit/pull/163) records
+the routine and full scientific checks and independent coordinator review. The integration
+receipt and current acceptance status are tracked in [#1](https://github.com/Chain-Frost/ffa-toolkit/issues/1).

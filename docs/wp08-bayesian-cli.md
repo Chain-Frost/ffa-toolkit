@@ -1,7 +1,10 @@
+# Bayesian CLI workflows
+
 ## Practical low-discharge advisories (issue #150)
 
-All installed `ffa fit` settings schemas accept the optional numeric key
+For discharge fits, `ffa fit` accepts the optional numeric key
 `low_discharge_warning_threshold`, in the declared discharge units.
+[Depth and elevation fits](work/depth.md) do not support discharge advisories.
 The default physical threshold is **0.001 m3/s (1 L/s)**. Recognized
 units are m3/s (including m³/s and m^3/s), cumec(s), L/s, ft3/s
 (including ft³/s and ft^3/s), cfs, and ML/d or ML/day. Unrecognized
@@ -32,7 +35,7 @@ The checked GEV log-density operation handles SciPy intermediate
 exponential overflow locally and validates the final log result.
 No general warning suppression or arbitrary-precision recovery is used.
 
-# Explicit lognormal Bayesian file-to-report workflow
+## Explicit lognormal Bayesian file-to-report workflow
 
 **Library-first repair (2 December 2026, merged [#104](https://github.com/Chain-Frost/ffa-toolkit/pull/104)):** `fixed_budget_reference/1` and its eight routes are withdrawn from the CLI. The ordinary fits remain supported; `fixed_budget` retains the known-scale exact-record conjugate audit only. The formerly admitted reflected-record audit is now explicitly indeterminate with no audit streams attempted. Use explicit `not_assessed` for ordinary censored or estimated-scale fits. No fit or estimand is changed. Historical route descriptions and the former precision example below are retained for traceability only; do not run them as current settings. Choose an explicit supported mode; no silent migration or certificate claim. See [#5](https://github.com/Chain-Frost/ffa-toolkit/issues/5).
 
@@ -172,7 +175,8 @@ without publishing a report. For an ordinary estimated-scale censored fit use th
 supported example, with its original sampling budget:
 
 ```console
-ffa fit --ams docs/examples/bayesian-censored-ams.csv --settings docs/examples/bayesian-censored-settings.json --output censored-bayes
+ffa examples --output examples
+ffa fit --ams examples/bayesian-censored-ams.csv --settings examples/bayesian-censored-settings.json --output censored-bayes
 ```
 
 Its precision mode is explicitly `not_assessed`; genuine undefined upper design means remain
@@ -189,7 +193,9 @@ acceptance evidence.
 
 ## Historical integration coordination (not current instructions)
 
-Base `affc0315e96978c22930cdb0776f90fca2f9528b` includes #31. Concurrent PRs #32/#34/#35 update the registry, #35 updates the calculation matrix, and #36 updates the CLI, formatter, packaging, installed smoke and guidance. Reconcile these shared files against the actual latest main before validation. Preserve #36's deterministic-only plot admission, the Bayesian output-specific audit and both sets of example resources and tests. No existing branch or main has been overwritten.
+At base `affc0315e96978c22930cdb0776f90fca2f9528b`, #31 was integrated and concurrent PRs #32/#34/#35 changed the registry. #35 also changed the calculation matrix. #36 introduced deterministic plotting, formatting, packaging, installed smoke and guidance. See the [current plotting guide](methods/frequency-plots.md) for later admissions.
+
+## Additional installed family settings
 
 The same installed `ffa fit` and source-snapshot reporting path also accepts [bounded estimated-shape GEV and LP3 settings](wp06-estimated-shape.md).
 
@@ -366,11 +372,13 @@ The bundled example is `classified-exposure.json` with `classified-exposure-sett
 ~~~console
 ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
 ~~~
-The optional plot is limited to explicitly declared and verified single- or multiple-threshold
-exposure and preserves the exact decimal/rational positions separately from binary64 graph
-coordinates. Estimated-scale settings and multiple-threshold examples are provided in the
-same [source/settings contract](work/installed-classified-exposure.md). The byte-exact
-source snapshot is named `source-exposure.json`.
+The [frequency report guide](methods/frequency-plots.md#historical-exposure-and-censored-observations)
+covers explicit single- and multiple-threshold exposure, single-threshold historical count rank
+bounds and systematic censor rank bounds. The byte-exact source snapshot is
+`source-exposure.json`. The separate `ffa-marked-history-lognormal/1` workflow fits
+undated peaks under a complete-detection and explicit independent reporting law at either scale
+setting. See the [marked-history examples](work/installed-classified-exposure.md#fixed-scale-lognormal-fit-for-measured-peaks-without-dates)
+for numerical fitting and replay.
 
 ## Systematic shared rating for Gumbel and GP (issues #10 and #62)
 

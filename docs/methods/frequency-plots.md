@@ -1,4 +1,4 @@
-# Exact systematic annual maxima frequency plots
+# Annual maxima frequency plots
 
 **Method ID:** `frequency-plots` — independent bounded static presentation, version 1.
 Native Flike comparison, model suitability and engineering adoption are not established.
@@ -66,7 +66,9 @@ The admitted deterministic and Bayesian Year,AMS schemas require complete,
 consecutive, positive exact systematic annual maxima. The caller's classification,
 year definition and unit remain assertions. The plot refuses unresolved gaps rather than treating
 them as measured exposure or non-exceedances. Existing unplotted fits are not restricted further.
-No missing, zero, historical, grouped, censored, rating-error or POT plot is admitted here.
+For classified JSON, see the supported [historical plots](#historical-exposure-and-censored-observations)
+and [systematic censor rank bounds](#systematic-censor-rank-bounds). Shared rating,
+threshold-mass models and POT remain outside the installed plotting scope.
 Selected-H plots require a successfully selected candidate; bootstrap plots require completed intervals.
 An annual-maxima GP fit is not a POT workflow. Independence, stationarity,
 physical support, model selection, data quality, rating error and engineering adoption still
@@ -473,11 +475,11 @@ documented ascending-year presentation order. An exact value equal to the percep
 explicit detection convention. Multiple thresholds, missing years, counts without measured exceedance
 magnitudes and intervals crossing a threshold require separate admission.
 
-The internal single-threshold calculation accepts the existing ExposurePeriod, Observation and CensorGroup records. It retains each measured row and its stratum rank. Its exact-rational regression covers both explicit yearly non-exceedances and the equivalent fully accounted group. The #9 installed classified exposure candidate supplies these contracts through its versioned source JSON and matching fixed-log-SD numerical fit. The exact-rational positions and original decimal discharges are recorded in exposure-positions.csv alongside the graph coordinates.
+The internal single-threshold calculation accepts the existing ExposurePeriod, Observation and CensorGroup records. It retains each measured row and its stratum rank. Its exact-rational regression covers both explicit yearly non-exceedances and the equivalent fully accounted group. The installed classified-exposure workflow supplies these contracts through its versioned source JSON and a matching Bayesian fit. The exact-rational positions and original decimal discharges are recorded in exposure-positions.csv alongside the graph coordinates.
 
 A fully declared common detection limit also permits the upper-stratum calculation for systematic data alone. For four monitored years with threshold 10, exact peaks 13 and 12, and two left-censored peaks bounded above by 10, the AEPs are 3/22 and 4/11. The calculation requires the period-wide detection declaration in addition to the yearly bounds.
 
-For the bundled classified-exposure candidate, replay with
+For the bundled classified-exposure example, replay with
 `ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report`.
 The six monitored historical years and four fully gauged years in that example give the
 five exact AEP fractions above. Unmeasured years have exposure but no markers. The separate

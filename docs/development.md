@@ -14,6 +14,18 @@ No independent software acceptance establishes native qualification.
 
 See [shared engineering libraries](work/ryan-integration.md) for dependency, publication and exchange requirements.
 
+## Maintaining user guidance
+
+Start at the [documentation index](README.md). Keep runnable entry points in the
+[root README](../README.md) and [engineering guide](engineering-guide.md).
+Run their commands outside the checkout with an installed wheel and fresh output
+directories. Compare the ordinary example's `gumbel/frequency.svg` with
+[the published example](ordinary-frequency.svg) after plotting changes.
+Update the [offline manual](methods/manual.html) for user-visible changes and
+check the [resource inventory](resource-inventory.txt) before adding packaged files.
+Keep dated experiments with their settings and revision. Link current capabilities
+to the matrix and record user-visible changes in the [changelog](../CHANGELOG.md).
+
 ## Bayesian workflow changes
 
 Use the existing workflow catalogue to select a preparation function in

@@ -17,12 +17,15 @@ tr { break-inside: avoid }
 <body>
 <main>
 <h1>FFA Toolkit method manual</h1>
-<p>Use the installed command to fit an explicitly configured model to annual maximum discharges.
+<p>Use the installed command to fit an explicitly configured model to annual maximum discharge or depth.
 Review stationarity, independence, record completeness, gauging and rating quality, and the fit's
 physical support before using results in design. Native Flike qualification and engineering adoption
 remain separate from the independent calculations described here.</p>
 <nav aria-label="Contents">
-<a href="#inputs">Inputs</a> &middot; <a href="#fits">Methods</a> &middot;
+<a href="#inputs">Inputs</a> &middot; <a href="#dwer">DWER extraction</a> &middot;
+<a href="#ams-qa">Hydrological review</a> &middot; <a href="#units">Discharge units</a> &middot;
+<a href="#depth">Depth and elevation</a> &middot; <a href="#discovery">Workflow discovery and validation</a> &middot;
+<a href="#fits">Methods</a> &middot;
 <a href="#examples">Point-fit examples</a> &middot;
 <a href="#model-comparison">Compare three fits</a> &middot;
 <a href="#bayesian-example">Bayesian example</a> &middot; <a href="#bootstrap-example">Bootstrap examples</a> &middot;
@@ -32,7 +35,8 @@ remain separate from the independent calculations described here.</p>
 <h2 id="inputs">Prepare the analysis</h2>
 <ol>
 <li>For the deterministic fits below, supply a UTF-8 CSV with the exact header <code>Year,AMS</code> and one finite positive
-maximum per year. Record the annual-period definition and a consistent discharge unit in settings.
+maximum per year for discharge or direct depth. Record the annual-period definition and quantity-specific units.
+For elevations, check positivity after conversion to <a href="#depth">depth above the reference</a>.
 Systematic frequency plots require consecutive years. Missing, censored, historical, zero and
 rating-error observations require separate analysis methods and explicit exposure.</li>
 <li>Choose the settings schema, estimator and all required method fields. Provide strictly increasing
@@ -43,6 +47,124 @@ Use an existing, user-controlled parent for the new output folder. For numerical
 <code>--frequency-report</code>. For classified exposure the <code>--ams</code> argument
 takes the matching exposure JSON instead of a CSV.</li>
 </ol>
+<h2 id="dwer">Extract annual peak candidates from a DWER cross-tab</h2>
+<p>Use an existing WA Department of Water and Environmental Regulation daily cross-tab in
+XLSX or UTF-8 CSV format. Its first nonblank row must identify <code>Site Ref</code>,
+<code>Collected Date</code>, <code>Discharge (m³/s) MAX</code> (or <code>m3/s</code>), and a
+<code>Quality</code> column immediately after the maximum. Select <code>--worksheet NAME</code>
+if several worksheets qualify. The July–June ending-year convention below puts a December
+1975 peak in water year 1976. Select the actual water-year convention for the analysis and
+preserve gauge identifiers with leading zeroes.</p>
+<pre><code>ffa convert-dwer --input daily.xlsx --water-year-start-month 7 --year-label end --station 001 --output peaks --format json
+ffa screen-ams --ams peaks/AMS_001.csv --evidence peaks/QA_001.json --output review --format json</code></pre>
+<p>Keep the original cross-tab and <code>dwer-extraction.json</code> with the per-site
+<code>AMS_*.csv</code> and <code>QA_*.json</code>. The manifest records original rows, tied peaks,
+coverage, quality codes and conflicting duplicates. The sidecar binds the extracted CSV to the
+year convention and discharge gaps. Measured zero is recorded as zero. A year without usable
+discharge contributes no CSV row. A peak from incomplete coverage is the largest usable maximum
+in the export. Establish the full-year maximum and the intended instantaneous sampling basis from
+supporting evidence before adopting it. Verify quality-code meanings and resolve conflicts against
+the source.</p>
+<p>To try the extraction without a workbook, save these synthetic rows as <code>daily.csv</code>,
+then run the same two commands using <code>--input daily.csv</code>. The December peak appears
+under 1976 and the July peak under 1977. Both are candidates from partial years.</p>
+<pre><code>Site Ref,Collected Date,Discharge (m3/s) MAX,Quality
+001,1975-12-12,20,A
+001,1976-07-02,10,A</code></pre>
+<h2 id="ams-qa">Review and approve annual maxima</h2>
+<p><code>ffa screen-ams</code> reviews systematic discharge in exact or classified CSV or supported
+systematic exposure JSON. It accepts optional evidence and writes <code>review.json</code>,
+<code>review.csv</code> and the input snapshots. Review missing coverage, units and sampling basis,
+instrument or rating issues, water-year boundary dependence, genuine zeros and high peaks. Obtain
+the evidence needed to resolve candidates and checks marked <code>not_assessed</code>. A gap in year
+labels supplies no exposure. Statistical low-flow screening and approval use the separate
+<code>ffa screen-low-flow</code> and <code>ffa adopt-low-flow</code> commands.</p>
+<p>An analyst can retain, correct, exclude, mark missing or record existing censoring through
+<code>ffa adopt-ams-review</code>. A decision binds the original source, evidence and review hashes
+to an analyst identity, row decisions, justifications and cited evidence. Use <code>--derive</code>
+to request an admitted <code>likelihood-source.json</code> for classified fitting. Missing and
+excluded years remain in its ledger without likelihood terms. The derivative omits original
+plotting declarations and needs its own settings binding and validation. Preserve the review and
+adoption audit files.</p>
+<pre><code>ffa adopt-ams-review --review review --decision decision.json --output adopted --derive</code></pre>
+<p>To practise screening with bundled evidence, run the following from the exported example
+directory. Inspect the findings and <code>ams-qa-decision-template.json</code> before preparing a
+decision specific to the synthetic exercise. Verify the exact snapshot hashes and evidence before
+authorising any real decision.</p>
+<pre><code>ffa screen-ams --ams low-flow-source.json --evidence ams-qa-evidence.json --output synthetic-review</code></pre>
+<p>For the bundled data only, save the following as <code>approve_synthetic.py</code> and run
+<code>python approve_synthetic.py</code> in the same directory. The template records a logger
+failure in 2003 and a correction in 2005. It retains the corroborated 2010 flood.</p>
+<pre><code>import json
+from hashlib import sha256
+from pathlib import Path
+
+decision = json.loads(Path("ams-qa-decision-template.json").read_bytes())
+for field, filename in (
+    ("source_sha256", "source.snapshot"),
+    ("evidence_sha256", "evidence.json"),
+    ("review_sha256", "review.json"),
+):
+    decision[field] = sha256((Path("synthetic-review") / filename).read_bytes()).hexdigest()
+decision["approve"] = True
+with Path("synthetic-decision.json").open("x", encoding="utf-8") as output:
+    json.dump(decision, output, indent=2)</code></pre>
+<pre><code>ffa adopt-ams-review --review synthetic-review --decision synthetic-decision.json --output synthetic-adopted --derive</code></pre>
+<p>Compare <code>synthetic-adopted/adoption.json</code> with the review and their source files.
+The original and derived ledgers each declare 13 real years. The original has 11 positive exact
+observations and the derivative has 10. One of those 10 is the approved 2005 correction.</p>
+<h2 id="units">Declare discharge units</h2>
+<p>Use <code>discharge_unit</code> for the effective fit and report unit. To convert recorded L/s
+to m³/s, declare <code>source_discharge_unit</code> as <code>L/s</code> and <code>discharge_unit</code>
+as <code>m3/s</code>. Put both fields in the source JSON for classified exposure or marked history,
+or in the fit settings for CSV (<code>model</code> in unified settings). Both conversion directions
+are supported. For example, a recorded detection threshold of 10000 L/s becomes 10 m³/s.
+Conversion applies to observations, active bounds and source thresholds. Use the effective unit for
+model references, locations, dimensional prior settings, advisory thresholds, precision tolerances
+and requested discharges. Supply QA evidence in the original measurement unit. For converted
+low-flow approval, declare the effective threshold unit explicitly. With only <code>discharge_unit</code>,
+the unit is a caller declaration and no conversion occurs.</p>
+<h2 id="depth">Fit annual maximum depth or elevation</h2>
+<p>Declare <code>quantity</code> as <code>depth</code> or <code>elevation</code> and give
+<code>source_length_unit</code> as <code>m</code> or <code>mm</code>. For elevations supply
+<code>vertical_datum</code> and a physically justified, fixed <code>reference_elevation</code>
+with decimal-string <code>value</code>, its own <code>unit</code> and the same <code>datum</code>.
+For example, 102.4 m AHD above a fixed 100.0 m AHD reference gives a depth of 2.4 m. Use a
+common datum for observations, bounds and thresholds. Put declarations in CSV settings
+(<code>model</code> in unified settings) or in the classified exposure source JSON. Leave out
+discharge units. Both representations fit and report depth in metres. Use metres for dimensional
+settings, including fields that retain names such as <code>reference_discharge</code>.</p>
+<p>Active measured depths, censor bounds and detection thresholds must be positive. Use survey or
+physical evidence for the elevation reference. Keep a genuine zero distinct from a missing year.
+The depth workflows exclude shared-rating fits, imported discharge regional priors, ARR threshold
+fits, undated marked history and discharge low-flow screening or advisories. Check method and plot
+eligibility with the source and settings together.</p>
+<pre><code>ffa init --example elevation-annual-settings.json --output depth-example
+ffa validate --ams depth-example/elevation-annual.csv --settings depth-example/elevation-annual-settings.json --frequency-report
+ffa fit --ams depth-example/elevation-annual.csv --settings depth-example/elevation-annual-settings.json --output depth-report --frequency-report</code></pre>
+<p>The paired direct-depth example uses <code>depth-annual-settings.json</code>. Both examples
+report observed depths of 2.4, 3.2, 1.5, 4.1 and 2.0 m in source-year order. The bundled
+<code>elevation-classified-exposure-settings.json</code> example uses millimetre elevations,
+historical exposure and a shared vertical datum.</p>
+<h2 id="discovery">Find and validate a workflow</h2>
+<p><code>ffa capabilities</code> lists installed workflows. Filter it or <code>ffa examples</code>
+by distribution, method or workflow ID. <code>ffa inspect</code> summarises the source, gaps and
+candidate workflows. Candidates establish structural possibilities. Confirm the year definition,
+units, exposure, rating frame, model, prior and requested outputs against the study evidence.</p>
+<pre><code>ffa capabilities --distribution gumbel --format json
+ffa examples --workflow ffa-ordinary-lmoments/1 --format json
+ffa schema --workflow ffa-ordinary-lmoments/1 --unified
+ffa init --example ordinary-settings.json --unified --output starter
+ffa inspect --ams starter/ordinary-ams.csv --format json
+ffa validate --ams starter/ordinary-ams.csv --settings starter/ordinary-settings.json --frequency-report --format json</code></pre>
+<p><code>ffa init</code> exports matching synthetic source and settings to a new directory.
+<code>--unified</code> selects the <code>ffa-fit/2</code> envelope. Export the matching schema to
+check settings structure. Validate the final source and settings with the intended plot flag.
+Review declared and informative years, source and settings SHA-256 digests, and warnings. Bind
+required <code>source_sha256</code> settings only after identifying the intended source bytes.
+Validation performs no inference and writes no files. Fitted support, convergence, bootstrap success
+and report publication are checked during the fit. Use the offline <code>ffa agent-usage</code> guide
+for structured commands, fit receipts and handling errors.</p>
 <h2 id="fits">Choose a deterministic fit</h2>
 <table>
 <thead><tr><th scope="col">Method</th><th scope="col">Configuration and interpretation</th></tr></thead>
@@ -464,7 +586,8 @@ the results. A point fit alone supplies no confidence limits. See
 <ul>
 <li>Observe the dark Cunnane markers and hollow fitted markers. The horizontal axis is log AEP
 with values shown in percent. The numeric tables show probability fractions. The vertical
-axis is linear in the declared discharge unit. The ordinate can include signed model quantiles.</li>
+axis is linear in the effective discharge unit or in metres for depth. The ordinate can include
+signed model quantiles.</li>
 <li>Check the requested fitted quantiles and warnings first. Segments connect requested outputs
 as visual guides. Cunnane AEP=(rank-0.4)/(n+0.2) uses the greatest observation as rank 1.
 Ties are displayed in ascending year order. These dependent rank positions are empirical
@@ -488,6 +611,12 @@ complete consecutive positive exact annual maxima; shared-rating plots remain re
 <code>frequency-coordinates.csv</code> and both source snapshots. Source and settings hashes
 identify the analysed bytes. Replay with the same package and dependency versions using the
 command in the report. Consult the SVG or printable HTML without a network connection.</li>
+<li>Use <code>ffa compare</code> for compatible reports from the same input. Supply report
+directories or <code>results.json</code> paths. The first report is the baseline and signed
+differences use the reported unit. Match probability, estimand and interval construction. Treat
+null or unmatched rows as unavailable comparisons. Review support, tail extrapolation, interval
+coverage and numerical precision before interpreting differences. A passing precision check measures
+numerical behaviour and gives no assurance about hydrological reliability.</li>
 </ul>
 <h2>Classified exposure with a regional prior</h2>
 <p>Use an independently supplied training cohort that excludes the analysed site.
