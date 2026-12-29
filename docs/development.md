@@ -194,10 +194,11 @@ project or that the corresponding fit reproduces native Flike.
 
 ### Coverage and runtime
 
-[Routine coverage](../.github/workflows/coverage.yml) runs weekly and on manual dispatch.
-PRs run this job only when the coverage workflow itself changes.
-It measures the source package under pytest on Linux Python 3.11. It excludes development
-scripts and the separate clean-wheel processes. To reproduce from a development install, run
+On pushes to `main`, [Python quality](../.github/workflows/python-quality.yml) collects branch coverage
+within the existing Windows Python 3.11 routine pytest run. PR tests run without tracing.
+For an on-demand Linux Python 3.11 comparison, dispatch [Routine coverage](../.github/workflows/coverage.yml).
+Manual Python quality still runs full scientific qualification. Both coverage paths measure
+`src/ffa_methods` and exclude development scripts and separate clean-wheel processes. To reproduce from a development install, run
 
 ```sh
 python -m pip install coverage==7.18.1
@@ -208,7 +209,7 @@ python -m coverage html
 
 The summary compares coverage with the [measured baseline at 9088503](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/52599339336/job/162760870683).
 That Linux Python 3.11 run covered 13,491 of 15,096 statements and 4,208 of 5,000 branches.
-The workflow retains HTML, JSON and XML for 30 days. Inspect missed branches and changed denominators before attributing a shift to
+Platform differences can affect the comparison. Both workflows retain HTML, JSON and XML for 30 days. Inspect missed branches and changed denominators before attributing a shift to
 a regression. Coverage is advisory and cannot establish scientific correctness.
 
 The quality job summary reports pytest and clean-wheel elapsed time. On ordinary runs,
