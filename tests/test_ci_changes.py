@@ -314,3 +314,25 @@ def test_initial_root_commit_gets_full_push_and_manual_validation(repository: Pa
     _commit(repository)
     with pytest.raises(ValueError, match="initial root commit"):
         ci_changes.check_changes(repository, "push", "0" * 40)
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "https://github.com/Chain-Frost/ffa-toolkit/blob/main/",
+        "https://raw.githubusercontent.com/Chain-Frost/ffa-toolkit/main/",
+    ],
+)
+def test_absolute_main_links_follow_proposed_tree(repository: Path, prefix: str) -> None:
+    target = repository / "docs/plot example.svg"
+    _write(repository, "docs/plot example.svg", "<svg/>")
+    _write(
+        repository,
+        "docs/development.md",
+        f"![Plot]({prefix}docs/plot%20example.svg#series)\n[External](https://example.org/guide)\n",
+    )
+    _commit(repository)
+    ci_changes.check_documentation(repository)
+    target.unlink()
+    with pytest.raises(ValueError, match="missing or outside-checkout"):
+        ci_changes.check_documentation(repository)

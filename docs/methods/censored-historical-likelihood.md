@@ -72,8 +72,9 @@ quantiles or posterior limits according to the analysis objective.
 
 The [regional contract](../work/issue-63-regional-prior.md) documents the
 training assumptions and independent reference calculations. No regional
-fitting, shared rating, undated peak model, precision audit, plot or native
-qualification is included in this combination.
+fitting, shared rating, undated peak model or precision audit is included in this combination.
+Add `--frequency-report` to either example for its admitted single-threshold plot.
+Other plot declarations require their own [source and rank conditions](frequency-plots.md#historical-exposure-and-censored-observations).
 
 ## Gumbel and fixed-location GP with historical exposure
 
@@ -124,7 +125,7 @@ and ARR Book 3 sections 2.6.3.1 to 2.6.3.3 for the observation model.
 
 ## Plotting, uncertainty and current status
 
-ARR Book 3 §2.6.2 equations 3.2.35–3.2.36 give the plotting starting point, **not permission to re-rank a reduced uncensored sample**. Historical perception duration, excluded years and distinct count groups change the available ranking evidence. A later report must identify input provenance, accepted count structure, nonoverlap check, likelihood model, posterior or bootstrap uncertainty as applicable, plus integration error separately. The installed classified-exposure lognormal workflow admits explicitly disjoint systematic records, counted groups and declared historical periods with fixed or estimated log-SD and a supplied Gaussian prior. The single-threshold frequency report is available for its admitted exposure/rank contract; wider threshold, censor, family and rating combinations remain separately specified. See [installed classified exposure](../work/installed-classified-exposure.md) and the [supported-calculation matrix](../initial-delivery-matrix.md). The prepared likelihood implementation reuses validated evidence and constants during sampling, with the same contributions used for explicit ledger reporting; this changes execution, not the observation law or its native qualification.
+ARR Book 3 §2.6.2 equations 3.2.35–3.2.36 give the plotting starting point, **not permission to re-rank a reduced uncensored sample**. Historical perception duration, excluded years and distinct count groups change the available ranking evidence. A later report must identify input provenance, accepted count structure, nonoverlap check, likelihood model, posterior or bootstrap uncertainty as applicable, plus integration error separately. The installed classified-exposure lognormal workflow admits explicitly disjoint systematic records, counted groups and declared historical periods with fixed or estimated log-SD and a supplied Gaussian prior. The installed frequency reports include admitted single- and multiple-threshold histories, single-threshold count rank ranges and separate systematic censor envelopes. Each report has source and family eligibility requirements described in the [plotting guide](frequency-plots.md). See [installed classified exposure](../work/installed-classified-exposure.md) and the [supported-calculation matrix](../initial-delivery-matrix.md). The prepared likelihood implementation reuses validated evidence and constants during sampling, with the same contributions used for explicit ledger reporting; this changes execution, not the observation law or its native qualification.
 
 **Scientific basis:** ARR 2019 Book 3 Chapter 2 §§2.6.2, 2.6.3.1–2.6.3.4 and equations 3.2.35–3.2.36, 3.2.40–3.2.49 (`ARR3`); Kuczera (1999), DOI 10.1029/1999WR900012 (`KUCZERA1999`).
 

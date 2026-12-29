@@ -31,7 +31,7 @@ dependencies = [
 
 [project.urls]
 Changelog = "https://github.com/Chain-Frost/ffa-toolkit/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/initial-delivery-matrix.md"
+Documentation = "https://github.com/Chain-Frost/ffa-toolkit/blob/main/docs/README.md"
 Repository = "https://github.com/Chain-Frost/ffa-toolkit"
 Issues = "https://github.com/Chain-Frost/ffa-toolkit/issues"
 

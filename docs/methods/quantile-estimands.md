@@ -1,6 +1,6 @@
 # Distinct quantile estimands and probability-limit meanings
 
-**Method ID:** `quantile-estimands`. **Legacy target:** Flike 5.0.306.0, file 3.10. **Qualification:** the WP06 weighted-output mathematical component and WP08 internal formatter do not constitute an installed legacy fitting engine or an admitted native comparison.
+**Method ID:** `quantile-estimands`. **Legacy target:** Flike 5.0.306.0, file 3.10. **Qualification:** the installed independent workflows report the estimands below. Native comparison remains unqualified.
 
 ## Practical purpose: what does a flood estimate mean?
 
@@ -80,11 +80,11 @@ native reporting claim is made.
 
 The input probability must carry an explicit F/AEP kind. Expected F requires the **input discharge and its unit**, not an input AEP. Quantile outputs require a probability, output discharge unit and explicit estimand. For a probability limit, record side, level and method; for a log10 moment, record moment kind. Where available, inference should report source settings, parameter weights/ESS, convergence and precision separately from posterior flood variability.
 
-The current CLI cannot fit source files; formatter output is always explicitly **not legacy-qualified** even when supplied provenance calls a case “qualified”. The RMC ModeCurve comparison-side interpretation does not establish historical Flike target estimands. Historical/censored plots require actual exposure and ARR §2.6.2, not re-ranking only uncensored years.
+Use `ffa fit` for the installed source and settings combinations in the [delivery matrix](../initial-delivery-matrix.md). The RMC ModeCurve interpretation applies to that external comparison. Native Flike estimands require matched evidence. [Historical and censored plots](frequency-plots.md#historical-exposure-and-censored-observations) use their declared exposure and rank population.
 
 **Mathematical basis:** ARR 2019 Book 3 Chapter 2 §2.5 equations 3.2.25–3.2.34 and §§2.6.3.6–2.6.3.7 equations 3.2.52–3.2.56; Kuczera (1999), DOI 10.1029/1999WR900012 (`ARR3`, `KUCZERA1999`).
 
-**Observed candidate tables:** expected-parameter rows, 90% Monte Carlo limits and expected-probability/return-period columns (`LEGACY_SAMPLES`), without verified settings/interval interpolation. **Project decision:** preserve estimand, source-coordinate and base-10/probability distinctions. **Remaining:** fitted engine, interval interpolation, native output matching and independent acceptance. Citations are included in the installed `ffa references` command.
+**Observed candidate tables:** expected-parameter rows, 90% Monte Carlo limits and expected-probability/return-period columns (`LEGACY_SAMPLES`), without verified settings/interval interpolation. **Project decision:** preserve estimand, source-coordinate and base-10/probability distinctions. **Remaining for native qualification:** matched settings, interval interpolation and output comparisons. Citations are included in the installed `ffa references` command.
 
 ## Explicit lognormal Bayesian CLI examples
 

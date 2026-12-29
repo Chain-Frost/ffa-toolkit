@@ -11,8 +11,12 @@ verified both original artifacts, signed attestations and separate PyPI installa
 
 ## Release policy
 
-PR #179 enables automation without publishing its own merge. The owner approved automatic alpha publication for each merged PR on protected main, including
-documentation changes. The merge authorizes the next alpha. Review the release impact before merging.
+PR #179 introduced automatic alpha publication for merged PRs on protected main,
+including documentation changes. Confirm that the current owner authorisation covers
+publication before merging with automation enabled. If publication is on hold, verify
+that the repository switch is disabled before merging. A successful quality check
+alone cannot establish whether an upload occurred. Check the release workflow and
+the published artifact verification for the actual revision.
 Keep the existing independent review requirement and required Windows CPython 3.11 quality check.
 Space merges so each release completes before the next merge. As in ryan-tools, a newer tip supersedes
 a stale run. Never publish a superseded commit to fill a gap. Stable versions, other release series

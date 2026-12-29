@@ -2,13 +2,29 @@
 
 ## Unreleased
 
+- Follow the [engineering guide](docs/engineering-guide.md) and updated offline manual
+  from data preparation through model comparison and replay. The README plot comes
+  from the bundled ordinary Gumbel example.
+
+## Engineering workflows since the first alpha
+
+These entries describe changes on main. Check the [release history](https://github.com/Chain-Frost/ffa-toolkit/releases)
+and installed capabilities for the contents of a particular alpha.
+
+- Extract candidate annual peaks and quality evidence from DWER daily cross-tabs.
+- Screen annual maxima against that evidence and record analyst-approved decisions separately.
+- Declare discharge units across CSV, classified exposure, marked history and low-flow workflows.
+  Fit depths in metres or convert elevations using a common datum and fixed reference.
+- Inspect inputs, initialise examples, export schemas and compare saved reports.
+  Use `ffa agent-usage` for offline automation guidance.
+- Use Ryan Core for unit conversion and output handling. Check the frequency coordinate,
+  discharge units and point estimate before exchanging results with Ryan Hydrology.
+
 - Compare rare flood estimates across passing LH shifts and inspect successful bootstrap reselections.
 - Request numerical standard errors for expected AEP and predictive flow in fixed-shape GEV and LP3 exposure fits.
 - Combine independent regional priors with measured lognormal rating scenarios and pool complete counts across multiple epochs.
 - Plot bounded-shape GEV and LP3 with location or scale fixed and regional lognormal exposure with declared plotting positions.
 - Check published GEV approximations independently while preserving the fitted estimator.
-
-## Changes since 0.1.0a1
 
 - Check rare-flow extrapolation and bootstrap availability in the deterministic reports.
   Compare Gumbel, GEV and LP3 on the same 40 annual peaks in the offline manual.

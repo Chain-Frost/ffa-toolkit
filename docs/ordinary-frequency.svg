@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" role="img" aria-labelledby="title desc">
+<title id="title">Annual maximum flood frequency — independent, not native-qualified</title>
+<desc id="desc">Observed ranks are plotting positions, not fitted probabilities. Fitted markers are the requested deterministic quantiles; connecting segments are visual guides, not additional calculations. No uncertainty intervals are calculated. Native compatibility and engineering adoption are not established. See analysis report for support and other warnings.</desc>
+<rect width="1000" height="580" fill="white"/>
+<g font-family="sans-serif" font-size="13" fill="#202c39">
+<text x="110" y="28" font-size="18" font-weight="bold">Annual maximum flood frequency</text>
+<text x="110" y="47">Gumbel, ordinary L-moments</text>
+<path d="M110.0 55 V445" stroke="#d5dbe2"/>
+<text x="110.0" y="469" text-anchor="middle">100%</text>
+<path d="M960.0 55 V445" stroke="#d5dbe2"/>
+<text x="960.0" y="469" text-anchor="middle">10%</text>
+<path d="M365.875496314384 55 V445" stroke="#edf0f3"/>
+<text x="365.875496314384" y="469" text-anchor="middle">50%</text>
+<path d="M704.124503685616 55 V445" stroke="#edf0f3"/>
+<text x="704.124503685616" y="469" text-anchor="middle">20%</text>
+<path d="M110 445.0 H960" stroke="#d5dbe2"/>
+<text x="100" y="449.0" text-anchor="end">0</text>
+<path d="M110 367.0 H960" stroke="#d5dbe2"/>
+<text x="100" y="371.0" text-anchor="end">0.94944</text>
+<path d="M110 289.0 H960" stroke="#d5dbe2"/>
+<text x="100" y="293.0" text-anchor="end">1.8989</text>
+<path d="M110 211.0 H960" stroke="#d5dbe2"/>
+<text x="100" y="215.0" text-anchor="end">2.8483</text>
+<path d="M110 133.0 H960" stroke="#d5dbe2"/>
+<text x="100" y="137.0" text-anchor="end">3.7977</text>
+<path d="M110 55.0 H960" stroke="#d5dbe2"/>
+<text x="100" y="59.0" text-anchor="end">4.7472</text>
+<path d="M110 55 V445 H960" fill="none" stroke="#202c39"/>
+<text x="535" y="500" text-anchor="middle">Annual exceedance probability (AEP, log scale)</text>
+<text x="17" y="250" text-anchor="middle" transform="rotate(-90 17 250)">Discharge (m3/s)</text>
+<polyline points="365.875496314384,278.28044866578875 960.0,55.0" fill="none" stroke="#1767a0" stroke-width="2"/>
+<circle data-series="observed" cx="727.948918745823" cy="116.38391817565031" r="4" fill="#202c39"><title>Observed year 2002, rank 1, source record 3, F=0.8125, AEP=0.18749999999999997, Q=4.0 m3/s</title></circle>
+<circle data-series="observed" cx="365.875496314384" cy="280.6919590878251" r="4" fill="#202c39"><title>Observed year 2001, rank 2, source record 2, F=0.5, AEP=0.5, Q=2.0 m3/s</title></circle>
+<circle data-series="observed" cx="186.65013579672478" cy="362.84597954391256" r="4" fill="#202c39"><title>Observed year 2000, rank 3, source record 1, F=0.1875, AEP=0.8125, Q=1.0 m3/s</title></circle>
+<circle data-series="fitted" cx="365.875496314384" cy="278.28044866578875" r="5.5" fill="none" stroke="#1767a0" stroke-width="1.7"><title>Requested fitted quantile, F=0.5, AEP=0.5, Q=2.029353529001364 m3/s</title></circle>
+<circle data-series="fitted" cx="960.0" cy="55.0" r="5.5" fill="none" stroke="#1767a0" stroke-width="1.7"><title>Requested fitted quantile, F=0.9, AEP=0.09999999999999998, Q=4.747180939348683 m3/s</title></circle>
+<circle cx="120" cy="522" r="4" fill="#202c39"/>
+<text x="132" y="526">Observed Cunnane positions</text>
+<circle cx="370" cy="522" r="5.5" fill="none" stroke="#1767a0" stroke-width="1.7"/>
+<text x="382" y="526">Requested fitted quantiles (segments are guides)</text>
+<text x="110" y="545">No intervals; independent mathematical fit, not native-qualified.</text>
+<text x="110" y="563" font-size="11">See analysis report for support and other warnings.</text>
+</g></svg>

@@ -141,8 +141,15 @@ def documentation_only(root: Path, changed: list[str]) -> bool:
     return True
 
 
+_MAIN_LINKS = (
+    "https://github.com/Chain-Frost/ffa-toolkit/blob/main/",
+    "https://github.com/Chain-Frost/ffa-toolkit/tree/main/",
+    "https://raw.githubusercontent.com/Chain-Frost/ffa-toolkit/main/",
+)
+
+
 def check_documentation(root: Path) -> None:
-    """Check tracked Markdown text and relative link targets, including deleted targets."""
+    """Check tracked Markdown text and relative and main-branch link targets, including deleted targets."""
     for name in _git(root, "ls-files", "-z", "--", "*.md").split("\0"):
         if not name:
             continue
@@ -154,10 +161,17 @@ def check_documentation(root: Path) -> None:
         text = re.sub(r"^```[^\n]*\n.*?^```[^\n]*$", "", text, flags=re.MULTILINE | re.DOTALL)
         for match in chain(_INLINE_LINK.finditer(text), _REFERENCE_LINK.finditer(text)):
             target = match.group(1)
+            # PyPI needs absolute README links. Resolve our own main links against the proposed tree.
+            base = path.parent
+            for prefix in _MAIN_LINKS:
+                if target.startswith(prefix):
+                    base = root
+                    target = target.removeprefix(prefix)
+                    break
             url = urlsplit(target)
             if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
                 continue
-            destination = (path.parent / unquote(url.path)).resolve()
+            destination = (base / unquote(url.path)).resolve()
             if not destination.is_relative_to(root.resolve()) or not destination.exists():
                 msg = f"missing or outside-checkout Markdown target in {name}: {target}"
                 raise ValueError(msg)
