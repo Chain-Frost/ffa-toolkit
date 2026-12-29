@@ -2,9 +2,10 @@
 
 ## Runtime boundary
 
-Install FFA normally. The base package requires `ryan-core>=26.12.28.1` for
-exclusive output publication. That release supplies the typed file publication
-interface. Keep the full Ryan Tools installation, GIS, dashboards, pandas and
+Install FFA normally. The base package requires `ryan-core>=26.12.29.1` for
+exclusive output publication and exact multiplicative factors. Resolve the
+physical scale with `convert_exact(Fraction(1), source, target)`. A scale must
+be an exact power of ten to shift the original decimal token. Keep the full Ryan Tools installation, GIS, dashboards, pandas and
 regional calculation packages outside the FFA dependency list. Import the
 specialist package directly. Never import a generated Ryan Tools forwarder.
 An offline wheelhouse must include Core and its declared dependencies.

@@ -2,8 +2,12 @@
 
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
+from functools import cache
 from math import isfinite
 from typing import Literal
+
+from ryan_core.functions.engineering_units import convert_exact
 
 from ffa_methods.report_schema import settings_text
 
@@ -43,12 +47,22 @@ def metric_discharge_unit(label: str) -> DischargeUnit:
     raise ValueError(msg)
 
 
+@cache
+def metric_exponent(source: str, effective: str) -> int:
+    """Resolve canonical labels only. A decimal shift must represent the exact Core factor."""
+    if source == effective:
+        return 0
+    factor = convert_exact(Fraction(1), source, effective)
+    exponent = Decimal(factor.numerator).adjusted() - Decimal(factor.denominator).adjusted()
+    if factor != Fraction(10) ** exponent:
+        msg = f"Conversion from {source} to {effective} requires more than a decimal shift"
+        raise ValueError(msg)
+    return exponent
+
+
 def discharge_exponent(source: str, effective: str) -> int:
-    """Return the exact base-ten exponent for source to effective discharge."""
-    units_per_cubic_metre: dict[DischargeUnit, int] = {"m3/s": 0, "L/s": 3}
-    return (
-        units_per_cubic_metre[metric_discharge_unit(effective)] - units_per_cubic_metre[metric_discharge_unit(source)]
-    )
+    """Keep FFA's admitted aliases and resolve only the physical scale in Core."""
+    return metric_exponent(metric_discharge_unit(source), metric_discharge_unit(effective))
 
 
 def shift_discharge(value: Decimal, shift: int) -> Decimal:
