@@ -12,7 +12,7 @@ from re import fullmatch
 from typing import Literal, cast
 
 from ffa_methods.dwer_input import SourceObservation, SourceRecords, read_dwer
-from ffa_methods.output_path import validate_output_path
+from ffa_methods.output_path import publish_bundle, validate_output_path
 
 MANIFEST = "dwer-extraction.json"
 _DISCHARGE_UNIT = "m3/s"
@@ -369,24 +369,6 @@ def _output_files(sites: list[SiteExtraction], rule: WaterYear) -> tuple[dict[st
     return files, station_entries
 
 
-def _publish(target: Path, files: dict[str, bytes]) -> None:
-    target.mkdir()
-    created: list[Path] = []
-    succeeded = False
-    try:
-        for name, content in files.items():
-            path = target / name
-            with path.open("xb") as stream:
-                created.append(path)
-                stream.write(content)
-        succeeded = True
-    finally:
-        if not succeeded:
-            for path in created:
-                path.unlink()
-            target.rmdir()
-
-
 def _summary(sites: list[SiteExtraction], records: SourceRecords) -> dict[str, int]:
     years = [year for site in sites for year in site.years]
     statuses = Counter(year.status for year in years)
@@ -464,5 +446,5 @@ def convert_dwer(
             "stations": station_entries,
         }
     )
-    _publish(output, files)
+    publish_bundle(output, files, mode=0o777)
     return summary

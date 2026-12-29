@@ -3,12 +3,11 @@
 import json
 from dataclasses import asdict
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import cast
 
 from ffa_methods.cli_support import CommandError
 from ffa_methods.discovery import Template
-from ffa_methods.output_path import validate_output_path
+from ffa_methods.output_path import publish_bundle, validate_output_path
 from ffa_methods.report_schema import normalize_fit_settings
 
 
@@ -54,13 +53,7 @@ def initialise(
     source = files[template.source]
     settings = _settings(files[template.settings], unified=unified, probabilities=probabilities)
     validate_from_bytes(source, settings)
-    with TemporaryDirectory(dir=target.parent) as folder:
-        staging = Path(folder) / "template"
-        staging.mkdir()
-        (staging / template.source).write_bytes(source)
-        (staging / template.settings).write_bytes(settings)
-        validate_output_path(target)
-        staging.rename(target)
+    publish_bundle(target, {template.source: source, template.settings: settings}, mode=0o777)
     return {
         "schema_version": "ffa-template/1",
         "ok": True,

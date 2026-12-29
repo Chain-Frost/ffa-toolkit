@@ -1,8 +1,6 @@
 """Installed advisory MGBT screening and separately approved paired-censor source preparation."""
 
 import json
-import shutil
-import tempfile
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from importlib.metadata import version
@@ -34,7 +32,7 @@ from ffa_methods.likelihood import exposure_intervals
 from ffa_methods.low_flow import MgbAnnualAudit, audit_mgb_annual_candidates, propose_arr_mgb_censoring
 from ffa_methods.low_flow_integration import PairedCensorLikelihoodView, paired_censor_likelihood_view
 from ffa_methods.mgbt_pvalues import calculate_usgs_mgbt_1_0_7
-from ffa_methods.output_path import validate_output_path
+from ffa_methods.output_path import publish_bundle, validate_output_path
 from ffa_methods.systematic_input import validate_discharge_unit
 
 SCREEN_SCHEMA = "ffa-low-flow-screen/1"
@@ -322,23 +320,10 @@ def prepare_approved_source(
     return derived, ledger
 
 
-def _publish(destination: Path, files: dict[str, bytes]) -> None:
-    target = validate_output_path(destination)
-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent))
-    try:
-        for name, content in files.items():
-            (staging / name).write_bytes(content)
-        validate_output_path(destination)
-        staging.rename(target)
-    finally:
-        if staging.exists():
-            shutil.rmtree(staging)
-
-
 def write_screening_bundle(raw_source: bytes, raw_settings: bytes, destination: Path) -> None:
     validate_output_path(destination)
     screening = calculate_screening(raw_source, raw_settings)
-    _publish(
+    publish_bundle(
         destination,
         {"source.json": raw_source, "screen-settings.json": raw_settings, "screening.json": screening.report},
     )
@@ -350,7 +335,7 @@ def write_adoption_bundle(screening_directory: Path, raw_decision: bytes, destin
     raw_settings = (screening_directory / "screen-settings.json").read_bytes()
     raw_report = (screening_directory / "screening.json").read_bytes()
     derived, ledger = prepare_approved_source(raw_source, raw_settings, raw_report, raw_decision)
-    _publish(
+    publish_bundle(
         destination,
         {
             "source.json": raw_source,

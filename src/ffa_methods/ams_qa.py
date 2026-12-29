@@ -34,8 +34,7 @@ from ffa_methods.exposure_inputs import (
     parse_exposure_source,
 )
 from ffa_methods.exposure_posterior import EXPOSURE_CLASSIFICATION
-from ffa_methods.low_flow_workflow import _publish  # pyright: ignore[reportPrivateUsage]
-from ffa_methods.output_path import validate_output_path
+from ffa_methods.output_path import publish_bundle, validate_output_path
 
 REVIEW_SCHEMA = "ffa-ams-qa-register/1"
 DECISION_SCHEMA = "ffa-ams-qa-decision/1"
@@ -579,7 +578,7 @@ def write_review_bundle(raw_source: bytes, raw_evidence: bytes | None, output: P
     validate_output_path(output)
     review = calculate_review(raw_source, raw_evidence)
     report = review.report()
-    _publish(
+    publish_bundle(
         output,
         {
             **_snapshots(raw_source, raw_evidence),
@@ -599,7 +598,7 @@ def write_adoption_bundle(review: Path, raw_decision: bytes, output: Path, *, de
         raw_evidence = None
     raw_review = (review / REVIEW_REPORT).read_bytes()
     report, derived, rows = prepare_adoption(raw_source, raw_evidence, raw_review, raw_decision, derive=derive)
-    _publish(
+    publish_bundle(
         output,
         {
             **_snapshots(raw_source, raw_evidence),

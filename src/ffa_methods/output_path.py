@@ -2,10 +2,13 @@
 
 import ntpath
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISLNK
 from typing import cast
+
+from ryan_core.functions.file_publication import staged_new_output
 
 
 def _reserved_windows_component(part: str) -> bool:
@@ -40,3 +43,24 @@ def validate_output_path(destination: Path) -> Path:
         return target
     msg = f"output directory already exists: {destination}"
     raise FileExistsError(msg)
+
+
+@contextmanager
+def staged_bundle(destination: Path, *, mode: int = 0o700) -> Generator[Path, None, None]:
+    """Keep FFA path checks around Core's exclusive, same-filesystem publication."""
+    target = validate_output_path(destination)
+    with staged_new_output(target) as staging:
+        staging.mkdir(mode=mode)
+        yield staging
+        validate_output_path(target)
+
+
+def publish_bundle(destination: Path, files: Mapping[str, bytes], *, mode: int = 0o700) -> None:
+    """Publish a complete set of flat, application-named files together."""
+    with staged_bundle(destination, mode=mode) as staging:
+        for name, content in files.items():
+            if not name or name in {".", ".."} or PureWindowsPath(name).name != name:
+                msg = f"Invalid bundle filename: {name!r}"
+                raise ValueError(msg)
+            with (staging / name).open("xb") as stream:
+                stream.write(content)

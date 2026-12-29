@@ -3,6 +3,7 @@
 FFA Toolkit remains under Sustainable Use License 1.0. Public visibility does not make it OSI-approved
 open-source software. Dependency licences remain separately applicable.
 
+- Ryan Core (Sustainable Use License 1.0) is installed separately. Its distribution retains its own notices.
 - SciPy and NumPy runtime dependencies use their own BSD licences; their distributions retain notices.
 - USACE-RMC Numerics 2.2.0 at `7e8e8d1c5f26e045a35ec9fc09367de95ed05b02` uses 0BSD.
   Retained JSON vectors are independently calculated mathematics with pinned source references, not
