@@ -770,6 +770,26 @@ class PosteriorEvaluator:
         return self.factory(means)
 
     def probabilities(self, discharges: tuple[float, ...], *, interval_mass: float) -> tuple[ProbabilityOutputs, ...]:
+        """Evaluate fixed-discharge probabilities in request order.
+
+        Parameters
+        ----------
+        discharges : tuple of float
+            Finite discharges in the fitted distribution's units.
+        interval_mass : float
+            Central posterior mass as a fraction strictly between zero and one.
+
+        Returns
+        -------
+        tuple of ProbabilityOutputs
+            One result per discharge, including duplicates. See `probability`
+            for the return-period estimate and posterior limits.
+
+        Raises
+        ------
+        ValueError
+            If any requested evaluation has invalid inputs or probabilities.
+        """
         return tuple(self.probability(q, interval_mass=interval_mass) for q in discharges)
 
     def quantiles(
@@ -781,7 +801,39 @@ class PosteriorEvaluator:
         log_undefined_reason: str | None = None,
         direct_upper_tail: bool = False,
     ) -> tuple[QuantileOutputs, ...]:
-        """Reuse only the components and parameter means of this fitted posterior."""
+        """Evaluate flood quantiles using the same posterior at each level.
+
+        Parameters
+        ----------
+        levels : tuple of float
+            Annual non-exceedance fractions strictly between zero and one.
+        interval_mass : float
+            Central posterior mass as a fraction strictly between zero and one.
+        mean_undefined_reasons : tuple of str or None, optional
+            One entry per level, with a reason where the raw mean is undefined
+            and None elsewhere. Omit to supply no reasons.
+        log_undefined_reason : str or None, optional
+            Reason to omit log10 summaries across all levels.
+        direct_upper_tail : bool, optional
+            Use component survival functions to resolve the upper tail.
+
+        Returns
+        -------
+        tuple of QuantileOutputs
+            Expected-parameter, conditional design and predictive quantiles
+            in request order. Design limits are pointwise. An empty request
+            returns an empty tuple without evaluating the posterior.
+
+        Raises
+        ------
+        ValueError
+            If probabilities or component evaluations are invalid, or a
+            non-empty request has a different number of levels and reasons.
+
+        See Also
+        --------
+        quantile_outputs : Definitions of the individual quantile estimands.
+        """
         if not levels:
             return ()
         for level in levels:
@@ -803,7 +855,42 @@ class PosteriorEvaluator:
         )
 
     def probability(self, discharge: float, *, interval_mass: float) -> ProbabilityOutputs:
-        """Expected F and AEP use separate stable component CDF and survival calls."""
+        """Estimate annual probabilities and return periods at a fixed discharge.
+
+        Parameters
+        ----------
+        discharge : float
+            Finite discharge in the same units as the component distributions.
+        interval_mass : float
+            Central posterior probability mass as a fraction strictly between
+            zero and one.
+
+        Returns
+        -------
+        ProbabilityOutputs
+            Expected non-exceedance and exceedance probabilities as fractions,
+            return period and equal-tailed limits in years, and posterior weight
+            of components with zero survival probability.
+
+        Raises
+        ------
+        ValueError
+            If the discharge or interval mass is invalid or a component
+            probability falls outside [0, 1] or is non-finite.
+
+        Notes
+        -----
+        Average the component CDF and survival probabilities separately to
+        preserve tail precision. The reported return period is the reciprocal
+        of the expected AEP. Its limits are weighted posterior quantiles of
+        the individual component return periods. A zero AEP gives an infinite
+        return period.
+
+        References
+        ----------
+        ARR Book 3, chapter 2, sections 2.5 and 2.6.3; method register entry
+        ``quantile-estimands``.
+        """
         if not isfinite(discharge):
             msg = "fixed discharge must be finite"
             raise ValueError(msg)
