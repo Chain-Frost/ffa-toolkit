@@ -1,13 +1,15 @@
 """Advisory checks, byte replay, exposure conservation and the existing fit binder."""
 
+import csv
 import json
+from io import StringIO
 from math import fsum, log
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-from ffa_methods.ams_qa import calculate_review, prepare_adoption
+from ffa_methods.ams_qa import calculate_review, prepare_adoption, write_adoption_bundle, write_review_bundle
 from ffa_methods.ams_qa_inputs import digest, json_bytes
 from ffa_methods.cli import main
 from ffa_methods.contracts import ObservationKind
@@ -199,6 +201,71 @@ def test_ams_qa_existing_classifications_keep_exposure_and_tokens() -> None:
     assert [rows[year]["value"] for year in range(2001, 2006)] == ["150.250", "2.00", "-1.0", None, None]
     assert rows[2002]["upper"] == "10.0"
     assert _read(result)["approved_counts"] == _read(result)["original_counts"]
+
+
+def test_ams_qa_csv_escapes_text_with_numeric_tokens_and_canonical_evidence_intact(tmp_path: Path) -> None:
+    station, source_name, unit, identity = " =1+1", '@Gauging, "café"', "+m3/s", "-001"
+    empty = {"value": None, "lower": None, "upper": None, "reason": None}
+    source = json_bytes(
+        {
+            "schema_version": "ffa-classified-exposure/1",
+            "source": source_name,
+            "source_classification": "caller_asserted_disjoint_classified_annual_maximum_exposure",
+            "discharge_unit": unit,
+            "year_definition": "July-June ending year",
+            "annual": [
+                {**empty, "id": identity, "year": 2001, "kind": "exact", "value": "+12.30"},
+                {
+                    **empty,
+                    "id": "limit",
+                    "year": 2002,
+                    "kind": "interval_censored",
+                    "lower": "+1.50",
+                    "upper": "+3.500",
+                },
+                {**empty, "id": "excluded", "year": 2003, "kind": "excluded", "value": "-9999", "reason": "Sentinel"},
+            ],
+            "groups": [],
+            "historical_periods": [],
+            "plotting": None,
+        }
+    )
+    evidence = _evidence(station_id=station, discharge_unit=unit)
+    screened, adopted = tmp_path / "review", tmp_path / "adopted"
+    write_review_bundle(source, evidence, screened)
+    review = (screened / "review.json").read_bytes()
+    decision = _decision(review, _disposition(2001, "retain", source_row_id=identity), analyst="=2+2")
+    write_adoption_bundle(screened, decision, adopted, derive=False)
+
+    for name, path in (("review", screened), ("adoption", adopted)):
+        raw_csv = (path / f"{name}.csv").read_bytes()
+        assert raw_csv.startswith(b"station_id,source,discharge_unit,year,id,")
+        assert b"\r" not in raw_csv
+        assert raw_csv.endswith(b"\n")
+        rows = list(csv.DictReader(StringIO(raw_csv.decode("utf-8"), newline="")))
+        assert [row["year"] for row in rows] == ["2001", "2002", "2003"]
+        for column, value in (("station_id", station), ("source", source_name), ("discharge_unit", unit)):
+            assert all(row[column] == "'" + value for row in rows)
+        assert rows[0]["id"] == "'" + identity
+        assert rows[1]["id"] == "limit"
+        assert rows[0]["value"] == "+12.30"
+        assert rows[1]["lower"] == "+1.50"
+        assert rows[1]["upper"] == "+3.500"
+        assert rows[2]["value"] == "-9999"
+        if name == "adoption":
+            assert rows[0]["resulting_value"] == "+12.30"
+            assert rows[2]["resulting_value"] == "-9999"
+            assert json.loads(rows[0]["approval"])["analyst"] == "=2+2"
+        canonical = _read((path / f"{name}.json").read_bytes())
+        assert canonical["station_id"] == station
+        assert canonical["source"] == source_name
+        assert canonical["discharge_unit"] == unit
+        assert _records(canonical)[2001]["id"] == identity
+        assert canonical["source_sha256"] == digest(source)
+        assert canonical["evidence_sha256"] == digest(evidence)
+        assert (path / "source.snapshot").read_bytes() == source
+        assert (path / "evidence.json").read_bytes() == evidence
+    assert (adopted / "decision.json").read_bytes() == decision
 
 
 @pytest.mark.parametrize(

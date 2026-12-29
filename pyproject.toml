@@ -21,7 +21,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "ryan-core==26.12.29.1",
+    "ryan-core>=26.12.29.27",
     "numpy>=1.25.2",
     "openpyxl>=3.1.5,<4",
     "defusedxml>=0.7.1",
