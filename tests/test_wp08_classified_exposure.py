@@ -197,6 +197,41 @@ def test_overlap_and_historical_membership_refused() -> None:
         _parse(document)
 
 
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"remaining_years": [1990, 1992, 1992, 1993]}, "duplicate years"),
+        ({"count_at_or_below": 3, "count_above": 1}, "account for every declared year"),
+        ({"known_exceedances": [{"id": "historical-1991", "year": 1991, "value": "10.00"}]}, "decimal threshold"),
+    ],
+)
+def test_historical_period_requires_unique_years_valid_counts_and_strict_exceedances(
+    changes: dict[str, object], message: str
+) -> None:
+    document = _document()
+    document["plotting"] = None
+    _records(document, "historical_periods")[0].update(changes)
+    with pytest.raises(ValueError, match=message):
+        _parse(document)
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "lower", "upper", "message"),
+    [
+        ("interval_censored", None, "10.0000000000000001", "10", "strictly ordered at decimal precision"),
+        ("left_censored", "10.0000000000000001", None, "10", "retained discharge conflicts"),
+    ],
+)
+def test_censor_validation_precedes_float_rounding(
+    kind: str, value: str | None, lower: str | None, upper: str, message: str
+) -> None:
+    document = _document()
+    document["plotting"] = None
+    _records(document, "annual")[0].update(kind=kind, value=value, lower=lower, upper=upper)
+    with pytest.raises(ValueError, match=message):
+        _parse(document)
+
+
 def test_unknown_source_keys_and_duplicate_json_refused() -> None:
     document = _document()
     _records(document, "annual")[0]["source_flag"] = 6

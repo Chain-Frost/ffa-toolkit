@@ -332,3 +332,30 @@ def test_generated_gev_fit_preserves_exact_skew_and_shape_convention() -> None:
     )
     expected = float(genextreme.ppf(0.99, c=fitted.shape, loc=fitted.location, scale=fitted.scale))
     assert _near(fitted.quantile(0.99), expected, tolerance=1e-10)
+
+
+def test_lh_moment_order_and_sample_size_are_checked_together() -> None:
+    sample = [1.0, 2.0, 3.0, 4.0]
+    with pytest.raises(ValueError, match="moment order"):
+        sample_lh_moments(sample, order=5)
+    with pytest.raises(ValueError, match="at least 5"):
+        sample_lh_moments(sample, shift=1, order=4)
+    assert len(sample_lh_moments(sample, shift=1, order=3)) == 3
+
+
+@pytest.mark.parametrize(
+    ("probabilities", "confidence", "reason"),
+    [((0.5, 1.0), 0.9, "probabilities"), ((0.5,), float("nan"), "confidence")],
+)
+def test_invalid_bootstrap_requests(probabilities: tuple[float, ...], confidence: float, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        bootstrap_fixed_gev_lh(
+            [1, 2, 3, 4], shift=0, probabilities=probabilities, confidence=confidence, replications=1, seed=1
+        )
+
+
+def test_no_interval_when_only_refit_overflows() -> None:
+    # The original fit resolves both quantiles. The sole refit cannot resolve Q(.99).
+    sample = [1e307 * i for i in range(1, 13)]
+    with pytest.raises(ValueError, match="all bootstrap refits failed"):
+        bootstrap_fixed_gev_lh(sample, shift=0, probabilities=(0.5, 0.99), replications=1, seed=3)

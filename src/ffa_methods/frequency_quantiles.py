@@ -610,7 +610,8 @@ BOOTSTRAP_LIMIT = ResultMeaning.QUANTILE_BOOTSTRAP_LIMIT
 BOOTSTRAP_CONSTRUCTION = "parametric_percentile_type_7_successful_refits"
 
 
-def _deterministic_probabilities(settings: Mapping[str, object]) -> tuple[float, ...]:
+def deterministic_probabilities(settings: Mapping[str, object]) -> tuple[float, ...]:
+    """Validate the recorded probability grid for deterministic plots."""
     raw = settings.get("non_exceedance_probabilities")
     if not isinstance(raw, tuple) or not raw:
         msg = "frequency report requires recorded requested deterministic probabilities"
@@ -725,7 +726,7 @@ def deterministic_quantile_rows(
         ):
             msg = "selected-H frequency report requires a successfully selected candidate"
             raise PlotEligibilityError(msg)
-    requested = _deterministic_probabilities(settings)
+    requested = deterministic_probabilities(settings)
     mass = _bootstrap_mass(settings)
     if len(numerical_rows) != len(result.values):
         msg = "frequency report requires complete canonical numerical rows"

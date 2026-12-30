@@ -39,17 +39,15 @@ def _write(root: Path, name: str, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def _commit(root: Path) -> str:
+def _commit(root: Path) -> None:
     _git(root, "add", "--all")
     _git(root, "commit", "--quiet", "-m", "CI scope fixture")
-    return _git(root, "rev-parse", "HEAD")
 
 
-@pytest.fixture
-def repository(tmp_path: Path) -> Path:
-    """Use the maintained package manifest rather than duplicate classifier configuration."""
-    root = tmp_path / "repository"
-    root.mkdir()
+@pytest.fixture(scope="module")
+def initial_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Commit the maintained package manifest and synthetic inputs once."""
+    root = tmp_path_factory.mktemp("initial-repository")
     _git(root, "init", "--quiet", "--initial-branch=main")
     _write(root, "pyproject.toml", (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     inventory = "docs/resource-inventory.txt"
@@ -62,6 +60,12 @@ def repository(tmp_path: Path) -> Path:
     _write(root, "src/ffa_methods/example.py", "VALUE = 1\n")
     _commit(root)
     return root
+
+
+@pytest.fixture
+def repository(initial_repository: Path, tmp_path: Path) -> Path:
+    """Isolate the index, refs and working tree for each real Git patch."""
+    return shutil.copytree(initial_repository, tmp_path / "repository")
 
 
 def test_documentation_shortcut_and_manual_full_validation(repository: Path) -> None:
@@ -90,7 +94,8 @@ def test_docstring_shortcut_and_full_non_pr_validation(
 ) -> None:
     source = ORIGINAL_DOCSTRING + '\n\nclass Mesuré:\n    def café(self): """Old units."""; return 1\n'
     _write(repository, DOCTEST_MODULE, source)
-    before = _commit(repository)
+    _commit(repository)
+    before = _git(repository, "rev-parse", "HEAD")
     _write(repository, DOCTEST_MODULE, source.replace("Original prose.", "Updated\nsummary.").replace("Old", "New"))
     _commit(repository)
 
