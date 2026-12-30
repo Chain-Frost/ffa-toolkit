@@ -424,7 +424,8 @@ def test_rare_direct_sf_and_unresolved_probability_do_not_silently_pass() -> Non
         rare, saturated_cdf, unresolved_period, underflowed_sf = attempt.outputs
         assert rare.estimate is not None
         assert 0 < rare.estimate < 1e-15
-        assert rare.reference == pytest.approx(expected_aep, rel=1e-12, abs=0)
+        assert rare.reference is not None
+        assert isclose(rare.reference, expected_aep, rel_tol=1e-12)
         assert unresolved_period.reference is not None
         assert 1e250 < unresolved_period.reference < 1e270
         assert unresolved_period.reason == "component probability has saturated or underflowed"
@@ -488,7 +489,8 @@ def test_return_period_audit_retains_aep_interval_that_crosses_zero() -> None:
         (check,) = output.scalar_checks
         assert check.interval is not None
         assert check.interval.lower < 0 < check.interval.upper
-        assert output.estimate == pytest.approx(1 / check.estimate, rel=1e-12)
+        assert output.estimate is not None
+        assert isclose(output.estimate, 1 / check.estimate, rel_tol=1e-12)
 
 
 def test_extreme_weight_range_refuses_precision_after_sampling_succeeds() -> None:
@@ -516,7 +518,8 @@ def test_extreme_weight_range_refuses_precision_after_sampling_succeeds() -> Non
         assert attempt.largest_weight > 0.5
         (output,) = attempt.outputs
         assert output.state == PrecisionState.INDETERMINATE
-        assert output.reference == pytest.approx(1.5, abs=1e-14)
+        assert output.reference is not None
+        assert isclose(output.reference, 1.5, abs_tol=1e-14, rel_tol=0)
         assert output.reason == "positive target weight lost numerical resolution"
         assert output.estimate is None
         assert output.integration_interval is None
