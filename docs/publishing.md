@@ -33,9 +33,11 @@ Set it to `false` to pause future publication. Check in-flight jobs separately b
 
 ## Reproducing a release
 
-The full-history build checkout starts at source version `0.1.0.dev0`. The release number equals
-the first-parent distance from the immutable first alpha commit, counting #179 as the skipped
-cutover step. The next main merge after #179 produces `0.1.0a2`. Repeating the same commit yields the same version. The development placeholder
+The full-history build checkout starts at source version `0.1.0.dev0`. New alphas use
+`YY.M.D.Na1`. The four numbers are the Perth date and daily revision. The fixed
+`a1` suffix preserves prerelease installation behaviour. The first-parent
+anchor still guards eligibility. Allocation advances past PyPI and Git history.
+A tagged checkout reuses its protected tag. The development placeholder
 does not identify a published package. In a disposable checkout of an exact release SHA after #179,
 `python scripts/release_alpha.py <full-sha>` writes the matching project metadata, CLI version,
 installation pin and documentation links before the build. The tagged Git source retains the
@@ -44,7 +46,7 @@ placeholder. The sdist includes the generated metadata and can be installed with
 Full pytest (both comparator seeds), Ruff, strict Pyright, build, distribution checks and outside-checkout
 wheel smoke run on Windows CPython 3.11. The workflow compares wheel and sdist metadata to the generated
 version. An existing PyPI version suppresses upload. Only a 404 permits proceeding. A separate tag job
-with contents write access creates or verifies the exact protected `v0.1.0a*` tag. Updates and deletions
+with contents write access creates or verifies the exact protected calendar alpha tag. Updates and deletions
 are blocked. Neither job has OIDC write access.
 
 ## Trusted Publishing and verification

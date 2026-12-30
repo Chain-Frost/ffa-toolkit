@@ -82,13 +82,13 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Generate version from first-parent history
+      - name: Allocate the Perth daily alpha version
         id: version
         shell: bash
         run: |
           set -euo pipefail
           tag="$(python scripts/release_alpha.py "$GITHUB_SHA" | tr -d '\r')"
-          [[ "$tag" =~ ^v0\.1\.0a[1-9][0-9]*$ ]]
+          [[ "$tag" =~ ^v[1-9][0-9]\.[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]*a1$ ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Install development tools
         run: python -m pip install -e ".[dev]"
@@ -225,7 +225,7 @@ jobs:
           $files = @(Get-ChildItem $dist -File)
           $wheel = @($files | Where-Object Extension -CEQ '.whl')
           if ($files.Count -ne 2 -or $wheel.Count -ne 1 -or
-              $wheel[0].Name -cnotmatch '^ffa_toolkit-(0\.1\.0a[1-9][0-9]*)-py3-none-any\.whl$') {
+              $wheel[0].Name -cnotmatch '^ffa_toolkit-((?:0\.1\.0a[1-9][0-9]*|[1-9][0-9]\.[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]*a1))-py3-none-any\.whl$') {
             throw 'Unexpected artifact contents'
           }
           $version = $Matches[1]
