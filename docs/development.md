@@ -35,10 +35,17 @@ Preserve scientific references and link a synthetic example. Internal imports ha
 The scoped Ruff rules cover `distributions`, `frequency_quantiles`, `likelihood`, `importance_sampling`,
 `lognormal_posterior`, `bayesian_outputs` and the `ordinary_lmoments`, `gev_lh` and
 `parametric_bootstrap` estimator modules. Use the existing developer installation and run
-`python -m pytest -q tests/test_scientific_documentation.py`. It checks the six listed
-callables with numpydoc PR01–PR03 and RT03 and runs pytest doctests on all nine modules above.
-A missing Returns section is outside RT03. Manual review must check the scientific meaning,
-including units and coverage claims. Keep broader enforcement subject to separate review.
+`python -m pytest -q tests/test_scientific_documentation.py`. It runs doctests on
+the nine modules above and checks ten explicitly listed callables. The list includes
+`prepare_likelihood` and `PosteriorEvaluator.probability`, `probabilities` and
+`quantiles` from [PR #206](https://github.com/Chain-Frost/ffa-toolkit/pull/206).
+
+The numpydoc checks cover recognised sections and order (GL06–GL07), parameters
+(PR01–PR10), returns (RT01–RT05), yields for generators (YD01) and descriptions in
+existing See Also sections (SA02–SA04). RT01 detects value-producing returns by
+inspecting callable source. Test fixtures exercise these errors and confirm that
+functions returning only None can omit Returns. Review units, estimands and
+coverage claims manually.
 
 When changing a [work record](validation/README.md), update its index row. Use a stable
 second-level heading with simple words for a consolidated topic and link the original
