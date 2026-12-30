@@ -20,6 +20,9 @@ jobs:
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft quality (not validation)' || (github.event_name == 'workflow_dispatch' && 'Manual quality (windows-latest, Python 3.11)' || 'Quality (windows-latest, Python 3.11)') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: windows-latest
+    env:
+      # Also applies to the isolated scientific doctest subprocess.
+      PYTEST_ADDOPTS: ${{ github.event_name == 'pull_request' && '--maxfail=1' || '' }}
     # Routine CI has a 15-minute total job budget; explicit full qualification is separate (#116).
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 15 }}
     steps:
@@ -64,7 +67,10 @@ jobs:
           OPENBLAS_NUM_THREADS: "1"
           MKL_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
-        run: python -m pytest -n 2 --dist loadfile --max-worker-restart=0 --routine-comparators --durations=25
+        # Keep collection priority instead of letting xdist schedule large files first.
+        run: >-
+          python -m pytest -n 2 --dist loadfile --no-loadscope-reorder --max-worker-restart=0
+          --validation-first --routine-comparators --durations=25
       - name: Routine pytest with coverage (all cases, seed 87 comparators)
         if: ${{ steps.scope.outputs.full != 'false' && github.event_name == 'push' }}
         uses: ./.github/actions/routine-coverage
