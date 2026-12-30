@@ -37,17 +37,22 @@ class ThresholdRiskSet:
     higher: frozenset[int]
     exceedances: frozenset[int]
     cumulative_aep: Fraction
+    count_only_exceedances: int = 0
 
 
 def multiple_threshold_positions(
     gauged: frozenset[int],
     monitored: dict[int, Decimal],
     observations: tuple[Observation, ...],
+    *,
+    top_band_count: int = 0,
 ) -> tuple[tuple[ThresholdPosition, ...], tuple[ThresholdRiskSet, ...]]:
     """Bulletin 17C App. 5 for complete historical surveillance and fully gauged years.
 
     The source adapter accounts for every non-event and checks each measured historical
-    exceedance against its own threshold. Equality at any boundary is unadmitted.
+    exceedance against its own threshold. Top-band counts must be known only from
+    exposure at the highest threshold, leaving every lower risk set unaffected.
+    Equality at any boundary is unadmitted.
     """
     thresholds = sorted(set(monitored.values()), reverse=True)
     if len(thresholds) < 2 or not gauged or gauged.intersection(monitored):
@@ -73,11 +78,15 @@ def multiple_threshold_positions(
             raise ValueError(msg)
         band = [(q, row) for q, row in peaks if q > threshold and (upper is None or q < upper)]
         events = frozenset(row.year for _, row in band)
-        mass = (1 - previous) * Fraction(len(events), denominator)
+        unknown = top_band_count if upper is None else 0
+        if unknown and not events:
+            msg = "multiple-threshold historical count rank bounds require a measured peak above the highest threshold"
+            raise ValueError(msg)
+        mass = (1 - previous) * Fraction(len(events) + unknown, denominator)
         label = f"Q > {threshold}" if upper is None else f"{threshold} < Q < {upper}"
-        positions.extend(_rank_band(band, previous, mass, above=True, label=label))
+        positions.extend(_rank_band(band, previous, mass, above=True, label=label, unknown=unknown))
         previous += mass
-        risks.append(ThresholdRiskSet(threshold, eligible, higher, events, previous))
+        risks.append(ThresholdRiskSet(threshold, eligible, higher, events, previous, unknown))
         upper = threshold
     lowest = thresholds[-1]
     below = [(q, row) for q, row in peaks if q < lowest]

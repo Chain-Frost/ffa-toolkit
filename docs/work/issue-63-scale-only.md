@@ -1,8 +1,8 @@
 # Issue #63: fixed-location and fixed-shape GEV and LP3, estimated log-scale
 
-This is a separate supplied-prior candidate, not an expansion of the regional
-prior contract. Native compatibility and quantity-specific precision are not
-qualified. GP combinations remain with #62.
+This supplied Gaussian prior workflow fixes location and shape and estimates
+log-scale. Native compatibility remains unqualified. GP combinations remain
+with #62.
 
 ## Coordinates and posterior
 
@@ -43,8 +43,9 @@ GEV log10 design moments are not admitted by this candidate.
 The distinct schema is ffa-scale-only-family-bayesian/1. Supply fixed_location,
 fixed_shape and explicit null fixed_log_scale; prior, proposal and sampling
 vectors have exactly one ordered free coordinate. Use the existing exact or
-classified systematic annual-maximum source formats. Other schemas are
-unchanged. Only unassessed precision is supported. Exact consecutive positive
+classified systematic annual-maximum source formats. Expected AEP and
+predictive discharge support [optional numerical standard errors](../wp08-bayesian-cli.md#systematic-fixed-shape-gev-and-lp3-and-classified-lognormal-exposure).
+Exact consecutive positive
 Year,AMS records admit the optional
 [scale-only frequency report](../methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 Classified/censored plots and regional, historical/grouped or shared-rating

@@ -89,6 +89,7 @@ their separate research scopes. Their experimental settings are outside routine 
 | `issue5-exposure-replay.md` | Evidence | [Mixed-exposure Monte Carlo error at rare probabilities](../work/issue5-exposure-replay.md) |
 | `issue5-gev-batch.md` | Evidence | [Fixed-shape GEV posterior probabilities](../work/issue5-gev-batch.md) |
 | `issue5-lp3-batch.md` | Evidence | [Fixed-skew LP3 posterior probabilities](../work/issue5-lp3-batch.md) |
+| `issue5-mcse-workflows.md` | Evidence | [Sampling errors for systematic fixed-shape families and classified lognormal exposure](../work/issue5-mcse-workflows.md) |
 | `issue5-prepared-likelihood.md` | Evidence | [FFA2-B — Prepare classified likelihood data once](../work/issue5-prepared-likelihood.md) |
 | `issue5-tail-replay.md` | Evidence | [Numerical error in GEV and LP3 tail estimates](../work/issue5-tail-replay.md) |
 | `bayesian-performance.md` | Evidence | [Bayesian runtime and regression cost](../work/bayesian-performance.md) |

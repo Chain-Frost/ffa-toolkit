@@ -520,8 +520,9 @@ rank i at p plus the band mass times (i-0.4)/(k+0.2). Gauged peaks below all thr
 share the final remaining mass by the same ranking rule. An empty band with D positive
 adds zero mass. D=0 leaves the conditional fraction undefined and the plot is refused.
 Equality at any threshold is refused. Equal magnitudes within a band use ascending year
-for presentation. Unknown-year measurements, unmeasured exceedances and general annual
-censoring have no admitted rank under this route.
+for presentation. This declaration requires measured, year-labelled exceedances and exact
+gauged maxima. Use the separate [count rank declaration](#historical-counts-with-unknown-magnitudes)
+for counts without measured magnitudes at the highest threshold.
 
 The HTML shows the eligible years, higher floods removed, conditional denominator,
 new exceedance years and exact threshold AEP. The CSV retains original source IDs,
@@ -858,8 +859,6 @@ object. Keep the historical and gauged year lists and common threshold.
 This opt-in extension requires both measured and count-only exceedances,
 complete year accounting, positive exact gauged maxima and no boundary ties.
 The ordinary declaration continues to reject unmeasured exceedances.
-Multiple thresholds, undated measurements and rating shifts remain outside
-this extension.
 
 Use the same single-threshold equations above on every possible ordering.
 Let N be all covered years, M the number of measured peaks above the threshold
@@ -882,3 +881,55 @@ bars show these ranges. Read the exact fractions and SVG endpoints in
 `historical-rank-bounds.csv`. Only determined observations appear as individual
 markers in `frequency-coordinates.csv` and `exposure-positions.csv`.
 No probability distribution over ranks is assumed.
+
+### Count rank bounds at several historical thresholds
+
+Use the same `historical_count_rank_bounds` method with the multiple-threshold
+plotting fields `monitored_period_ids` and `gauged_years`. Each monitored period
+or counted historical group must account for all of its years. Every count-only
+exceedance must come from surveillance at the highest declared threshold. The
+highest band must contain at least one measured peak. Gauged years must be exact,
+positive and disjoint from historical exposure. Measured values at any threshold,
+undated measurements, annual censoring, and shared rating remain outside this plot.
+
+If the highest threshold is T, all N declared years are eligible there. The
+M measured peaks above T and U count-only exceedances give the exact first
+threshold AEP `(M+U)/N`. Each count-only exceedance is strictly above T and can
+occupy any position in the highest band relative to the measured peaks. For a
+measured rank r in that band, all ranks from r through r+U are attainable. Apply
+the single-threshold rank formula above with the top band's mass and total count.
+The resulting endpoints are marginal and share the same unknown events.
+
+Below T, the counted years are outside the eligible set because their detection
+threshold is higher than the threshold being evaluated. The lower conditional
+denominators and band counts are determined by their own coverage and the dated
+peaks. The initial AEP from the highest band carries into the usual recursion.
+Counting a flood only above a lower threshold would leave its band unresolved
+and could change higher band counts and lower denominators. The plot refuses
+that case and any empty conditional risk set. For an admissible numerical fit
+with lower-threshold counts, set `plotting` to `null` and omit `--frequency-report`.
+
+To replay the count example, copy `classified-multiple-thresholds.json` to
+`count-bands.json` and `classified-multiple-thresholds-settings.json` to
+`count-bands-settings.json` in the exported examples directory. In `count-bands.json`,
+set `count_at_or_below` to 2 and `count_above` to 1 for the `high` historical
+period. Change only the plotting method to `historical_count_rank_bounds` and
+retain both year and period lists. Compute the updated source digest and set
+`source_sha256` in the settings copy before running the fit.
+
+```console
+python -c "from hashlib import sha256; from pathlib import Path; print(sha256(Path('count-bands.json').read_bytes()).hexdigest())"
+ffa fit --ams count-bands.json --settings count-bands-settings.json --output count-bands-report --frequency-report
+```
+
+The top threshold AEP is 4/10. The 30, 25 and 22 m3/s peaks have ranges
+2/35 to 16/105, 16/105 to 26/105 and 26/105 to 12/35, respectively. At 10
+m3/s the denominator is still 4 and two measured floods occupy the intervening
+band. The cumulative AEP is 7/10. The 15, 12 and 5 m3/s peaks have determined
+AEPs 53/110, 34/55 and 17/20. The HTML risk table lists measured exceedance
+years and anonymous counts in separate columns. `historical-rank-bounds.csv`
+records the uncertain band's label, ranks, exact AEP endpoints and SVG coordinates.
+The exact markers remain in `exposure-positions.csv` and `frequency-coordinates.csv`.
+These empirical ranges reflect only the unknown ordering of the counted floods.
+The likelihood and the fit's posterior limits use the original source evidence.
+The threshold recursion follows [Bulletin 17C, Appendix 5](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf#page=91).

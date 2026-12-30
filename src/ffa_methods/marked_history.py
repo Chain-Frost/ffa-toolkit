@@ -30,6 +30,10 @@ from ffa_methods.systematic_input import validate_discharge_unit, validate_syste
 
 MARKED_ESTIMATOR = "marked_history_lognormal_bayesian"
 MARKED_FORMAT = "marked_history_json"
+MARKED_LAW_WARNING = (
+    "All monitored exceedances are detected. Undated peaks are integrated over eligible years "
+    "under supplied independent reporting probabilities."
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

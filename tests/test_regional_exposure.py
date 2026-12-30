@@ -207,3 +207,41 @@ def test_refuse_unspecified_combinations_and_stale_sources(tmp_path: Path) -> No
         )
     assert exc.value.code == 2
     assert not refused.exists()
+
+
+@pytest.mark.parametrize("scale", ["fixed", "estimated"])
+def test_marked_regional_translation_and_independence(scale: str, tmp_path: Path) -> None:
+    """A prior at twice the local reference must recover the independently checked marked fit."""
+    source = EXAMPLES / "marked-history.json"
+    name = "marked-history-settings.json" if scale == "fixed" else "marked-history-estimated-settings.json"
+    original = json.loads((EXAMPLES / name).read_bytes())
+    prior = json.loads(_settings(scale).read_bytes())["prior"]
+    prior["covariance"] = original["prior"]["covariance"]
+    assert prior["means"][0] == -log(2)
+    config = {**original, "prior": prior, "independent_regional_training": True}
+    settings = tmp_path / "regional.json"
+    settings.write_text(json.dumps(config), encoding="utf-8")
+    fits: list[dict[str, object]] = []
+    for path, output in ((EXAMPLES / name, "supplied"), (settings, "regional")):
+        dest = tmp_path / output
+        assert main(["fit", "--ams", str(source), "--settings", str(path), "--output", str(dest)]) == 0
+        fit = json.loads((dest / "results.json").read_bytes())
+        fits.append(fit)
+        assert (dest / "source-settings.json").read_bytes() == path.read_bytes()
+        if output == "regional":
+            assert "marked-history-regional" in fit["provenance"]["method_version"]
+            saved = fit["settings"]
+            assert saved["independent_regional_training"] is True
+            assert json.loads(saved["regional_prior_source"]) == prior
+            assert json.loads(saved["prior_means"]) == original["prior"]["means"]
+    for field in ("parameters", "results"):
+        assert fits[0][field] == fits[1][field]
+
+    for invalid in (
+        {**original, "prior": prior},
+        {**config, "independent_regional_training": 1},
+        {**config, "prior": {**prior, "training_gauges": [prior["analysed_gauge"]]}},
+        {**config, "prior": original["prior"]},
+    ):
+        with pytest.raises(ValueError, match=r"prior|independent_regional_training|overlapping"):
+            calculate_from_bytes(source.read_bytes(), json.dumps(invalid).encode())

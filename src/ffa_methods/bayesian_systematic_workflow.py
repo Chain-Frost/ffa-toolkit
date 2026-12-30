@@ -70,7 +70,7 @@ from ffa_methods.contracts import (
 from ffa_methods.depth_input import InputConversion
 from ffa_methods.discharge_advisory import apply_discharge_advisories, exact_annual_discharges
 from ffa_methods.exposure_inputs import EXPOSURE_SOURCE_FORMAT, ExposureSource, parse_exposure_source
-from ffa_methods.exposure_posterior import ClassifiedAdditionalExposurePosterior
+from ffa_methods.exposure_posterior import ClassifiedAdditionalExposurePosterior, ClassifiedMarkedGumbelPosterior
 from ffa_methods.family_posterior import (
     GEV_LOCATION,
     GEV_LOG_SCALE,
@@ -96,6 +96,7 @@ from ffa_methods.lognormal_posterior import (
     ClassifiedLognormalPosterior,
     bind_exact_lognormal_csv,
 )
+from ffa_methods.marked_history import MARKED_FORMAT, MARKED_LAW_WARNING, MarkedSource, parse_marked_source
 from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
 from ffa_methods.rating_posterior import MeasuredAdditionalExposureSource, MeasuredAdditionalSource
 from ffa_methods.regional_prior import RegionalPriorEvidence
@@ -105,6 +106,7 @@ from ffa_methods.report_schema import (
     FIXED_LOCATION_SHAPE_SCHEMA,
     FIXED_SCALE_SHAPE_SCHEMA,
     GP_SHAPE_SCHEMA,
+    MARKED_GUMBEL_SCHEMA,
     REGIONAL_EXPOSURE_SCHEMA,
     REGIONAL_LOGNORMAL_SCHEMA,
     SCALE_ONLY_SCHEMA,
@@ -153,9 +155,9 @@ def _prepare_systematic_fit(
 
 
 def lognormal_prior(
-    v: dict[str, object], *, coordinates: tuple[str, ...], reference: float, unit: str
+    v: dict[str, object], *, coordinates: tuple[str, ...], reference: float, unit: str, marked_regional: bool = False
 ) -> tuple[JointGaussianPrior, RegionalPriorEvidence | None]:
-    if v["schema_version"] in (REGIONAL_LOGNORMAL_SCHEMA, REGIONAL_EXPOSURE_SCHEMA):
+    if marked_regional or v["schema_version"] in (REGIONAL_LOGNORMAL_SCHEMA, REGIONAL_EXPOSURE_SCHEMA):
         regional = parse_regional_prior(v["prior"])
         effective = regional.lognormal_prior(
             reference_discharge=reference, discharge_unit=unit, coordinates=coordinates
@@ -715,6 +717,14 @@ def _additional_inputs(
         return additional_model(data, parse_object(v, fields, name="Gumbel/GP Bayesian settings"), shift=shift), None
 
     fields = (fields - {"source", "source_classification", "discharge_unit", "year_definition"}) | {"source_sha256"}
+    if v["schema_version"] == MARKED_GUMBEL_SCHEMA:
+        parse_object(v, fields | {"reporting"}, name="marked historical Gumbel settings")
+        if v["estimator"] != "marked_history_gumbel_bayesian" or v["source_format"] != MARKED_FORMAT:
+            msg = "marked historical Gumbel requires its explicit estimator and marked history JSON"
+            raise ValueError(msg)
+        marked = parse_marked_source(data, _text(v["source_sha256"], name="source_sha256"), v["reporting"])
+        return additional_exposure_model(marked, v, PosteriorFamily.GUMBEL, ClassifiedMarkedGumbelPosterior), marked
+
     parse_object(v, fields, name="classified Gumbel/GP exposure settings")
     families = {
         "classified_exposure_gumbel_bayesian": PosteriorFamily.GUMBEL,
@@ -851,7 +861,10 @@ def _fit_additional(
         discharge_unit=model.series.discharge_unit,
         quantiles=additional_quantiles(model, outputs, evaluator),
         probabilities=additional_probabilities(model, outputs, evaluator),
-        warnings=_additional_warnings(model, exposure=exposure is not None),
+        warnings=(
+            *_additional_warnings(model, exposure=exposure is not None),
+            *((MARKED_LAW_WARNING,) if isinstance(exposure, MarkedSource) else ()),
+        ),
     )
     diag = (
         *weight_diagnostics(run.moments),
@@ -883,11 +896,16 @@ def _fit_additional(
             likelihood_ledger_at_posterior_mean_coordinate=_json(exposure_ledger(exposure, evaluation)),
             posterior_coordinate_covariance=_json(run.moments.covariance),
         )
+        if isinstance(exposure, MarkedSource):
+            settings.update(exposure.report_fields)
         observations = tuple(row.annual() for row in exposure.observations)
     return apply_discharge_advisories(
         replace(result, diagnostics=diag),
         settings,
-        exact_annual_discharges(observations),
+        (
+            *exact_annual_discharges(observations),
+            *(exposure.undated if isinstance(exposure, MarkedSource) else ()),
+        ),
         threshold=context.warning_threshold,
         depth=context.depth,
     )
@@ -1009,8 +1027,9 @@ def prepare_fixed_shape(request: BayesianRequest) -> PreparedFit:
         values, fields | {"fixed_location"} if scale_only else fields, name="fixed-shape Bayesian settings"
     )
     model = fixed_shape_model(data, v, shift=request.shift)
-    if parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"] != "not_assessed":
-        msg = "fixed-shape family output precision must be not_assessed"
+    precision = parse_object(v["precision"], frozenset({"mode"}), name="precision")["mode"]
+    if precision not in ("not_assessed", MCSE_MODE):
+        msg = "fixed-shape family output precision must be not_assessed or approximate_mcse"
         raise ValueError(msg)
     prop = parse_proposal(v["proposal"], model.coordinates)
     sampling = parse_sampling(v["sampling"])
@@ -1019,7 +1038,7 @@ def prepare_fixed_shape(request: BayesianRequest) -> PreparedFit:
         request,
         model.series,
         outputs,
-        lambda context: _fit_fixed_shape(model, prop, sampling, outputs, v, context),
+        lambda context: _fit_fixed_shape(model, prop, sampling, outputs, precision == MCSE_MODE, v, context),
     )
 
 
@@ -1028,6 +1047,7 @@ def _fit_fixed_shape(
     prop: ProposalSettings,
     sampling: ExplicitSamplingControls,
     outputs: OutputSettings,
+    mcse: bool,
     v: dict[str, object],
     context: FitContext,
 ) -> FitResult:
@@ -1045,6 +1065,8 @@ def _fit_fixed_shape(
             model, starting_point=prop.start, curvature=prop.controls, sampling=sampling, gamma=prop.gamma
         )
         run, construction = fixed.sampling, fixed.construction
+    if mcse:
+        check_mcse_proposal(model, construction.proposal)
     is_gev = model.family == PosteriorFamily.GEV
     fixed_scale = model.fixed_log_scale if isinstance(model, ClassifiedFixedFamilyPosterior) else None
     fixed_location_warnings, fixed_location_settings = _fixed_location_annotations(model)
@@ -1052,7 +1074,9 @@ def _fit_fixed_shape(
     warnings = [
         "Independent explicitly configured fixed-shape Bayesian fit; not native Flike-qualified.",
         "Source classification, unit, year definition and prior provenance are caller assertions.",
-        "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
+        MCSE_NOTE
+        if mcse
+        else "Output-specific integration precision is unassessed. Posterior SDs describe parameter uncertainty.",
         f"{shape_name}={model.fixed_shape} is a fixed assumption, not an estimated parameter.",
         *fixed_location_warnings,
         "Local curvature and global weight gates do not establish coverage or output-specific precision.",
@@ -1072,6 +1096,8 @@ def _fit_fixed_shape(
         probabilities=probabilities,
         warnings=warnings,
     )
+    if mcse:
+        result = with_predictive_mcse(result, model, run.particles)
     diagnostics = (
         *sampling_diagnostics(run.moments, sampling.draw_count),
         RunDiagnostic(name="local_scaled_gradient_norm", value=construction.scaled_gradient_norm, unit="dimensionless"),
@@ -1092,7 +1118,7 @@ def _fit_fixed_shape(
         "observation_counts": _json(
             {kind.value: sum(row.kind == kind for row in model.series.annual) for kind in ObservationKind}
         ),
-        "precision_status": "not_assessed",
+        "precision_status": MCSE_MODE if mcse else "not_assessed",
         **replay_settings(run.particles, v["schema_version"]),
     }
     return apply_discharge_advisories(

@@ -292,3 +292,23 @@ quality gates before each scientific disposition. Do not pre-approve
 candidate models or repeat accepted synthetic comparators. Keep the
 external blocker and new model reviews distinct; coordinator/authorized
 custodian owns external evidence acquisition. No native claim or merge.
+
+## Further source screening after #209
+
+[ARR Book 3 v4.2](https://www.arr-software.org/pdfs/ARR_190514_Book3_V4.2.pdf),
+§2.8.7.1, identifies the Albert input as an installed Flike data file.
+A search by the exact filename and gauge name located the printed example
+but did not authenticate the installed bytes. Retain the [transcription
+sensitivity analysis](ffa-f3.md) and keep the original record unchanged.
+
+The [nsRFA Saint-Martin example](https://cran.opencpu.org/web/packages/nsRFA/vignettes/BayesianMCMC_reg.pdf),
+pp. 2–3, is a useful counterexample to automatic admission. Its historical
+vectors use four perception thresholds. The printed rows include a peak equal
+to its threshold and a smaller peak below its associated threshold. Treating
+every listed magnitude as a strict exceedance would change the record.
+The fit also estimates GEV parameters with its own MCMC configuration.
+The call alone does not establish the same joint prior and constraints as an
+installed fixed-shape exposure fit. Require an explicit classification rule,
+matched parameter law and identified posterior statistic before comparison.
+No records or third-party scripts were imported. Neither search supplies a
+matched posterior reference or closes #13.

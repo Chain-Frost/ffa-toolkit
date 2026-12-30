@@ -291,7 +291,8 @@ ffa fit --ams docs/examples/bayesian-fixed-shape-ams.csv --settings docs/example
 ```
 
 All runs explicitly use the existing local-curvature proposal, gamma and seeded sampler. The
-only admitted precision mode is `not_assessed`; global weight checks are not precision admission.
+examples use `not_assessed`. Eligible fits can request [approximate Monte Carlo standard errors](#systematic-fixed-shape-gev-and-lp3-and-classified-lognormal-exposure)
+for expected AEP and predictive discharge.
 The report separates expected-parameter, posterior mean/median and predictive quantiles and
 pointwise posterior limits. For estimated-scale LP3, the raw design mean exists only when the
 standardized log-flow quantile is nonpositive. At nonzero skew the cutoff is the Gamma CDF
@@ -302,8 +303,8 @@ quantiles exist. GEV log10 moments are not admitted without population positivit
 design quantile; signed raw quantiles are retained. Finite output representability and inherited
 support guards still apply. See the [one-dimensional references](wp06-fixed-family-posterior.md)
 and [two-dimensional references and moment proof](wp06-estimated-scale.md).
-Further prior/exposure combinations, quantity-specific precision (#5) and historical/rating inference
-(#9/#10) remain separate.
+Further prior and exposure combinations, precision for other quantities (#5) and historical
+or rating inference (#9/#10) remain separate.
 
 ## Bounded estimated-shape GP annual maxima (issue #62)
 
@@ -366,8 +367,9 @@ Native Flike qualification remains unestablished.
 ## Classified historical and grouped exposure
 
 The separately versioned fixed- or estimated-log-SD workflow accepts byte-pinned classified exposure JSON
-through the same `--ams` source argument, with no native interpretation or output-specific
-precision admission. See [the source/settings contract](work/installed-classified-exposure.md).
+through the same `--ams` source argument. For the supplied Gaussian prior workflow, see
+the [optional standard errors](#systematic-fixed-shape-gev-and-lp3-and-classified-lognormal-exposure)
+and [source/settings contract](work/installed-classified-exposure.md).
 The bundled example is `classified-exposure.json` with `classified-exposure-settings.json`.
 ~~~console
 ffa fit --ams classified-exposure.json --settings classified-exposure-settings.json --output exposure-report --frequency-report
@@ -377,7 +379,10 @@ covers explicit single- and multiple-threshold exposure, single-threshold histor
 bounds and systematic censor rank bounds. The byte-exact source snapshot is
 `source-exposure.json`. The separate `ffa-marked-history-lognormal/1` workflow fits
 undated peaks under a complete-detection and explicit independent reporting law at either scale
-setting. See the [marked-history examples](work/installed-classified-exposure.md#fixed-scale-lognormal-fit-for-measured-peaks-without-dates)
+setting. GEV with fixed EVT shape, LP3 with fixed log-flow skew, and Gumbel
+use the same source and reporting law. See the
+[lognormal examples](work/installed-classified-exposure.md#fixed-scale-lognormal-fit-for-measured-peaks-without-dates)
+and [GEV, LP3 and Gumbel examples](work/installed-classified-exposure.md#gev-lp3-and-gumbel-fits-for-measured-peaks-without-dates)
 for numerical fitting and replay.
 
 ## Systematic shared rating for Gumbel and GP (issues #10 and #62)
@@ -443,7 +448,10 @@ are admitted only for complete consecutive positive exact annual maxima; see the
 
 ## Fixed-location and fixed-shape, estimated scale
 
-The separate `ffa-scale-only-family-bayesian/1` supplied-prior schema is described in [issue #63 scale-only contract](work/issue-63-scale-only.md). This does not admit regional priors or output-specific precision. Optional frequency reports are admitted only for complete consecutive positive exact annual maxima; see the [scale-only examples](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
+The separate `ffa-scale-only-family-bayesian/1` schema uses a supplied Gaussian prior.
+It supports the [two optional numerical standard errors](#systematic-fixed-shape-gev-and-lp3-and-classified-lognormal-exposure).
+Optional frequency reports require complete consecutive positive exact annual maxima.
+See the [scale-only contract](work/issue-63-scale-only.md) and [examples](methods/frequency-plots.md#regional-prior-lognormal-and-scale-only-gevlp3-examples).
 
 ## Explicit low-flow screening and censor adoption
 
@@ -555,3 +563,24 @@ from scalar GEV and Erlang laws with both signs of shape. They check the
 1% AEP predictive discharge and expected AEP at 18 m³/s separately.
 Agreement checks the calculation for these samples. A single standard error
 does not establish repeated-sampling coverage or identify missing tail mass.
+
+### Systematic fixed-shape GEV and LP3 and classified lognormal exposure
+
+The same option applies to systematic GEV and LP3 fitted with
+`ffa-fixed-shape-bayesian/1` or `ffa-scale-only-family-bayesian/1`. Set
+`"precision": {"mode": "approximate_mcse"}` in the supplied Gaussian settings.
+The calculation covers fixed or estimated log-scale, including the scale-only
+binding with a fixed location. It checks the actual curvature-based proposal
+against the prior covariance and can refuse a precision request if that
+proposal is too narrow for the sufficient second-moment condition.
+
+In `ffa-classified-exposure-lognormal/1`, replace `"precision": null` with
+the same object to request the two diagnostics. The supplied Gaussian prior
+can use a fixed or estimated log-flow SD. The option uses the declared
+proposal, classified likelihood and actual draws, including dated peaks and
+period counts. It is limited to the supplied-prior classified lognormal
+schema and leaves all other reported quantities unassessed.
+
+The same finite-variance and regular-root requirements apply. See the
+[independent calculation checks](work/issue5-mcse-workflows.md) for
+the envelope argument and the fixture settings.

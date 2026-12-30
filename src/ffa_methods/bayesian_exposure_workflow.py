@@ -47,13 +47,21 @@ from ffa_methods.frequency_layout import validate_svg_discharge_unit
 from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
 from ffa_methods.lognormal_mcse import MCSE_MODE, check_mcse_proposal, with_predictive_mcse
 from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
-from ffa_methods.marked_history import MARKED_ESTIMATOR, MARKED_FORMAT, MarkedSource, parse_marked_source
+from ffa_methods.marked_history import (
+    MARKED_ESTIMATOR,
+    MARKED_FORMAT,
+    MARKED_LAW_WARNING,
+    MarkedSource,
+    parse_marked_source,
+)
 from ffa_methods.priors import LegacyPriorMode
 from ffa_methods.report_schema import (
-    EXPOSURE_FAMILY_SCHEMA,
+    EXPOSURE_SETTINGS_SCHEMA,
+    MARKED_FAMILY_SCHEMA,
     MARKED_HISTORY_SCHEMA,
     REGIONAL_EXPOSURE_SCHEMA,
     PlotEligibilityError,
+    workflow_for,
 )
 from ffa_methods.report_schema import compact_json as _json
 from ffa_methods.report_schema import settings_text as _text
@@ -63,6 +71,10 @@ from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
 def prepare_exposure(request: BayesianRequest) -> PreparedFit:
     raw_source, values = request.data, request.values
     marked = values.get("schema_version") == MARKED_HISTORY_SCHEMA
+    marked_regional = marked and "independent_regional_training" in values
+    if marked_regional and values["independent_regional_training"] is not True:
+        msg = "marked regional prior requires explicit independent_regional_training=true"
+        raise ValueError(msg)
     v = parse_object(
         values,
         frozenset(
@@ -79,14 +91,16 @@ def prepare_exposure(request: BayesianRequest) -> PreparedFit:
                 "outputs",
                 "precision",
                 *({"reporting"} if marked else set()),
+                *({"independent_regional_training"} if marked_regional else set()),
             }
         ),
         name="classified exposure settings",
     )
     estimator = MARKED_ESTIMATOR if marked else EXPOSURE_ESTIMATOR
     source_format = MARKED_FORMAT if marked else EXPOSURE_SOURCE_FORMAT
-    if v["estimator"] != estimator or v["source_format"] != source_format or v["precision"] is not None:
-        msg = "explicit classified exposure settings and null (unassessed) precision are required"
+    mcse = v["schema_version"] == EXPOSURE_SETTINGS_SCHEMA and v["precision"] == {"mode": MCSE_MODE}
+    if v["estimator"] != estimator or v["source_format"] != source_format or (v["precision"] is not None and not mcse):
+        msg = "explicit classified exposure settings and null or eligible supplied-prior approximate_mcse precision are required"
         raise ValueError(msg)
     digest = _text(v["source_sha256"], name="source_sha256")
     source = (
@@ -103,7 +117,11 @@ def prepare_exposure(request: BayesianRequest) -> PreparedFit:
     coordinates = (MEAN_COORDINATE,) if fixed is not None else (MEAN_COORDINATE, LOG_SD_COORDINATE)
     reference = parse_number(v["reference_discharge"], name="reference_discharge")
     prior, regional = lognormal_prior(
-        v, coordinates=coordinates, reference=reference, unit=source.evidence.series.discharge_unit
+        v,
+        coordinates=coordinates,
+        reference=reference,
+        unit=source.evidence.series.discharge_unit,
+        marked_regional=marked_regional,
     )
     model = ClassifiedExposureLognormalPosterior(
         evidence=source.evidence,
@@ -111,8 +129,11 @@ def prepare_exposure(request: BayesianRequest) -> PreparedFit:
         fixed_log_sd=fixed,
         prior=prior,
         regional_evidence=regional,
+        independent_marked_training=marked_regional,
     )
     proposal = parse_exposure_proposal(v["proposal"], model.coordinates)
+    if mcse:
+        check_mcse_proposal(model, proposal)
     sampling = parse_sampling(v["sampling"])
     outputs = parse_outputs(v["outputs"])
     if request.frequency_report:
@@ -125,7 +146,7 @@ def prepare_exposure(request: BayesianRequest) -> PreparedFit:
         validate_svg_discharge_unit(source.evidence.series.discharge_unit)
     return PreparedFit(
         record_counts(source.evidence.series, source),
-        lambda context: _fit_exposure(model, source, proposal, sampling, outputs, v, context),
+        lambda context: _fit_exposure(model, source, proposal, sampling, outputs, mcse, v, context),
     )
 
 
@@ -135,6 +156,7 @@ def _fit_exposure(
     proposal: ExplicitNormalProposal,
     sampling: ExplicitSamplingControls,
     outputs: OutputSettings,
+    mcse: bool,
     v: dict[str, object],
     context: FitContext,
 ) -> FitResult:
@@ -182,9 +204,13 @@ def _fit_exposure(
                 if fixed is None
                 else ()
             ),
-            "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
+            MCSE_NOTE
+            if mcse
+            else "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
         ),
     )
+    if mcse:
+        result = with_predictive_mcse(result, model, run.particles)
     mean = tuple(parameter.mean for parameter in run.moments.parameters)
     evaluation = model.evaluate(mean)
     ledger = exposure_ledger(source, evaluation)
@@ -212,9 +238,11 @@ def _fit_exposure(
         **({"multiple_threshold_plot_admitted": True} if source.risk_sets else {}),
         **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
         **(source.report_fields if isinstance(source, MarkedSource) else {}),
-        "precision_status": "not_assessed",
+        "precision_status": MCSE_MODE if mcse else "not_assessed",
         **replay_settings(run.particles, v["schema_version"]),
     }
+    if model.independent_marked_training:
+        settings["independent_regional_training"] = True
     if regional is not None:
         settings["prior_mode"] = LegacyPriorMode.REGIONAL.value
         settings["regional_prior_source"] = _json(v["prior"])
@@ -247,6 +275,8 @@ def family_exposure_model(
 
 def prepare_family_exposure(request: BayesianRequest) -> PreparedFit:
     raw_source, values = request.data, request.values
+    schema = values["schema_version"]
+    marked = schema == MARKED_FAMILY_SCHEMA
     v = parse_object(
         values,
         frozenset(
@@ -262,30 +292,28 @@ def prepare_family_exposure(request: BayesianRequest) -> PreparedFit:
                 "sampling",
                 "outputs",
                 "precision",
+                *({"reporting"} if marked else set()),
             }
         ),
         name="classified family exposure settings",
     )
-    families = {
-        "classified_exposure_gev_bayesian": PosteriorFamily.GEV,
-        "classified_exposure_lp3_bayesian": PosteriorFamily.LP3,
-    }
-    estimator = _text(v["estimator"], name="estimator")
-    mcse = v["precision"] == {"mode": MCSE_MODE}
-    if (
-        estimator not in families
-        or v["source_format"] != EXPOSURE_SOURCE_FORMAT
-        or (v["precision"] is not None and not mcse)
+    family = PosteriorFamily(workflow_for(schema).fit_family(v))
+    mcse = not marked and v["precision"] == {"mode": MCSE_MODE}
+    if v["source_format"] != (MARKED_FORMAT if marked else EXPOSURE_SOURCE_FORMAT) or (
+        v["precision"] is not None and not mcse
     ):
-        msg = "explicit fixed-shape GEV/LP3 classified exposure and null or approximate_mcse precision are required"
+        msg = "fixed-shape GEV/LP3 exposure requires the matching source format and admitted precision"
         raise ValueError(msg)
-    family = families[estimator]
-    is_gev = family == PosteriorFamily.GEV
-    source = parse_exposure_source(
-        raw_source,
-        _text(v["source_sha256"], name="source_sha256"),
-        unbounded_left=is_gev,
-        discharge_advisory=request.warning_threshold is not None,
+    digest = _text(v["source_sha256"], name="source_sha256")
+    source = (
+        parse_marked_source(raw_source, digest, v["reporting"])
+        if marked
+        else parse_exposure_source(
+            raw_source,
+            digest,
+            unbounded_left=family == PosteriorFamily.GEV,
+            discharge_advisory=request.warning_threshold is not None,
+        )
     )
     model = family_exposure_model(source, v, family)
     proposal = parse_exposure_proposal(v["proposal"], model.coordinates, family_label=family.value)
@@ -299,12 +327,9 @@ def prepare_family_exposure(request: BayesianRequest) -> PreparedFit:
             msg = "GEV/LP3 exposure plots require a requested design quantile"
             raise PlotEligibilityError(msg)
         validate_svg_discharge_unit(source.evidence.series.discharge_unit)
-    schema = values["schema_version"]
     return PreparedFit(
         record_counts(source.evidence.series, source),
-        lambda context: _fit_family_exposure(
-            model, source, proposal, sampling, outputs, estimator, mcse, schema, context
-        ),
+        lambda context: _fit_family_exposure(model, source, proposal, sampling, outputs, mcse, v, context),
     )
 
 
@@ -314,9 +339,8 @@ def _fit_family_exposure(
     proposal: ExplicitNormalProposal,
     sampling: ExplicitSamplingControls,
     outputs: OutputSettings,
-    estimator: str,
     mcse: bool,
-    schema: object,
+    values: dict[str, object],
     context: FitContext,
 ) -> FitResult:
     family = model.family
@@ -333,6 +357,7 @@ def _fit_family_exposure(
         f"{shape_name}={model.fixed_shape} is a fixed assumption, not an estimated parameter.",
         "Missing and excluded observations are retained, not counted as threshold non-events.",
         "Unmeasured exceedances are exchangeable counts, not fabricated yearly peak magnitudes.",
+        *((MARKED_LAW_WARNING,) if isinstance(source, MarkedSource) else ()),
         MCSE_NOTE
         if mcse
         else "Monte Carlo precision: not_assessed; global weight gates are not output-specific precision acceptance.",
@@ -354,10 +379,10 @@ def _fit_family_exposure(
     mean = tuple(parameter.mean for parameter in run.moments.parameters)
     ledger = exposure_ledger(source, model.evaluate(mean))
     settings: dict[str, object] = {
-        "schema_version": EXPOSURE_FAMILY_SCHEMA,
-        "estimator": estimator,
+        "schema_version": values["schema_version"],
+        "estimator": values["estimator"],
         "source": model.source,
-        "source_format": EXPOSURE_SOURCE_FORMAT,
+        "source_format": values["source_format"],
         "source_classification": model.source_classification,
         "source_sha256": model.source_sha256,
         "year_definition": model.series.year_definition,
@@ -370,6 +395,7 @@ def _fit_family_exposure(
         **sampling_metadata(sampling),
         "outputs": normalized_report_outputs(outputs),
         **source.unit_metadata,
+        **(source.report_fields if isinstance(source, MarkedSource) else {}),
         "declared_year_count": source.declared_year_count,
         "informative_year_count": source.informative_year_count,
         "likelihood_ledger_coordinate": _json(mean),
@@ -380,11 +406,14 @@ def _fit_family_exposure(
         **({"multiple_threshold_plot_admitted": True} if source.has_historical_positions and source.risk_sets else {}),
         **({"systematic_censor_rank_plot_admitted": True} if source.censor_rank_bounds else {}),
         "precision_status": MCSE_MODE if mcse else "not_assessed",
-        **replay_settings(run.particles, schema),
+        **replay_settings(run.particles, values["schema_version"]),
     }
     return apply_discharge_advisories(
         replace(result, diagnostics=sampling_diagnostics(run.moments, sampling.draw_count)),
         settings,
-        exact_annual_discharges(row.annual() for row in source.observations),
+        (
+            *exact_annual_discharges(row.annual() for row in source.observations),
+            *(source.undated if isinstance(source, MarkedSource) else ()),
+        ),
         threshold=context.warning_threshold,
     )
