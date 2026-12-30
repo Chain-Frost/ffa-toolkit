@@ -425,3 +425,30 @@ def test_prepared_invalid_density_distinguished_from_support(value: float) -> No
             prepared.log_value(kernel)
         with pytest.raises(ValueError, match="invalid likelihood values"):
             prepared.evaluate(kernel)
+
+
+@pytest.mark.parametrize("lower", [1.0, 35.0])
+def test_censor_partition_preserves_upper_tail_mass(lower: float) -> None:
+    # For a unit exponential, half the mass above a threshold lies in
+    # the next log(2) units. No subtraction of near-unit CDF values.
+    split = lower + log(2)
+
+    def contribution(low: float, high: float | None = None) -> float:
+        row = AnnualObservation(
+            year=2000,
+            exposure=ExposureKind.SYSTEMATIC,
+            kind=ObservationKind.RIGHT_CENSORED if high is None else ObservationKind.INTERVAL_CENSORED,
+            lower_bound=low,
+            upper_bound=high,
+        )
+        return log_likelihood(ExponentialKernel(), series(row)).log_value
+
+    whole = contribution(lower)
+    interval = contribution(lower, split)
+    remainder = contribution(split)
+    # Allow binary64 rounding in the split, logarithms and recombination.
+    # Zero absolute probability tolerance prevents tiny tails passing as zero.
+    assert near(whole, -lower, abs_tol=1e-13, rel_tol=0)
+    assert near(interval, -lower - log(2), abs_tol=1e-13, rel_tol=0)
+    assert near(remainder, interval, abs_tol=1e-13, rel_tol=0)
+    assert near(exp(interval) + exp(remainder), exp(whole), abs_tol=0, rel_tol=1e-13)
