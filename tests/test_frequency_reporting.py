@@ -253,6 +253,7 @@ def test_extreme_discharge_and_rare_aep(value: float) -> None:
         values=(replace(result.values[0], value=-value, input_probability=nextafter(1.0, 0.0)),),
     )
     raw_ams = f"Year,AMS\n2000,{value}\n2001,{value}\n2002,{value}\n".encode()
+    settings = {**settings, "non_exceedance_probabilities": (nextafter(1.0, 0.0),)}
     files = render_frequency_files(altered, settings=settings, raw_ams=raw_ams, report_text="")
     fitted = list(csv.DictReader(io.StringIO(files["frequency-coordinates.csv"])))[-1]
     assert float(fitted["AEP"]) == 2**-53
@@ -263,3 +264,20 @@ def test_extreme_discharge_and_rare_aep(value: float) -> None:
     y_ticks = [line.split(">")[1].split("<")[0] for line in svg.splitlines() if 'x="100"' in line]
     assert len(set(y_ticks)) == 6
     assert "inf</text>" not in svg
+
+
+@pytest.mark.parametrize(
+    ("probabilities", "reason"),
+    [
+        ((), "recorded requested"),
+        ((0.9, 0.5), "ordered"),
+        ((0.5, 1.0), "strictly inside"),
+        ((0.5, 0.9, 0.99), "one deterministic point fit"),
+        ((0.5, 0.95), "one deterministic point fit"),
+    ],
+)
+def test_plot_refuses_inconsistent_probability_grid(probabilities: tuple[float, ...], reason: str) -> None:
+    result, settings, (raw_ams, _) = fit_report_example("ordinary-ams.csv", "ordinary-settings.json")
+    altered = {**settings, "non_exceedance_probabilities": probabilities}
+    with pytest.raises(ValueError, match=reason):
+        render_frequency_files(result, settings=altered, raw_ams=raw_ams, report_text="")

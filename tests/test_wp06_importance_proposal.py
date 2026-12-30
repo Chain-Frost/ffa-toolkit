@@ -367,3 +367,17 @@ def test_shifted_nonquadratic_target_retains_local_mode_and_actual_curvature() -
     assert isclose(result.log_posterior, -500.0, abs_tol=1e-10, rel_tol=0.0)
     assert isclose(result.negative_log_hessian[0][0], 4.0, rel_tol=1e-4)
     assert isclose(result.proposal.covariance[0][0], 0.25, rel_tol=1e-4)
+
+
+def test_curvature_controls_reject_invalid_scales_and_search_limits() -> None:
+    controls = _controls()
+    with pytest.raises(ProposalConstructionError, match="coordinate scales"):
+        replace(controls, scales=(1.0, float("nan")))
+    with pytest.raises(ProposalConstructionError, match="difference step"):
+        replace(controls, initial_step=0.0)
+    with pytest.raises(ProposalConstructionError, match="refinements"):
+        replace(controls, max_refinements=0)
+    with pytest.raises(ProposalConstructionError, match="iterations"):
+        replace(controls, max_iterations=101)
+    with pytest.raises(ProposalConstructionError, match="conditioning"):
+        replace(controls, max_condition=float("inf"))

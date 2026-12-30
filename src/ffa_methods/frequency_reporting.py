@@ -28,6 +28,7 @@ from ffa_methods.frequency_quantiles import (
     SELECTED_SCHEMA,
     QuantilePlotRow,
     bayesian_quantile_rows,
+    deterministic_probabilities,
     deterministic_quantile_rows,
 )
 from ffa_methods.legacy.models import ObservationKind
@@ -1428,7 +1429,11 @@ def render_frequency_files(
         msg = "frequency report requires a point fit without a bootstrap request"
         raise ValueError(msg)
     observed = _observed_points(raw_ams, settings)
-    points = (*observed, *_fitted_points(result, unit))
+    fitted = _fitted_points(result, unit)
+    if tuple(point.non_exceedance for point in fitted) != deterministic_probabilities(settings):
+        msg = "frequency report requires one deterministic point fit per requested probability"
+        raise ValueError(msg)
+    points = (*observed, *fitted)
     scale = PlotScale.from_points(points)
     quantity = "depth" if settings.get("quantity") == "depth" else "discharge"
     svg = _svg(points, scale, unit, _support_notice(result), _fit_label(settings), quantity=quantity)
