@@ -109,7 +109,8 @@ import ffa_methods
 site_path = Path(ffa_methods.__file__).resolve()
 assert site_path.is_relative_to(Path(sys.argv[1]).resolve()), site_path
 assert not site_path.is_relative_to(Path(sys.argv[2]).resolve()), site_path
-assert version("ffa-toolkit") == ffa_methods.__version__
+distribution_version = version("ffa-toolkit")
+assert distribution_version == ffa_methods.__version__
 root = files("ffa_methods")
 registry = json.loads(root.joinpath("resources/method-registry.json").read_text(encoding="utf-8"))
 assert registry["compatibility_profile"] == "tuflow-bmt-flike-5.0.306.0-file3.10"
@@ -118,6 +119,7 @@ assert "TUFLOW/BMT" in root.joinpath("resources/compatibility-contract.md").read
 print(f"wheel import: {site_path}")
 print(f"environment: {platform.platform()}, Python {platform.python_version()}, "
       f"NumPy {version('numpy')}, SciPy {version('scipy')}")
+print(distribution_version)
 """
         origin = invoke(
             [str(interpreter), "-c", probe, str(environment), str(repo_root)],
@@ -126,7 +128,8 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
             expected_code=0,
             label="installed import origin and resource probe",
         )
-        print(origin.stdout.strip(), flush=True)
+        diagnostics, metadata = origin.stdout.strip().rsplit("\n", 1)
+        print(diagnostics, flush=True)
         if not console.is_file():
             msg = f"wheel did not install the expected console entry point: {console}"
             raise RuntimeError(msg)
@@ -136,13 +139,6 @@ print(f"environment: {platform.platform()}, Python {platform.python_version()}, 
             env=env,
             expected_code=0,
         )
-        metadata = invoke(
-            [str(interpreter), "-c", "from importlib.metadata import version; print(version('ffa-toolkit'))"],
-            cwd=output,
-            env=env,
-            expected_code=0,
-            label="installed distribution metadata",
-        ).stdout.strip()
         if f"ffa {metadata}" not in version_result.stdout:
             msg = f"CLI version does not match installed distribution: {version_result.stdout!r}"
             raise RuntimeError(msg)

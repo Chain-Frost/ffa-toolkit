@@ -667,7 +667,9 @@ def _stream(case: Case, ref: Reference, metrics: dict[str, Metric], seed: int) -
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]) -> None:
+def test_matched_posterior(
+    case: Case, record_property: Callable[[str, object], None], issue13_seeds: tuple[int, ...]
+) -> None:
     """Emit only aggregate synthetic results, including nonpasses, into CI logs."""
     receipt: dict[str, object] = {
         "schema": "issue13-comparator/1",
@@ -734,8 +736,7 @@ def test_matched_posterior(case: Case, capsys: pytest.CaptureFixture[str], issue
         receipt["nonpass"] = repr(exc)
         raise
     finally:
-        with capsys.disabled():
-            print("ISSUE13_RECEIPT " + json.dumps(receipt, allow_nan=False, sort_keys=True))
+        record_property("comparator_receipt", "ISSUE13_RECEIPT " + json.dumps(receipt, allow_nan=False, sort_keys=True))
 
 
 def verify_frozen_references() -> None:

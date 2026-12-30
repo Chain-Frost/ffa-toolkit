@@ -8,6 +8,8 @@ from typing import Protocol, cast
 
 import pytest
 
+from scripts.ci_changes import DOCTEST_MODULES
+
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = frozenset({"PR01", "PR02", "PR03", "RT03"})
 
@@ -35,16 +37,13 @@ def test_scientific_parameters_and_returns(name: str) -> None:
 
 def test_scientific_examples() -> None:
     # Keep doctest collection separate from application entry points and the main test suite.
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - fixed interpreter and explicitly reviewed modules
         [
             sys.executable,
             "-m",
             "pytest",
             "--doctest-modules",
-            "src/ffa_methods/distributions.py",
-            "src/ffa_methods/frequency_quantiles.py",
-            "src/ffa_methods/estimators/gev_lh.py",
-            "src/ffa_methods/bayesian_outputs.py",
+            *DOCTEST_MODULES,
         ],
         cwd=ROOT,
         check=True,

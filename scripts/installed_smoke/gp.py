@@ -8,7 +8,6 @@ from pathlib import Path
 
 from .common import (
     FitCase,
-    check_frequency_files,
     invoke,
     timed,
 )
@@ -223,9 +222,11 @@ else:
         else:
             source = output / f"{stem}-ams.csv"
             settings = output / f"{stem}-settings.json"
-        destination = output / f"{stem}-report"
-        args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
-        invoke([*args, str(destination)], cwd=output, env=env, expected_code=0)
+        plotted = output / f"{stem}-plot"
+        plot_supported = location != "free"
+        destination = plotted if plot_supported else output / f"{stem}-report"
+        case = FitCase(console, source, settings, destination)
+        case.run(env, plotted=plot_supported)
         invoke(
             [str(interpreter), "-c", direct_probe, str(source), str(settings), str(destination)],
             cwd=output,
@@ -233,20 +234,14 @@ else:
             expected_code=0,
             label=f"direct installed {location}-location estimated-shape GP report comparison",
         )
-        replay = output / f"{stem}-replay"
-        invoke([*args, str(replay)], cwd=output, env=env, expected_code=0)
-        if any(item.read_bytes() != (replay / item.name).read_bytes() for item in destination.iterdir()):
-            msg = "estimated-shape GP installed seeded replay differs"
-            raise RuntimeError(msg)
-        plotted = output / f"{stem}-plot"
-        if location == "free":
+        case.check_replay(env, output / f"{stem}-replay", plotted=plot_supported)
+        args = [str(console), "fit", "--ams", str(source), "--settings", str(settings), "--output"]
+        if not plot_supported:
             refusal = invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=2)
             if plotted.exists() or "requires exact systematic Year,AMS CSV" not in refusal.stderr:
                 msg = "classified estimated-shape GP plot request was not explicitly refused"
                 raise RuntimeError(msg)
         else:
-            invoke([*args, str(plotted), "--frequency-report"], cwd=output, env=env, expected_code=0)
-            check_frequency_files(plotted, destination, source=source, settings=settings)
             _check_gp_shape_plot_content(plotted, free=location == "free-exact")
             incomplete = output / f"{stem}-incomplete.csv"
             incomplete.write_bytes(source.read_bytes().replace(b"2002,3.8\n", b""))

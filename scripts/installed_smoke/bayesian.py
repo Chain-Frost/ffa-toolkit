@@ -88,9 +88,11 @@ def check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -
     for kind in ("fixed", "censored", "shape"):
         ams = output / f"bayesian-{kind}-ams.csv"
         settings = output / f"bayesian-{kind}-settings.json"
-        destination = output / f"bayesian-{kind}-report"
+        plotted = output / f"bayesian-{kind}-frequency-report"
+        plot_supported = kind == "fixed"
+        destination = plotted if plot_supported else output / f"bayesian-{kind}-report"
         case = FitCase(console, ams, settings, destination)
-        doc = case.run(env)
+        doc = case.run(env, plotted=plot_supported)
         rows = {point["meaning"]: point for point in doc["results"]}
         aep = rows["expected_annual_exceedance_probability"]
         if kind == "fixed":
@@ -125,11 +127,10 @@ def check_bayesian_installed(console: Path, output: Path, env: dict[str, str]) -
         ):
             msg = "installed estimated-scale censored Bayesian fit failed independent quadrature reference"
             raise RuntimeError(msg)
-        plotted = output / f"bayesian-{kind}-frequency-report"
-        if kind == "fixed":
-            case.check_replay(env, output / "bayesian-fixed-replay")
-            case.invoke(env, expected_code=2)
-            case.check_plot(env, plotted)
+        if plot_supported:
+            replay = output / "bayesian-fixed-replay"
+            case.check_replay(env, replay, plotted=True)
+            FitCase(console, ams, settings, replay).invoke(env, expected_code=2)
             _check_fixed_plot_labels(plotted)
         else:
             case.check_plot_refused(env, plotted)

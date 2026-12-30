@@ -3,6 +3,7 @@
 import json
 import os
 import platform
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from math import erfc, exp, isfinite, log, pi, sqrt
@@ -11,7 +12,6 @@ from statistics import NormalDist
 from typing import TypedDict, cast
 
 import numpy as np
-import pytest
 import scipy
 from numpy.polynomial.legendre import leggauss
 from numpy.typing import NDArray
@@ -388,7 +388,9 @@ def _stream(seed: int, reference: JointReference, metrics: dict[str, Metric]) ->
     }
 
 
-def test_issue13_joint_estimated_scale(capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]) -> None:
+def test_issue13_joint_estimated_scale(
+    record_property: Callable[[str, object], None], issue13_seeds: tuple[int, ...]
+) -> None:
     """Check every selected fixed stream against independently resolved references."""
     receipt: dict[str, object] = {
         "schema": "issue13-joint-comparator/1",
@@ -437,5 +439,6 @@ def test_issue13_joint_estimated_scale(capsys: pytest.CaptureFixture[str], issue
         receipt["nonpass"] = repr(exc)
         raise
     finally:
-        with capsys.disabled():
-            print("ISSUE13_JOINT_RECEIPT " + json.dumps(receipt, allow_nan=False, sort_keys=True))
+        record_property(
+            "comparator_receipt", "ISSUE13_JOINT_RECEIPT " + json.dumps(receipt, allow_nan=False, sort_keys=True)
+        )

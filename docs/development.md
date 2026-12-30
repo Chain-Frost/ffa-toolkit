@@ -36,7 +36,7 @@ The scoped Ruff rules cover `distributions`, `frequency_quantiles`, `likelihood`
 `lognormal_posterior`, `bayesian_outputs` and the `ordinary_lmoments`, `gev_lh` and
 `parametric_bootstrap` estimator modules. Use the existing developer installation and run
 `python -m pytest -q tests/test_scientific_documentation.py`. It checks the six listed
-callables with numpydoc PR01–PR03 and RT03 and runs pytest doctests on four selected modules.
+callables with numpydoc PR01–PR03 and RT03 and runs pytest doctests on all nine modules above.
 A missing Returns section is outside RT03. Manual review must check the scientific meaning,
 including units and coverage claims. Keep broader enforcement subject to separate review.
 
@@ -138,12 +138,15 @@ Pinned development tool versions and strict typing configuration are in `pyproje
 Routine ready PR and main validation use one Windows Python 3.11 job with a 15-minute total job
 limit. The temporary scientific qualification deferrals in [#116](https://github.com/Chain-Frost/ffa-toolkit/issues/116)
 have been restored, and the temporary selector and its five selector-only tests are retired.
-Run `python -m pytest --routine-comparators --durations=25` for the identical routine scope:
-Every collected test runs. The shared comparator fixture selects seed 87 for 22 current
+Run `python -m pytest --routine-comparators --durations=25` for the serial routine suite.
+Windows routine jobs use two pytest-xdist workers with one BLAS/OpenMP thread each.
+The scheduler keeps a module on one worker so its fixtures are shared. Each worker
+collects the same test IDs. A collection mismatch or worker crash fails the run.
+Every collected test runs on the full routine path. The shared comparator fixture selects seed 87 for 22 current
 cases, including 17 issue #13 comparisons and five issue #62 GP cases. A normal
 `python -m pytest` invocation uses both original seeds, 51 and 87, for the same fixture.
 Pytest reports the actual collected fixture consumer count and selected seeds in the
-job log and GitHub Actions step summary. Other test controls stay unchanged.
+GitHub Actions step summary. The controller prints the comparator receipts in the job log. Other test controls stay unchanged.
 The existing manual Python quality and release-preparation workflows use that full suite.
 Re-run applicable full comparators for substantive inference or mathematical-contract changes;
 reconstruct the independent frozen references only when the oracle, case or relevant numerical
@@ -151,8 +154,14 @@ library changes or a discrepancy requires investigation. Any future exclusions o
 scientific criteria require explicit owner approval. Record results on the owning PR, not a separate
 validation PR. Draft PRs skip automatic jobs. Every active quality run checks the entire
 patch and relative Markdown links. The preflight-only PR path applies to explicitly reviewed
-documentation and evidence receipts with no package or first-party consumer. Changes with
-code, packaged resources or ambiguous inputs use full quality validation. Lint, formatting, strict typing,
+documentation and evidence receipts with no package or first-party consumer.
+
+A separate PR path runs the scientific documentation tests in place of routine pytest
+when the entire patch only adds or edits single-literal docstrings in the nine modules above.
+The [classifier](../scripts/ci_changes.py) compares Python syntax trees, file modes and
+the source outside the docstrings against the PR base. Removing a docstring, changing
+executable code or comments, touching another file or an uncertain comparison runs
+the full suite. Pushes to main always retain routine tests with coverage. Lint, formatting, strict typing,
 packaging, distribution and clean installed-wheel checks remain required. Routine green status does
 not establish fresh full multi-seed scientific qualification. Record the actual comparator mode and
 completed evidence; run applicable full checks before claiming their qualification or releasing. See
@@ -181,7 +190,10 @@ consolidating helpers.
 Run `python scripts/smoke_installed.py dist` after building and verifying the distributions.
 The [installed checks](../scripts/installed_smoke/runner.py) use two independent working directories.
 Keep dependent commands in order within each group. Repeating a command against an existing
-output tests overwrite protection. Plain and plotted fits check numerical reproducibility.
+output tests overwrite protection. For the fixed lognormal and exact estimated-shape GP examples, the plotted fit
+supplies saved inputs for the plain replay. Compare every plain file byte for byte,
+excluding only the three known plot files from the original. Keep the independent
+model probes and refusal checks.
 
 ### Flike file compatibility
 
@@ -201,11 +213,19 @@ Manual Python quality still runs full scientific qualification. Both coverage pa
 `src/ffa_methods` and exclude development scripts and separate clean-wheel processes. To reproduce from a development install, run
 
 ```sh
-python -m pip install coverage==7.18.1
-python -m coverage run --branch --source=src/ffa_methods -m pytest --routine-comparators --durations=25
+python -m pip install coverage==7.18.1 pytest-cov==7.1.0
+python -m pytest -n 2 --dist loadfile --max-worker-restart=0 --routine-comparators --durations=25 --cov=src/ffa_methods --cov-branch --cov-report=
 python -m coverage report -m
 python -m coverage html
 ```
+
+Set `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and `OMP_NUM_THREADS` to `1` before running
+the parallel commands. pytest-cov combines worker data for the existing coverage reports.
+To measure tracing cost, run the same command with and without the three `--cov`
+options on the same machine and commit. Compare serial execution by removing
+`-n 2 --dist loadfile --max-worker-restart=0`. Keep the test selection, seed schedule
+and numerical thread limits fixed. Record elapsed time, counts, machine load and
+tool versions. Separate runner timings alone cannot isolate a coverage penalty.
 
 The summary compares coverage with the [measured baseline at 9088503](https://github.com/Chain-Frost/ffa-toolkit/actions/runs/52599339336/job/162760870683).
 That Linux Python 3.11 run covered 13,491 of 15,096 statements and 4,208 of 5,000 branches.
@@ -214,7 +234,10 @@ a regression. Coverage is advisory and cannot establish scientific correctness.
 
 The quality job summary reports pytest and clean-wheel elapsed time. On ordinary runs,
 investigate repeated pytest times above 480 seconds or installed checks above 180 seconds.
-Use the slowest pytest calls and the individual smoke workflow timings to locate the cause.
+The job summary ranks all test modules by summed setup, call and teardown seconds.
+The log shows the ten highest totals alongside the slowest individual tests. Worker
+times overlap, so use the session elapsed time for the job budget. Inspect individual
+smoke workflow timings separately.
 Compare like runners and settings. These advisory levels leave about four minutes for setup,
 typing and packaging within the existing 15-minute job budget.
 

@@ -11,6 +11,8 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, ParamSpec
 
+_FREQUENCY_FILES = ("frequency.svg", "frequency-coordinates.csv", "report.html")
+
 
 def report_total_time(elapsed: float) -> None:
     """Report the smoke duration and flag an overrun in the GitHub step summary."""
@@ -109,7 +111,8 @@ class FitCase:
             require_frequency_files(self.destination, snapshot=self.snapshot)
         return report
 
-    def check_replay(self, env: dict[str, str], replay: Path) -> None:
+    def check_replay(self, env: dict[str, str], replay: Path, *, plotted: bool = False) -> None:
+        """Replay saved inputs without plotting and compare the complete plain bundle."""
         saved = replace(
             self,
             source=self.destination / self.snapshot,
@@ -117,7 +120,11 @@ class FitCase:
             destination=replay,
         )
         saved.run(env)
-        original = {item.name: item.read_bytes() for item in self.destination.iterdir()}
+        original = {
+            item.name: item.read_bytes()
+            for item in self.destination.iterdir()
+            if not plotted or item.name not in _FREQUENCY_FILES
+        }
         if original != {item.name: item.read_bytes() for item in replay.iterdir()}:
             msg = f"{self.destination.name} replay from saved inputs differs"
             raise RuntimeError(msg)
@@ -142,9 +149,7 @@ def require_frequency_files(plotted: Path, *, snapshot: str = "source-ams.csv") 
         "results.json",
         "results.csv",
         "report.txt",
-        "frequency.svg",
-        "frequency-coordinates.csv",
-        "report.html",
+        *_FREQUENCY_FILES,
         snapshot,
         "source-settings.json",
     ):

@@ -55,9 +55,16 @@ jobs:
       - name: Strict Pyright
         if: ${{ steps.scope.outputs.full != 'false' }}
         run: python -m pyright
+      - name: Check scientific docstrings and run examples
+        if: ${{ steps.scope.outputs.docstrings == 'true' }}
+        run: python -m pytest -q tests/test_scientific_documentation.py
       - name: Routine pytest (all cases; seed 87 comparators)
-        if: ${{ steps.scope.outputs.full != 'false' && github.event_name == 'pull_request' }}
-        run: python -m pytest --routine-comparators --durations=25
+        if: ${{ steps.scope.outputs.full != 'false' && steps.scope.outputs.docstrings != 'true' && github.event_name == 'pull_request' }}
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: python -m pytest -n 2 --dist loadfile --max-worker-restart=0 --routine-comparators --durations=25
       - name: Routine pytest with coverage (all cases, seed 87 comparators)
         if: ${{ steps.scope.outputs.full != 'false' && github.event_name == 'push' }}
         uses: ./.github/actions/routine-coverage

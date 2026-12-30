@@ -10,6 +10,8 @@ from scripts import ci_changes
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT = "docs/work/assignment-e-optimization-validation.md"
+DOCTEST_MODULE = "src/ffa_methods/distributions.py"
+ORIGINAL_DOCSTRING = '"""Original prose."""'
 
 
 def _git(root: Path, *args: str) -> str:
@@ -37,17 +39,15 @@ def _write(root: Path, name: str, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def _commit(root: Path) -> str:
+def _commit(root: Path) -> None:
     _git(root, "add", "--all")
     _git(root, "commit", "--quiet", "-m", "CI scope fixture")
-    return _git(root, "rev-parse", "HEAD")
 
 
-@pytest.fixture
-def repository(tmp_path: Path) -> Path:
-    """Use the maintained package manifest rather than duplicate classifier configuration."""
-    root = tmp_path / "repository"
-    root.mkdir()
+@pytest.fixture(scope="module")
+def initial_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Commit the maintained package manifest and synthetic inputs once."""
+    root = tmp_path_factory.mktemp("initial-repository")
     _git(root, "init", "--quiet", "--initial-branch=main")
     _write(root, "pyproject.toml", (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     inventory = "docs/resource-inventory.txt"
@@ -62,12 +62,106 @@ def repository(tmp_path: Path) -> Path:
     return root
 
 
+@pytest.fixture
+def repository(initial_repository: Path, tmp_path: Path) -> Path:
+    """Isolate the index, refs and working tree for each real Git patch."""
+    return shutil.copytree(initial_repository, tmp_path / "repository")
+
+
 def test_documentation_shortcut_and_manual_full_validation(repository: Path) -> None:
     _write(repository, "docs/development.md", "# Updated development\n\n[Package](../README.md)\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is False
-    assert ci_changes.check_changes(repository, "workflow_dispatch") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.DOCUMENTATION
+    assert ci_changes.check_changes(repository, "workflow_dispatch") is ci_changes.Scope.FULL
+
+
+def test_new_method_docstring_preserves_body_and_existing_docs(repository: Path) -> None:
+    original = "class Model:\n    def fit(self):\n        return 1\n"
+    updated = original.replace("        return", '        """Fit the model."""\n        return')
+    _write(repository, DOCTEST_MODULE, original)
+    _commit(repository)
+    _write(repository, DOCTEST_MODULE, updated)
+    _commit(repository)
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.DOCSTRINGS
+    _write(repository, DOCTEST_MODULE, original)
+    _commit(repository)
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
+
+
+def test_docstring_shortcut_and_full_non_pr_validation(
+    repository: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = ORIGINAL_DOCSTRING + '\n\nclass Mesuré:\n    def café(self): """Old units."""; return 1\n'
+    _write(repository, DOCTEST_MODULE, source)
+    _commit(repository)
+    before = _git(repository, "rev-parse", "HEAD")
+    _write(repository, DOCTEST_MODULE, source.replace("Original prose.", "Updated\nsummary.").replace("Old", "New"))
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.DOCSTRINGS
+    assert ci_changes.check_changes(repository, "workflow_dispatch") is ci_changes.Scope.FULL
+    assert ci_changes.check_changes(repository, "push", before) is ci_changes.Scope.FULL
+
+    output = tmp_path / "github-output"
+    monkeypatch.setattr(ci_changes, "REPO_ROOT", repository)
+    monkeypatch.setenv("CI_EVENT_NAME", "pull_request")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert ci_changes.main() == 0
+    assert output.read_text(encoding="utf-8") == "full=true\ndocstrings=true\n"
+
+
+@pytest.mark.parametrize(
+    "updated",
+    [
+        '"""New prose."""\nVALUE = 2\n',
+        '"""New prose."""\nVALUE = 1  # noqa\n',
+        '"""New prose."""\nVALUE = (1)\n',
+        '"""New prose."""\nVALUE = 0x1\n',
+        '"""New prose."""\n\nVALUE = 1\n',
+        '"""New prose.""" "Concatenated."\nVALUE = 1\n',
+        'f"""New prose."""\nVALUE = 1\n',
+        '"""Unterminated prose.\nVALUE = 1\n',
+        "VALUE = 1\n",
+    ],
+)
+def test_scope_rejects_changes_outside_existing_single_literal_docstrings(repository: Path, updated: str) -> None:
+    _write(repository, DOCTEST_MODULE, ORIGINAL_DOCSTRING + "\nVALUE = 1\n")
+    _commit(repository)
+    _write(repository, DOCTEST_MODULE, updated)
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
+
+
+def test_mode_change_rejects_docstring_shortcut(repository: Path) -> None:
+    _write(repository, DOCTEST_MODULE, ORIGINAL_DOCSTRING + "\n")
+    _commit(repository)
+    _write(repository, DOCTEST_MODULE, '"""New prose."""\n')
+    _git(repository, "add", DOCTEST_MODULE)
+    _git(repository, "update-index", "--chmod=+x", DOCTEST_MODULE)
+    _git(repository, "commit", "--quiet", "-m", "Change source mode")
+
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
+
+
+@pytest.mark.parametrize("other_path", ["docs/development.md", "src/ffa_methods/example.py"])
+def test_other_paths_reject_docstring_shortcut(repository: Path, other_path: str) -> None:
+    _write(repository, DOCTEST_MODULE, ORIGINAL_DOCSTRING + "\n")
+    _write(repository, other_path, ORIGINAL_DOCSTRING + "\n")
+    _commit(repository)
+    for path in (DOCTEST_MODULE, other_path):
+        _write(repository, path, '"""New prose."""\n')
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
+
+
+def test_new_module_with_only_a_docstring_runs_full_suite(repository: Path) -> None:
+    _write(repository, DOCTEST_MODULE, ORIGINAL_DOCSTRING + "\n")
+    _commit(repository)
+
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_shallow_pr_merge_checks_earlier_code_change(repository: Path, tmp_path: Path) -> None:
@@ -85,14 +179,14 @@ def test_shallow_pr_merge_checks_earlier_code_change(repository: Path, tmp_path:
     checkout = tmp_path / "shallow-checkout"
     _git(tmp_path, "clone", "--quiet", "--no-local", "--depth=2", repository.as_uri(), str(checkout))
     assert _git(checkout, "rev-parse", "--is-shallow-repository") == "true"
-    assert ci_changes.check_changes(checkout, "pull_request") is True
+    assert ci_changes.check_changes(checkout, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_rename_into_documentation_cannot_hide_deleted_code(repository: Path) -> None:
     (repository / "src/ffa_methods/example.py").replace(repository / RECEIPT)
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_main_whitespace_check_covers_all_pushed_commits(repository: Path) -> None:
@@ -133,7 +227,7 @@ def test_protected_or_unreviewed_input_runs_full_suite(repository: Path, path: s
     _write(repository, path, "Changed input\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_mixed_code_and_administrative_prose_runs_full_suite(repository: Path) -> None:
@@ -141,7 +235,7 @@ def test_mixed_code_and_administrative_prose_runs_full_suite(repository: Path) -
     _write(repository, "docs/development.md", "# Updated instructions\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 @pytest.mark.parametrize(
@@ -167,7 +261,7 @@ def test_metadata_document_cannot_use_shortcut_after_admission(
     _write(repository, "docs/development.md", "# Updated installed metadata\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 @pytest.mark.parametrize("pattern", ["/docs/**", "/docs/**/*.md"])
@@ -179,7 +273,7 @@ def test_broader_package_glob_vetoes_previously_safe_document(repository: Path, 
     _write(repository, "docs/development.md", "# Now packaged by a broad glob\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 @pytest.mark.parametrize("change", ["custom-hook", "default-sdist", "default-wheel"])
@@ -199,7 +293,7 @@ def test_uncertain_packaging_layout_runs_full_suite(repository: Path, change: st
     _write(repository, "docs/development.md", "# Hook inputs need review\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_first_party_consumer_vetoes_documentation_shortcut(repository: Path) -> None:
@@ -212,7 +306,7 @@ def test_first_party_consumer_vetoes_documentation_shortcut(repository: Path) ->
     _write(repository, "docs/development.md", "# A test now consumes these bytes\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_reviewed_receipt_shortcut_ignores_references_to_other_receipts(repository: Path) -> None:
@@ -220,12 +314,12 @@ def test_reviewed_receipt_shortcut_ignores_references_to_other_receipts(reposito
     _write(repository, RECEIPT, "# Updated historical receipt\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
     _write(repository, RECEIPT, "# Revised historical receipt\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is False
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.DOCUMENTATION
 
 
 @pytest.mark.parametrize("consumer", ["tests/test_evidence.py", ".github/workflows/evidence.yml"])
@@ -235,7 +329,7 @@ def test_reviewed_receipt_cannot_skip_after_adding_consumer(repository: Path, co
     _write(repository, RECEIPT, "# Updated evidence input\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_ambiguous_work_directory_consumer_runs_full_suite(repository: Path) -> None:
@@ -244,7 +338,7 @@ def test_ambiguous_work_directory_consumer_runs_full_suite(repository: Path) -> 
     _write(repository, RECEIPT, "# Updated evidence input\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_reviewed_receipt_cannot_skip_after_adding_to_package(repository: Path) -> None:
@@ -255,7 +349,7 @@ def test_reviewed_receipt_cannot_skip_after_adding_to_package(repository: Path) 
     _write(repository, RECEIPT, "# Updated offline evidence input\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_unreadable_consumer_cannot_authorize_shortcut(repository: Path) -> None:
@@ -264,7 +358,7 @@ def test_unreadable_consumer_cannot_authorize_shortcut(repository: Path) -> None
     _write(repository, "docs/development.md", "# Consumer scan is uncertain\n")
     _commit(repository)
 
-    assert ci_changes.check_changes(repository, "pull_request") is True
+    assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
 def test_push_without_usable_before_sha_fails_closed(repository: Path) -> None:
@@ -290,7 +384,7 @@ def test_failed_documentation_validation_never_emits_skip_output(
     _write(repository, "docs/development.md", "# Fixed prose\n\n[Package](../README.md)\n")
     _commit(repository)
     assert ci_changes.main() == 0
-    assert output.read_text(encoding="utf-8") == "full=false\n"
+    assert output.read_text(encoding="utf-8") == "full=false\ndocstrings=false\n"
 
 
 @pytest.mark.parametrize("event", ["pull_request", "push", "workflow_dispatch"])
@@ -315,8 +409,8 @@ def test_document_deletion_checks_inbound_links(repository: Path) -> None:
 
 
 def test_initial_root_commit_gets_full_push_and_manual_validation(repository: Path) -> None:
-    assert ci_changes.check_changes(repository, "push", "0" * 40) is True
-    assert ci_changes.check_changes(repository, "workflow_dispatch") is True
+    assert ci_changes.check_changes(repository, "push", "0" * 40) is ci_changes.Scope.FULL
+    assert ci_changes.check_changes(repository, "workflow_dispatch") is ci_changes.Scope.FULL
     _write(repository, "other.txt", "another commit\n")
     _commit(repository)
     with pytest.raises(ValueError, match="initial root commit"):

@@ -20,6 +20,7 @@ from ffa_methods.flat_lognormal import FlatLognormalPosterior
 from ffa_methods.frequency_quantiles import bayesian_quantile_rows
 from ffa_methods.reporting import report_document, write_report_bundle
 from tests.numeric_assertions import near
+from tests.report_fixtures import ExampleFit, fit_report_example
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = (EXAMPLES / "bayesian-flat-ams.csv").read_bytes()
@@ -37,8 +38,18 @@ def _configured(case: str, source: bytes = SOURCE, /, **changes: object) -> byte
     return json.dumps(cfg).encode()
 
 
-def test_known_scale_normal_posterior_against_likelihood_integral() -> None:
-    result, settings = calculate_from_bytes(SOURCE, _settings("fixed"))
+@pytest.fixture(scope="module")
+def fixed_fit() -> ExampleFit:
+    return fit_report_example("bayesian-flat-ams.csv", "bayesian-flat-fixed.json")
+
+
+@pytest.fixture(scope="module")
+def estimated_fit() -> ExampleFit:
+    return fit_report_example("bayesian-flat-ams.csv", "bayesian-flat-estimated.json")
+
+
+def test_known_scale_normal_posterior_against_likelihood_integral(fixed_fit: ExampleFit) -> None:
+    result, settings, _ = fixed_fit
     assert settings["calculation"] == "analytic"
     assert len(result.parameters) == 1
     assert near(result.parameters[0].mean, 0.25)
@@ -73,8 +84,8 @@ def _integrate(fn: Callable[[float], float]) -> float:
     return float(quad(lambda u: 8 * u**3 * exp(-2 * u * u) * fn(u), 0, inf, epsabs=1e-12, epsrel=1e-12)[0])
 
 
-def test_unknown_scale_student_laws_against_conditional_normal_integrals() -> None:
-    result, settings = calculate_from_bytes(SOURCE, _settings("estimated"))
+def test_unknown_scale_student_laws_against_conditional_normal_integrals(estimated_fit: ExampleFit) -> None:
+    result, settings, _ = estimated_fit
     assert len(result.parameters) == 2
     mu, eta = result.parameters
     assert near(mu.mean, 0.25)
@@ -254,19 +265,18 @@ def _check_plot_limit(row: dict[str, str], svg: str, *, estimated: bool) -> None
 
 
 @pytest.mark.parametrize("key", ["prior", "fixed_log_sd", "reference_discharge", "discharge_unit", "source_sha256"])
-def test_analytic_plot_requires_original_assumptions(tmp_path: Path, key: str) -> None:
-    raw = _settings("fixed")
-    result, settings = calculate_from_bytes(SOURCE, raw)
+def test_analytic_plot_requires_original_assumptions(tmp_path: Path, key: str, fixed_fit: ExampleFit) -> None:
+    result, settings, source_inputs = fixed_fit
     stale = {**settings, key: 0.0 if key in ("fixed_log_sd", "reference_discharge") else "changed"}
     with pytest.raises(ValueError, match="original settings"):
         write_report_bundle(
-            result, tmp_path / "plot", settings=stale, source_inputs=(SOURCE, raw), frequency_report=True
+            result, tmp_path / "plot", settings=stale, source_inputs=source_inputs, frequency_report=True
         )
     assert not (tmp_path / "plot").exists()
 
 
-def test_analytic_plot_refuses_stale_limits_or_wrong_precision() -> None:
-    result, settings = calculate_from_bytes(SOURCE, _settings("estimated"))
+def test_analytic_plot_refuses_stale_limits_or_wrong_precision(estimated_fit: ExampleFit) -> None:
+    result, settings, _ = estimated_fit
     rows = cast(list[dict[str, object]], report_document(result, settings=settings)["results"])
     index = next(i for i, p in enumerate(result.values) if p.probability_limit_side == "lower")
     limit = result.values[index]
