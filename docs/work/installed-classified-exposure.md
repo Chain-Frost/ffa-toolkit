@@ -112,8 +112,9 @@ The accepted fixed-scale settings supply fixed **log SD** (natural logarithm of 
 ln(Q/reference)), explicit positive reference discharge, supplied Gaussian prior and an
 explicit Gaussian proposal in `lognormal.mean_loge_flow`, plus sampler RNG, seed, draw and
 weight controls and requested outputs. The estimated-scale fit extends the same
-schema with an explicit null fixed_log_sd and two-coordinate prior/proposal. Precision must
-be null (not assessed); no rating or further-family switches.
+schema with an explicit null fixed_log_sd and two-coordinate prior/proposal.
+Use null precision for ordinary fits or select [approximate Monte Carlo standard errors](../wp08-bayesian-cli.md#systematic-fixed-shape-gev-and-lp3-and-classified-lognormal-exposure)
+for expected AEP and predictive discharge.
 The posterior uses the existing likelihood, sampler and output bridge without inventing defaults.
 
 ## Synthetic reference and replay

@@ -180,5 +180,7 @@ def test_unadmitted_marked_combinations_fail_preflight(family: str, failure: str
         config["prior"]["coordinates"].reverse()
     else:
         config["rating"] = {}
-    with pytest.raises(ValueError, match=r"estimator|source format|history JSON|reporting|coordinates|unknown=.*rating"):
+    with pytest.raises(
+        ValueError, match=r"estimator|source format|history JSON|reporting|coordinates|unknown=.*rating"
+    ):
         validate_from_bytes(SOURCE.read_bytes(), json.dumps(config).encode())

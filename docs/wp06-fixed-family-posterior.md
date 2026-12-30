@@ -2,8 +2,9 @@
 
 Partial implementation for [issue #8](https://github.com/Chain-Frost/ffa-toolkit/issues/8).
 Base: `affc0315e96978c22930cdb0776f90fca2f9528b`. This binding has independent mathematical regression cases and an explicit
-[installed adapter](wp08-bayesian-cli.md#fixed-shape-gev-and-lp3). Native comparisons and admission
-under the output-specific precision contract in #5 remain open.
+[installed adapter](wp08-bayesian-cli.md#fixed-shape-gev-and-lp3). Eligible fits support
+[approximate standard errors for expected AEP and predictive discharge](wp08-bayesian-cli.md#systematic-fixed-shape-gev-and-lp3-and-classified-lognormal-exposure).
+Native comparisons remain open.
 
 ## Mathematical contract and source
 
