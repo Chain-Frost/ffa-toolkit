@@ -4,6 +4,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from importlib import import_module
+from inspect import cleandoc
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -140,32 +141,32 @@ def test_docstring_check_reports_missing_docstring(monkeypatch: pytest.MonkeyPat
 @pytest.mark.parametrize(
     ("name", "original", "replacement", "expected"),
     [
-        ("_value", "Returns\n    -------", "Results\n    -------", {"GL06", "RT01"}),
+        ("_value", "Returns\n-------", "Results\n-------", {"GL06", "RT01"}),
         ("_value", "amount : int", "other : int", {"PR01", "PR02"}),
         (
             "_value",
-            "amount : int\n        Original amount.\n    scale : int\n        Positive multiplier.",
-            "scale : int\n        Positive multiplier.\n    amount : int\n        Original amount.",
+            "amount : int\n    Original amount.\nscale : int\n    Positive multiplier.",
+            "scale : int\n    Positive multiplier.\namount : int\n    Original amount.",
             {"PR03"},
         ),
         ("_value", "amount : int", "amount", {"PR04"}),
         ("_value", "amount : int", "amount : integer.", {"PR05", "PR06"}),
-        ("_value", "        Original amount.\n", "", {"PR07"}),
+        ("_value", "    Original amount.\n", "", {"PR07"}),
         ("_value", "Original amount.", "original amount", {"PR08", "PR09"}),
         ("_value", "amount : int", "amount:int", {"PR10"}),
-        ("_value", "    Returns\n    -------\n    int\n        Scaled amount.\n\n", "", {"RT01"}),
-        ("_value", "    int\n        Scaled amount.", "    result : int\n        Scaled amount.", {"RT02"}),
-        ("_value", "        Scaled amount.\n", "", {"RT03"}),
+        ("_value", "Returns\n-------\nint\n    Scaled amount.\n\n", "", {"RT01"}),
+        ("_value", "int\n    Scaled amount.", "result : int\n    Scaled amount.", {"RT02"}),
+        ("_value", "    Scaled amount.\n", "", {"RT03"}),
         ("_value", "Scaled amount.", "scaled amount", {"RT04", "RT05"}),
         (
             "_value",
-            "    See Also\n    --------",
-            "    Notes\n    -----\n    Text.\n\n    See Also\n    --------",
+            "See Also\n--------",
+            "Notes\n-----\nText.\n\nSee Also\n--------",
             {"GL07"},
         ),
         ("_value", "Yield successive amounts.", "yield successive amounts", {"SA02", "SA03"}),
         ("_value", "_values : Yield successive amounts.", "_values", {"SA04"}),
-        ("_values", "    Yields\n    ------\n    int\n        The next amount.\n", "", {"YD01"}),
+        ("_values", "Yields\n------\nint\n    The next amount.\n", "", {"YD01"}),
     ],
 )
 def test_docstring_check_reports_malformed_sections(
@@ -178,6 +179,7 @@ def test_docstring_check_reports_malformed_sections(
     function = _value if name == "_value" else _values
     docstring = function.__doc__
     assert docstring is not None
+    docstring = cleandoc(docstring) + "\n"
     assert original in docstring
     monkeypatch.setattr(function, "__doc__", docstring.replace(original, replacement, 1))
     assert expected <= {code for code, _ in _validation_errors(f"{__name__}.{name}")}
