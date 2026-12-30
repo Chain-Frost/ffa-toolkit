@@ -125,10 +125,12 @@ def test_lognormal_classified_exposure_mcse(scale: str) -> None:
 def test_systematic_fixed_shape_mcse(stem: str) -> None:
     config = _settings(stem)
     points, settings = _run(SYSTEMATIC, config)
-    prior = cast(dict[str, list[float] | list[list[float]]], config["prior"])
+    prior = cast(dict[str, object], config["prior"])
     proposal_means = cast(list[float], json.loads(cast(str, settings["proposal_means"])))
     proposal_covariance = cast(list[list[float]], json.loads(cast(str, settings["proposal_covariance"])))
-    prior_law = multivariate_normal(mean=prior["means"], cov=prior["covariance"])
+    prior_law = multivariate_normal(
+        mean=cast(list[float], prior["means"]), cov=cast(list[list[float]], prior["covariance"])
+    )
     proposal_law = multivariate_normal(mean=proposal_means, cov=proposal_covariance)
     fixed_scale = cast(float | None, config["fixed_log_scale"])
     fixed_location = cast(float | None, config.get("fixed_location"))

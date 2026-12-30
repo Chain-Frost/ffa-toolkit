@@ -67,7 +67,9 @@ def _reference(
     # Independently enumerate placements of the two distinct undated values,
     # the count-only mark and the non-event in the four undated years.
     assignments = len(tuple(permutations(range(4))))
-    likelihood = assignments * (0.25 * 0.50**2 * 0.25) * np.prod(densities, axis=0) * cdf * aep
+    likelihood = (
+        assignments * (0.25 * 0.50**2 * 0.25) * np.prod(np.asarray(densities, dtype=np.float64), axis=0) * cdf * aep
+    )
     mass = float((prior * likelihood).sum())
     relative = likelihood / mass
     draws = config["sampling"]["draw_count"]
