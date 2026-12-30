@@ -40,7 +40,8 @@ the nine modules above and checks ten explicitly listed callables. The list incl
 `prepare_likelihood` and `PosteriorEvaluator.probability`, `probabilities` and
 `quantiles` from [PR #206](https://github.com/Chain-Frost/ffa-toolkit/pull/206).
 
-The numpydoc checks cover recognised sections and order (GL06–GL07), parameters
+The numpydoc checks cover docstring presence, recognised sections and order
+(GL06–GL08), parameters
 (PR01–PR10), returns (RT01–RT05), yields for generators (YD01) and descriptions in
 existing See Also sections (SA02–SA04). RT01 detects value-producing returns by
 inspecting callable source. Test fixtures exercise these errors and confirm that
