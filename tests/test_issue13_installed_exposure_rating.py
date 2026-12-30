@@ -626,7 +626,7 @@ def test_nonpass_stream_preserves_report_evidence(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_issue13_installed_exposure_rating(
-    case: Case, tmp_path: Path, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]
+    case: Case, tmp_path: Path, record_property: Callable[[str, object], None], issue13_seeds: tuple[int, ...]
 ) -> None:
     receipt: Json = {
         "schema": "issue13-installed-comparator/1",
@@ -660,5 +660,6 @@ def test_issue13_installed_exposure_rating(
         receipt["nonpass"] = repr(exc)
         raise
     finally:
-        with capsys.disabled():
-            print("ISSUE13_INSTALLED_RECEIPT " + json.dumps(receipt, allow_nan=False, sort_keys=True))
+        record_property(
+            "comparator_receipt", "ISSUE13_INSTALLED_RECEIPT " + json.dumps(receipt, allow_nan=False, sort_keys=True)
+        )

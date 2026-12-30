@@ -3,6 +3,7 @@
 import json
 import os
 import platform
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from itertools import combinations_with_replacement
 from math import erfc, exp, fsum, isfinite, log, pi, sqrt
@@ -478,7 +479,9 @@ def verify_frozen_references() -> None:
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
-def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]) -> None:
+def test_issue13_bounded_shape(
+    case: Case, record_property: Callable[[str, object], None], issue13_seeds: tuple[int, ...]
+) -> None:
     receipt: dict[str, object] = {
         "schema": "issue13-bounded-shape-comparator/1",
         "case": case.name,
@@ -525,8 +528,9 @@ def test_issue13_bounded_shape(case: Case, capsys: pytest.CaptureFixture[str], i
         receipt["nonpass"] = repr(exc)
         raise
     finally:
-        with capsys.disabled():
-            print("ISSUE13_SHAPE_RECEIPT " + json.dumps(receipt, sort_keys=True, allow_nan=False))
+        record_property(
+            "comparator_receipt", "ISSUE13_SHAPE_RECEIPT " + json.dumps(receipt, sort_keys=True, allow_nan=False)
+        )
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 import json
 import os
 import platform
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from itertools import combinations_with_replacement
 from math import erfc, exp, expm1, fsum, isfinite, log, log1p, pi, sqrt
@@ -543,7 +544,7 @@ def verify_frozen_references() -> None:
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_issue13_additional_family(
-    case: Case, capsys: pytest.CaptureFixture[str], issue13_seeds: tuple[int, ...]
+    case: Case, record_property: Callable[[str, object], None], issue13_seeds: tuple[int, ...]
 ) -> None:
     receipt: dict[str, object] = {
         "schema": "issue13-additional-family-comparator/1",
@@ -590,8 +591,9 @@ def test_issue13_additional_family(
         receipt["nonpass"] = repr(exc)
         raise
     finally:
-        with capsys.disabled():
-            print("ISSUE13_ADDITIONAL_RECEIPT " + json.dumps(receipt, sort_keys=True, allow_nan=False))
+        record_property(
+            "comparator_receipt", "ISSUE13_ADDITIONAL_RECEIPT " + json.dumps(receipt, sort_keys=True, allow_nan=False)
+        )
 
 
 if __name__ == "__main__":

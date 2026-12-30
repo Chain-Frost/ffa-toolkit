@@ -15,6 +15,7 @@ from ffa_methods.contracts import ResultMeaning
 from ffa_methods.deterministic_workflow import calculate_from_bytes
 from ffa_methods.lognormal_posterior import MEAN_COORDINATE
 from ffa_methods.reporting import write_report_bundle
+from tests.report_fixtures import ExampleFit, fit_report_example
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = EXAMPLES / "bayesian-regional-exact-ams.csv"
@@ -25,9 +26,13 @@ def _object(data: bytes) -> dict[str, object]:
     return cast(dict[str, object], json.loads(data))
 
 
-def test_location_prior_matches_conjugate_posterior_and_shifted_units() -> None:
-    raw, config = SOURCE.read_bytes(), SETTINGS.read_bytes()
-    result, settings = calculate_from_bytes(raw, config)
+@pytest.fixture(scope="module")
+def regional_fixed_fit() -> ExampleFit:
+    return fit_report_example(SOURCE.name, SETTINGS.name)
+
+
+def test_location_prior_matches_conjugate_posterior_and_shifted_units(regional_fixed_fit: ExampleFit) -> None:
+    result, settings, (raw, config) = regional_fixed_fit
     assert result.provenance.input_sha256 == sha256(raw).hexdigest()
     assert result.provenance.settings_sha256 == sha256(config).hexdigest()
     assert json.loads(cast(str, settings["regional_prior_source"])) == _object(config)["prior"]
@@ -127,9 +132,8 @@ def test_plot_and_replay_preserve_the_fixed_regional_prior(tmp_path: Path) -> No
     assert svg.count('data-interval="posterior_quantile"') == 2
 
 
-def test_stale_regional_plot_identity_rejected(tmp_path: Path) -> None:
-    raw, config = SOURCE.read_bytes(), SETTINGS.read_bytes()
-    result, settings = calculate_from_bytes(raw, config)
+def test_stale_regional_plot_identity_rejected(tmp_path: Path, regional_fixed_fit: ExampleFit) -> None:
+    result, settings, (raw, config) = regional_fixed_fit
     for changes in (
         {"fixed_log_sd": None},
         {"fixed_log_sd": 0.0},

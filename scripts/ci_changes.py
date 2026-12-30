@@ -1,12 +1,17 @@
-"""Check the whole incoming patch and admit only reviewed documentation to cheap PR CI."""
+"""Check the whole incoming patch and classify strictly scoped documentation changes."""
 
+import ast
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tokenize
 import tomllib
-from itertools import chain
+from collections.abc import Iterator
+from enum import StrEnum
+from io import BytesIO
+from itertools import accumulate, chain
 from pathlib import Path
 from typing import cast
 from urllib.parse import unquote, urlsplit
@@ -16,6 +21,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ffa_methods.resource_inventory import RESOURCE_INVENTORY, guidance_sources
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+DOCTEST_MODULES = (
+    "src/ffa_methods/distributions.py",
+    "src/ffa_methods/frequency_quantiles.py",
+    "src/ffa_methods/likelihood.py",
+    "src/ffa_methods/importance_sampling.py",
+    "src/ffa_methods/lognormal_posterior.py",
+    "src/ffa_methods/bayesian_outputs.py",
+    "src/ffa_methods/estimators/ordinary_lmoments.py",
+    "src/ffa_methods/estimators/gev_lh.py",
+    "src/ffa_methods/estimators/parametric_bootstrap.py",
+)
 # Keep this list narrow. Remove a document when it becomes a package/test input.
 DOCUMENTATION_ONLY = frozenset(
     {
@@ -40,17 +56,26 @@ _UNRESOLVED_WORK_PATH = re.compile(r"""docs[/\\]work(?!/[a-z0-9-]+\.md\b)|["']do
 _REFERENCE_LINK = re.compile(r"^\[[^\]\n]+\]:\s*<?([^\s>]+)>?", re.MULTILINE)
 
 
+class Scope(StrEnum):
+    """The applicable checks after the mandatory preflight."""
+
+    FULL = "full quality"
+    DOCUMENTATION = "documentation (UTF-8, local links, patch whitespace)"
+    DOCSTRINGS = "production docstrings (focused scientific documentation tests)"
+
+
 def _git(root: Path, *args: str) -> str:
     executable = shutil.which("git")
     if executable is None:
         msg = "git is required for CI patch validation"
         raise RuntimeError(msg)
-    result = subprocess.run([executable, *args], cwd=root, check=False, capture_output=True, encoding="utf-8", input="")
+    # Keep blob line endings intact when comparing source outside docstring tokens.
+    result = subprocess.run([executable, *args], cwd=root, check=False, capture_output=True, input=b"")
     if result.returncode:
-        print(result.stdout, end="")
-        print(result.stderr, file=sys.stderr, end="")
+        print(result.stdout.decode("utf-8", errors="replace"), end="")
+        print(result.stderr.decode("utf-8", errors="replace"), file=sys.stderr, end="")
     result.check_returncode()
-    return result.stdout
+    return result.stdout.decode("utf-8")
 
 
 def _table(value: object) -> dict[str, object]:
@@ -141,6 +166,94 @@ def documentation_only(root: Path, changed: list[str]) -> bool:
     return True
 
 
+_Owner = ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _docstring_owners(node: _Owner) -> Iterator[_Owner]:
+    """Visit module and class attributes, excluding locals inside function bodies."""
+    yield node
+    if isinstance(node, (ast.Module, ast.ClassDef)):
+        for child in node.body:
+            if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                yield from _docstring_owners(child)
+
+
+def _docstring_signature(source: str) -> tuple[str, str, set[int]]:
+    """Keep all non-docstring bytes and track which definitions already have documentation."""
+    encoded = source.encode("utf-8")
+    tree = ast.parse(encoded, type_comments=True)
+    tokens = tokenize.tokenize(BytesIO(encoded).readline)
+    if next(tokens).string != "utf-8":
+        msg = "docstring comparison requires UTF-8 source"
+        raise ValueError(msg)
+
+    lines = source.split("\n")
+    line_offsets = list(accumulate((len(line) + 1 for line in lines), initial=0))
+    literals: dict[tuple[int, int, int | None, int | None], tuple[int, int]] = {}
+    for token in tokens:
+        if token.type == tokenize.STRING:
+            start_row, start_column = token.start
+            end_row, end_column = token.end
+            # tokenize uses character offsets and ast uses UTF-8 byte offsets.
+            start_byte = len(lines[start_row - 1][:start_column].encode("utf-8"))
+            end_byte = len(lines[end_row - 1][:end_column].encode("utf-8"))
+            literals[(start_row, start_byte, end_row, end_byte)] = (
+                line_offsets[start_row - 1] + start_column,
+                line_offsets[end_row - 1] + end_column,
+            )
+
+    spans: list[tuple[int, int]] = []
+    documented: set[int] = set()
+    for index, owner in enumerate(_docstring_owners(tree)):
+        if not owner.body or not isinstance(statement := owner.body[0], ast.Expr):
+            continue
+        if not isinstance(statement.value, ast.Constant) or not isinstance(statement.value.value, str):
+            continue
+        span = literals.get((statement.lineno, statement.col_offset, statement.end_lineno, statement.end_col_offset))
+        if span is None:
+            continue
+        documented.add(index)
+        start, end = span
+        line_start = line_offsets[statement.lineno - 1]
+        # Only drop a whole line when it contains nothing else. Keep inline
+        # statements, comments and type directives in the exact comparison.
+        if not source[line_start:start].strip() and source[end : end + 1] == "\n":
+            spans.append((line_start, end + 1))
+            del owner.body[0]
+        else:
+            spans.append(span)
+            statement.value = ast.Constant(value="")
+
+    parts: list[str] = []
+    previous = 0
+    for start, end in sorted(spans):
+        parts.append(source[previous:start])
+        previous = end
+    parts.append(source[previous:])
+    return ast.dump(tree), "".join(parts), documented
+
+
+def _docstrings_only(root: Path, base: str, changed: list[str]) -> bool:
+    """Require the same regular-file modes and source outside added or edited docstrings."""
+    if not changed or any(path not in DOCTEST_MODULES for path in changed):
+        return False
+    try:
+        records = _git(root, "diff", "--raw", "--no-renames", "-z", base, "HEAD", "--").split("\0")
+        # A raw NUL-delimited record is metadata followed by path. Renames are disabled.
+        if records[1::2] != changed or any(
+            re.fullmatch(r":100644 100644 [0-9a-f]+ [0-9a-f]+ M", record) is None for record in records[:-1:2]
+        ):
+            return False
+        for path in changed:
+            old_tree, old_code, old_docs = _docstring_signature(_git(root, "show", f"{base}:{path}"))
+            tree, code, docs = _docstring_signature(_git(root, "show", f"HEAD:{path}"))
+            if old_tree != tree or old_code != code or not old_docs <= docs:
+                return False
+    except (OSError, RecursionError, SyntaxError, ValueError, tokenize.TokenError, subprocess.CalledProcessError):
+        return False
+    return True
+
+
 _MAIN_LINKS = (
     "https://github.com/Chain-Frost/ffa-toolkit/blob/main/",
     "https://github.com/Chain-Frost/ffa-toolkit/tree/main/",
@@ -210,8 +323,8 @@ def check_documentation(root: Path) -> None:
     _check_evidence_index(root, tracked)
 
 
-def check_changes(root: Path, event_name: str, before_sha: str = "") -> bool:
-    """Return whether full CI is needed, after mandatory patch/documentation checks."""
+def check_changes(root: Path, event_name: str, before_sha: str = "") -> Scope:
+    """Return the applicable scope after mandatory patch/documentation checks."""
     if event_name == "push":
         if re.fullmatch(r"[0-9a-f]{40}", before_sha) is None:
             msg = "main push needs its nonzero before SHA for whole-push whitespace validation"
@@ -233,18 +346,24 @@ def check_changes(root: Path, event_name: str, before_sha: str = "") -> bool:
     _git(root, "diff", "--check", base, "HEAD", "--")
     changed = _git(root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--").split("\0")
     changed = [path for path in changed if path]
-    full = event_name != "pull_request" or not documentation_only(root, changed)
+    scope = Scope.FULL
+    if event_name == "pull_request":
+        if documentation_only(root, changed):
+            scope = Scope.DOCUMENTATION
+        elif _docstrings_only(root, base, changed):
+            scope = Scope.DOCSTRINGS
     check_documentation(root)
-    print(f"CI scope: {'full quality' if full else 'documentation (UTF-8, local links, patch whitespace)'}")
+    print(f"CI scope: {scope}")
     print(f"Compared {base}..HEAD; changed paths: {len(changed)}")
-    return full
+    return scope
 
 
 def main() -> int:
     """Publish a skip output only after every applicable preflight check has succeeded."""
-    full = check_changes(REPO_ROOT, os.environ["CI_EVENT_NAME"], os.environ.get("CI_BEFORE_SHA", ""))
+    scope = check_changes(REPO_ROOT, os.environ["CI_EVENT_NAME"], os.environ.get("CI_BEFORE_SHA", ""))
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
-        output.write(f"full={str(full).lower()}\n")
+        output.write(f"full={str(scope is not Scope.DOCUMENTATION).lower()}\n")
+        output.write(f"docstrings={str(scope is Scope.DOCSTRINGS).lower()}\n")
     return 0
 
 
