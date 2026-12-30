@@ -142,7 +142,18 @@ Run `python -m pytest --routine-comparators --durations=25` for the serial routi
 Windows routine jobs use two pytest-xdist workers with one BLAS/OpenMP thread each.
 The scheduler keeps a module on one worker so its fixtures are shared. Each worker
 collects the same test IDs. A collection mismatch or worker crash fails the run.
-Every collected test runs on the full routine path. The shared comparator fixture selects seed 87 for 22 current
+On PRs, including reruns, pytest stops after the first failure. The two workers may
+finish tests already in progress. The PR command uses `--validation-first` and
+`--no-loadscope-reorder` so contract, settings schema and preflight validation modules
+start before costly fits. The full collection is retained. PR doctests also stop
+on failure. Pushes, manual runs and default local commands keep normal ordering
+and collect all failures. For a local reproduction of the PR suite, run
+
+```sh
+python -m pytest -n 2 --dist loadfile --no-loadscope-reorder --max-worker-restart=0 --validation-first --maxfail=1 --routine-comparators --durations=25
+```
+
+Every collected test runs on a successful full routine path. The shared comparator fixture selects seed 87 for 22 current
 cases, including 17 issue #13 comparisons and five issue #62 GP cases. A normal
 `python -m pytest` invocation uses both original seeds, 51 and 87, for the same fixture.
 Pytest reports the actual collected fixture consumer count and selected seeds in the

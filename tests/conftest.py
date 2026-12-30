@@ -8,15 +8,34 @@ from time import perf_counter
 import pytest
 
 _STARTED = pytest.StashKey[float]()
+_VALIDATION_MODULES = frozenset(
+    {
+        "test_contracts.py",
+        "test_settings_schema.py",
+        "test_bayesian_validation.py",
+        "test_deterministic_validation.py",
+    }
+)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--validation-first",
+        action="store_true",
+        help="Schedule quick input, schema and contract checks before fitting models.",
+    )
     parser.addoption(
         "--routine-comparators",
         action="store_true",
         default=False,
         help="Run only seed 87 in the shared comparator fixture; default pytest retains both original seeds.",
     )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Prioritise validation without splitting the suite or disturbing order within each group."""
+    if config.getoption("--validation-first"):
+        items.sort(key=lambda item: item.path.name not in _VALIDATION_MODULES)
 
 
 def _comparator_seeds(config: pytest.Config) -> tuple[int, ...]:
