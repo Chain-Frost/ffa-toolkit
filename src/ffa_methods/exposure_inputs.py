@@ -428,7 +428,8 @@ def _multiple_positions(
     periods: tuple[HistoricalPeriod, ...],
 ) -> tuple[tuple[ThresholdPosition, ...], tuple[ThresholdRiskSet, ...]]:
     fields = _object(declaration, "method monitored_period_ids gauged_years")
-    if fields["method"] != "historical_multiple_thresholds":
+    count_bounds = fields["method"] == "historical_count_rank_bounds"
+    if not count_bounds and fields["method"] != "historical_multiple_thresholds":
         msg = "unknown classified exposure plotting method"
         raise ValueError(msg)
     declared = [_text(item) for item in _items(fields["monitored_period_ids"])]
@@ -439,15 +440,31 @@ def _multiple_positions(
     if gauged != frozenset(row.year for row in observations if row.exposure == ExposureKind.SYSTEMATIC):
         msg = "fully gauged plotting years must match the explicit systematic observations"
         raise ValueError(msg)
+    counted = tuple(member for member in memberships if member.above)
+    if count_bounds and not counted:
+        msg = "multiple-threshold historical count rank bounds require count-only exceedances"
+        raise ValueError(msg)
+    highest = max((member.threshold for member in memberships), default=None)
+    if count_bounds and any(member.threshold != highest for member in counted):
+        msg = "multiple-threshold count-only exceedances must belong to surveillance at the highest declared threshold"
+        raise ValueError(msg)
     historical_years = {p.source_record: range(p.start_year, p.end_year + 1) for p in periods}
     monitored: dict[int, Decimal] = {}
     for member in memberships:
-        if member.exposure != ExposureKind.HISTORICAL or member.above:
+        if member.exposure != ExposureKind.HISTORICAL:
+            msg = "multiple-threshold plotting requires historical surveillance memberships"
+            raise ValueError(msg)
+        if member.above and not count_bounds:
             msg = "historical surveillance requires a measured, year-labelled value for every exceedance"
             raise ValueError(msg)
         years = historical_years.get(member.identity, member.years)
         monitored.update((year, member.threshold) for year in years)
-    return multiple_threshold_positions(gauged, monitored, tuple(row.plot_observation() for row in observations))
+    return multiple_threshold_positions(
+        gauged,
+        monitored,
+        tuple(row.plot_observation() for row in observations),
+        top_band_count=sum(member.above for member in counted),
+    )
 
 
 def _plot_positions(
@@ -563,15 +580,16 @@ def parse_exposure_source(
             unbounded_left=unbounded_left,
         )
         positions = None
-    elif (
-        isinstance(plotting, dict) and cast(dict[str, object], plotting).get("method") == "historical_count_rank_bounds"
-    ):
-        positions = _plot_positions(v["plotting"], observations, memberships, shift)
     elif isinstance(plotting, dict) and "method" in plotting:
-        if cast(dict[str, object], plotting)["method"] == "systematic_censor_rank_bounds":
+        declaration = cast(dict[str, object], plotting)
+        method = declaration["method"]
+        if method == "systematic_censor_rank_bounds":
             msg = "systematic_censor_rank_bounds admits only the optional rank_population set to informative_years"
             raise ValueError(msg)
-        positions, risks = _multiple_positions(v["plotting"], observations, memberships, evidence.historical_periods)
+        if method == "historical_count_rank_bounds" and "monitored_period_ids" not in declaration:
+            positions = _plot_positions(declaration, observations, memberships, shift)
+        else:
+            positions, risks = _multiple_positions(declaration, observations, memberships, evidence.historical_periods)
     else:
         positions = _plot_positions(v["plotting"], observations, memberships, shift)
     return ExposureSource(

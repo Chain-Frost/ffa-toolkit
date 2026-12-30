@@ -18,6 +18,8 @@ FIXED_SHAPE_SCHEMA = "ffa-fixed-shape-bayesian/1"
 REGIONAL_LOGNORMAL_SCHEMA = "ffa-regional-lognormal-bayesian/1"
 SCALE_ONLY_SCHEMA = "ffa-scale-only-family-bayesian/1"
 MARKED_HISTORY_SCHEMA = "ffa-marked-history-lognormal/1"
+MARKED_FAMILY_SCHEMA = "ffa-marked-history-fixed-shape-family/1"
+MARKED_GUMBEL_SCHEMA = "ffa-marked-history-gumbel/1"
 REGIONAL_EXPOSURE_SCHEMA = "ffa-classified-exposure-regional-lognormal/1"
 EXPOSURE_SETTINGS_SCHEMA = "ffa-classified-exposure-lognormal/1"
 ADDITIONAL_EXPOSURE_SCHEMA = "ffa-classified-exposure-gumbel-gp/1"
@@ -49,15 +51,19 @@ class WorkflowSpec:
     plot_refusal: str | None = None
 
     @property
+    def marked_history(self) -> bool:
+        return self.schema in (MARKED_HISTORY_SCHEMA, MARKED_FAMILY_SCHEMA, MARKED_GUMBEL_SCHEMA)
+
+    @property
     def distributions(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(family for _, family in self.estimators))
 
     @property
     def supports_depth(self) -> bool:
-        return self.route not in ("arr_threshold", "shared_rating", "exposure_rating") and self.schema not in (
-            REGIONAL_LOGNORMAL_SCHEMA,
-            REGIONAL_EXPOSURE_SCHEMA,
-            MARKED_HISTORY_SCHEMA,
+        return (
+            not self.marked_history
+            and self.route not in ("arr_threshold", "shared_rating", "exposure_rating")
+            and self.schema not in (REGIONAL_LOGNORMAL_SCHEMA, REGIONAL_EXPOSURE_SCHEMA)
         )
 
     def fit_family(self, settings: Mapping[str, object]) -> str:
@@ -86,6 +92,7 @@ _ADDITIONAL = (
 _RATING_METHOD = "correlated-rating-error"
 _RATING = "frequency reports cannot mix measured observations and true-discharge family fits"
 _COMBINED = "frequency reports are not supported for combined measured-exposure and shared-rating fits"
+_MARKED = "frequency reports are not admitted for undated historical peaks"
 WORKFLOWS = (
     WorkflowSpec(BAYESIAN_SCHEMA, "lognormal", _LN, "lognormal Bayesian", flat_outputs=True),
     WorkflowSpec(
@@ -145,7 +152,25 @@ WORKFLOWS = (
         "marked historical lognormal Bayesian",
         exposure=True,
         flat_outputs=True,
-        plot_refusal="frequency reports are not admitted for undated historical peaks",
+        plot_refusal=_MARKED,
+    ),
+    WorkflowSpec(
+        MARKED_FAMILY_SCHEMA,
+        "family_exposure",
+        (("marked_history_gev_bayesian", "gev"), ("marked_history_lp3_bayesian", "lp3")),
+        "fixed-shape GEV/LP3 marked historical Bayesian",
+        exposure=True,
+        flat_outputs=True,
+        plot_refusal=_MARKED,
+    ),
+    WorkflowSpec(
+        MARKED_GUMBEL_SCHEMA,
+        "additional",
+        (("marked_history_gumbel_bayesian", "gumbel"),),
+        "marked historical Gumbel Bayesian",
+        exposure=True,
+        flat_outputs=True,
+        plot_refusal=_MARKED,
     ),
     WorkflowSpec(
         ADDITIONAL_EXPOSURE_SCHEMA,

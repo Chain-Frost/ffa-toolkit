@@ -904,6 +904,7 @@ def _historical_ranges(
     *,
     effective_unit: str | None,
     quantity: str,
+    multiple_thresholds: bool,
 ) -> tuple[tuple[str, ...], str]:
     stream = StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
@@ -912,6 +913,7 @@ def _historical_ranges(
             "source_id",
             "year",
             *_magnitude_columns(effective_unit, quantity),
+            *(("stratum",) if multiple_thresholds else ()),
             "rank_min",
             "rank_max",
             "AEP_min",
@@ -933,6 +935,7 @@ def _historical_ranges(
                 row.year,
                 row.value,
                 *((effective_unit,) if effective_unit else ()),
+                *((position.stratum,) if multiple_thresholds else ()),
                 position.stratum_rank,
                 position.rank_max,
                 position.aep,
@@ -954,17 +957,24 @@ def _risk_table(source: ExposureSource) -> str:
     def years(items: frozenset[int]) -> str:
         return ", ".join(map(str, sorted(items))) or "none"
 
+    has_counts = any(risk.count_only_exceedances for risk in source.risk_sets)
+    event_columns = (
+        "<th>Measured new exceedance years</th><th>New count-only exceedances</th>"
+        if has_counts
+        else "<th>New exceedance years</th>"
+    )
     rows = "".join(
         f"<tr><td>{risk.threshold}</td><td>{years(risk.eligible)}</td><td>{years(risk.higher)}</td>"
         f"<td>{len(risk.eligible - risk.higher)}</td><td>{years(risk.exceedances)}</td>"
-        f"<td>{risk.cumulative_aep}</td></tr>"
+        + (f"<td>{risk.count_only_exceedances}</td>" if has_counts else "")
+        + f"<td>{risk.cumulative_aep}</td></tr>"
         for risk in source.risk_sets
     )
     return (
         '<h3>Historical threshold risk sets</h3><table><thead><tr><th style="white-space:nowrap">Threshold</th>'
         "<th>Eligible years</th>"
-        "<th>Higher floods in eligible years</th><th>Conditional denominator</th><th>New exceedance years</th>"
-        f"<th>Threshold AEP</th></tr></thead><tbody>{rows}</tbody></table>"
+        "<th>Higher floods in eligible years</th><th>Conditional denominator</th>"
+        f"{event_columns}<th>Threshold AEP</th></tr></thead><tbody>{rows}</tbody></table>"
     )
 
 
@@ -993,12 +1003,22 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
     count = sum(group.above for group in source.memberships)
     count_note = ""
     if count:
-        measured = sum(p.above_threshold for p in positions)
+        if source.risk_sets:
+            top = source.risk_sets[0]
+            threshold = top.threshold
+            measured = len(top.exceedances)
+            context = "Highest threshold"
+            count_effect = "All count-only floods belong to the highest band and are outside the lower risk sets. "
+        else:
+            threshold = source.memberships[0].threshold
+            measured = sum(p.above_threshold for p in positions)
+            context = "Threshold"
+            count_effect = ""
         count_note = (
-            f"Threshold {source.memberships[0].threshold} {escape(unit)}. Above it, {measured} measured and {count} count-only "
+            f"{context} {threshold} {escape(unit)}. Above it, {measured} measured and {count} count-only "
             f"peaks give an exceedance fraction of {measured + count}/{source.declared_year_count}. "
-            "Horizontal bars span possible ranks of measured peaks across all placements of count-only floods. "
-            f"These are discrete plotting positions, not confidence limits. No date or {quantity} is assigned to a count. "
+            f"{count_effect}Horizontal bars span the discrete plotting positions allowed by the count-only floods. "
+            f"These ranges describe rank uncertainty. No date or {quantity} is assigned to a count. "
             "See historical-rank-bounds.csv for ranges and exposure-positions.csv for determined positions. "
         )
     variant = "multiple-threshold" if source.risk_sets else "single-threshold"
@@ -1007,9 +1027,10 @@ def _exposure_html(source: ExposureSource, unit: str, year_definition: str) -> s
         if source.risk_sets
         else "Stedinger, Vogel and Foufoula-Georgiou (1993), section 18.6.3, equations 18.6.11-12"
     )
+    display = "measured peaks shown as points or ranges" if count else "measured peak markers"
     return (
         f"<h2>Classified {variant} exposure</h2><p>{source.declared_year_count} declared years; "
-        f"{len(positions)} measured peak markers. {count_note}Year definition: {escape(year_definition)}. "
+        f"{len(positions)} {display}. {count_note}Year definition: {escape(year_definition)}. "
         "Unmeasured non-exceedance years contribute exposure but no fabricated markers. "
         f"{citation}; "
         "within-stratum Cunnane positions. Source classification is caller-declared. "
@@ -1361,6 +1382,7 @@ def _render_extended_frequency(
             scale,
             quantity=quantity,
             effective_unit=unit if exposure and (exposure.source_discharge_unit or exposure.depth_input) else None,
+            multiple_thresholds=bool(exposure and exposure.risk_sets),
         )
         if bounds
         else ((), "")

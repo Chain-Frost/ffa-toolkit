@@ -16,7 +16,7 @@ from ffa_methods.legacy.models import ObservationKind as CSVKind
 from ffa_methods.legacy.project import parse_ams_csv
 from ffa_methods.likelihood import exposure_intervals
 from ffa_methods.marked_history import MARKED_FORMAT, parse_marked_records
-from ffa_methods.report_schema import ARR_THRESHOLD_SCHEMA, MARKED_HISTORY_SCHEMA, WORKFLOWS, WorkflowSpec
+from ffa_methods.report_schema import ARR_THRESHOLD_SCHEMA, WORKFLOWS, WorkflowSpec
 from ffa_methods.systematic_input import parse_classified_rows, positive_exact_discharge, validate_systematic_row
 
 
@@ -159,7 +159,7 @@ def _exposure_record(raw: bytes, digest: str) -> _Record:
         [
             s.schema
             for s in WORKFLOWS
-            if s.exposure and s.schema != MARKED_HISTORY_SCHEMA and (source.depth_input is None or s.supports_depth)
+            if s.exposure and not s.marked_history and (source.depth_input is None or s.supports_depth)
         ],
         series.discharge_unit,
         series.year_definition,
@@ -189,7 +189,7 @@ def _marked_record(raw: bytes) -> _Record:
         MARKED_FORMAT,
         exposure_intervals(records.series, records.periods),
         Counter(row.kind.value for row in records.series.annual),
-        [MARKED_HISTORY_SCHEMA],
+        [spec.schema for spec in WORKFLOWS if spec.marked_history],
         records.series.discharge_unit,
         records.series.year_definition,
         periods,

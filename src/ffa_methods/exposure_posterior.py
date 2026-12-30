@@ -155,10 +155,10 @@ class ClassifiedLognormalExposure:
             ),
         )
 
-    def family_likelihood_for(self, model: ClassifiedFamilySource) -> PreparedLikelihood:
+    def family_likelihood_for(self, model: ClassifiedFamilySource, *, allow_marked: bool = False) -> PreparedLikelihood:
         """Match the complete prepared evidence to the binding before family-specific validation."""
-        if self.marked_periods:
-            msg = "marked historical evidence is only admitted for lognormal fits"
+        if self.marked_periods and not allow_marked:
+            msg = "marked historical evidence is not admitted for this family binding"
             raise PosteriorBindingError(msg)
         if (
             model.series != self.series
@@ -188,13 +188,15 @@ class ClassifiedExposureLognormalPosterior:
     fixed_log_sd: float | None
     prior: JointGaussianPrior
     regional_evidence: RegionalPriorEvidence | None = None
+    independent_marked_training: bool = False
 
     def __post_init__(self) -> None:
         LogCoordinates(
             0.0, 0.0 if self.fixed_log_sd is None else self.fixed_log_sd, reference_discharge=self.reference_discharge
         )
-        if self.evidence.marked_periods and self.regional_evidence is not None:
-            msg = "regional priors are not admitted for undated historical peaks"
+        marked_regional = bool(self.evidence.marked_periods) and self.regional_evidence is not None
+        if self.independent_marked_training is not marked_regional:
+            msg = "regional training for undated historical peaks requires explicit independence"
             raise PosteriorBindingError(msg)
         validate_lognormal_prior(
             self.prior,
@@ -212,6 +214,10 @@ class ClassifiedExposureLognormalPosterior:
 
     @property
     def method_version(self) -> str:
+        if self.independent_marked_training:
+            if self.fixed_log_sd is None:
+                return "explicit-marked-history-regional-estimated-scale-lognormal-posterior/1"
+            return "explicit-marked-history-regional-lognormal-posterior/1"
         if self.regional_evidence is not None:
             if self.fixed_log_sd is None:
                 return REGIONAL_ESTIMATED_VERSION
@@ -323,10 +329,12 @@ class ClassifiedExposureFamilyPosterior(ClassifiedEstimatedScalePosterior):
         )
 
     def validate_source(self) -> None:
-        object.__setattr__(self, "prepared_likelihood", self.evidence.family_likelihood_for(self))
+        object.__setattr__(self, "prepared_likelihood", self.evidence.family_likelihood_for(self, allow_marked=True))
 
     @property
     def method_version(self) -> str:
+        if self.evidence.marked_periods:
+            return "explicit-marked-history-estimated-scale-family-posterior/1"
         return self.version
 
     def evaluate(self, values: tuple[float, ...]) -> LikelihoodResult:
@@ -382,3 +390,16 @@ class ClassifiedAdditionalExposurePosterior(ClassifiedAdditionalPosterior):
             if period.threshold <= location and len(period.known_exceedances) + period.unmeasured_exceedances < years:
                 msg = "GP historical non-exceedances require a threshold above the fixed location"
                 raise PosteriorBindingError(msg)
+
+
+class ClassifiedMarkedGumbelPosterior(ClassifiedAdditionalExposurePosterior):
+    """Gumbel continuous annual maxima with complete detection and independent marks."""
+
+    __slots__ = ()
+    method_version = "explicit-marked-history-gumbel-posterior/1"
+
+    def validate_source(self) -> None:
+        if self.family != PosteriorFamily.GUMBEL or not self.evidence.marked_periods:
+            msg = "marked Gumbel requires a Gumbel model with marked historical evidence"
+            raise PosteriorBindingError(msg)
+        object.__setattr__(self, "prepared_likelihood", self.evidence.family_likelihood_for(self, allow_marked=True))

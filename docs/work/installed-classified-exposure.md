@@ -435,6 +435,54 @@ the expected AEP and the median-probability design mean within six
 asymptotic sampling standard errors calculated by independent integration.
 These tolerances apply to this synthetic example alone.
 
+### GEV, LP3 and Gumbel fits for measured peaks without dates
+
+Use the same `ffa-marked-history/1` source and reporting law as in the
+[lognormal examples](#fixed-scale-lognormal-fit-for-measured-peaks-without-dates).
+From the directory where the examples were exported, fit and replay using the
+saved inputs.
+
+```console
+ffa fit --ams marked-history.json --settings marked-history-gev-settings.json --output marked-gev
+ffa fit --ams marked-history.json --settings marked-history-lp3-settings.json --output marked-lp3
+ffa fit --ams marked-history.json --settings marked-history-gumbel-settings.json --output marked-gumbel
+ffa fit --ams marked-gev/source-exposure.json --settings marked-gev/source-settings.json --output marked-gev-replay
+```
+
+| Workflow and estimator | Free coordinates in order | Other family settings |
+| --- | --- | --- |
+| `ffa-marked-history-fixed-shape-family/1`, `marked_history_gev_bayesian` | `gev.location`, `gev.log_scale` | `fixed_shape` is EVT xi greater than −1. Use a null reference discharge. |
+| `ffa-marked-history-fixed-shape-family/1`, `marked_history_lp3_bayesian` | `lp3.mean_loge_flow`, `lp3.loge_sd_loge_flow` | `fixed_shape` is the skew of ln(Q/reference). Use a positive reference discharge. The shape may be zero or have magnitude at least 1.6e-5 and below 2. |
+| `ffa-marked-history-gumbel/1`, `marked_history_gumbel_bayesian` | `gumbel.location`, `gumbel.log_scale` | Use null reference discharge, fixed location and fixed shape. |
+
+All three use a supplied, proper joint Gaussian prior in the free coordinates.
+GEV and LP3 require an explicit Normal proposal and `precision: null`. Gumbel
+uses the supplied prior as its proposal (`{"law": "supplied_prior", "gamma": 1}`)
+with `precision: {"mode": "not_assessed"}`. The reporting law weights the
+likelihood ledger but its fixed probabilities cancel when normalising the
+posterior. Quantiles at the posterior mean coordinates, posterior uncertainty
+limits and predictive quantiles describe different quantities.
+
+GEV and Gumbel use raw discharge coordinates and can assign probability to
+nonpositive flows. Their population log10 design-flow moments are withheld.
+LP3 uses the discharge density `f_Y(ln(q/reference))/q` for both dated and
+undated measured peaks, where `Y = ln(Q/reference)`. With estimated log-scale,
+LP3 raw design means diverge when the fixed-skew standardised design quantile
+is positive. The example reports a predictive 90th percentile and design-flow
+limits at that probability. GEV with positive shape has divergent predictive
+absolute moments of order `h` when `h × xi ≥ 1`.
+
+The [independent checks](../../tests/test_marked_history_families.py) enumerate
+the 24 eligible-year assignments, evaluate the reported period likelihood
+with SciPy distribution functions, and integrate the prior using 48- and 80-node
+Gauss–Hermite rules per dimension. They compare both coordinate means, expected
+AEP at 10 m³/s, the design mean at F = 0.2 and the mixture CDF at the reported
+90th predictive percentile. A separate check confirms equality of the Gumbel
+and zero-shape GEV likelihoods at matching coordinates. The source snapshots
+retain each undated mark and its eligible years. The workflows admit complete
+detection and fixed independent reporting, with no rating, graphics, GP or
+native qualification.
+
 ## Fixed-shape GEV and LP3, estimated log-scale (Refs #8/#9/#63)
 
 The additive settings schema `ffa-classified-exposure-fixed-shape-family/1` consumes the same

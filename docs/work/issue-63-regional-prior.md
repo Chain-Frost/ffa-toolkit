@@ -317,3 +317,27 @@ tolerances, repository regression cases or sampler settings changed.
 Full binding, advisory/CLI/source snapshots, sampler, repository tests,
 static tools and wheel acceptance remain for the composed 3.11 tree. The
 probe timings are not installed fit/report timings.
+
+## Regional information with undated measured peaks
+
+For either marked lognormal scale choice, start with the corresponding
+[marked settings](installed-classified-exposure.md) and keep its reporting
+declaration and explicit proposal. Replace the supplied prior with the
+regional object described above, then add `"independent_regional_training": true`
+at the top level. This asserts that regional training is independent of the
+local systematic years, monitored history and calibration of the reporting
+probabilities. Gauge identifiers alone cannot establish independence.
+Omitting this assertion, supplying a non-boolean value or including the
+analysed gauge in the training cohort prevents the regional fit.
+
+The posterior is proportional to the translated Gaussian density times
+the existing marked likelihood. Changing the reference from R to r adds
+ln(R/r) to the location mean. The log-SD and covariance stay unchanged and
+the translation has unit Jacobian. No event year is imputed. Keep precision
+null and plotting disabled. The report records the original regional law,
+translated parameters, assertion, monitored periods and reporting law.
+In [the translation test](../../tests/test_regional_exposure.py), a prior
+at 20 m³/s with location mean −ln(2) reproduces the supplied-prior fit at
+10 m³/s with mean zero, including every parameter and numerical result.
+The [marked workflow tests](../../tests/test_marked_history_workflow.py)
+check the underlying likelihood and posterior independently.

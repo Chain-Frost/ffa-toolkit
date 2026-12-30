@@ -1,4 +1,4 @@
-"""Single-run numerical standard errors for lognormal and fixed-shape exposure predictive outputs."""
+"""Single-run numerical standard errors for admitted predictive outputs."""
 
 from dataclasses import replace
 from math import exp, fsum, hypot, isclose, isfinite, log
@@ -9,16 +9,21 @@ from scipy.special import logsumexp
 
 from ffa_methods.bayesian_outputs import ImportanceParticles
 from ffa_methods.contracts import AnalysisResult, DistributionKernel, ObservationKind, ResultMeaning, ResultPoint
-from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior
+from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_methods.family_posterior import ClassifiedEstimatedScalePosterior, ClassifiedFixedFamilyPosterior
 from ffa_methods.importance_sampling import ExplicitNormalProposal
 from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
 
 MCSE_MODE = "approximate_mcse"
+_Model = (
+    ClassifiedLognormalPosterior
+    | ClassifiedExposureLognormalPosterior
+    | ClassifiedEstimatedScalePosterior
+    | ClassifiedFixedFamilyPosterior
+)
 
 
-def check_mcse_proposal(
-    model: ClassifiedLognormalPosterior | ClassifiedEstimatedScalePosterior, proposal: ExplicitNormalProposal
-) -> None:
+def check_mcse_proposal(model: _Model, proposal: ExplicitNormalProposal) -> None:
     """Check a sufficient second-moment condition for bounded CDF/SF integrands."""
     # All censor factors are bounded by one. For known scale include the
     # Gaussian curvature contributed by exact log flows in the upper envelope.
@@ -95,7 +100,7 @@ def _estimate(point: ResultPoint, kernels: tuple[DistributionKernel, ...], weigh
 
 def with_predictive_mcse(
     result: AnalysisResult,
-    model: ClassifiedLognormalPosterior | ClassifiedEstimatedScalePosterior,
+    model: _Model,
     particles: ImportanceParticles,
 ) -> AnalysisResult:
     """Reuse the fit's actual draws and normalized weights without resampling."""

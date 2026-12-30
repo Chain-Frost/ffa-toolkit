@@ -14,6 +14,8 @@ from ffa_methods.report_schema import (
     ARR_POSITIVE_THRESHOLD_SCHEMA,
     ARR_THRESHOLD_SCHEMA,
     DETERMINISTIC_SCHEMAS,
+    MARKED_FAMILY_SCHEMA,
+    MARKED_GUMBEL_SCHEMA,
     MARKED_HISTORY_SCHEMA,
     ORDINARY_SCHEMA,
     SELECTED_SCHEMA,
@@ -67,7 +69,7 @@ def test_exposure_periods_are_not_added_again_for_the_known_peaks() -> None:
 def test_marked_history_keeps_undated_peaks_unassigned() -> None:
     raw = read_examples()["marked-history.json"]
     report = inspect_source(raw)
-    assert report["candidate_workflows"] == [MARKED_HISTORY_SCHEMA]
+    assert report["candidate_workflows"] == [MARKED_HISTORY_SCHEMA, MARKED_FAMILY_SCHEMA, MARKED_GUMBEL_SCHEMA]
     assert report["gap_ranges"] == [[1995, 1999]]
     assert report["declared_year_count"] == 7
     (period,) = cast(list[dict[str, object]], report["periods"])

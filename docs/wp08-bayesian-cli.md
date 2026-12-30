@@ -555,3 +555,24 @@ from scalar GEV and Erlang laws with both signs of shape. They check the
 1% AEP predictive discharge and expected AEP at 18 m³/s separately.
 Agreement checks the calculation for these samples. A single standard error
 does not establish repeated-sampling coverage or identify missing tail mass.
+
+### Systematic fixed-shape GEV and LP3 and classified lognormal exposure
+
+The same option applies to systematic GEV and LP3 fitted with
+`ffa-fixed-shape-bayesian/1` or `ffa-scale-only-family-bayesian/1`. Set
+`"precision": {"mode": "approximate_mcse"}` in the supplied Gaussian settings.
+The calculation covers fixed or estimated log-scale, including the scale-only
+binding with a fixed location. It checks the actual curvature-based proposal
+against the prior covariance and can refuse a precision request if that
+proposal is too narrow for the sufficient second-moment condition.
+
+In `ffa-classified-exposure-lognormal/1`, replace `"precision": null` with
+the same object to request the two diagnostics. The supplied Gaussian prior
+can use a fixed or estimated log-flow SD. The option uses the declared
+proposal, classified likelihood and actual draws, including dated peaks and
+period counts. It is limited to the supplied-prior classified lognormal
+schema and leaves all other reported quantities unassessed.
+
+The same finite-variance and regular-root requirements apply. See the
+[independent calculation checks](work/issue5-mcse-workflows.md) for
+the envelope argument and the fixture settings.

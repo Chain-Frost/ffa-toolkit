@@ -104,9 +104,9 @@ def _proposal(spec: catalog.WorkflowSpec) -> _Schema:
 
 
 def _precision(spec: catalog.WorkflowSpec) -> _Schema:
-    if spec.schema == catalog.FAMILY_EXPOSURE_RATING_SCHEMA:
+    if spec.schema in (catalog.FAMILY_EXPOSURE_RATING_SCHEMA, catalog.FIXED_SHAPE_SCHEMA, catalog.SCALE_ONLY_SCHEMA):
         return _obj(mode={"enum": ["not_assessed", "approximate_mcse"]})
-    if spec.schema == catalog.EXPOSURE_FAMILY_SCHEMA:
+    if spec.schema in (catalog.EXPOSURE_FAMILY_SCHEMA, catalog.EXPOSURE_SETTINGS_SCHEMA):
         return {"oneOf": [_NULL, _obj(mode=_const("approximate_mcse"))]}
     if spec.route in ("exposure", "family_exposure"):
         return _NULL
@@ -160,7 +160,7 @@ def _rating(*, exposure: bool, pooled: bool) -> _Schema:
 
 def _source(spec: catalog.WorkflowSpec) -> _Schema:
     if spec.exposure:
-        if spec.schema == catalog.MARKED_HISTORY_SCHEMA:
+        if spec.marked_history:
             reporting = _obj(
                 law=_const("independent_of_year_and_magnitude_given_exceedance"),
                 source=_TEXT,
@@ -271,13 +271,17 @@ def _additional(spec: catalog.WorkflowSpec, prefix: str) -> list[_Schema]:
             "fixed_location": _NULL,
             "fixed_shape": _NULL,
         },
+    ]
+    if spec.schema == catalog.MARKED_GUMBEL_SCHEMA:
+        return variants
+    variants.append(
         {
             "estimator": _const(f"{prefix}gp_annual_maxima_bayesian"),
             "reference_discharge": _NULL,
             "fixed_location": location,
             "fixed_shape": shape,
-        },
-    ]
+        }
+    )
     if spec.schema == catalog.ADDITIONAL_SCHEMA:
         variants.append(
             {
@@ -299,6 +303,8 @@ def _variants(spec: catalog.WorkflowSpec) -> list[_Schema]:
             {"family": _const("lp3"), "fixed_skew": _SKEW},
         ]
     prefix = "classified_exposure_" if spec.exposure else ""
+    if spec.marked_history:
+        prefix = "marked_history_"
     if spec.route in ("shared_rating", "exposure_rating"):
         prefix += "shared_rating_"
     if spec.schema in (catalog.FAMILY_EXPOSURE_RATING_SCHEMA, catalog.ADDITIONAL_EXPOSURE_RATING_SCHEMA):
@@ -308,7 +314,7 @@ def _variants(spec: catalog.WorkflowSpec) -> list[_Schema]:
             for pooled in (False, True)
             for variant in variants_for(spec, "pooled_group_shared_rating_" if pooled else prefix)
         ]
-    if "gp" in spec.distributions:
+    if "gp" in spec.distributions or spec.schema == catalog.MARKED_GUMBEL_SCHEMA:
         return _additional(spec, prefix)
     if "gev" in spec.distributions:
         return _gev_lp3(spec, prefix)
@@ -418,7 +424,7 @@ def _model(spec: catalog.WorkflowSpec, *, unified: bool) -> _Schema:
         else:
             fields["outputs"] = _outputs(spec)
     variants = _variants(spec)
-    if spec.schema == catalog.EXPOSURE_RATING_SCHEMA:
+    if spec.schema in (catalog.EXPOSURE_RATING_SCHEMA, catalog.MARKED_HISTORY_SCHEMA):
         supplied = fields.pop("prior")
         regional = _prior(catalog.workflow_for(catalog.REGIONAL_EXPOSURE_SCHEMA))
         variants = [
