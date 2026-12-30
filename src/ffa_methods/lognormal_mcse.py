@@ -110,7 +110,8 @@ def with_predictive_mcse(
         if ll != -float("inf")
     )
     if any(w <= 0 for _, w in active) or (
-        isinstance(model, ClassifiedLognormalPosterior) and min(particles.weights) <= 0
+        isinstance(model, (ClassifiedLognormalPosterior, ClassifiedExposureLognormalPosterior))
+        and min(particles.weights) <= 0
     ):
         msg = "approximate MCSE unavailable for unresolved importance weights"
         raise ValueError(msg)

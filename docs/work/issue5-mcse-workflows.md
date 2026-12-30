@@ -39,7 +39,10 @@ same exp(−eta) bound on compact discharge neighborhoods. For log laws the
 neighborhood must stay positive. Integration over the Gaussian prior with the
 likelihood bound justifies differentiating the population mixture there.
 The estimate uses resolved contributions on both sides, a resolved numerical
-root and a finite positive standard error. The guard provides no claim of
+root and a finite positive standard error. The admitted lognormal likelihoods
+are mathematically positive on all draws, so a zero numerical weight prevents
+assessment. Fixed-shape families may have genuine zero likelihoods outside
+support. The guard provides no claim of
 finite-budget coverage or tail mass capture.
 
 ## Independent checks
