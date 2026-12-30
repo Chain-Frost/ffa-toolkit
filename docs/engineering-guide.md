@@ -31,6 +31,28 @@ against site evidence and examine sensitivity to a justified treatment. Keep the
 source, evidence, analyst decision and effective fit inputs together. See
 [low-flow screening and controlled censoring](work/installed-low-flow.md).
 
+## Audit exposure and tail calculations
+
+Keep the [probability convention](frequency-conventions.md), [method register](method-registry.json)
+and fitted parameterisation with the estimate. A non-exceedance fraction of 0.99
+specifies the upper 1% annual tail. A value of 0.01 requests the opposite tail.
+Do not silently infer a sampling convention from a return-period label.
+
+| Review decision | Evidence and scope |
+| --- | --- |
+| Missing, excluded or censored year | V1. [Likelihood checks](../tests/test_likelihood.py), `test_excluded_missing_do_not_create_censor_information` and `test_unknown_zero_model_and_informative_unknown_exposure_reject`. Missing and excluded rows contribute no censor information. An informative unresolved exposure fails. A zero threshold requires an admitted model. |
+| Grouped counts or identified years | V2. `test_grouped_historical_counts_include_binomial_constant` gives probability 45/1024 for two of ten unordered exceedances with probability one half. The factor 45 counts possible pairs. Do not add it to separately identified years. |
+| Split an upper tail | V2. `test_censor_partition_preserves_upper_tail_mass` uses the unit exponential survival exp(−q). At q = 1 and 35 m³/s, splitting at q + ln(2) m³/s assigns half the probability to each part. Test the two alternatives separately for one year. Entering both as observations would double-count exposure. |
+| Approach a finite upper endpoint | V2. [Fixed-location GP tests](../tests/test_gp_endpoint_tail.py), `test_endpoint_exact_and_censored_likelihood`, combine density, left, right and interval contributions for four distinct years at location 0, log scale 0 and shape −0.1. Preserve the binary64 input bounds in the [tail evidence](validation/gp-tail-and-inverses.md). |
+
+For the split check, allow 1e-13 absolute error on the log probability and
+1e-13 relative error with zero absolute allowance on the recombined probability.
+This allows rounding when adding ln(2) and evaluating logarithms while detecting
+a lost tail. The GP benchmark uses 2e-13 relative error on each log contribution
+and 4e-13 absolute error on their sum against frozen independent calculations.
+These are numerical checks. They do not quantify flood uncertainty or establish
+[native equivalence](external-evidence.md).
+
 ## Select a method and check the fit
 
 Use `ffa capabilities --format json` and the [supported-calculation matrix](initial-delivery-matrix.md)
