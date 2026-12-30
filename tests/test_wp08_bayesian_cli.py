@@ -1,8 +1,9 @@
 """Independent Bayesian CLI orchestration, provenance and failure checks."""
 
 import json
+from dataclasses import replace
 from hashlib import sha256
-from math import exp, isclose, sqrt
+from math import exp, isclose, nextafter, sqrt
 from pathlib import Path
 from statistics import NormalDist
 from typing import cast
@@ -95,6 +96,17 @@ def test_known_scale_bayesian_file_to_reports_and_precision_replay(tmp_path: Pat
     assert all(row["precision_state"] == "not_assessed" for row in rows if row is not aep)
     assert "precision_audit" in document
     assert "precision_state" in (first / "results.csv").read_text(encoding="utf-8").splitlines()[0]
+
+    # An audit for a nearby estimate must never certify the published AEP.
+    changed = tuple(
+        replace(point, value=nextafter(point.value, 1.0))
+        if point.meaning == ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY
+        else point
+        for point in result.values
+    )
+    mismatch = report_document(replace(result, values=changed), settings=report_settings)
+    revised = cast(list[dict[str, object]], mismatch["results"])
+    assert revised[rows.index(aep)]["precision_state"] == "indeterminate_primary_estimate_mismatch"
 
 
 def test_reflected_censor_precision_withdrawn_without_changing_ordinary_fit(tmp_path: Path) -> None:

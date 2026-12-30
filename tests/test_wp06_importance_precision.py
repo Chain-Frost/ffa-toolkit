@@ -1,8 +1,9 @@
 """Independent conjugate reference and fixed-budget precision failure tests."""
 
 from dataclasses import replace
-from math import exp, fsum, isclose, log, nextafter, sqrt
+from math import erfc, exp, fsum, isclose, log, nextafter, sqrt
 from statistics import NormalDist
+from sys import float_info
 
 import pytest
 
@@ -407,16 +408,118 @@ def test_rare_direct_sf_and_unresolved_probability_do_not_silently_pass() -> Non
         PrecisionRequest(
             meaning=ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP, discharge=exp(40), absolute_tolerance=1e100
         ),
+        PrecisionRequest(
+            meaning=ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY, discharge=exp(50), absolute_tolerance=0.01
+        ),
     )
     result = audit_lognormal_precision(
-        model=model, proposal=_proposal(), provenance=_provenance(model), plan=_plan(draws=600), requests=requests
+        model=model, proposal=_proposal(), provenance=_provenance(model), plan=_plan(draws=100), requests=requests
     )
-    rare, saturated, unresolved = result.attempts[0].outputs
-    assert rare.estimate is not None
-    assert 0 < rare.estimate < 1e-15
-    assert saturated.state == PrecisionState.INDETERMINATE
-    assert unresolved.state in (PrecisionState.INDETERMINATE, PrecisionState.EXECUTION_FAILED)
-    assert result.state != PrecisionState.CONDITIONAL_PASS
+    # Conjugate predictive log discharge has mean 1.5 and variance 1.25.
+    expected_aep = 0.5 * erfc((12.0 - 1.5) / sqrt(2 * 1.25))
+    assert 1.0 - expected_aep == 1.0
+    assert result.state == PrecisionState.INDETERMINATE
+    assert result.completed_count == 3
+    for attempt in result.attempts:
+        rare, saturated_cdf, unresolved_period, underflowed_sf = attempt.outputs
+        assert rare.estimate is not None
+        assert 0 < rare.estimate < 1e-15
+        assert rare.reference == pytest.approx(expected_aep, rel=1e-12, abs=0)
+        assert unresolved_period.reference is not None
+        assert 1e250 < unresolved_period.reference < 1e270
+        assert unresolved_period.reason == "component probability has saturated or underflowed"
+        for output in (saturated_cdf, underflowed_sf):
+            assert output.reference is None
+            assert output.reason == "analytic probability has saturated or underflowed"
+        for output in (saturated_cdf, unresolved_period, underflowed_sf):
+            assert output.state == PrecisionState.INDETERMINATE
+            assert output.estimate is None
+            assert output.integration_interval is None
+
+
+def test_subnormal_weighted_survival_product_refuses_precision() -> None:
+    model = _model()
+    model = replace(model, prior=replace(model.prior, means=(1.5,), covariance=((1e-8,),)))
+    # The nearly equal, strictly positive component SFs are subnormal. With
+    # almost uniform weights over 100 draws, individual products round to zero.
+    request = PrecisionRequest(
+        meaning=ResultMeaning.EXPECTED_ANNUAL_EXCEEDANCE_PROBABILITY,
+        discharge=exp(1.5 + 38.42),
+        absolute_tolerance=0.01,
+    )
+    result = audit_lognormal_precision(
+        model=model,
+        proposal=_proposal(variance=1e-8),
+        provenance=_provenance(model),
+        plan=_plan(draws=100),
+        requests=(request,),
+    )
+    assert result.state == PrecisionState.INDETERMINATE
+    assert result.completed_count == 3
+    for attempt in result.attempts:
+        (output,) = attempt.outputs
+        assert output.reference is not None
+        assert 0 < output.reference < float_info.min
+        assert output.reason == "weighted integrand underflow"
+        assert output.state == PrecisionState.INDETERMINATE
+        assert output.estimate is None
+        assert output.integration_interval is None
+
+
+def test_return_period_audit_retains_aep_interval_that_crosses_zero() -> None:
+    model = _model()
+    # A high critical value widens both audit intervals across zero, where
+    # the transformation from expected AEP to return period has a pole.
+    plan = replace(_plan(draws=100), alpha=1e-30)
+    request = PrecisionRequest(
+        meaning=ResultMeaning.RETURN_PERIOD_FROM_EXPECTED_AEP, discharge=exp(4), absolute_tolerance=50.0
+    )
+    result = audit_lognormal_precision(
+        model=model, proposal=_proposal(), provenance=_provenance(model), plan=plan, requests=(request,)
+    )
+    assert result.state == PrecisionState.INDETERMINATE
+    assert result.completed_count == 3
+    primary, *audits = (attempt.outputs[0] for attempt in result.attempts)
+    assert primary.state == PrecisionState.CONDITIONAL_PASS
+    for output in audits:
+        assert output.state == PrecisionState.INDETERMINATE
+        assert output.reason == "expected-AEP interval is not strictly positive"
+        assert output.integration_interval is None
+        (check,) = output.scalar_checks
+        assert check.interval is not None
+        assert check.interval.lower < 0 < check.interval.upper
+        assert output.estimate == pytest.approx(1 / check.estimate, rel=1e-12)
+
+
+def test_extreme_weight_range_refuses_precision_after_sampling_succeeds() -> None:
+    model = _model()
+    plan = _plan(draws=40)
+    # Deliberately admit globally concentrated weights to exercise the
+    # precision guard when positive Normal target weights round to zero.
+    plan = replace(
+        plan,
+        primary=replace(plan.primary, minimum_effective_size=1.0, maximum_single_weight=1.0),
+        maximum_log_ratio=10.0,
+    )
+    request = PrecisionRequest(meaning="parameter_mean", absolute_tolerance=1.0)
+    result = audit_lognormal_precision(
+        model=model,
+        proposal=_proposal(variance=1000.0),
+        provenance=_provenance(model),
+        plan=plan,
+        requests=(request,),
+    )
+    assert result.state == PrecisionState.INDETERMINATE
+    assert result.completed_count == len(plan.seeds)
+    for attempt in result.attempts:
+        assert attempt.largest_weight is not None
+        assert attempt.largest_weight > 0.5
+        (output,) = attempt.outputs
+        assert output.state == PrecisionState.INDETERMINATE
+        assert output.reference == pytest.approx(1.5, abs=1e-14)
+        assert output.reason == "positive target weight lost numerical resolution"
+        assert output.estimate is None
+        assert output.integration_interval is None
 
 
 @pytest.mark.parametrize("probability", [0.01, 0.99])

@@ -23,8 +23,9 @@ and rarer events to the right. For spans of up to three decades, intermediate 2/
 AEP labels aid reading; open fitted markers keep coincident observed points visible.
 The vertical axis is linear in the supplied discharge unit
 and includes zero and signed fitted quantiles; it does not clip nonphysical predictions.
-The deterministic graph shows only the actual requested fitted quantiles; line segments
-are visual guides, not interpolated calculations. The point-fit route calculates no intervals.
+The deterministic graph requires one fitted quantile for each requested non-exceedance
+probability. The renderer rejects missing, extra or mismatched probabilities. Lines between
+points are visual guides. The point-fit route calculates no intervals.
 The exact-record Bayesian route presents already calculated posterior intervals as described below. Support warnings remain visible; refer to the full
 analysis and check assumptions before adopting a design discharge.
 

@@ -376,6 +376,82 @@ def test_ams_qa_replay_and_contradictory_decisions() -> None:
         prepare_adoption(source, evidence, review, _decision(review, _disposition(2001, "retain")), derive=True)
 
 
+def test_ams_qa_date_only_correction_preserves_value_and_exposure() -> None:
+    source = b"Year,AMS\n2001,12.50\n"
+    evidence = _evidence(
+        {
+            "year": 2001,
+            "peak_date": "2001-07-01",
+            "verified_maximum": {"discharge": "12.5", "peak_date": "2001-06-30", "reference": "hydrograph"},
+        }
+    )
+    review = calculate_review(source, evidence).report()
+    decision = _decision(review, _disposition(2001, "correct", ("hydrograph",), corrected_discharge="12.50"))
+    adoption, derivative, _ = prepare_adoption(source, evidence, review, decision, derive=True)
+
+    report = _read(adoption)
+    row = _records(report)[2001]
+    assert row["peak_date"] == "2001-07-01"
+    assert row["approved_peak_date"] == "2001-06-30"
+    assert row["value"] == row["resulting_value"] == "12.50"
+    assert report["approved_counts"] == {**cast(dict[str, int], report["original_counts"]), "corrected": 1}
+    assert derivative is not None
+    parsed = parse_exposure_source(derivative, digest(derivative))
+    assert report["likelihood_source_sha256"] == digest(derivative)
+    assert parsed.declared_year_count == parsed.informative_year_count == 1
+    assert parsed.observations[0].identity == "csv-row-1"
+    assert str(parsed.observations[0].value) == "12.50"
+
+
+@pytest.mark.parametrize(
+    ("replacement", "references", "message"),
+    [
+        ({"peak_date": "2001-06-30", "discharge": "12.5"}, ("hydrograph",), "must change"),
+        ({"peak_date": "2001-07-01"}, ("hydrograph",), "outside the declared water year"),
+        ({"peak_date": "2001-06-30", "event_id": "other flood"}, ("hydrograph",), "original peak date"),
+        ({"peak_date": "2001-06-29"}, ("logger log",), "requires a matching verified_maximum"),
+    ],
+)
+def test_ams_qa_rejects_unsupported_corrections(
+    replacement: dict[str, str], references: tuple[str, ...], message: str
+) -> None:
+    source = b"Year,AMS\n2001,12.50\n"
+    maximum = {"discharge": "11", "reference": "hydrograph", **replacement}
+    evidence = _evidence(
+        {
+            "year": 2001,
+            "peak_date": "2001-06-30",
+            "event_id": "original flood",
+            "evidence_refs": ["logger log"],
+            "verified_maximum": maximum,
+        }
+    )
+    review = calculate_review(source, evidence).report()
+    correction = _disposition(2001, "correct", references, corrected_discharge=maximum["discharge"])
+    with pytest.raises(ValueError, match=message):
+        prepare_adoption(source, evidence, review, _decision(review, correction), derive=True)
+
+
+def test_ams_qa_verified_maximum_cannot_replace_existing_censor() -> None:
+    source = b"Year,Kind,Value,Lower,Upper\n2001,interval_censored,8,5,10\n"
+    evidence = _evidence({"year": 2001, "verified_maximum": {"discharge": "8", "reference": "hydrograph"}})
+    review = calculate_review(source, evidence).report()
+    correction = _disposition(2001, "correct", ("hydrograph",), corrected_discharge="8")
+    with pytest.raises(
+        ValueError, match="existing censor, threshold and exclusion classifications cannot be corrected"
+    ):
+        prepare_adoption(source, evidence, review, _decision(review, correction), derive=True)
+    with pytest.raises(ValueError, match="matching missing, excluded or censor disposition"):
+        prepare_adoption(source, evidence, review, _decision(review, _disposition(2001, "retain")), derive=True)
+
+    _, derivative, _ = prepare_adoption(
+        source, evidence, review, _decision(review, _disposition(2001, "censor")), derive=True
+    )
+    assert derivative is not None
+    row = _records(_read(derivative))[2001]
+    assert (row["kind"], row["value"], row["lower"], row["upper"]) == ("interval_censored", "8", "5", "10")
+
+
 @pytest.mark.parametrize(
     ("evidence_item", "error"),
     [
