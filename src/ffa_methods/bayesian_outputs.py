@@ -117,7 +117,39 @@ class PosteriorMoments:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class QuantileOutputs:
-    """Different quantile estimands; empirical interval interpolation is provisional."""
+    """Posterior and predictive quantiles at one annual probability.
+
+    Attributes
+    ----------
+    non_exceedance : float
+        Annual non-exceedance fraction in (0, 1).
+    at_expected_parameters : float
+        Quantile evaluated at the weighted mean of the source parameters,
+        in the fitted discharge unit.
+    mean_of_quantiles, median_of_quantiles : float or None
+        Weighted mean and median of component quantiles in the fitted
+        discharge unit. Only the mean may be undefined.
+    predictive_quantile : float
+        Quantile of the mixture of the weighted component distributions,
+        in the fitted discharge unit.
+    probability_limits : tuple of float
+        Lower and upper pointwise posterior limits on the component
+        quantiles, in the fitted discharge unit.
+    mean_log10_quantile, standard_deviation_log10_quantile : float or None
+        Weighted moments of the base-10 logarithms of component quantiles.
+        Both are omitted for nonpositive quantiles with positive weight or
+        when the model supplies an explicit reason.
+    nonpositive_quantile_weight : float
+        Total normalised posterior weight of component quantiles at or
+        below zero.
+    interval_mass : float
+        Central posterior mass as a fraction in (0, 1).
+    lower_limit_effective_size, upper_limit_effective_size : float
+        Effective particle counts in the respective tails of the
+        component quantiles at the reported limits.
+    mean_undefined_reason, log_undefined_reason : str or None
+        Model-supplied explanations for omitting raw mean or log summaries.
+    """
 
     non_exceedance: float
     at_expected_parameters: float
@@ -137,7 +169,41 @@ class QuantileOutputs:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ProbabilityOutputs:
-    """The legacy *Expected probability* column corresponds to F, not AEP."""
+    """Posterior mean probabilities and return periods for one discharge.
+
+    Attributes
+    ----------
+    discharge : float
+        Fixed discharge in the fitted discharge unit.
+    expected_non_exceedance, expected_aep : float
+        Posterior mean annual CDF and survival probabilities as fractions,
+        evaluated separately. The legacy *Expected probability* column
+        corresponds to the CDF.
+    return_period : float
+        Reciprocal of expected AEP in years. A zero expected AEP gives infinity.
+    return_period_limits : tuple of float
+        Lower and upper equal-tailed posterior limits in years. These
+        are weighted quantiles of individual reciprocal AEPs.
+    interval_mass : float
+        Central posterior mass as a fraction in (0, 1).
+    zero_survival_weight : float
+        Sum of normalised posterior weights for components with zero AEP.
+
+    Examples
+    --------
+    Two equally weighted components have annual exceedance probabilities
+    of 0.50 and 0.25 at the same discharge. The point return period uses
+    the reciprocal of the weighted probability.
+
+    >>> weights = (0.5, 0.5)
+    >>> survival = (0.50, 0.25)
+    >>> aep = weighted_probability_mean(weights, survival)
+    >>> aep, round(1.0 / aep, 3)
+    (0.375, 2.667)
+    >>> periods = tuple(1.0 / p for p in survival)
+    >>> tuple(weighted_quantile(periods, weights, p) for p in (0.05, 0.95))
+    (2.0, 4.0)
+    """
 
     discharge: float
     expected_non_exceedance: float
