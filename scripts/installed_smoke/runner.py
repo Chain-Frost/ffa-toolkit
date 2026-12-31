@@ -141,6 +141,12 @@ capabilities = json.loads(files("ffa_toolkit").joinpath("capabilities.json").rea
 assert capabilities
 for recipe in capabilities:
     assert recipe["scope"] == "recipe"
+    if recipe["id"] == "flood_frequency.fit_gumbel_annual_maxima":
+        evidence = recipe["qualification"]
+        assert "native_comparison" not in evidence
+        for axis in ("source_reference", "numerical_regression", "independent_comparison"):
+            claim = evidence[axis]
+            assert claim["status"] == "supported" and claim["scope"].strip() and claim["references"]
     assert callable(getattr(import_module(recipe["module"]), recipe["function"]))
     exec(compile(recipe["example"], recipe["id"], "exec"), {"__name__": "__main__"})
 """

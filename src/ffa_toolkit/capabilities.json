@@ -13,7 +13,10 @@
       "fitted quantile",
       "design discharge",
       "annual exceedance probability",
-      "AEP"
+      "AEP",
+      "FFA model choice",
+      "select flood frequency model",
+      "Gumbel applicability"
     ],
     "inputs": {
       "ams": "Local Year,AMS CSV of complete exact positive annual maximum discharges in a consistent unit, with distinct verified year labels.",
@@ -23,10 +26,36 @@
       "status": "The JSON command receipt reports fitted after successful publication.",
       "results": "results.json includes deterministic fitted discharge quantiles in the declared input unit, their non-exceedance probabilities and fractional AEPs (1 − F)."
     },
-    "limits": "Ordinary L-moment point estimates assume the annual maxima are independent and stationary and that Gumbel is a suitable model. Confirm the year definition and record completeness before fitting. The three-year synthetic record only demonstrates execution. The result supplies no uncertainty bounds or native Flike qualification.",
-    "example": "import json\nimport subprocess\nimport sys\nfrom math import isclose\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nwith TemporaryDirectory() as directory:\n    cli = [sys.executable, \"-m\", \"ffa_toolkit\"]\n    subprocess.run(\n        [*cli, \"init\", \"--example\", \"ordinary-settings.json\",\n         \"--output\", \"demo\", \"--format\", \"json\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    fit = subprocess.run(\n        [*cli, \"fit\", \"--ams\", \"demo/ordinary-ams.csv\",\n         \"--settings\", \"demo/ordinary-settings.json\",\n         \"--output\", \"report\", \"--format\", \"json\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    assert json.loads(fit.stdout)[\"status\"] == \"fitted\"\n    report = json.loads(\n        (Path(directory) / \"report\" / \"results.json\").read_text(encoding=\"utf-8\")\n    )\n\nfor point, aep, discharge in zip(report[\"results\"], (0.5, 0.1), (2.0293535290, 4.7471809393), strict=True):\n    assert point[\"meaning\"] == \"deterministic_fitted_quantile\"\n    assert point[\"unit\"] == \"m3/s\"\n    assert isclose(point[\"input_annual_exceedance_probability\"], aep)\n    assert isclose(point[\"value\"], discharge, rel_tol=2e-10)",
+    "limits": "Ordinary L-moment point estimates assume the annual maxima are independent and stationary and that Gumbel is a suitable model. Confirm the year definition and record completeness before fitting. The three-year synthetic record only demonstrates execution. The result supplies no uncertainty bounds or native Flike qualification. Use ffa capabilities to check the combination, then validate the settings and compare alternative families at identical AEPs. Validation checks admissibility. It cannot select a distribution for a site.",
+    "example": "import json\nimport subprocess\nimport sys\nfrom math import isclose\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nwith TemporaryDirectory() as directory:\n    cli = [sys.executable, \"-m\", \"ffa_toolkit\"]\n    subprocess.run(\n        [*cli, \"init\", \"--example\", \"ordinary-settings.json\",\n         \"--output\", \"demo\", \"--format\", \"json\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    inputs = [\"--ams\", \"demo/ordinary-ams.csv\", \"--settings\", \"demo/ordinary-settings.json\"]\n    subprocess.run(\n        [*cli, \"validate\", *inputs, \"--format\", \"json\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    fit = subprocess.run(\n        [*cli, \"fit\", *inputs,\n         \"--output\", \"report\", \"--format\", \"json\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    assert json.loads(fit.stdout)[\"status\"] == \"fitted\"\n    report = json.loads(\n        (Path(directory) / \"report\" / \"results.json\").read_text(encoding=\"utf-8\")\n    )\n\nfor point, aep, discharge in zip(report[\"results\"], (0.5, 0.1), (2.0293535290, 4.7471809393), strict=True):\n    assert point[\"meaning\"] == \"deterministic_fitted_quantile\"\n    assert point[\"unit\"] == \"m3/s\"\n    assert isclose(point[\"input_annual_exceedance_probability\"], aep)\n    assert isclose(point[\"value\"], discharge, rel_tol=2e-10)",
     "expected": "For synthetic annual maxima of 1, 2 and 4 m³/s, the Gumbel ordinary L-moment fit gives approximately 2.02935 m³/s at 50% AEP and 4.74718 m³/s at 10% AEP.",
     "requires": [],
-    "native": false
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Ordinary Gumbel L-moments on complete annual maxima. Review the observation model, support and upper-tail sensitivity before choosing a family.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/aa5c55bf90cffb2257bf0681f8ab7696b1804ae9/docs/methods/l-moments.md",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/aa5c55bf90cffb2257bf0681f8ab7696b1804ae9/docs/engineering-guide.md#select-a-method-and-check-the-fit"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "The installed CLI example checks deterministic 50% and 10% AEP quantiles for synthetic annual maxima of 1, 2 and 4 m³/s.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/aa5c55bf90cffb2257bf0681f8ab7696b1804ae9/scripts/installed_smoke/runner.py",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/aa5c55bf90cffb2257bf0681f8ab7696b1804ae9/src/ffa_toolkit/capabilities.json"
+        ]
+      },
+      "independent_comparison": {
+        "status": "supported",
+        "scope": "A separate calculation derives Gumbel location, scale and quantiles from known sample L-moments for these three values. This checks arithmetic only.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/aa5c55bf90cffb2257bf0681f8ab7696b1804ae9/scripts/installed_smoke/point_fits.py#L18-L30",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/aa5c55bf90cffb2257bf0681f8ab7696b1804ae9/scripts/installed_smoke/point_fits.py#L218-L246"
+        ]
+      }
+    }
   }
 ]
