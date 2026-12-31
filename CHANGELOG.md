@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish Perth calendar versions as `YY.M.D.N`. Install with `python -m pip install ffa-toolkit`.
+
 - Follow the [engineering guide](docs/engineering-guide.md) and updated offline manual
   from data preparation through model comparison and replay. The README plot comes
   from the bundled ordinary Gumbel example.

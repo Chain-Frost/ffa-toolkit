@@ -1,4 +1,4 @@
-name: Publish verified FFA Toolkit alphas
+name: Publish verified FFA Toolkit releases
 
 on:
   workflow_run:
@@ -82,13 +82,13 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Allocate the Perth daily alpha version
+      - name: Allocate the Perth daily calendar version
         id: version
         shell: bash
         run: |
           set -euo pipefail
-          tag="$(python scripts/release_alpha.py "$GITHUB_SHA" | tr -d '\r')"
-          [[ "$tag" =~ ^v[1-9][0-9]\.[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]*a1$ ]]
+          tag="$(python scripts/release_calendar.py "$GITHUB_SHA" | tr -d '\r')"
+          [[ "$tag" =~ ^v[1-9][0-9]\.[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]*$ ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Install development tools
         run: python -m pip install -e ".[dev]"
@@ -116,7 +116,7 @@ jobs:
           version = Version(project["version"])
           assert project["name"] == "ffa-toolkit"
           assert project["version"] == str(version) and os.environ["RELEASE_TAG"] == f"v{version}"
-          assert version.pre[0] == "a" and not version.is_devrelease and version.local is None
+          assert len(version.release) == 4 and str(version) == version.base_version
           stem = f"ffa_toolkit-{version}"
           with zipfile.ZipFile(f"dist/{stem}-py3-none-any.whl") as wheel, tarfile.open(f"dist/{stem}.tar.gz") as sdist:
               for data in (wheel.read(f"{stem}.dist-info/METADATA"), sdist.extractfile(f"{stem}/PKG-INFO").read()):
@@ -225,7 +225,7 @@ jobs:
           $files = @(Get-ChildItem $dist -File)
           $wheel = @($files | Where-Object Extension -CEQ '.whl')
           if ($files.Count -ne 2 -or $wheel.Count -ne 1 -or
-              $wheel[0].Name -cnotmatch '^ffa_toolkit-((?:0\.1\.0a[1-9][0-9]*|[1-9][0-9]\.[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]*a1))-py3-none-any\.whl$') {
+              $wheel[0].Name -cnotmatch '^ffa_toolkit-((?:0\.1\.0a[1-9][0-9]*|[1-9][0-9]\.[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]*(?:a1)?))-py3-none-any\.whl$') {
             throw 'Unexpected artifact contents'
           }
           $version = $Matches[1]
