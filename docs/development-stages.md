@@ -28,5 +28,5 @@ Unsupported settings fail explicitly.
 ## Release and future scope
 
 Final delivery acceptance, native equivalence and release/publication authorization are distinct.
-Publication remains disabled. [Future methods #29](https://github.com/Chain-Frost/ffa-toolkit/issues/29) remain deferred.
+Protected main merges follow the [calendar release policy](publishing.md). [Future methods #29](https://github.com/Chain-Frost/ffa-toolkit/issues/29) remain deferred.
 See [development requirements](development.md) and [agent instructions](../AGENTS.md).

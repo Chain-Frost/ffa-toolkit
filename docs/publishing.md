@@ -1,4 +1,4 @@
-# Publishing FFA Toolkit alphas
+# Publishing FFA Toolkit releases
 
 [PR #178](https://github.com/Chain-Frost/ffa-toolkit/pull/178) shipped
 [0.1.0a1 on PyPI](https://pypi.org/project/ffa-toolkit/0.1.0a1/) from protected tag
@@ -19,8 +19,8 @@ alone cannot establish whether an upload occurred. Check the release workflow an
 the published artifact verification for the actual revision.
 Keep the existing independent review requirement and required Windows CPython 3.11 quality check.
 Space merges so each release completes before the next merge. As in ryan-tools, a newer tip supersedes
-a stale run. Never publish a superseded commit to fill a gap. Stable versions, other release series
-and native Flike equivalence are outside this authorization. See the [supported calculations](initial-delivery-matrix.md).
+a stale run. Never publish a superseded commit to fill a gap. Calendar releases are authorised. Publishing a package does not establish
+native Flike equivalence. See the [supported calculations](initial-delivery-matrix.md).
 
 Only a successful **push** run of `.github/workflows/python-quality.yml` from this repository's main
 at the current SHA can initiate publication. The release workflow checks the associated merged PR and
@@ -33,20 +33,22 @@ Set it to `false` to pause future publication. Check in-flight jobs separately b
 
 ## Reproducing a release
 
-The full-history build checkout starts at source version `0.1.0.dev0`. New alphas use
-`YY.M.D.Na1`. The four numbers are the Perth date and daily revision. The fixed
-`a1` suffix preserves prerelease installation behaviour. The first-parent
+The full-history build checkout starts at source version `0.1.0.dev0`. New releases use
+`YY.M.D.N` with the Perth date and a daily revision starting at 1. A historical
+calendar alpha such as `26.12.31.2a1` consumes revision 2. The next release
+on that date is `26.12.31.3`. Existing tags and published files stay unchanged.
+The package can be installed without opting into prereleases. The first-parent
 anchor still guards eligibility. Allocation advances past PyPI and Git history.
 A tagged checkout reuses its protected tag. The development placeholder
 does not identify a published package. In a disposable checkout of an exact release SHA after #179,
-`python scripts/release_alpha.py <full-sha>` writes the matching project metadata, CLI version,
+`python scripts/release_calendar.py <full-sha>` writes the matching project metadata, CLI version,
 installation pin and documentation links before the build. The tagged Git source retains the
 placeholder. The sdist includes the generated metadata and can be installed without Git.
 
 Full pytest (both comparator seeds), Ruff, strict Pyright, build, distribution checks and outside-checkout
 wheel smoke run on Windows CPython 3.11. The workflow compares wheel and sdist metadata to the generated
 version. An existing PyPI version suppresses upload. Only a 404 permits proceeding. A separate tag job
-with contents write access creates or verifies the exact protected calendar alpha tag. Updates and deletions
+with contents write access creates or verifies the exact protected calendar release tag. Updates and deletions
 are blocked. Neither job has OIDC write access.
 
 ## Trusted Publishing and verification

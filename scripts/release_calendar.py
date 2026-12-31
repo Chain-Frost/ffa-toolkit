@@ -15,7 +15,7 @@ SOURCE_VERSION = "0.1.0.dev0"
 
 
 def release_tag(history: list[str], expected_sha: str, versions: list[str], now: datetime) -> str:
-    """Keep the first-parent eligibility check and allocate a Perth daily alpha."""
+    """Keep the first-parent eligibility check and allocate a Perth daily release."""
     if not history or history[0] != expected_sha or ANCHOR not in history[2:]:
         msg = "Expected the exact CI commit descending from the first alpha on the first-parent chain"
         raise ValueError(msg)
@@ -30,7 +30,7 @@ def release_tag(history: list[str], expected_sha: str, versions: list[str], now:
             raise ValueError(msg)
         year, month, number, counter = map(int, match.groups())
         day, revision = max((day, revision), (date(2000 + year, month, number), counter))
-    return f"v{day.year % 100}.{day.month}.{day.day}.{revision + 1}a1"
+    return f"v{day.year % 100}.{day.month}.{day.day}.{revision + 1}"
 
 
 def published_versions() -> list[str]:
@@ -72,7 +72,7 @@ def stamp(root: Path, expected_sha: str) -> str:
         tomllib.loads(metadata)["project"]["name"] != "ffa-toolkit"
         or metadata.count(f'version = "{SOURCE_VERSION}"') != 1
         or source.count(f'__version__ = "{SOURCE_VERSION}"') != 1
-        or instructions.count("pip install --pre ffa-toolkit") != 1
+        or instructions.count("pip install ffa-toolkit") != 1
     ):
         msg = "Unexpected source identity or installation instructions"
         raise ValueError(msg)
@@ -80,7 +80,7 @@ def stamp(root: Path, expected_sha: str) -> str:
     if tomllib.loads(metadata)["project"]["version"] != version:
         msg = "Generated version did not match the project version"
         raise ValueError(msg)
-    instructions = instructions.replace("pip install --pre ffa-toolkit", f'pip install "ffa-toolkit=={version}"')
+    instructions = instructions.replace("pip install ffa-toolkit", f'pip install "ffa-toolkit=={version}"')
     for path, content in (
         (project, metadata),
         (module, source.replace(SOURCE_VERSION, version)),

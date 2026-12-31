@@ -19,7 +19,7 @@ Use Python 3.11–3.14 in a virtual environment. Hosted qualification targets Wi
 CPython 3.11. Install from PyPI or use `python -m pip install .` from a source checkout.
 
 ```console
-python -m pip install --pre ffa-toolkit
+python -m pip install ffa-toolkit
 ffa --version
 ```
 
