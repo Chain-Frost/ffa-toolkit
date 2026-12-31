@@ -9,8 +9,9 @@ and [validation evidence](https://github.com/Chain-Frost/ffa-toolkit/blob/main/d
 check the revision against your installed version. Use `ffa capabilities` for available workflows.
 
 Tools that index installed Python packages can read the curated `capabilities.json` resource
-with `importlib.resources.files("ffa_toolkit")`. The flood-frequency recipe runs a synthetic
-Gumbel fit via the installed CLI and checks the fitted discharge and fractional AEP.
+with `importlib.resources.files("ffa_toolkit")`. The synthetic recipes use
+the installed CLI to check Gumbel and ordinary LP3 quantiles, fixed-H GEV support
+and diagnostics, and same-source comparisons at matched AEPs.
 The installed `ffa capabilities` command lists the full workflow catalogue.
 
 ## Prepare a gauge record

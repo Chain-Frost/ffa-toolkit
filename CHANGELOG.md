@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add installed discovery recipes for ordinary LP3, fixed-H GEV support diagnostics
+  and same-series comparison of Gumbel, GEV and LP3 at common AEPs.
+
 - Rename the internal import namespace to `ffa_toolkit` to match the distribution.
   The `ffa` CLI and numerical methods are unchanged; update internal imports and
   `python -m ffa_toolkit` invocations. The former namespace is not installed.
