@@ -14,10 +14,10 @@ import numpy as np
 import pytest
 from scipy.optimize import brentq
 
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import EXACT_ASSERTION
-from ffa_methods.estimators.gev_lh_calibration import calibrate_fitted_lh
-from ffa_methods.estimators.parametric_bootstrap import (
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import EXACT_ASSERTION
+from ffa_toolkit.estimators.gev_lh_calibration import calibrate_fitted_lh
+from ffa_toolkit.estimators.parametric_bootstrap import (
     BootstrapAttempt,
     BootstrapRefit,
     BootstrapRefusalError,

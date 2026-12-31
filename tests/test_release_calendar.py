@@ -32,7 +32,7 @@ def test_stamp_aligns_project_cli_and_installation(tmp_path: Path, monkeypatch: 
 
     monkeypatch.setattr("scripts.release_calendar.subprocess.check_output", history)
     project = tmp_path / "pyproject.toml"
-    module = tmp_path / "src/ffa_methods/__init__.py"
+    module = tmp_path / "src/ffa_toolkit/__init__.py"
     module.parent.mkdir(parents=True)
     readme = tmp_path / "README.md"
     project.write_text('[project]\nname = "ffa-toolkit"\nversion = "0.1.0.dev0"\n', encoding="utf-8")

@@ -18,10 +18,10 @@ from numpy.typing import NDArray
 from scipy.integrate import quad
 from scipy.special import gammainc, gammaincc, gammainccinv, gammaincinv, gammaln
 
-from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD, LP3_MEAN, PosteriorFamily
-from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.shape_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs
+from ffa_toolkit.family_posterior import GEV_LOCATION, GEV_LOG_SCALE, LP3_LOG_SD, LP3_MEAN, PosteriorFamily
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls
+from ffa_toolkit.shape_posterior import (
     BoundedShapePrior,
     ClassifiedShapePosterior,
     ExecutedShapePosterior,

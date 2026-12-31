@@ -7,27 +7,27 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods import importance_precision
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.contracts import (
+from ffa_toolkit import importance_precision
+from ffa_toolkit.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_toolkit.contracts import (
     ObservationKind,
     ObservationSeries,
     ResultMeaning,
 )
-from ffa_methods.importance_moment_domain import MomentState, assess_lognormal_moments
-from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
-from ffa_methods.importance_sampling import (
+from ffa_toolkit.importance_moment_domain import MomentState, assess_lognormal_moments
+from ffa_toolkit.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
+from ffa_toolkit.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
     independent_importance_sample,
 )
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
     ClassifiedLognormalPosterior,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 from tests.posterior_inputs import annual_row as _row
 from tests.posterior_inputs import reference_provenance as _provenance
 

@@ -10,11 +10,11 @@ from typing import cast
 import pytest
 from scipy.integrate import quad
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE
-from ffa_methods.reporting import write_report_bundle
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.lognormal_posterior import MEAN_COORDINATE
+from ffa_toolkit.reporting import write_report_bundle
 from tests.report_fixtures import ExampleFit, fit_report_example
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"

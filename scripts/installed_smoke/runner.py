@@ -103,15 +103,17 @@ import json
 import platform
 import sys
 from importlib.metadata import version
+from importlib.util import find_spec
 from importlib.resources import files
 from pathlib import Path
-import ffa_methods
-site_path = Path(ffa_methods.__file__).resolve()
+import ffa_toolkit
+assert find_spec("ffa_methods") is None
+site_path = Path(ffa_toolkit.__file__).resolve()
 assert site_path.is_relative_to(Path(sys.argv[1]).resolve()), site_path
 assert not site_path.is_relative_to(Path(sys.argv[2]).resolve()), site_path
 distribution_version = version("ffa-toolkit")
-assert distribution_version == ffa_methods.__version__
-root = files("ffa_methods")
+assert distribution_version == ffa_toolkit.__version__
+root = files("ffa_toolkit")
 registry = json.loads(root.joinpath("resources/method-registry.json").read_text(encoding="utf-8"))
 assert registry["compatibility_profile"] == "tuflow-bmt-flike-5.0.306.0-file3.10"
 assert "LEGACY_SAMPLES" in root.joinpath("resources/references.md").read_text(encoding="utf-8")
@@ -135,7 +137,7 @@ import json
 from importlib import import_module
 from importlib.resources import files
 
-capabilities = json.loads(files("ffa_methods").joinpath("capabilities.json").read_text(encoding="utf-8"))
+capabilities = json.loads(files("ffa_toolkit").joinpath("capabilities.json").read_text(encoding="utf-8"))
 assert capabilities
 for recipe in capabilities:
     assert recipe["scope"] == "recipe"
@@ -153,7 +155,7 @@ for recipe in capabilities:
             msg = f"wheel did not install the expected console entry point: {console}"
             raise RuntimeError(msg)
         version_result = invoke(
-            [str(interpreter), "-m", "ffa_methods", "--version"],
+            [str(interpreter), "-m", "ffa_toolkit", "--version"],
             cwd=output,
             env=env,
             expected_code=0,
@@ -162,7 +164,7 @@ for recipe in capabilities:
             msg = f"CLI version does not match installed distribution: {version_result.stdout!r}"
             raise RuntimeError(msg)
         help_result = invoke(
-            [str(interpreter), "-m", "ffa_methods", "--help"],
+            [str(interpreter), "-m", "ffa_toolkit", "--help"],
             cwd=output,
             env=env,
             expected_code=0,
@@ -173,7 +175,7 @@ for recipe in capabilities:
         console_version = invoke([str(console), "--version"], cwd=output, env=env, expected_code=0)
         console_help = invoke([str(console), "--help"], cwd=output, env=env, expected_code=0)
         if console_version.stdout != version_result.stdout or console_help.stdout != help_result.stdout:
-            msg = "installed ffa console entry point differs from python -m ffa_methods"
+            msg = "installed ffa console entry point differs from python -m ffa_toolkit"
             raise RuntimeError(msg)
         explain_result = invoke(
             [str(console), "explain", "quantile-estimands", "--format", "json"],
@@ -251,7 +253,7 @@ for recipe in capabilities:
         invoke([str(console), "explain", "no-such-method"], cwd=output, env=env, expected_code=2)
         invoke([str(console), "references", "no-such-source"], cwd=output, env=env, expected_code=2)
         for arguments in ([], ["fit"], ["--unknown-option"]):
-            invoke([str(interpreter), "-m", "ffa_methods", *arguments], cwd=output, env=env, expected_code=2)
+            invoke([str(interpreter), "-m", "ffa_toolkit", *arguments], cwd=output, env=env, expected_code=2)
             invoke([str(console), *arguments], cwd=output, env=env, expected_code=2)
     report_total_time(perf_counter() - started)
     print(f"installed wheel and console entry point passed outside checkout: {wheel.name}")

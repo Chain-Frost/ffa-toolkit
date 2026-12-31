@@ -6,8 +6,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple
 
-from ffa_methods.contracts import AnalysisResult
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.contracts import AnalysisResult
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

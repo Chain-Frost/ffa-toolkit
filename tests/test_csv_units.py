@@ -7,10 +7,10 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.comparison import compare_reports
-from ffa_methods.deterministic_workflow import calculate_from_bytes, validate_from_bytes
-from ffa_methods.reporting import write_report_bundle
+from ffa_toolkit.cli import main
+from ffa_toolkit.comparison import compare_reports
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes, validate_from_bytes
+from ffa_toolkit.reporting import write_report_bundle
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

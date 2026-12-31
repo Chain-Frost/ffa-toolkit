@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.discovery import available_templates
-from ffa_methods.guidance import read_examples
-from ffa_methods.templates import initialise
+from ffa_toolkit.cli import main
+from ffa_toolkit.discovery import available_templates
+from ffa_toolkit.guidance import read_examples
+from ffa_toolkit.templates import initialise
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

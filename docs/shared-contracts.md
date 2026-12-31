@@ -6,12 +6,12 @@
 
 | Boundary | Module / owner | Contract |
 | --- | --- | --- |
-| Package identity and help-only CLI | `ffa_methods.cli` / WP01, later WP08 | `ffa --help`, `ffa --version` succeed. All calculation attempts fail explicitly until implemented. No GUI, TUI, public API or fitting placeholder |
-| Legacy target identity | `ffa_methods.compatibility` / WP01 | `LEGACY_FLIKE_PROFILE.identifier` = `tuflow-bmt-flike-5.0.306.0-file3.10`; stores observed vendor and file versions separately from `ffa_methods.__version__` |
-| Observation and grouped exposure | `ffa_methods.contracts` / WP01 for interface, WP02 for parsers | `AnnualObservation`, `CensorGroup`, `ObservationSeries`, `ExposureKind`, `ObservationKind`, `EvidenceStatus`; finite measurements, explicit year/unit/record flags and separate bound/count fields |
-| Probability and legacy parameter identity | `ffa_methods.contracts` / WP01, WP03 for transforms | `ProbabilityKind`, `ParameterCoordinate`; LP3 source coordinates mean of ln(flow), ln[SD(ln(flow))], skew of ln(flow) and optional logit P(flow at/below the zero threshold) |
-| Distribution evaluation | `ffa_methods.contracts.DistributionKernel` / WP03 | Bound-parameter instance methods `logpdf`, `logcdf`, `logsf`, `cdf`, `sf`, `ppf` and `isf`, accepting discharge/returning floats. Parameter validation remains WP03 responsibility. A prediction outside a finite support must still return mathematically correct CDF/SF |
-| Result/provenance | `ffa_methods.contracts` / WP01, WP06/WP08 consumers | `RunProvenance`, `ParameterSummary`, `ResultPoint`, `AnalysisResult`, `ResultMeaning`; source profile, method version, package version and evidence status distinct |
+| Package identity and help-only CLI | `ffa_toolkit.cli` / WP01, later WP08 | `ffa --help`, `ffa --version` succeed. All calculation attempts fail explicitly until implemented. No GUI, TUI, public API or fitting placeholder |
+| Legacy target identity | `ffa_toolkit.compatibility` / WP01 | `LEGACY_FLIKE_PROFILE.identifier` = `tuflow-bmt-flike-5.0.306.0-file3.10`; stores observed vendor and file versions separately from `ffa_toolkit.__version__` |
+| Observation and grouped exposure | `ffa_toolkit.contracts` / WP01 for interface, WP02 for parsers | `AnnualObservation`, `CensorGroup`, `ObservationSeries`, `ExposureKind`, `ObservationKind`, `EvidenceStatus`; finite measurements, explicit year/unit/record flags and separate bound/count fields |
+| Probability and legacy parameter identity | `ffa_toolkit.contracts` / WP01, WP03 for transforms | `ProbabilityKind`, `ParameterCoordinate`; LP3 source coordinates mean of ln(flow), ln[SD(ln(flow))], skew of ln(flow) and optional logit P(flow at/below the zero threshold) |
+| Distribution evaluation | `ffa_toolkit.contracts.DistributionKernel` / WP03 | Bound-parameter instance methods `logpdf`, `logcdf`, `logsf`, `cdf`, `sf`, `ppf` and `isf`, accepting discharge/returning floats. Parameter validation remains WP03 responsibility. A prediction outside a finite support must still return mathematically correct CDF/SF |
+| Result/provenance | `ffa_toolkit.contracts` / WP01, WP06/WP08 consumers | `RunProvenance`, `ParameterSummary`, `ResultPoint`, `AnalysisResult`, `ResultMeaning`; source profile, method version, package version and evidence status distinct |
 
 The contracts are typed, frozen and intentionally narrow. They are **not** a user-facing public Python API. Do not modify these modules simultaneously from parallel WP02/WP03 branches: propose compatible updates to WP01, land one accepted change, then rebase. Specific numerical method modules should live separately from `contracts.py`. The CLI owns filesystem paths and process exits; distributions and inference do not exit, write files or draw from implicit global random state.
 
@@ -31,7 +31,7 @@ The observed LP3 parameter report has ordered coordinates: `LP3_MEAN_LOGE_FLOW`,
 
 ## Versioned offline method guidance
 
-`docs/method-registry.json`, `docs/references.md` and `docs/compatibility-contract.md` remain the single authoritative files. The wheel builds **byte-for-byte** copies under `ffa_methods/resources/` using Hatchling force-include; a verifier fails on mismatches and missing resources. The sdist includes only the needed source and these documents. The six candidate reference files and the original archives are excluded from both. The register distinguishes implemented mathematical components from the incomplete full programme; no method is native-qualified. The fixed-H GEV installed workflow is available.
+`docs/method-registry.json`, `docs/references.md` and `docs/compatibility-contract.md` remain the single authoritative files. The wheel builds **byte-for-byte** copies under `ffa_toolkit/resources/` using Hatchling force-include; a verifier fails on mismatches and missing resources. The sdist includes only the needed source and these documents. The six candidate reference files and the original archives are excluded from both. The register distinguishes implemented mathematical components from the incomplete full programme; no method is native-qualified. The fixed-H GEV installed workflow is available.
 
 ## WP08 report metadata annotations (partial)
 

@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-from ffa_methods import __version__, guidance
-from ffa_methods.cli import main
+from ffa_toolkit import __version__, guidance
+from ffa_toolkit.cli import main
 
 
 def test_help_is_successful(capsys: pytest.CaptureFixture[str]) -> None:
@@ -85,7 +85,7 @@ def _write_example_inventory(resources: Path, text: str) -> None:
 
 @pytest.mark.parametrize("missing", ["example-inventory.txt", "examples/ordinary-ams.csv"])
 def test_examples_missing_resource(tmp_path: Path, capsys: pytest.CaptureFixture[str], missing: str) -> None:
-    package = tmp_path / "site" / "ffa_methods"
+    package = tmp_path / "site" / "ffa_toolkit"
     resources = package / "resources"
     _write_example_inventory(resources, "ordinary-ams.csv\n")
     if missing == "example-inventory.txt":
@@ -103,7 +103,7 @@ def test_examples_missing_resource(tmp_path: Path, capsys: pytest.CaptureFixture
 
 
 def test_examples_ignore_unapproved_resource(tmp_path: Path) -> None:
-    package = tmp_path / "site" / "ffa_methods"
+    package = tmp_path / "site" / "ffa_toolkit"
     resources = package / "resources"
     examples = resources / "examples"
     examples.mkdir(parents=True)
@@ -118,7 +118,7 @@ def test_examples_ignore_unapproved_resource(tmp_path: Path) -> None:
 
 
 def test_examples_invalid_inventory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    package = tmp_path / "site" / "ffa_methods"
+    package = tmp_path / "site" / "ffa_toolkit"
     resources = package / "resources"
     _write_example_inventory(resources, "../outside.csv\n")
     destination = tmp_path / "export"
@@ -136,7 +136,7 @@ def test_examples_invalid_inventory(tmp_path: Path, capsys: pytest.CaptureFixtur
 def test_examples_write_failure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     destination = tmp_path / "export"
     with (
-        patch("ffa_methods.cli.read_examples", return_value={"ordinary-ams.csv": b"Year,AMS\n"}),
+        patch("ffa_toolkit.cli.read_examples", return_value={"ordinary-ams.csv": b"Year,AMS\n"}),
         patch.object(Path, "open", side_effect=PermissionError("test denied write")),
     ):
         assert main(["examples", "--output", str(destination)]) == 1

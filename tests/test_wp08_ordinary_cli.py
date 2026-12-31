@@ -8,8 +8,8 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 
 
 def _settings() -> dict[str, object]:

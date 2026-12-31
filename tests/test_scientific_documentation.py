@@ -71,7 +71,7 @@ def _validation_errors(name: str) -> list[tuple[str, str]]:
     ],
 )
 def test_scientific_parameters_and_returns(name: str) -> None:
-    assert not _validation_errors(f"ffa_methods.{name}")
+    assert not _validation_errors(f"ffa_toolkit.{name}")
 
 
 def test_scientific_examples() -> None:

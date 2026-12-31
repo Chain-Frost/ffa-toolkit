@@ -4,8 +4,8 @@ from math import exp, isfinite, log, pi
 
 import pytest
 
-from ffa_methods.contracts import ParameterCoordinate
-from ffa_methods.priors import (
+from ffa_toolkit.contracts import ParameterCoordinate
+from ffa_toolkit.priors import (
     CoordinateTransform,
     JointGaussianPrior,
     LegacyPriorMode,

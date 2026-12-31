@@ -18,19 +18,19 @@ from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ffa_methods.resource_inventory import RESOURCE_INVENTORY, guidance_sources
+from ffa_toolkit.resource_inventory import RESOURCE_INVENTORY, guidance_sources
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCTEST_MODULES = (
-    "src/ffa_methods/distributions.py",
-    "src/ffa_methods/frequency_quantiles.py",
-    "src/ffa_methods/likelihood.py",
-    "src/ffa_methods/importance_sampling.py",
-    "src/ffa_methods/lognormal_posterior.py",
-    "src/ffa_methods/bayesian_outputs.py",
-    "src/ffa_methods/estimators/ordinary_lmoments.py",
-    "src/ffa_methods/estimators/gev_lh.py",
-    "src/ffa_methods/estimators/parametric_bootstrap.py",
+    "src/ffa_toolkit/distributions.py",
+    "src/ffa_toolkit/frequency_quantiles.py",
+    "src/ffa_toolkit/likelihood.py",
+    "src/ffa_toolkit/importance_sampling.py",
+    "src/ffa_toolkit/lognormal_posterior.py",
+    "src/ffa_toolkit/bayesian_outputs.py",
+    "src/ffa_toolkit/estimators/ordinary_lmoments.py",
+    "src/ffa_toolkit/estimators/gev_lh.py",
+    "src/ffa_toolkit/estimators/parametric_bootstrap.py",
 )
 # Keep this list narrow. Remove a document when it becomes a package/test input.
 DOCUMENTATION_ONLY = frozenset(

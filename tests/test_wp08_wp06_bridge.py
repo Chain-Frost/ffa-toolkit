@@ -10,8 +10,8 @@ from typing import cast
 
 import pytest
 
-from ffa_methods import __version__
-from ffa_methods.bayesian_outputs import (
+from ffa_toolkit import __version__
+from ffa_toolkit.bayesian_outputs import (
     ImportanceParticles,
     ProbabilityOutputs,
     QuantileOutputs,
@@ -19,8 +19,8 @@ from ffa_methods.bayesian_outputs import (
     probability_outputs,
     quantile_outputs,
 )
-from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
-from ffa_methods.contracts import (
+from ffa_toolkit.compatibility import LEGACY_FLIKE_PROFILE
+from ffa_toolkit.contracts import (
     AnalysisResult,
     EvidenceStatus,
     ParameterSummary,
@@ -28,9 +28,9 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunProvenance,
 )
-from ffa_methods.distributions import Gumbel, LogCoordinates, Lognormal
-from ffa_methods.reporting import render_report_files, report_document
-from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
+from ffa_toolkit.distributions import Gumbel, LogCoordinates, Lognormal
+from ffa_toolkit.reporting import render_report_files, report_document
+from ffa_toolkit.wp06_report_bridge import wp06_output_analysis_result
 
 
 def _near(expected: float) -> object:

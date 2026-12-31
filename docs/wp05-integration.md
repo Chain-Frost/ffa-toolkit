@@ -1,7 +1,7 @@
 # WP05 #30 — Internal synthetic record-to-likelihood integration
 
 **Status:** independently specified mathematical checks only. This document concerns
-the internal `ffa_methods.likelihood_integration` boundary and does **not** qualify
+the internal `ffa_toolkit.likelihood_integration` boundary and does **not** qualify
 a TUFLOW/BMT Flike 5.0.306.0 fit, prior, censor-group interpretation, rating
 error model, zero-threshold law or executable run.
 

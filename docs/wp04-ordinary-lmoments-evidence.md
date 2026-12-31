@@ -4,7 +4,7 @@
 
 ## Inputs, parameter conventions and formulae
 
-The new internal estimator module, src/ffa_methods/estimators/ordinary_lmoments.py, reuses the unbiased H=0 sorted-order-statistic moment estimator from WP04. Inputs are complete, finite, equally weighted exact annual maxima. No missing, excluded, threshold, censor, historical, prior, rating-error or POT records are admitted or automatically dropped. The caller selects an explicit distribution and records whether the first moments are of discharge or log discharge. The quantile argument is non-exceedance probability F, with AEP=1-F; requested outputs must be representably finite.
+The new internal estimator module, src/ffa_toolkit/estimators/ordinary_lmoments.py, reuses the unbiased H=0 sorted-order-statistic moment estimator from WP04. Inputs are complete, finite, equally weighted exact annual maxima. No missing, excluded, threshold, censor, historical, prior, rating-error or POT records are admitted or automatically dropped. The caller selects an explicit distribution and records whether the first moments are of discharge or log discharge. The quantile argument is non-exceedance probability F, with AEP=1-F; requested outputs must be representably finite.
 
 | Family | Moment source | Inversion | Numerical boundary |
 | --- | --- | --- | --- |

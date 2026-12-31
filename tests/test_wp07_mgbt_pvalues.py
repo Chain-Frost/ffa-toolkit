@@ -11,9 +11,9 @@ import pytest
 from numpy.polynomial.legendre import leggauss
 from scipy.integrate import IntegrationWarning
 
-from ffa_methods import mgbt_pvalues
-from ffa_methods.guidance import explain
-from ffa_methods.mgbt_pvalues import (
+from ffa_toolkit import mgbt_pvalues
+from ffa_toolkit.guidance import explain
+from ffa_toolkit.mgbt_pvalues import (
     MgbPvalueNumericalError,
     calculate_usgs_mgbt_1_0_7,
     usgs_mgbt_1_0_7_rank_pvalue,

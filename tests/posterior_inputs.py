@@ -1,7 +1,7 @@
 """Shared synthetic inputs for posterior tests, independent of reference calculations."""
 
-from ffa_methods.contracts import AnnualObservation, EvidenceStatus, ExposureKind, ObservationKind, RunProvenance
-from ffa_methods.lognormal_posterior import ClassifiedLognormalPosterior
+from ffa_toolkit.contracts import AnnualObservation, EvidenceStatus, ExposureKind, ObservationKind, RunProvenance
+from ffa_toolkit.lognormal_posterior import ClassifiedLognormalPosterior
 
 
 def annual_row(

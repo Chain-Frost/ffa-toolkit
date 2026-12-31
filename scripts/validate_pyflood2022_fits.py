@@ -14,9 +14,9 @@ from typing import TypeAlias
 from scipy.special import beta, betainc
 from scipy.stats import genextreme, pearson3
 
-from ffa_methods.distributions import GEV, GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
-from ffa_methods.estimators.gev_lh import fit_gev_lh
-from ffa_methods.estimators.ordinary_lmoments import (
+from ffa_toolkit.distributions import GEV, GeneralizedPareto, Gumbel, Lognormal, LogPearsonIII
+from ffa_toolkit.estimators.gev_lh import fit_gev_lh
+from ffa_toolkit.estimators.ordinary_lmoments import (
     fit_gp_lmoments,
     fit_gumbel_lmoments,
     fit_lognormal_lmoments,

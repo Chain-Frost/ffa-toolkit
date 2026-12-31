@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ffa_methods.estimators.gev_lh_calibration import LHCalibrationStreams
+from ffa_toolkit.estimators.gev_lh_calibration import LHCalibrationStreams
 from scripts.wp04_candidate_sets import Outcome, compare, decide, domain_counts, first_violation, paired
 from scripts.wp04_length_risk import Screen
 from scripts.wp04_operational_reference import regular_record, wilson

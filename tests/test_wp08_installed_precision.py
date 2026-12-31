@@ -6,9 +6,9 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 WITHDRAWN_REFERENCE = Path(__file__).resolve().parent / "fixtures/withdrawn-reference"

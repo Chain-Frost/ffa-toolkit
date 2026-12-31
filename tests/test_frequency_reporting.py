@@ -10,10 +10,10 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.frequency_reporting import render_frequency_files
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.frequency_reporting import render_frequency_files
 from tests.report_fixtures import EXAMPLES, fit_report_example
 
 

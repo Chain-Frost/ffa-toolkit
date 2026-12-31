@@ -10,12 +10,12 @@ from typing import cast
 import pytest
 from scipy.integrate import quad
 
-from ffa_methods.cli import main
-from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
-from ffa_methods.inspection import inspect_source
-from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
-from ffa_methods.marked_history import parse_marked_source
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.cli import main
+from ffa_toolkit.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_toolkit.inspection import inspect_source
+from ffa_toolkit.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
+from ffa_toolkit.marked_history import parse_marked_source
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 
 _EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 _SOURCE = _EXAMPLES / "marked-history.json"

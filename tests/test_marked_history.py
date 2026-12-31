@@ -8,8 +8,8 @@ from typing import cast
 import pytest
 from scipy.integrate import quad
 
-from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, MarkedHistoricalPeriod, prepare_likelihood
+from ffa_toolkit.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.likelihood import HistoricalPeriod, LikelihoodEvidenceError, MarkedHistoricalPeriod, prepare_likelihood
 from tests.analytic_kernels import ExponentialKernel
 from tests.numeric_assertions import near
 

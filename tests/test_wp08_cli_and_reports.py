@@ -12,10 +12,10 @@ from typing import cast
 
 import pytest
 
-from ffa_methods import __version__, reporting
-from ffa_methods.cli import main
-from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
-from ffa_methods.contracts import (
+from ffa_toolkit import __version__, reporting
+from ffa_toolkit.cli import main
+from ffa_toolkit.compatibility import LEGACY_FLIKE_PROFILE
+from ffa_toolkit.contracts import (
     AnalysisResult,
     EvidenceStatus,
     ParameterSummary,
@@ -24,7 +24,7 @@ from ffa_methods.contracts import (
     ResultPoint,
     RunProvenance,
 )
-from ffa_methods.reporting import ReportWarning, render_report_files, report_document, write_report_bundle
+from ffa_toolkit.reporting import ReportWarning, render_report_files, report_document, write_report_bundle
 
 
 def sample_result() -> AnalysisResult:

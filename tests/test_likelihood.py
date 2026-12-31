@@ -5,8 +5,8 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, log_likelihood, prepare_likelihood
+from ffa_toolkit.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.likelihood import HistoricalPeriod, LikelihoodEvidenceError, log_likelihood, prepare_likelihood
 from tests.analytic_kernels import ExponentialKernel
 from tests.numeric_assertions import near
 
@@ -400,10 +400,10 @@ def test_prepared_mixed_exposure_ledger_and_numerical_path(monkeypatch: pytest.M
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("repeated evaluation must not prepare data or allocate ledger records")
 
-    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.lgamma", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodResult", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.lgamma", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.LikelihoodTerm", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.LikelihoodResult", unexpected)
     for _ in range(3):
         assert prepared.log_value(kernel) == result.log_value
 

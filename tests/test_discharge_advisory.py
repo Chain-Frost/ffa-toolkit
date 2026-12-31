@@ -9,10 +9,10 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ResultMeaning, ResultPoint
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.discharge_advisory import (
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import AnnualObservation, ExposureKind, ObservationKind, ResultMeaning, ResultPoint
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.discharge_advisory import (
     WARNING_PREFIX,
     apply_discharge_advisories,
     default_warning_threshold,

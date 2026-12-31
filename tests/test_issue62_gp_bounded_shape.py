@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 from numpy.polynomial.legendre import leggauss
 
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.lognormal_posterior import PosteriorBindingError
-from ffa_methods.shape_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit.shape_posterior import (
     GP_FIXED_LOCATION_LATENT,
     GP_FREE_LOCATION_LATENT,
     BoundedShapePrior,

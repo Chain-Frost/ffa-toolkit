@@ -10,28 +10,28 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.cli import main
-from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.exposure_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.exposure_posterior import (
     EXPOSURE_CLASSIFICATION,
     ClassifiedExposureLognormalPosterior,
     ClassifiedLognormalExposure,
     execute_exposure_lognormal_posterior,
 )
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, IndependentSamplingResult
-from ffa_methods.likelihood import HistoricalPeriod
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, IndependentSamplingResult
+from ffa_toolkit.likelihood import HistoricalPeriod
+from ffa_toolkit.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
     ClassifiedLognormalPosterior,
     PosteriorBindingError,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
-from ffa_methods.rating_errors import JointRatingScenario, RatingEvidenceError
-from ffa_methods.rating_posterior import (
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.rating_errors import JointRatingScenario, RatingEvidenceError
+from ffa_toolkit.rating_posterior import (
     ESTIMATED_EXPOSURE_METHOD_VERSION,
     EXPOSURE_METHOD_VERSION,
     MEASURED_THRESHOLD_FRAME,
@@ -43,8 +43,8 @@ from ffa_methods.rating_posterior import (
     execute_shared_rating_exposure_lognormal_posterior,
     execute_shared_rating_lognormal_posterior,
 )
-from ffa_methods.reporting import write_report_bundle
-from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
+from ffa_toolkit.reporting import write_report_bundle
+from ffa_toolkit.wp06_report_bridge import wp06_output_analysis_result
 from tests.numeric_assertions import near
 
 SCENARIOS = (
@@ -400,7 +400,7 @@ def test_combined_cli_binding_matches_internal_reference(monkeypatch: pytest.Mon
         captured.append(run)
         return run
 
-    monkeypatch.setattr("ffa_methods.bayesian_rating_workflow.execute_shared_rating_exposure_posterior", capture)
+    monkeypatch.setattr("ffa_toolkit.bayesian_rating_workflow.execute_shared_rating_exposure_posterior", capture)
     result, settings = calculate_from_bytes(raw, config)
     assert len(captured) == 1
     run = captured[0]

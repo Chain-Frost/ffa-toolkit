@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from ffa_methods.distributions import LogCoordinates, LogPearsonIII
+from ffa_toolkit.distributions import LogCoordinates, LogPearsonIII
 
 TABLE_SHA256 = "17355a4d1d96423ea4bdb3f82e5a60b93c0f5ea20db8e4f568d75516401ca92c"
 MEAN = 3.3684

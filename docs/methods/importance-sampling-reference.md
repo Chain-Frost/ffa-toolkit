@@ -56,7 +56,7 @@ uses gamma=1 when omitted.
 
 ## Explicit inputs and numerical method
 
-Internal callable `build_curvature_proposal` in `ffa_methods.importance_proposal`
+Internal callable `build_curvature_proposal` in `ffa_toolkit.importance_proposal`
 consumes the accepted `ExplicitPosteriorTarget` (separate prior and likelihood,
 coordinate order, source provenance) and returns the accepted
 `ExplicitNormalProposal` inside a diagnostic result. It does not generate
@@ -159,8 +159,8 @@ the inverse by the 2x2 determinant formula is [[2,-1],[-1,4]]/7.
 Thus the exact posterior correlation is negative; it must not be discarded.
 
 ```python
-from ffa_methods.importance_proposal import CurvatureControls, build_curvature_proposal
-from ffa_methods.importance_sampling import ExplicitPosteriorTarget
+from ffa_toolkit.importance_proposal import CurvatureControls, build_curvature_proposal
+from ffa_toolkit.importance_sampling import ExplicitPosteriorTarget
 
 
 def likelihood(theta: tuple[float, ...]) -> float:
@@ -269,7 +269,7 @@ fitting command or legacy settings mapper.
 
 ## Bounded output-specific precision audit
 
-The internal `ffa_methods.importance_precision.audit_lognormal_precision`
+The internal `ffa_toolkit.importance_precision.audit_lognormal_precision`
 component implements a fixed-budget primary/audit-stream policy for the
 known-log-SD model with exact included annual observations and a supplied
 Gaussian mean prior. Its sufficient admission condition requires proposal

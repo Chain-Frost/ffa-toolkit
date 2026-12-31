@@ -14,7 +14,7 @@ runs:
         OMP_NUM_THREADS: "1"
       run: >-
         python -m pytest -n 2 --dist loadfile --max-worker-restart=0 --routine-comparators --durations=25
-        --cov=src/ffa_methods --cov-branch --cov-report=
+        --cov=src/ffa_toolkit --cov-branch --cov-report=
     - name: Report coverage against the initial Linux baseline
       shell: bash
       run: |

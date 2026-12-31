@@ -23,10 +23,10 @@ import scipy
 from scipy.integrate import quad
 from scipy.special import gammainc, gammaincc, gammainccinv, gammaincinv
 
-from ffa_methods import __version__
-from ffa_methods.additional_posterior import GP_COORDINATES, ClassifiedAdditionalPosterior
-from ffa_methods.bayesian_outputs import ProbabilityOutputs, QuantileOutputs, probability_outputs, quantile_outputs
-from ffa_methods.contracts import (
+from ffa_toolkit import __version__
+from ffa_toolkit.additional_posterior import GP_COORDINATES, ClassifiedAdditionalPosterior
+from ffa_toolkit.bayesian_outputs import ProbabilityOutputs, QuantileOutputs, probability_outputs, quantile_outputs
+from ffa_toolkit.contracts import (
     AnnualObservation,
     EvidenceStatus,
     ExposureKind,
@@ -34,16 +34,16 @@ from ffa_methods.contracts import (
     ObservationSeries,
     RunProvenance,
 )
-from ffa_methods.family_posterior import GEV_LOCATION, LP3_MEAN, ClassifiedFixedFamilyPosterior, PosteriorFamily
-from ffa_methods.importance_sampling import (
+from ffa_toolkit.family_posterior import GEV_LOCATION, LP3_MEAN, ClassifiedFixedFamilyPosterior, PosteriorFamily
+from ffa_toolkit.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
     IndependentSamplingResult,
     SamplingError,
     independent_importance_sample,
 )
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE, SOURCE_CLASSIFICATION, ClassifiedLognormalPosterior
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.lognormal_posterior import MEAN_COORDINATE, SOURCE_CLASSIFICATION, ClassifiedLognormalPosterior
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 
 P = 0.99
 MASS = 0.8

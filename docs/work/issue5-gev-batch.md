@@ -2,7 +2,7 @@
 
 [Issue #5 profiling](https://github.com/Chain-Frost/ffa-toolkit/issues/5#issuecomment-7884817193)
 found 40,000 scalar CDF and survival evaluations in one 1,600-draw fit. For each
-trial discharge, the [weighted output calculation](../../src/ffa_methods/bayesian_outputs.py)
+trial discharge, the [weighted output calculation](../../src/ffa_toolkit/bayesian_outputs.py)
 can call SciPy once for the interior components. The predictive root solver,
 weights, likelihood, tail choice and draw order are unchanged.
 
@@ -12,7 +12,7 @@ Only ordinary estimated-scale GEV components with the same fixed EVT shape
 use this path. It includes scale-only fits. Different shapes, specialised
 kernels, other laws and heterogeneous sequences retain scalar dispatch.
 
-Each draw uses the [existing standardisation and support checks](../../src/ffa_methods/estimated_scale_kernel.py).
+Each draw uses the [existing standardisation and support checks](../../src/ffa_toolkit/estimated_scale_kernel.py).
 Exterior observations supply the appropriate exact probability of zero or one.
 SciPy `genextreme` evaluates the remaining standardized coordinates with
 `c = -xi`. Survival is evaluated directly. Each finite interior coordinate

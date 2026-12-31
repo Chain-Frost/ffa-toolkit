@@ -14,16 +14,16 @@ from numpy.typing import NDArray
 from scipy.special import roots_hermitenorm
 from scipy.stats import genextreme, genpareto, gumbel_r, pearson3
 
-from ffa_methods.bayesian_rating_workflow import (
+from ffa_toolkit.bayesian_rating_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect the same target that the CLI samples
 )
-from ffa_methods.cli import main
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.exposure_inputs import parse_exposure_source
-from ffa_methods.rating_errors import JointRatingScenario
-from ffa_methods.rating_posterior import MeasuredAdditionalExposureSource, SharedRatingExposureFamilyPosterior
-from ffa_methods.reporting import write_report_bundle
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.exposure_inputs import parse_exposure_source
+from ffa_toolkit.rating_errors import JointRatingScenario
+from ffa_toolkit.rating_posterior import MeasuredAdditionalExposureSource, SharedRatingExposureFamilyPosterior
+from ffa_toolkit.reporting import write_report_bundle
 from tests.numeric_assertions import near
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"

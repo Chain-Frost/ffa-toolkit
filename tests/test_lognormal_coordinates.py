@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from ffa_methods.distributions import LogCoordinates, Lognormal
+from ffa_toolkit.distributions import LogCoordinates, Lognormal
 
 
 @pytest.mark.parametrize(

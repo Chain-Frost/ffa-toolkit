@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ffa_methods.bayesian_outputs import (
+from ffa_toolkit.bayesian_outputs import (
     ImportanceParticles,
     PosteriorEvaluator,
     posterior_moments,
@@ -21,23 +21,23 @@ from ffa_methods.bayesian_outputs import (
     weighted_probability_mean,
     weighted_quantile,
 )
-from ffa_methods.contracts import DistributionKernel, EvidenceStatus, ResultMeaning, RunProvenance
-from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, Lognormal, LogPearsonIII
-from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel, EstimatedShapeKernel
-from ffa_methods.importance_precision import (
+from ffa_toolkit.contracts import DistributionKernel, EvidenceStatus, ResultMeaning, RunProvenance
+from ffa_toolkit.distributions import GEV, GeneralizedPareto, LogCoordinates, Lognormal, LogPearsonIII
+from ffa_toolkit.estimated_scale_kernel import EstimatedScaleKernel, EstimatedShapeKernel
+from ffa_toolkit.importance_precision import (
     PrecisionRequest,
     PrecisionUnavailableError,
     _sample_output,  # pyright: ignore[reportPrivateUsage]
     _weighted_mean,  # pyright: ignore[reportPrivateUsage]
 )
-from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
+from ffa_toolkit.lognormal_posterior import (
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
     PosteriorBindingError,
     bind_exact_lognormal_csv,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 
 
 def near(expected: float | tuple[float, ...] | list[float]) -> object:

@@ -5,12 +5,12 @@ from typing import cast
 
 import pytest
 
-from ffa_methods import report_schema as catalog
-from ffa_methods.cli import main
-from ffa_methods.discovery import example_pairs
-from ffa_methods.guidance import read_examples
-from ffa_methods.report_schema import WORKFLOWS, normalize_fit_settings
-from ffa_methods.settings_schema import settings_schema
+from ffa_toolkit import report_schema as catalog
+from ffa_toolkit.cli import main
+from ffa_toolkit.discovery import example_pairs
+from ffa_toolkit.guidance import read_examples
+from ffa_toolkit.report_schema import WORKFLOWS, normalize_fit_settings
+from ffa_toolkit.settings_schema import settings_schema
 
 
 def _properties(schema: dict[str, object]) -> dict[str, dict[str, object]]:

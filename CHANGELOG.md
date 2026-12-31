@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Rename the internal import namespace to `ffa_toolkit` to match the distribution.
+  The `ffa` CLI and numerical methods are unchanged; update internal imports and
+  `python -m ffa_toolkit` invocations. The former namespace is not installed.
+
 - Publish Perth calendar versions as `YY.M.D.N`. Install with `python -m pip install ffa-toolkit`.
 
 - Follow the [engineering guide](docs/engineering-guide.md) and updated offline manual

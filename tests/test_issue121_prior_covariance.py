@@ -14,8 +14,8 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode, PriorEvidenceError
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode, PriorEvidenceError
 from tests.numeric_assertions import near
 
 Matrix = tuple[tuple[float, ...], ...]

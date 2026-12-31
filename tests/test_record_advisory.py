@@ -6,8 +6,8 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import RECORD_CAUTION_PREFIX, calculate_from_bytes
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import RECORD_CAUTION_PREFIX, calculate_from_bytes
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 

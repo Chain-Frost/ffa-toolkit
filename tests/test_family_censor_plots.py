@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 import pytest
 
-from ffa_methods.bayesian_workflow import calculate_bayesian
-from ffa_methods.cli import main
-from ffa_methods.reporting import write_report_bundle
+from ffa_toolkit.bayesian_workflow import calculate_bayesian
+from ffa_toolkit.cli import main
+from ffa_toolkit.reporting import write_report_bundle
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = EXAMPLES / "classified-informative-ranks.json"
@@ -174,7 +174,7 @@ def test_invalid_family_graphics_refused_before_sampling(family: str) -> None:
         if family in ("gp", "gumbel")
         else "bayesian_exposure_workflow.execute_exposure_family_posterior"
     )
-    with patch(f"ffa_methods.{executor}", side_effect=AssertionError("sampled")) as sampler:
+    with patch(f"ffa_toolkit.{executor}", side_effect=AssertionError("sampled")) as sampler:
         for plot, error in (
             (None, "known-year historical"),
             ({"method": "systematic_censor_rank_bounds"}, "informative_years"),
@@ -205,7 +205,7 @@ def test_gp_plot_refuses_uninformative_lower_censor_and_threshold_before_samplin
     history["plotting"].update(monitored_years=[1991], threshold=limit)
     config: dict[str, object] = json.loads((EXAMPLES / "classified-exposure-gp-settings.json").read_bytes())
     with patch(
-        "ffa_methods.bayesian_systematic_workflow.execute_additional_posterior", side_effect=AssertionError("sampled")
+        "ffa_toolkit.bayesian_systematic_workflow.execute_additional_posterior", side_effect=AssertionError("sampled")
     ):
         for doc, reason in ((history, "GP plotting thresholds"), (censor, "supplied censor bounds")):
             raw = json.dumps(doc).encode()

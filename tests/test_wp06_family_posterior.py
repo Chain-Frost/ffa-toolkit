@@ -7,18 +7,18 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import EvidenceStatus, ExposureKind, ObservationKind
-from ffa_methods.family_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs
+from ffa_toolkit.contracts import EvidenceStatus, ExposureKind, ObservationKind
+from ffa_toolkit.family_posterior import (
     ClassifiedFixedFamilyPosterior,
     PosteriorFamily,
     bind_exact_fixed_family_csv,
     execute_fixed_family_posterior,
 )
-from ffa_methods.importance_proposal import CurvatureControls
-from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.likelihood import log_likelihood
-from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
+from ffa_toolkit.importance_proposal import CurvatureControls
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls
+from ffa_toolkit.likelihood import log_likelihood
+from ffa_toolkit.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
 from tests.family_posterior_cases import assert_installed_reference_identity
 from tests.family_posterior_cases import synthetic_flow as _flow
 from tests.family_posterior_cases import synthetic_model as _model
@@ -76,8 +76,8 @@ def test_family_density_prior_and_censor_terms(
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("sampled likelihood must not repeat exposure validation or create ledger records")
 
-    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.LikelihoodTerm", unexpected)
     assert model.target().log_likelihood((mu,)) == actual.log_value
     assert isclose(model.target().log_likelihood((mu,)), fsum(expected), rel_tol=0, abs_tol=3e-12)
     expected_prior = log(NormalDist(model.prior.means[0], 0.25).pdf(mu))

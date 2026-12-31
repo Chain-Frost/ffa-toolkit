@@ -18,10 +18,10 @@ from numpy.polynomial.legendre import leggauss
 from numpy.typing import NDArray
 from scipy.optimize import brentq
 
-from ffa_methods import __version__
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
+from ffa_toolkit import __version__
+from ffa_toolkit.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
 from tests.test_wp06_additional_posterior import (
     _model,  # pyright: ignore[reportPrivateUsage]
     _reference,  # pyright: ignore[reportPrivateUsage]

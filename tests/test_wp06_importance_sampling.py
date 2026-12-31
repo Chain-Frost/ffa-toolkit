@@ -9,7 +9,7 @@ from random import Random, getstate
 import pytest
 from scipy.stats import multivariate_normal
 
-from ffa_methods.contracts import (
+from ffa_toolkit.contracts import (
     AnnualObservation,
     EvidenceStatus,
     ExposureKind,
@@ -17,8 +17,8 @@ from ffa_methods.contracts import (
     ObservationSeries,
     RunProvenance,
 )
-from ffa_methods.distributions import LogCoordinates, Lognormal
-from ffa_methods.importance_sampling import (
+from ffa_toolkit.distributions import LogCoordinates, Lognormal
+from ffa_toolkit.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
     ExplicitSamplingControls,
@@ -27,9 +27,9 @@ from ffa_methods.importance_sampling import (
     independent_importance_sample,
     standardized_independent_replication_difference,
 )
-from ffa_methods.likelihood import log_likelihood
-from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]  # test-only
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.likelihood import log_likelihood
+from ffa_toolkit.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]  # test-only
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 
 
 def _provenance(status: EvidenceStatus = EvidenceStatus.OBSERVED_ARTIFACT) -> RunProvenance:

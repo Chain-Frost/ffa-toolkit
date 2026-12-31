@@ -7,9 +7,9 @@ from typing import Never, cast
 
 import pytest
 
-from ffa_methods import deterministic_workflow
-from ffa_methods.guidance import read_example_entries
-from ffa_methods.report_schema import PlotEligibilityError
+from ffa_toolkit import deterministic_workflow
+from ffa_toolkit.guidance import read_example_entries
+from ffa_toolkit.report_schema import PlotEligibilityError
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 
@@ -21,7 +21,7 @@ def forbid_execution(monkeypatch: pytest.MonkeyPatch) -> None:
     def unexpected_fit(*_args: object, **_kwargs: object) -> Never:
         pytest.fail("unsupported plot invoked the fit")
 
-    monkeypatch.setattr("ffa_methods.bayesian_workflow.FitContext", unexpected_fit)
+    monkeypatch.setattr("ffa_toolkit.bayesian_workflow.FitContext", unexpected_fit)
 
 
 @pytest.mark.parametrize(

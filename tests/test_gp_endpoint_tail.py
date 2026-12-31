@@ -4,11 +4,11 @@ from math import inf, isclose, nextafter, ulp
 
 import pytest
 
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.distributions import GeneralizedPareto
-from ffa_methods.gp_scale_kernel import FixedLocationGPKernel
-from ffa_methods.likelihood import log_likelihood
-from ffa_methods.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.distributions import GeneralizedPareto
+from ffa_toolkit.gp_scale_kernel import FixedLocationGPKernel
+from ffa_toolkit.likelihood import log_likelihood
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
 
 
 @pytest.mark.parametrize(

@@ -9,10 +9,10 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.comparison import compare_reports
-from ffa_methods.deterministic_workflow import calculate_from_bytes, validate_from_bytes
-from ffa_methods.exposure_inputs import parse_exposure_source
+from ffa_toolkit.cli import main
+from ffa_toolkit.comparison import compare_reports
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes, validate_from_bytes
+from ffa_toolkit.exposure_inputs import parse_exposure_source
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

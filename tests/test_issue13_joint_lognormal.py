@@ -18,30 +18,30 @@ from numpy.typing import NDArray
 from scipy.optimize import brentq
 from scipy.special import ndtr
 
-from ffa_methods import __version__
-from ffa_methods.bayesian_outputs import QuantileOutputs, probability_outputs, quantile_outputs
-from ffa_methods.contracts import (
+from ffa_toolkit import __version__
+from ffa_toolkit.bayesian_outputs import QuantileOutputs, probability_outputs, quantile_outputs
+from ffa_toolkit.contracts import (
     EvidenceStatus,
     ObservationKind,
     ObservationSeries,
     ResultMeaning,
     RunProvenance,
 )
-from ffa_methods.importance_moment_domain import MomentState, assess_lognormal_moments
-from ffa_methods.importance_precision import PrecisionRequest
-from ffa_methods.importance_sampling import (
+from ffa_toolkit.importance_moment_domain import MomentState, assess_lognormal_moments
+from ffa_toolkit.importance_precision import PrecisionRequest
+from ffa_toolkit.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
     ClassifiedLognormalPosterior,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 from tests.posterior_inputs import annual_row as _row
 from tests.test_issue13_posterior_comparator import DRAWS, MASS, Metric
 

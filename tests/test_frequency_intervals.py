@@ -8,11 +8,11 @@ from typing import Literal, cast
 
 import pytest
 
-from ffa_methods.contracts import ProbabilityKind, ResultPoint
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.frequency_quantiles import BOOTSTRAP_CONSTRUCTION, BOOTSTRAP_LIMIT, deterministic_quantile_rows
-from ffa_methods.frequency_reporting import render_frequency_files
-from ffa_methods.reporting import report_document
+from ffa_toolkit.contracts import ProbabilityKind, ResultPoint
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.frequency_quantiles import BOOTSTRAP_CONSTRUCTION, BOOTSTRAP_LIMIT, deterministic_quantile_rows
+from ffa_toolkit.frequency_reporting import render_frequency_files
+from ffa_toolkit.reporting import report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

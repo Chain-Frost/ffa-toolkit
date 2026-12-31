@@ -9,11 +9,11 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.discharge_advisory import WARNING_PREFIX
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.discharge_advisory import WARNING_PREFIX
+from ffa_toolkit.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
@@ -21,10 +21,10 @@ from ffa_methods.lognormal_posterior import (
     PosteriorBindingError,
     bind_exact_lognormal_csv,
 )
-from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
-from ffa_methods.regional_prior import DISJOINT_GAUGES_POLICY, RegionalPriorEvidence
-from ffa_methods.report_schema import REGIONAL_LOGNORMAL_SCHEMA
-from ffa_methods.reporting import report_document
+from ffa_toolkit.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.regional_prior import DISJOINT_GAUGES_POLICY, RegionalPriorEvidence
+from ffa_toolkit.report_schema import REGIONAL_LOGNORMAL_SCHEMA
+from ffa_toolkit.reporting import report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 COORDINATES = (MEAN_COORDINATE, LOG_SD_COORDINATE)

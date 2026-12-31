@@ -267,7 +267,8 @@ jobs:
             $bin = Join-Path $venv Scripts
             & "$bin/python.exe" -m pip install --no-cache-dir "$url#sha256=$($hash.ToLowerInvariant())"
             & "$bin/python.exe" -m pip check
-            & "$bin/python.exe" -I -c "import ffa_methods; assert ffa_methods.__version__ == '$version'"
+            # Manual verification can target a historical wheel built before the namespace rename.
+            & "$bin/python.exe" -I -c "import os; from importlib import import_module; from importlib.metadata import distribution; ep, = (e for e in distribution('ffa-toolkit').entry_points if e.group == 'console_scripts' and e.name == 'ffa'); allowed = {'ffa_toolkit.cli'} if os.environ.get('RELEASE_TAG') else {'ffa_toolkit.cli', 'ffa_methods.cli'}; assert ep.module in allowed; assert import_module(ep.module.split('.')[0]).__version__ == '$version'"
             if ((& "$bin/ffa.exe" --version) -cnotlike "ffa $version *") { throw 'Unexpected CLI version' }
             & "$bin/ffa.exe" --help
           }

@@ -14,21 +14,21 @@ import pytest
 from numpy.polynomial.legendre import leggauss
 from numpy.typing import NDArray
 
-from ffa_methods.additional_posterior import (
+from ffa_toolkit.additional_posterior import (
     GP_FREE_LOCATION_COORDINATES,
     ClassifiedFreeLocationGPPosterior,
     execute_additional_posterior,
 )
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.frequency_reporting import render_frequency_files
-from ffa_methods.gp_scale_kernel import FreeLocationGPKernel
-from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.lognormal_posterior import PosteriorBindingError
-from ffa_methods.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
-from ffa_methods.reporting import report_document
+from ffa_toolkit.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_toolkit.contracts import AnnualObservation, ExposureKind, ObservationKind
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.frequency_reporting import render_frequency_files
+from ffa_toolkit.gp_scale_kernel import FreeLocationGPKernel
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit.priors import CoordinateTransform, JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.reporting import report_document
 from tests.test_wp06_additional_posterior import _model  # pyright: ignore[reportPrivateUsage]
 
 Array = NDArray[np.float64]

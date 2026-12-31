@@ -12,8 +12,8 @@ import scipy
 from scipy.optimize import brentq
 from scipy.special import gammainc, gammaincc, roots_hermitenorm
 
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 from scripts.assess_tail_precision import EXAMPLES, SEEDS, Array, Family, summarize
 
 DIGESTS = {

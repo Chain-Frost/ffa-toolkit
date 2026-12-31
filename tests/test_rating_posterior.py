@@ -6,7 +6,7 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.contracts import (
+from ffa_toolkit.contracts import (
     AnnualObservation,
     CensorGroup,
     EvidenceStatus,
@@ -14,17 +14,17 @@ from ffa_methods.contracts import (
     ObservationKind,
     ObservationSeries,
 )
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, SamplingError
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls, SamplingError
+from ffa_toolkit.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
     ClassifiedLognormalPosterior,
     PosteriorBindingError,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
-from ffa_methods.rating_errors import JointRatingScenario, RatingEvidenceError
-from ffa_methods.rating_posterior import (
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.rating_errors import JointRatingScenario, RatingEvidenceError
+from ffa_toolkit.rating_posterior import (
     MEASUREMENT_LAW,
     RatingEpochMembership,
     SharedRatingLognormalPosterior,

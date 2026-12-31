@@ -10,17 +10,17 @@ import numpy as np
 import pytest
 from scipy.special import ndtr, roots_hermitenorm
 
-from ffa_methods.bayesian_rating_workflow import (
+from ffa_toolkit.bayesian_rating_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # test the actual CLI binding
 )
-from ffa_methods.bayesian_settings import parse_regional_prior
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.exposure_inputs import parse_exposure_source
-from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
-from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
-from ffa_methods.marked_history import parse_marked_source
-from ffa_methods.rating_posterior import SharedRatingExposureLognormalPosterior
+from ffa_toolkit.bayesian_settings import parse_regional_prior
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.exposure_inputs import parse_exposure_source
+from ffa_toolkit.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_toolkit.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE
+from ffa_toolkit.marked_history import parse_marked_source
+from ffa_toolkit.rating_posterior import SharedRatingExposureLognormalPosterior
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = EXAMPLES / "classified-exposure.json"

@@ -64,14 +64,14 @@ def check_exported_examples(console: Path, output: Path, env: dict[str, str], wh
     destination = output / "examples"
     args = [str(console), "examples", "--output", str(destination)]
     invoke(args, cwd=output, env=env, expected_code=0)
-    prefix = "ffa_methods/resources/examples/"
+    prefix = "ffa_toolkit/resources/examples/"
     with ZipFile(wheel) as archive:
         expected = {
             name.removeprefix(prefix): archive.read(name)
             for name in archive.namelist()
             if name.startswith(prefix) and not name.endswith("/")
         }
-        inventory = archive.read("ffa_methods/resources/example-inventory.txt").decode("utf-8")
+        inventory = archive.read("ffa_toolkit/resources/example-inventory.txt").decode("utf-8")
     bindings = {fields[0]: fields[1] for line in inventory.splitlines() if len(fields := line.split()) > 1}
     templates = invoke([str(console), "examples", "--format", "json"], cwd=output, env=env, expected_code=0)
     discovered: list[dict[str, str]] = json.loads(templates.stdout)

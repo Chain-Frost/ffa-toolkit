@@ -11,11 +11,11 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import AnalysisResult
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.frequency_quantiles import BAYESIAN_SERIES, POSTERIOR_LIMIT, bayesian_quantile_rows
-from ffa_methods.reporting import report_document, write_report_bundle
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import AnalysisResult
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.frequency_quantiles import BAYESIAN_SERIES, POSTERIOR_LIMIT, bayesian_quantile_rows
+from ffa_toolkit.reporting import report_document, write_report_bundle
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

@@ -10,11 +10,11 @@ import pytest
 from scipy.special import roots_hermitenorm
 from scipy.stats import genpareto, gumbel_r
 
-from ffa_methods.bayesian_systematic_workflow import (
+from ffa_toolkit.bayesian_systematic_workflow import (
     _additional_inputs,  # pyright: ignore[reportPrivateUsage]  # exercise the CLI's prepared model
 )
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = EXAMPLES / "classified-exposure.json"

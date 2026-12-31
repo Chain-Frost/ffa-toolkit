@@ -10,12 +10,12 @@ import pytest
 from scipy.special import expit, roots_hermitenorm
 from scipy.stats import genextreme, pearson3
 
-from ffa_methods.bayesian_systematic_workflow import (
+from ffa_toolkit.bayesian_systematic_workflow import (
     _shape_model,  # pyright: ignore[reportPrivateUsage]  # real schema binding
 )
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.shape_posterior import ClassifiedFixedScaleShapePosterior
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.shape_posterior import ClassifiedFixedScaleShapePosterior
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 SOURCE = EXAMPLES / "ordinary-ams.csv"

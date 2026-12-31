@@ -12,13 +12,13 @@ import pytest
 from scipy.integrate import quad
 from scipy.stats import norm
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import ObservationKind
-from ffa_methods.exposure_inputs import parse_exposure_source
-from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE
-from ffa_methods.low_flow_workflow import calculate_screening, prepare_approved_source
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ObservationKind
+from ffa_toolkit.exposure_inputs import parse_exposure_source
+from ffa_toolkit.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_toolkit.lognormal_posterior import MEAN_COORDINATE
+from ffa_toolkit.low_flow_workflow import calculate_screening, prepare_approved_source
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

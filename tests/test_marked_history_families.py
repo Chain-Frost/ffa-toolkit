@@ -11,13 +11,13 @@ import pytest
 from scipy.special import roots_hermitenorm
 from scipy.stats import genextreme, gumbel_r, pearson3
 
-from ffa_methods.bayesian_exposure_workflow import family_exposure_model
-from ffa_methods.bayesian_systematic_workflow import additional_exposure_model
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import validate_from_bytes
-from ffa_methods.exposure_posterior import ClassifiedMarkedGumbelPosterior
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.marked_history import parse_marked_source
+from ffa_toolkit.bayesian_exposure_workflow import family_exposure_model
+from ffa_toolkit.bayesian_systematic_workflow import additional_exposure_model
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import validate_from_bytes
+from ffa_toolkit.exposure_posterior import ClassifiedMarkedGumbelPosterior
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.marked_history import parse_marked_source
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 SOURCE = EXAMPLES / "marked-history.json"

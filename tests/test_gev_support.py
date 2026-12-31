@@ -3,7 +3,7 @@
 from math import inf, nextafter, ulp
 from sys import float_info
 
-from ffa_methods.gev_support import GEVSupportObservation, diagnose_gev_support
+from ffa_toolkit.gev_support import GEVSupportObservation, diagnose_gev_support
 
 
 def test_upper_lower_and_gumbel_support() -> None:

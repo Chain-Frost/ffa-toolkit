@@ -9,11 +9,11 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.ams_qa import calculate_review, prepare_adoption, write_adoption_bundle, write_review_bundle
-from ffa_methods.ams_qa_inputs import digest, json_bytes
-from ffa_methods.cli import main
-from ffa_methods.contracts import ObservationKind
-from ffa_methods.exposure_inputs import parse_exposure_source
+from ffa_toolkit.ams_qa import calculate_review, prepare_adoption, write_adoption_bundle, write_review_bundle
+from ffa_toolkit.ams_qa_inputs import digest, json_bytes
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ObservationKind
+from ffa_toolkit.exposure_inputs import parse_exposure_source
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

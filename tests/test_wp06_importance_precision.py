@@ -7,25 +7,25 @@ from sys import float_info
 
 import pytest
 
-from ffa_methods import importance_precision
-from ffa_methods.bayesian_outputs import ImportanceParticles
-from ffa_methods.contracts import EvidenceStatus, ResultMeaning, RunProvenance
-from ffa_methods.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
-from ffa_methods.importance_sampling import (
+from ffa_toolkit import importance_precision
+from ffa_toolkit.bayesian_outputs import ImportanceParticles
+from ffa_toolkit.contracts import EvidenceStatus, ResultMeaning, RunProvenance
+from ffa_toolkit.importance_precision import PrecisionPlan, PrecisionRequest, PrecisionState, audit_lognormal_precision
+from ffa_toolkit.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitPosteriorTarget,
     ExplicitSamplingControls,
     IndependentSamplingResult,
     independent_importance_sample,
 )
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
     ClassifiedLognormalPosterior,
     bind_exact_lognormal_csv,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 from tests.posterior_inputs import reference_provenance as _provenance
 
 

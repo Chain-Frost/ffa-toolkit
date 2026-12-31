@@ -9,13 +9,13 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import ObservationKind
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.distributions import LogCoordinates, Lognormal, LogPearsonIII
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
-from ffa_methods.lognormal_posterior import PosteriorBindingError
-from ffa_methods.zero_threshold_posterior import (
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ObservationKind
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.distributions import LogCoordinates, Lognormal, LogPearsonIII
+from ffa_toolkit.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit.zero_threshold_posterior import (
     POSITIVE_CLASSIFICATION,
     ClassifiedZeroThresholdPosterior,
     ZeroThresholdKernel,

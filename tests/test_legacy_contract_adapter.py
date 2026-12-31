@@ -4,10 +4,10 @@ from decimal import Decimal
 
 import pytest
 
-from ffa_methods.contracts import ExposureKind as ContractExposureKind
-from ffa_methods.contracts import ObservationKind as ContractObservationKind
-from ffa_methods.legacy import CensorGroup, ExposureKind, ExposurePeriod, LegacyInputError, Observation, ObservationKind
-from ffa_methods.legacy.adapter import (
+from ffa_toolkit.contracts import ExposureKind as ContractExposureKind
+from ffa_toolkit.contracts import ObservationKind as ContractObservationKind
+from ffa_toolkit.legacy import CensorGroup, ExposureKind, ExposurePeriod, LegacyInputError, Observation, ObservationKind
+from ffa_toolkit.legacy.adapter import (
     MappedAnnualObservation,
     MappedAnnualSeries,
     map_annual_observation,
