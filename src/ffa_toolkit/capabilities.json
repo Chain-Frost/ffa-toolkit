@@ -57,5 +57,173 @@
         ]
       }
     }
+  },
+  {
+    "id": "flood_frequency.fit_lp3_annual_maxima",
+    "module": "ffa_toolkit.cli",
+    "function": "main",
+    "scope": "recipe",
+    "title": "Fit ordinary Log-Pearson III to annual maximum discharges",
+    "keywords": [
+      "flood frequency analysis",
+      "annual maxima",
+      "log-Pearson Type III",
+      "LP3",
+      "L-moments",
+      "design flood",
+      "AEP"
+    ],
+    "inputs": {
+      "ams": "Complete exact positive Year,AMS discharge CSV with unique verified years and consistent units.",
+      "settings": "ffa-ordinary-lmoments/1 with lp3_lmoments, declared year definition and discharge unit, positive reference_discharge in that unit, and non-exceedance probabilities F in (0, 1)."
+    },
+    "result": {
+      "results": "results.json contains point estimates at the requested AEPs (1 − F) in the declared discharge unit, parameter coordinates and log-space sample L-moments.",
+      "frequency_report": "Request --frequency-report in preflight and fit to inspect the static frequency curve and observed plotting positions."
+    },
+    "limits": "Ordinary L-moments fit natural logs of Q/reference_discharge. Use complete, independent and stationary annual maxima for this recipe. Check source QA, upper-tail sensitivity and the effect of justified alternatives before adopting a design value. The point fit supplies no intervals or native Flike qualification.",
+    "example": "import json\nimport subprocess\nimport sys\nfrom math import exp, isclose, log, sqrt, pi\nfrom statistics import NormalDist\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n\ncli = [sys.executable, \"-m\", \"ffa_toolkit\"]\nwith TemporaryDirectory() as directory:\n    subprocess.run(\n        [*cli, \"init\", \"--example\", \"ordinary-lp3-settings.json\", \"--output\", \"demo\", \"--format\", \"json\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    inputs = [\"--ams\", \"demo/ordinary-ams.csv\", \"--settings\", \"demo/ordinary-lp3-settings.json\"]\n    validation = subprocess.run(\n        [*cli, \"validate\", *inputs, \"--format\", \"json\", \"--frequency-report\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    assert json.loads(validation.stdout)[\"fit_performed\"] is False\n    fit = subprocess.run(\n        [*cli, \"fit\", *inputs, \"--output\", \"report\", \"--format\", \"json\", \"--frequency-report\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    assert json.loads(fit.stdout)[\"status\"] == \"fitted\"\n    bundle = Path(directory, \"report\")\n    assert (bundle / \"frequency.svg\").is_file()\n    report = json.loads((bundle / \"results.json\").read_text(encoding=\"utf-8\"))\n\n# Equal log spacing gives zero skew and sample L2 = 2 ln(2)/3.\nsd = sqrt(pi) * 2.0 * log(2.0) / 3.0\nestimates = {item[\"coordinate\"]: item[\"point_estimate\"] for item in report[\"parameters\"]}\nassert abs(estimates[\"lp3.skew_loge_flow\"]) < 1e-12\nfor point, probability in zip(report[\"results\"], (0.5, 0.9), strict=True):\n    assert point[\"meaning\"] == \"deterministic_fitted_quantile\"\n    assert point[\"unit\"] == \"m3/s\"\n    assert isclose(point[\"input_annual_exceedance_probability\"], 1 - probability)\n    expected = 2.0 * exp(sd * NormalDist().inv_cdf(probability))\n    assert isclose(point[\"value\"], expected, rel_tol=2e-11)",
+    "expected": "For synthetic peaks of 1, 2 and 4 m³/s and reference discharge 2 m³/s, LP3 gives 2.0 m³/s at 50% AEP and approximately 5.71331 m³/s at 10% AEP.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Ordinary fitted LP3 coordinates and assumptions.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/docs/methods/l-moments.md"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Installed LP3 coordinates, quantiles, source provenance and plot files for the three-point control.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/scripts/installed_smoke/point_fits.py#L56-L101",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/scripts/installed_smoke/point_fits.py#L232-L282"
+        ]
+      },
+      "independent_comparison": {
+        "status": "supported",
+        "scope": "An analytic zero-skew Pearson III control derives log-space scale from known sample L2 and checks quantiles using the standard normal.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/scripts/installed_smoke/point_fits.py#L18-L52"
+        ]
+      }
+    }
+  },
+  {
+    "id": "flood_frequency.fit_gev_annual_maxima",
+    "module": "ffa_toolkit.cli",
+    "function": "main",
+    "scope": "recipe",
+    "title": "Fit fixed-H GEV and inspect support and L/LH diagnostics",
+    "keywords": [
+      "flood frequency analysis",
+      "annual maxima",
+      "GEV",
+      "generalized extreme value",
+      "fixed H",
+      "LH-moments",
+      "fitted support",
+      "fourth moment residual",
+      "fit diagnostics"
+    ],
+    "inputs": {
+      "ams": "Complete exact positive Year,AMS discharge CSV with unique verified years and consistent units.",
+      "settings": "ffa-gev-fixed-h/1 with gev_lh_fixed_h and analyst-set lh_shift from 0 to 4. H=0 uses ordinary L-moments. Declare the year definition, discharge unit and non-exceedance probabilities F in (0, 1)."
+    },
+    "result": {
+      "results": "results.json includes fitted point quantiles in the declared unit, ARR location, scale and shape k, L/LH summary information and the unstandardized fourth-to-second ratio residual when available.",
+      "gev_fitted_support": "Endpoint information and counts of exact peaks outside or at the endpoint. Review these with warnings and the frequency curve."
+    },
+    "limits": "This fixed-H recipe leaves selection to the analyst and supplies point estimates. GEV shape uses the ARR convention, with finite upper support for k > 0. The unstandardized fourth ratio residual is descriptive. Output and input admissibility are separate from hydrological suitability or native Flike qualification. Consult the workflow matrix for other GEV estimators and interval settings.",
+    "example": "import json\nimport subprocess\nimport sys\nfrom math import expm1, isclose, log\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n\ncli = [sys.executable, \"-m\", \"ffa_toolkit\"]\nwith TemporaryDirectory() as directory:\n    subprocess.run(\n        [*cli, \"init\", \"--example\", \"fixed-gev-settings.json\", \"--output\", \"demo\", \"--format\", \"json\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    inputs = [\"--ams\", \"demo/fixed-gev-ams.csv\", \"--settings\", \"demo/fixed-gev-settings.json\"]\n    validation = subprocess.run(\n        [*cli, \"validate\", *inputs, \"--format\", \"json\", \"--frequency-report\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    assert json.loads(validation.stdout)[\"fit_performed\"] is False\n    fit = subprocess.run(\n        [*cli, \"fit\", *inputs, \"--output\", \"report\", \"--format\", \"json\", \"--frequency-report\"],\n        cwd=directory, check=True, capture_output=True, text=True,\n    )\n    assert json.loads(fit.stdout)[\"status\"] == \"fitted\"\n    bundle = Path(directory, \"report\")\n    assert (bundle / \"frequency.svg\").is_file()\n    report = json.loads((bundle / \"results.json\").read_text(encoding=\"utf-8\"))\n\nestimates = {item[\"coordinate\"]: item[\"point_estimate\"] for item in report[\"parameters\"]}\nlocation, scale, shape = (estimates[f\"arr.gev.{coordinate}\"] for coordinate in (\"location\", \"scale\", \"shape_k\"))\nsupport = report[\"gev_fitted_support\"]\nassert support[\"kind\"] == \"finite_upper\" and support[\"outside_count\"] == 0\nassert isclose(support[\"endpoint_approximate\"], location + scale / shape, rel_tol=1e-12)\ndiagnostics = {item[\"name\"]: item[\"value\"] for item in report[\"diagnostics\"]}\nassert diagnostics[\"exact_annual_maxima_count\"] == 10\nassert isclose(diagnostics[\"sample_lh_moment_1\"], 14.5)\nassert isclose(diagnostics[\"sample_lh_moment_2\"], 11 / 6)\nassert \"raw_lh_fourth_to_second_ratio_residual_unstandardized\" in diagnostics\nfor point in report[\"results\"]:\n    probability = point[\"input_non_exceedance_probability\"]\n    expected = location - scale * expm1(shape * log(-log(probability))) / shape\n    assert point[\"meaning\"] == \"deterministic_fitted_quantile\"\n    assert point[\"unit\"] == \"m3/s\"\n    assert isclose(point[\"value\"], expected, rel_tol=1e-12)\nassert isclose(report[\"results\"][-1][\"value\"], 21.6752074754, rel_tol=1e-10)",
+    "expected": "For synthetic annual maxima of 10 to 19 m³/s, the H=0 GEV fit gives approximately 21.67521 m³/s at 1% AEP. The upper endpoint is approximately 24.76724 m³/s and all 10 observations fall below it.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "ARR GEV L/LH equations, fitted support and residual interpretation.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/docs/wp04-fixed-h-gev-evidence.md"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "The synthetic GEV controls check H=0 quantiles, moment diagnostics and the report path for observations outside support.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/tests/test_gev_lh.py#L49-L115",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/scripts/installed_smoke/point_fits.py#L285-L319"
+        ]
+      },
+      "independent_comparison": {
+        "status": "supported",
+        "scope": "Definition-based subset moments and SciPy-based quantile inversion check the GEV arithmetic. These controls do not qualify a site fit.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/tests/test_gev_lh.py#L87-L115",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/tests/test_gev_lh.py#L319-L346"
+        ]
+      }
+    }
+  },
+  {
+    "id": "flood_frequency.compare_annual_maxima_models",
+    "module": "ffa_toolkit.cli",
+    "function": "main",
+    "scope": "recipe",
+    "title": "Compare Gumbel, GEV and Log-Pearson III at matched AEPs",
+    "keywords": [
+      "flood frequency analysis",
+      "model selection",
+      "distribution choice",
+      "model sensitivity",
+      "fit diagnostics",
+      "extrapolation",
+      "annual maxima",
+      "AEP",
+      "GEV",
+      "LP3",
+      "Gumbel"
+    ],
+    "inputs": {
+      "source": "One unchanged complete, exact positive annual-maxima CSV used for all three point fits.",
+      "settings": "Each fit declares the same units, year definition and non-exceedance probabilities. This recipe uses ordinary Gumbel, fixed-H GEV with H=0, and ordinary LP3.",
+      "comparison": "Pass complete saved fit report directories to ffa compare in the intended baseline and comparison order."
+    },
+    "result": {
+      "comparison": "Machine-readable comparison includes verified report snapshots, warnings, aligned point quantiles, and differences from the first fit.",
+      "diagnostics": "Check input QA, support, warnings, fitted curves and rare-AEP sensitivity in the individual fit reports before deciding which assumptions are defensible."
+    },
+    "limits": "Exact source bytes, units, year definition, discharge scale and rating frame must agree. Match estimands as well as probability and preserve the original output bundles. Model spread describes sensitivity, with no confidence level. The command leaves model selection and adoption to the analyst.",
+    "example": "import json\nimport subprocess\nimport sys\nfrom math import isclose\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n\n# Synthetic series from the toolkit's worked model-comparison example.\npeaks = [\n    106, 73, 165, 142, 88, 61, 204, 312, 103, 92,\n    174, 129, 49, 97, 64, 137, 191, 84, 75, 149,\n    119, 53, 234, 85, 92, 202, 110, 129, 76, 195,\n    114, 83, 68, 418, 147, 95, 214, 124, 66, 141,\n]\nwith TemporaryDirectory() as directory:\n    def invoke(*args):\n        return json.loads(subprocess.run(\n            [sys.executable, \"-m\", \"ffa_toolkit\", *args, \"--format\", \"json\"],\n            cwd=directory, check=True, capture_output=True, text=True,\n        ).stdout)\n\n    root = Path(directory)\n    rows = \"\".join(f\"{year},{flow}\\n\" for year, flow in enumerate(peaks, 1985))\n    (root / \"creek.csv\").write_text(\"Year,AMS\\n\" + rows, encoding=\"utf-8\")\n    cases = ((\"gumbel\", \"ordinary\"), (\"gev\", \"fixed-gev\"), (\"lp3\", \"ordinary-lp3\"))\n    for family, prefix in cases:\n        filename = f\"{prefix}-settings.json\"\n        invoke(\"init\", \"--example\", filename, \"--output\", f\"input-{family}\")\n        settings = json.loads((root / f\"input-{family}\" / filename).read_bytes())\n        settings[\"non_exceedance_probabilities\"] = [0.9, 0.99]\n        (root / filename).write_text(json.dumps(settings), encoding=\"utf-8\")\n        inputs = (\"--ams\", \"creek.csv\", \"--settings\", filename, \"--frequency-report\")\n        assert invoke(\"validate\", *inputs)[\"fit_performed\"] is False\n        assert invoke(\"fit\", *inputs, \"--output\", family)[\"status\"] == \"fitted\"\n        assert (root / family / \"frequency.svg\").is_file()\n    comparison = invoke(\"compare\", *(family for family, _ in cases))\n\nassert [fit[\"family\"] for fit in comparison[\"reports\"]] == [\"gumbel\", \"gev\", \"lp3\"]\nassert all(fit[\"snapshot_status\"] == \"verified\" and fit[\"warnings\"] for fit in comparison[\"reports\"])\nassert len(comparison[\"rows\"]) == 2\nfor aep, expected in ((0.1, (221.59, 218.08, 223.50)), (0.01, (348.11, 428.41, 440.10))):\n    row = next(item for item in comparison[\"rows\"] if isclose(item[\"input_annual_exceedance_probability\"], aep))\n    assert row[\"match\"] == \"complete\" and row[\"meaning\"] == \"deterministic_fitted_quantile\"\n    for actual, reference in zip(row[\"values\"], expected, strict=True):\n        assert isclose(actual, reference, rel_tol=0.0, abs_tol=0.006)",
+    "expected": "For the same 40 synthetic peaks, the fitted 1% AEP values are approximately 348.11, 428.41 and 440.10 m³/s for Gumbel, GEV and LP3 respectively. All three estimates extrapolate beyond the most extreme observed plotting position.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Model sensitivity, setting selection and extrapolation in the installed engineering workflow.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/docs/engineering-guide.md#select-a-method-and-check-the-fit",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/docs/methods/manual.html#model-comparison"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Published 40-peak synthetic model spread and installed comparison of saved report identities.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/docs/work/installed-model-comparison.md",
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/scripts/installed_smoke/cli.py#L97-L133"
+        ]
+      },
+      "independent_comparison": {
+        "status": "supported",
+        "scope": "SciPy checks six reported quantiles given fitter coordinates. This comparison checks quantile interpretation only.",
+        "references": [
+          "https://github.com/Chain-Frost/ffa-toolkit/blob/f11d7bfa06ae825e34f74d2d2e90116d604953e2/docs/work/installed-model-comparison.md#installed-checks"
+        ]
+      }
+    }
   }
 ]
