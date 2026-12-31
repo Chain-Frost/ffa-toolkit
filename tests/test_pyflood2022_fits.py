@@ -5,7 +5,7 @@ from math import exp, isclose, log, sqrt
 
 import pytest
 
-from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
+from ffa_toolkit.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
 from scripts import validate_pyflood2022_fits as matrix
 from scripts.audit_pyflood2022 import PEAK, flood_table
 from scripts.validate_pyflood2022_fits import (

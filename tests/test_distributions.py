@@ -10,7 +10,7 @@ import pytest
 from scipy.special import gammainc, gammaincc, ndtr, ndtri
 from scipy.stats import norm
 
-from ffa_methods.distributions import (
+from ffa_toolkit.distributions import (
     GEV,
     GeneralizedPareto,
     Gumbel,

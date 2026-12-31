@@ -4,11 +4,11 @@ from math import inf, isclose, isfinite, log, nextafter
 
 import pytest
 
-from ffa_methods import estimated_scale_kernel, gp_scale_kernel
-from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
-from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
-from ffa_methods.gp_scale_kernel import FixedLocationGPKernel
-from ffa_methods.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit import estimated_scale_kernel, gp_scale_kernel
+from ffa_toolkit.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
+from ffa_toolkit.estimated_scale_kernel import EstimatedScaleKernel
+from ffa_toolkit.gp_scale_kernel import FixedLocationGPKernel
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
 
 
 def test_ordinary_coordinates_use_float64(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -5,13 +5,13 @@ from math import isclose, isfinite, sqrt
 from random import Random
 from time import perf_counter
 
-from ffa_methods.estimators.gev_lh import GEVLHFit, fit_gev_lh
-from ffa_methods.estimators.gev_lh_calibration import (
+from ffa_toolkit.estimators.gev_lh import GEVLHFit, fit_gev_lh
+from ffa_toolkit.estimators.gev_lh_calibration import (
     LHPrecisionError,
     calibrate_fitted_lh,
     evaluate_candidate_h,
 )
-from ffa_methods.estimators.parametric_bootstrap import (
+from ffa_toolkit.estimators.parametric_bootstrap import (
     BootstrapRefit,
     BootstrapRefusalError,
     BootstrapResult,

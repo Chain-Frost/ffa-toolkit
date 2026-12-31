@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from ffa_methods.estimators import gev_lh_calibration as calibration
-from ffa_methods.estimators.gev_lh_calibration import (
+from ffa_toolkit.estimators import gev_lh_calibration as calibration
+from ffa_toolkit.estimators.gev_lh_calibration import (
     FittedLHCalibration,
     LHCalibrationStreams,
     LHPrecisionError,

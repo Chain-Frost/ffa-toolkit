@@ -11,8 +11,8 @@ from statistics import NormalDist, mean, stdev
 
 from scipy.integrate import quad
 
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 from scripts.audit_pyflood2022 import ASSETS, archive_csv, flood_table, group_series, parse_table, verify_asset
 
 PRINTED_SHA256 = "a75835de892019fd48f0942eb152705bddf36eba60985f7b6789cb8af5ed7cbc"

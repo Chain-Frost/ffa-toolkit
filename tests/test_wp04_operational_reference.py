@@ -6,8 +6,8 @@ from random import Random
 
 import pytest
 
-from ffa_methods.estimators.gev_lh import fit_gev_lh
-from ffa_methods.estimators.parametric_bootstrap import BootstrapSettings
+from ffa_toolkit.estimators.gev_lh import fit_gev_lh
+from ffa_toolkit.estimators.parametric_bootstrap import BootstrapSettings
 from scripts.wp04_operational_checks import Score, independent_score, prefix_endpoints
 from scripts.wp04_operational_reference import (
     candidate_reference,

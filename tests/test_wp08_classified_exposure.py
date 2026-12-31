@@ -13,13 +13,13 @@ from unittest.mock import patch
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.comparison import compare_reports
-from ffa_methods.exposure_inputs import ExposureSource, parse_exposure_source
-from ffa_methods.exposure_posterior import ClassifiedExposureLognormalPosterior
-from ffa_methods.inspection import inspect_source
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.cli import main
+from ffa_toolkit.comparison import compare_reports
+from ffa_toolkit.exposure_inputs import ExposureSource, parse_exposure_source
+from ffa_toolkit.exposure_posterior import ClassifiedExposureLognormalPosterior
+from ffa_toolkit.inspection import inspect_source
+from ffa_toolkit.lognormal_posterior import MEAN_COORDINATE
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 MULTIPLE = EXAMPLES / "classified-multiple-thresholds.json"
@@ -682,7 +682,7 @@ def test_estimated_scale_mixed_source_and_plot_refusal(tmp_path: Path) -> None:
     assert isclose(
         cast(float, aep["value"]), 0.3162600861855383, rel_tol=0, abs_tol=6 * sqrt(0.018581515924789318 / 3200)
     )
-    with patch("ffa_methods.bayesian_exposure_workflow.execute_exposure_lognormal_posterior") as sampler:
+    with patch("ffa_toolkit.bayesian_exposure_workflow.execute_exposure_lognormal_posterior") as sampler:
         with pytest.raises(SystemExit) as error:
             main([*args, str(refused), "--frequency-report"])
         sampler.assert_not_called()

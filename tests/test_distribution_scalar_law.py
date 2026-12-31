@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from scipy.stats import gamma, genextreme, genpareto, gumbel_r, norm
 
-from ffa_methods.distributions import (
+from ffa_toolkit.distributions import (
     _ContinuousLaw,  # pyright: ignore[reportPrivateUsage]
     _ScipyDistribution,  # pyright: ignore[reportPrivateUsage]
     _ScipyLaw,  # pyright: ignore[reportPrivateUsage]

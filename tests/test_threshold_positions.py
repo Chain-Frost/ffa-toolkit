@@ -6,8 +6,8 @@ from fractions import Fraction
 
 import pytest
 
-from ffa_methods.legacy.models import CensorGroup, ExposureKind, ExposurePeriod, Observation, ObservationKind
-from ffa_methods.threshold_positions import single_threshold_positions
+from ffa_toolkit.legacy.models import CensorGroup, ExposureKind, ExposurePeriod, Observation, ObservationKind
+from ffa_toolkit.threshold_positions import single_threshold_positions
 
 GAUGE = ExposurePeriod("g", ExposureKind.SYSTEMATIC, frozenset(range(2000, 2004)))
 HISTORY = ExposurePeriod("h", ExposureKind.HISTORICAL, frozenset(range(1994, 2000)), Decimal(10))

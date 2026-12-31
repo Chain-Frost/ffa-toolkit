@@ -7,18 +7,18 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.exposure_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs
+from ffa_toolkit.contracts import CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.exposure_posterior import (
     EXPOSURE_CLASSIFICATION,
     ClassifiedExposureLognormalPosterior,
     ClassifiedLognormalExposure,
     execute_exposure_lognormal_posterior,
 )
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, exposure_intervals
-from ffa_methods.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE, PosteriorBindingError
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
+from ffa_toolkit.likelihood import HistoricalPeriod, LikelihoodEvidenceError, exposure_intervals
+from ffa_toolkit.lognormal_posterior import LOG_SD_COORDINATE, MEAN_COORDINATE, PosteriorBindingError
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 from tests.posterior_inputs import annual_row as _row
 
 REFERENCE = 2.0
@@ -334,7 +334,7 @@ def test_exposure_target_reuses_preparation(monkeypatch: pytest.MonkeyPatch) -> 
         calls += 1
         return exposure_intervals(series, historical_periods)
 
-    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", checked_intervals)
+    monkeypatch.setattr("ffa_toolkit.likelihood.exposure_intervals", checked_intervals)
     model = _model()
     assert calls == 1
     parameters = ((-0.8,), (0.0,), (0.7,))
@@ -343,8 +343,8 @@ def test_exposure_target_reuses_preparation(monkeypatch: pytest.MonkeyPatch) -> 
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("sampled likelihood must reuse the bound prepared data without reporting allocation")
 
-    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.lgamma", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.lgamma", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.LikelihoodTerm", unexpected)
     target = model.target()
     assert tuple(target.log_likelihood(values) for values in parameters) == expected

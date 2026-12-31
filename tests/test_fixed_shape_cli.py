@@ -9,10 +9,10 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_systematic_workflow import fixed_shape_model
-from ffa_methods.cli import main
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.bayesian_systematic_workflow import fixed_shape_model
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 AMS = EXAMPLES / "bayesian-fixed-shape-ams.csv"

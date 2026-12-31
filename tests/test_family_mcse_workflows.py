@@ -12,9 +12,9 @@ from typing import cast
 import pytest
 from scipy.stats import multivariate_normal
 
-from ffa_methods.contracts import ResultMeaning, ResultPoint
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.reporting import report_document
+from ffa_toolkit.contracts import ResultMeaning, ResultPoint
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.reporting import report_document
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 SYSTEMATIC = (EXAMPLES / "bayesian-fixed-shape-ams.csv").read_bytes()

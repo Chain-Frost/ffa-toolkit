@@ -11,7 +11,7 @@ W_r=\frac{z_r-\overline z_{r+1:n}}{s_{r+1:n}},\qquad
 s^2_{r+1:n}=\frac{\sum_{i=r+1}^{n}(z_i-\overline z_{r+1:n})^2}{n-r-1}.
 \]
 
-This calculation uses the **upper n-r observations**, excludes the candidate from the upper mean and uses the *sample* variance denominator n-r-1. The independent Python implementation is in \`src/ffa_methods/mgbt_statistic.py\`. It preserves the complete original discharge array, unit label, source identity and input positions. The log floor affects **only the statistic**, never the actual observations or historical exposure. It rejects invalid measurements, ill-defined candidate counts and upper samples with zero variance.
+This calculation uses the **upper n-r observations**, excludes the candidate from the upper mean and uses the *sample* variance denominator n-r-1. The independent Python implementation is in \`src/ffa_toolkit/mgbt_statistic.py\`. It preserves the complete original discharge array, unit label, source identity and input positions. The log floor affects **only the statistic**, never the actual observations or historical exposure. It rejects invalid measurements, ill-defined candidate counts and upper samples with zero variance.
 
 After independent Codex review identified a near-one-ULP rounding problem, all-equal transformed upper values are rejected *before* mean/variance evaluation. In the Python 3.14 counterexample \`(1,2,3,4,5,7,7,7,7,7)\`, a rounded upper mean had previously produced an erroneously nonzero variance and a huge finite W. A regression now rejects it, while accepting an upper set with a genuinely different final value. No arbitrary near-zero variance tolerance is imposed.
 

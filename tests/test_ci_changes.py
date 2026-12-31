@@ -10,7 +10,7 @@ from scripts import ci_changes
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT = "docs/work/assignment-e-optimization-validation.md"
-DOCTEST_MODULE = "src/ffa_methods/distributions.py"
+DOCTEST_MODULE = "src/ffa_toolkit/distributions.py"
 ORIGINAL_DOCSTRING = '"""Original prose."""'
 
 
@@ -57,7 +57,7 @@ def initial_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
     _write(root, RECEIPT, "# Reviewed research receipt\n")
     name = Path(RECEIPT).name
     _write(root, "docs/validation/README.md", f"| `{name}` | Evidence | [Receipt](../work/{name}) |\n")
-    _write(root, "src/ffa_methods/example.py", "VALUE = 1\n")
+    _write(root, "src/ffa_toolkit/example.py", "VALUE = 1\n")
     _commit(root)
     return root
 
@@ -145,7 +145,7 @@ def test_mode_change_rejects_docstring_shortcut(repository: Path) -> None:
     assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
 
 
-@pytest.mark.parametrize("other_path", ["docs/development.md", "src/ffa_methods/example.py"])
+@pytest.mark.parametrize("other_path", ["docs/development.md", "src/ffa_toolkit/example.py"])
 def test_other_paths_reject_docstring_shortcut(repository: Path, other_path: str) -> None:
     _write(repository, DOCTEST_MODULE, ORIGINAL_DOCSTRING + "\n")
     _write(repository, other_path, ORIGINAL_DOCSTRING + "\n")
@@ -167,7 +167,7 @@ def test_new_module_with_only_a_docstring_runs_full_suite(repository: Path) -> N
 def test_shallow_pr_merge_checks_earlier_code_change(repository: Path, tmp_path: Path) -> None:
     """The last PR commit is prose, but the whole merge patch contains numerical code."""
     _git(repository, "checkout", "--quiet", "-b", "feature")
-    _write(repository, "src/ffa_methods/example.py", "VALUE = 2\n")
+    _write(repository, "src/ffa_toolkit/example.py", "VALUE = 2\n")
     _commit(repository)
     _write(repository, "docs/development.md", "# Final PR prose\n")
     _commit(repository)
@@ -183,7 +183,7 @@ def test_shallow_pr_merge_checks_earlier_code_change(repository: Path, tmp_path:
 
 
 def test_rename_into_documentation_cannot_hide_deleted_code(repository: Path) -> None:
-    (repository / "src/ffa_methods/example.py").replace(repository / RECEIPT)
+    (repository / "src/ffa_toolkit/example.py").replace(repository / RECEIPT)
     _commit(repository)
 
     assert ci_changes.check_changes(repository, "pull_request") is ci_changes.Scope.FULL
@@ -191,7 +191,7 @@ def test_rename_into_documentation_cannot_hide_deleted_code(repository: Path) ->
 
 def test_main_whitespace_check_covers_all_pushed_commits(repository: Path) -> None:
     before = _git(repository, "rev-parse", "HEAD")
-    _write(repository, "src/ffa_methods/example.py", "VALUE = 2   \n")
+    _write(repository, "src/ffa_toolkit/example.py", "VALUE = 2   \n")
     _commit(repository)
     _write(repository, "docs/development.md", "# Clean final commit\n")
     _commit(repository)
@@ -231,7 +231,7 @@ def test_protected_or_unreviewed_input_runs_full_suite(repository: Path, path: s
 
 
 def test_mixed_code_and_administrative_prose_runs_full_suite(repository: Path) -> None:
-    _write(repository, "src/ffa_methods/example.py", "VALUE = 2\n")
+    _write(repository, "src/ffa_toolkit/example.py", "VALUE = 2\n")
     _write(repository, "docs/development.md", "# Updated instructions\n")
     _commit(repository)
 
@@ -267,7 +267,7 @@ def test_metadata_document_cannot_use_shortcut_after_admission(
 @pytest.mark.parametrize("pattern", ["/docs/**", "/docs/**/*.md"])
 def test_broader_package_glob_vetoes_previously_safe_document(repository: Path, pattern: str) -> None:
     manifest = repository / "pyproject.toml"
-    text = manifest.read_text(encoding="utf-8").replace('    "/src/ffa_methods",', f'    "{pattern}",')
+    text = manifest.read_text(encoding="utf-8").replace('    "/src/ffa_toolkit",', f'    "{pattern}",')
     manifest.write_text(text, encoding="utf-8", newline="\n")
     _commit(repository)
     _write(repository, "docs/development.md", "# Now packaged by a broad glob\n")
@@ -283,7 +283,7 @@ def test_uncertain_packaging_layout_runs_full_suite(repository: Path, change: st
     if change == "custom-hook":
         text = text.replace('path = "scripts/build_examples.py"', 'path = "hooks.py"')
     elif change == "default-wheel":
-        text = text.replace('packages = ["src/ffa_methods"]', "packages = []")
+        text = text.replace('packages = ["src/ffa_toolkit"]', "packages = []")
     else:
         start = text.index("include = [", text.index("[tool.hatch.build.targets.sdist]"))
         end = text.index("]", start)
@@ -353,7 +353,7 @@ def test_reviewed_receipt_cannot_skip_after_adding_to_package(repository: Path) 
 
 
 def test_unreadable_consumer_cannot_authorize_shortcut(repository: Path) -> None:
-    (repository / "src/ffa_methods/input.bin").write_bytes(b"\xff\xfe")
+    (repository / "src/ffa_toolkit/input.bin").write_bytes(b"\xff\xfe")
     _commit(repository)
     _write(repository, "docs/development.md", "# Consumer scan is uncertain\n")
     _commit(repository)
@@ -390,7 +390,7 @@ def test_failed_documentation_validation_never_emits_skip_output(
 @pytest.mark.parametrize("event", ["pull_request", "push", "workflow_dispatch"])
 def test_full_scope_still_checks_relative_links(repository: Path, event: str) -> None:
     before = _git(repository, "rev-parse", "HEAD")
-    _write(repository, "src/ffa_methods/example.py", "VALUE = 2\n")
+    _write(repository, "src/ffa_toolkit/example.py", "VALUE = 2\n")
     _write(repository, RECEIPT, "# Updated receipt\n\n[Missing](missing.md)\n")
     _commit(repository)
 

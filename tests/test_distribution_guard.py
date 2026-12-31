@@ -20,10 +20,10 @@ from scripts.verify_distribution import check_member_names
     [
         "ffa_toolkit-0.0.0.dev0/reference/legacy-candidates/project.fld",
         "ffa_toolkit-0.0.0.dev0/reference/legacy-candidates/manifest.json",
-        "ffa_toolkit-0.0.0.dev0/src/ffa_methods/data/source.7z",
-        "ffa_methods/samples/case-b_Bayes_Out.txt",
-        "ffa_methods/samples/AMS_case-a.csv",
-        "ffa_methods/../outside",
+        "ffa_toolkit-0.0.0.dev0/src/ffa_toolkit/data/source.7z",
+        "ffa_toolkit/samples/case-b_Bayes_Out.txt",
+        "ffa_toolkit/samples/AMS_case-a.csv",
+        "ffa_toolkit/../outside",
     ],
 )
 def test_refuse_unqualified_evidence_in_distributions(filename: str) -> None:
@@ -34,7 +34,7 @@ def test_refuse_unqualified_evidence_in_distributions(filename: str) -> None:
 @pytest.mark.parametrize(
     "filename",
     [
-        "ffa_methods/resources/examples/bayesian-precision-ams.csv",
+        "ffa_toolkit/resources/examples/bayesian-precision-ams.csv",
         "ffa_toolkit-0.0.0.dev0/docs/examples/bayesian-precision-settings.json",
         "ffa_toolkit-0.0.0.dev0/tests/fixtures/withdrawn-reference/README.md",
     ],
@@ -47,9 +47,9 @@ def test_refuse_retired_reference_fixtures_in_distributions(filename: str) -> No
 def test_allow_documentation_and_typed_marker() -> None:
     check_member_names(
         [
-            "ffa_methods/resources/references.md",
-            "ffa_methods/resources/method-registry.json",
-            "ffa_methods/py.typed",
+            "ffa_toolkit/resources/references.md",
+            "ffa_toolkit/resources/method-registry.json",
+            "ffa_toolkit/py.typed",
         ]
     )
 
@@ -73,7 +73,7 @@ def test_build_selects_only_approved_examples(tmp_path: Path, target: str) -> No
     resources = _write_sources(tmp_path, b"approved.csv\n")
     (example_dir / "approved.csv").write_bytes(b"approved")
     (example_dir / "unapproved.json").write_bytes(b"not approved")
-    prefix = "ffa_methods/resources/" if target == "wheel" else "docs/"
+    prefix = "ffa_toolkit/resources/" if target == "wheel" else "docs/"
     expected = {name: prefix + name.removeprefix("docs/") for name in resources}
     expected["docs/examples/approved.csv"] = prefix + "examples/approved.csv"
     assert resource_mapping(tmp_path, target) == expected
@@ -123,10 +123,10 @@ def archives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str,
     resources = _write_sources(tmp_path, b"approved.csv\n")
     resources["docs/examples/approved.csv"] = b"Year,AMS\n2001,42\n"
     code = {
-        "src/ffa_methods/py.typed": b"",
-        "src/ffa_methods/cli.py": b"",
-        "src/ffa_methods/contracts.py": b"",
-        "src/ffa_methods/capabilities.json": b"[]",
+        "src/ffa_toolkit/py.typed": b"",
+        "src/ffa_toolkit/cli.py": b"",
+        "src/ffa_toolkit/contracts.py": b"",
+        "src/ffa_toolkit/capabilities.json": b"[]",
     }
     metadata_sources = (".gitignore", "LICENSE", "README.md", "pyproject.toml", "scripts/build_examples.py")
     sdist = resources | code | dict.fromkeys(metadata_sources, b"")
@@ -137,7 +137,7 @@ def archives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str,
     sdist["PKG-INFO"] = b"Metadata-Version: 2.4\nSummary: Original summary\n"
     wheel = {name.removeprefix("src/"): payload for name, payload in code.items()}
     wheel.update(
-        {"ffa_methods/resources/" + name.removeprefix("docs/"): payload for name, payload in resources.items()}
+        {"ffa_toolkit/resources/" + name.removeprefix("docs/"): payload for name, payload in resources.items()}
     )
     wheel.update(
         dict.fromkeys(
@@ -159,7 +159,7 @@ def test_verify_resource_payloads(
 ) -> None:
     wheel, sdist = archives
     selected = wheel if target == "wheel" else sdist
-    prefix = "ffa_methods/resources/" if target == "wheel" else "docs/"
+    prefix = "ffa_toolkit/resources/" if target == "wheel" else "docs/"
     name = prefix + resource
     duplicate: list[tuple[str, bytes]] = []
     if fault == "missing":

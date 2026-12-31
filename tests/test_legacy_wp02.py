@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ffa_methods.legacy import (
+from ffa_toolkit.legacy import (
     CaseStatus,
     CensorGroup,
     ExposureKind,
@@ -20,7 +20,7 @@ from ffa_methods.legacy import (
     parse_report,
     review_corpus,
 )
-from ffa_methods.legacy.provenance import review_candidate, verify_manifest_files
+from ffa_toolkit.legacy.provenance import review_candidate, verify_manifest_files
 
 PROJECT = (
     b"\r\n".join(

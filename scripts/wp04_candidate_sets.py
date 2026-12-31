@@ -11,8 +11,8 @@ from typing import cast
 
 from scipy.stats import genextreme
 
-from ffa_methods.estimators.gev_lh import fit_gev_lh
-from ffa_methods.estimators.gev_lh_calibration import LHCalibrationStreams, LHPrecisionError, calibrate_fitted_lh
+from ffa_toolkit.estimators.gev_lh import fit_gev_lh
+from ffa_toolkit.estimators.gev_lh_calibration import LHCalibrationStreams, LHPrecisionError, calibrate_fitted_lh
 from scripts.wp04_length_risk import ATTEMPTS, BLOCKS, CELLS, CUTOFF, SUBSET, Screen, classify, selection
 from scripts.wp04_operational_audit import THREADS, Json, write_json
 from scripts.wp04_operational_checks import candidate_audit, candidate_errors

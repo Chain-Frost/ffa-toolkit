@@ -13,9 +13,9 @@ from numpy.typing import NDArray
 from scipy.special import ndtr, softmax
 from scipy.stats import multivariate_normal
 
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.reporting import render_report_files
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.reporting import render_report_files
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 Data = dict[str, object]

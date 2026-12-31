@@ -255,7 +255,7 @@ import tempfile
 from pathlib import Path
 
 root = Path(tempfile.mkdtemp(prefix="ffa-examples-", dir=Path.cwd())) / "inputs"
-subprocess.run([sys.executable, "-m", "ffa_methods", "examples", "--output", str(root)], check=True)
+subprocess.run([sys.executable, "-m", "ffa_toolkit", "examples", "--output", str(root)], check=True)
 
 def run(name, prefix, **changes):
     settings = json.loads((root / f"{prefix}-settings.json").read_bytes())
@@ -263,7 +263,7 @@ def run(name, prefix, **changes):
     config = root / f"{name}.json"
     config.write_text(json.dumps(settings), encoding="utf-8")
     subprocess.run(
-        [sys.executable, "-m", "ffa_methods", "fit", "--ams", f"{prefix}-ams.csv",
+        [sys.executable, "-m", "ffa_toolkit", "fit", "--ams", f"{prefix}-ams.csv",
          "--settings", config.name, "--output", name, "--frequency-report"],
         cwd=root, check=True,
     )
@@ -468,7 +468,7 @@ import tempfile
 from pathlib import Path
 
 root = Path(tempfile.mkdtemp(prefix="ffa-additional-", dir=Path.cwd())) / "inputs"
-subprocess.run([sys.executable, "-m", "ffa_methods", "examples", "--output", str(root)], check=True)
+subprocess.run([sys.executable, "-m", "ffa_toolkit", "examples", "--output", str(root)], check=True)
 ams = root / "annual.csv"
 ams.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
 for kind in ("gumbel", "gp"):
@@ -482,7 +482,7 @@ for kind in ("gumbel", "gp"):
         [
             sys.executable,
             "-m",
-            "ffa_methods",
+            "ffa_toolkit",
             "fit",
             "--ams",
             ams.name,
@@ -530,7 +530,7 @@ from math import log
 from pathlib import Path
 
 root = Path(tempfile.mkdtemp(prefix="ffa-selected-bootstrap-", dir=Path.cwd())) / "inputs"
-subprocess.run([sys.executable, "-m", "ffa_methods", "examples", "--output", str(root)], check=True)
+subprocess.run([sys.executable, "-m", "ffa_toolkit", "examples", "--output", str(root)], check=True)
 ams = root / "annual.csv"
 ams.write_text(
     "Year,AMS\n" + "\n".join(
@@ -567,7 +567,7 @@ for name, config in cases.items():
     path = root / f"{name}.json"
     path.write_text(json.dumps(config), encoding="utf-8")
     subprocess.run(
-        [sys.executable, "-m", "ffa_methods", "fit", "--ams", ams.name,
+        [sys.executable, "-m", "ffa_toolkit", "fit", "--ams", ams.name,
          "--settings", path.name, "--output", name, "--frequency-report"],
         cwd=root, check=True,
     )

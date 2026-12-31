@@ -15,8 +15,8 @@ from numpy.typing import NDArray
 from scipy.optimize import brentq
 from scipy.special import gammainc, roots_legendre
 
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
 
 Family = Literal["gev", "lp3"]
 Array = NDArray[np.float64]

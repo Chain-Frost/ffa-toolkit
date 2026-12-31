@@ -14,7 +14,7 @@ from stat import S_IFMT, S_IFREG
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ffa_methods.resource_inventory import (
+from ffa_toolkit.resource_inventory import (
     EXAMPLE_INVENTORY,
     RESOURCE_INVENTORY,
     example_entries,
@@ -162,17 +162,17 @@ def verify_distribution(dist_dir: Path) -> tuple[Path, Path]:
     docs = REPO_ROOT / "docs"
     resources = guidance_sources((docs / RESOURCE_INVENTORY).read_text(encoding="utf-8"))
     examples = example_entries((docs / EXAMPLE_INVENTORY).read_text(encoding="utf-8"))
-    package = REPO_ROOT / "src/ffa_methods"
+    package = REPO_ROOT / "src/ffa_toolkit"
     code = {
         path.relative_to(REPO_ROOT / "src").as_posix(): path.relative_to(REPO_ROOT).as_posix()
         for path in [*package.rglob("*.py"), package / "py.typed", package / "capabilities.json"]
     }
-    code_required = {"ffa_methods/cli.py", "ffa_methods/contracts.py", "ffa_methods/capabilities.json"}
+    code_required = {"ffa_toolkit/cli.py", "ffa_toolkit/contracts.py", "ffa_toolkit/capabilities.json"}
     if not code_required <= code.keys():
         msg = f"missing mandatory package source: {sorted(code_required - code.keys())}"
         raise ValueError(msg)
     resources.update({f"examples/{name}": f"docs/examples/{name}" for name in examples})
-    wheel_sources = code | {f"ffa_methods/resources/{name}": source for name, source in resources.items()}
+    wheel_sources = code | {f"ffa_toolkit/resources/{name}": source for name, source in resources.items()}
     sdist_sources = {
         *wheel_sources.values(),
         ".gitignore",

@@ -8,7 +8,7 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
+from ffa_toolkit.cli import main
 
 
 @pytest.mark.parametrize(

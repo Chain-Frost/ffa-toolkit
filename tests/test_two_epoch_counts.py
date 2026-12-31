@@ -15,16 +15,16 @@ from numpy.typing import NDArray
 from scipy.special import log_ndtr, roots_hermitenorm, roots_legendre
 from scipy.stats import norm
 
-from ffa_methods.bayesian_rating_workflow import (
+from ffa_toolkit.bayesian_rating_workflow import (
     _exposure_rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect the actual file binding
 )
-from ffa_methods.cli import main
-from ffa_methods.contracts import CensorGroup, ExposureKind
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.exposure_inputs import parse_exposure_source
-from ffa_methods.likelihood import PreparedPooledCount
-from ffa_methods.rating_errors import JointRatingScenario
-from ffa_methods.rating_posterior import (
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import CensorGroup, ExposureKind
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.exposure_inputs import parse_exposure_source
+from ffa_toolkit.likelihood import PreparedPooledCount
+from ffa_toolkit.rating_errors import JointRatingScenario
+from ffa_toolkit.rating_posterior import (
     ESTIMATED_POOLED_EXPOSURE_METHOD_VERSION,
     POOLED_EXPOSURE_METHOD_VERSION,
     SharedRatingExposureLognormalPosterior,

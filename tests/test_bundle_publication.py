@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from ryan_core.functions import file_publication
 
-from ffa_methods.output_path import publish_bundle, staged_bundle
+from ffa_toolkit.output_path import publish_bundle, staged_bundle
 
 
 def test_bundle_appears_complete(tmp_path: Path) -> None:

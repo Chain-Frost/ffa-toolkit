@@ -12,10 +12,10 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.exposure_inputs import ExposureSource, parse_exposure_source
-from ffa_methods.legacy.models import Observation, ObservationKind
-from ffa_methods.threshold_positions import systematic_censor_rank_bounds
+from ffa_toolkit.cli import main
+from ffa_toolkit.exposure_inputs import ExposureSource, parse_exposure_source
+from ffa_toolkit.legacy.models import Observation, ObservationKind
+from ffa_toolkit.threshold_positions import systematic_censor_rank_bounds
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 SOURCE = EXAMPLES / "classified-censor-ranks.json"

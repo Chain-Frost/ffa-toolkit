@@ -4,7 +4,7 @@
 
 ## Implemented internal calculation
 
-`src/ffa_methods/estimators/gev_lh.py` implements:
+`src/ffa_toolkit/estimators/gev_lh.py` implements:
 
 - Unbiased ordered-subset sample L-moments (H=0) and Wang LH-moments (H=1, 2, 3, 4), including sample fourth-moment diagnostics; formulas ARR Book 3 Chapter 2 equations 3.2.64–3.2.77.
 - The first four theoretical GEV LH-moments in ARR Table 3.2.4, using `location=u`, `scale=alpha>0`, `shape=k>-1`, and `Q(F)=u+alpha/k * (1-(-ln(F))**k)`; its continuous Gumbel limit is evaluated explicitly. Here `F` is **non-exceedance** and annual exceedance probability is `1-F`.

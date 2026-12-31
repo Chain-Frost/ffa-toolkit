@@ -12,7 +12,7 @@ from typing import cast
 
 from scipy.stats import genextreme
 
-from ffa_methods.estimators.gev_lh import fit_gev_lh
+from ffa_toolkit.estimators.gev_lh import fit_gev_lh
 from scripts.wp04_operational_audit import (
     THREADS,
     Json,

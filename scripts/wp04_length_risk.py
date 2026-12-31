@@ -9,7 +9,7 @@ from pathlib import Path
 from random import Random
 from typing import cast
 
-from ffa_methods.estimators.gev_lh_calibration import (
+from ffa_toolkit.estimators.gev_lh_calibration import (
     LHCalibrationStreams,
     LHDomainError,
     LHNumericalError,

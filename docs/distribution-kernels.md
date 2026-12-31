@@ -4,7 +4,7 @@
 
 ## Common contract
 
-`src/ffa_methods/distributions.py` implements immutable `Lognormal`, `LogPearsonIII`, `Gumbel`, `GEV` and `GeneralizedPareto` objects with `support()`, `logpdf(q)`, `logcdf(q)`, `logsf(q)`, `cdf(q)`, `sf(q)`, `ppf(F)` and `isf(S)`. Inputs q are in declared discharge units. Probabilities are fractions; `ppf` takes non-exceedance F, `isf` takes exceedance S. Annual-maximum AEP p maps to `isf(p)` only for an applicable annual-maximum model. The GP kernel does **not** model POT event rates, annual exposure or event extraction.
+`src/ffa_toolkit/distributions.py` implements immutable `Lognormal`, `LogPearsonIII`, `Gumbel`, `GEV` and `GeneralizedPareto` objects with `support()`, `logpdf(q)`, `logcdf(q)`, `logsf(q)`, `cdf(q)`, `sf(q)`, `ppf(F)` and `isf(S)`. Inputs q are in declared discharge units. Probabilities are fractions; `ppf` takes non-exceedance F, `isf` takes exceedance S. Annual-maximum AEP p maps to `isf(p)` only for an applicable annual-maximum model. The GP kernel does **not** model POT event rates, annual exposure or event extraction.
 
 Invalid parameters and NaN inputs raise `ValueError`. Impossible exact observations have `logpdf=-inf`. Predictions below or above a valid component's support remain mathematically valid with F=0/1 and S=1/0, even when averaging probabilities over posterior components. No GEV/Gumbel distribution is silently truncated at zero.
 
@@ -170,8 +170,8 @@ From the configured repository development environment:
 
 ```bash
 PYTHONPATH=src python -m pytest -q tests/test_distributions.py
-python -m ruff check src/ffa_methods/distributions.py tests/test_distributions.py
-python -m ruff format --check src/ffa_methods/distributions.py tests/test_distributions.py
+python -m ruff check src/ffa_toolkit/distributions.py tests/test_distributions.py
+python -m ruff format --check src/ffa_toolkit/distributions.py tests/test_distributions.py
 python -m pyright
 ```
 

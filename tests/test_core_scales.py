@@ -4,8 +4,8 @@ from decimal import Decimal, localcontext
 
 import pytest
 
-from ffa_methods.depth_input import DepthInput
-from ffa_methods.discharge_units import discharge_exponent, metric_exponent, shift_discharge
+from ffa_toolkit.depth_input import DepthInput
+from ffa_toolkit.discharge_units import discharge_exponent, metric_exponent, shift_discharge
 
 
 def test_preserve_significant_digits_and_cancel_before_binary_conversion() -> None:

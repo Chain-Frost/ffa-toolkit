@@ -4,8 +4,8 @@ from math import isclose, isnan, log
 
 import pytest
 
-from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.low_flow import (
+from ffa_toolkit.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.low_flow import (
     ArrMgbCensoringProposal,
     MgbSweepSettings,
     ThresholdProbabilityCoordinate,

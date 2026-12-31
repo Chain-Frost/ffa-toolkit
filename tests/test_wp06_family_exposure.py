@@ -10,13 +10,13 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.cli import main
-from ffa_methods.contracts import AnnualObservation, ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.exposure_inputs import parse_exposure_source
-from ffa_methods.exposure_posterior import ClassifiedExposureFamilyPosterior, execute_exposure_family_posterior
-from ffa_methods.family_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import AnnualObservation, ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.exposure_inputs import parse_exposure_source
+from ffa_toolkit.exposure_posterior import ClassifiedExposureFamilyPosterior, execute_exposure_family_posterior
+from ffa_toolkit.family_posterior import (
     GEV_LOCATION,
     GEV_LOG_SCALE,
     LP3_LOG_SD,
@@ -24,13 +24,13 @@ from ffa_methods.family_posterior import (
     ClassifiedEstimatedScalePosterior,
     PosteriorFamily,
 )
-from ffa_methods.importance_sampling import (
+from ffa_toolkit.importance_sampling import (
     ExplicitNormalProposal,
     ExplicitSamplingControls,
     independent_importance_sample,
 )
-from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.lognormal_posterior import SOURCE_CLASSIFICATION
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 COUNT = 1600

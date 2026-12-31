@@ -14,7 +14,7 @@ from zipfile import ZipFile
 
 from scipy.stats import genextreme
 
-from ffa_methods.estimators.gev_lh import fit_gev_lh
+from ffa_toolkit.estimators.gev_lh import fit_gev_lh
 
 REVISION = "d603936ae642feef94228b39c33b7307dc236b8e"
 ASSETS = {

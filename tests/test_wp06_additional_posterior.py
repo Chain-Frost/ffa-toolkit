@@ -10,21 +10,21 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.additional_posterior import (
+from ffa_toolkit.additional_posterior import (
     GP_COORDINATES,
     GUMBEL_COORDINATES,
     ClassifiedAdditionalPosterior,
     execute_additional_posterior,
 )
-from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import ObservationKind, ObservationSeries, ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
-from ffa_methods.likelihood import log_likelihood
-from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
-from ffa_methods.reporting import report_document
+from ffa_toolkit.bayesian_outputs import probability_outputs
+from ffa_toolkit.contracts import ObservationKind, ObservationSeries, ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls, IndependentSamplingResult
+from ffa_toolkit.likelihood import log_likelihood
+from ffa_toolkit.lognormal_posterior import SOURCE_CLASSIFICATION, PosteriorBindingError
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.reporting import report_document
 from tests.posterior_inputs import annual_row as _row
 
 CASES: tuple[tuple[PosteriorFamily, float | None], ...] = (
@@ -274,8 +274,8 @@ def test_additional_target_reuses_prepared_likelihood(
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("sampled likelihood must not repeat exposure validation or create ledger records")
 
-    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.LikelihoodTerm", unexpected)
     target = model.target()
     assert target.log_likelihood(values) == expected
     assert target.log_likelihood(values) == expected

@@ -15,16 +15,16 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_outputs import ProbabilityOutputs, probability_outputs, quantile_outputs
-from ffa_methods.cli import main
-from ffa_methods.contracts import ObservationKind, ObservationSeries
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.frequency_quantiles import BAYESIAN_SERIES, POSTERIOR_LIMIT, bayesian_quantile_rows
-from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION
-from ffa_methods.reporting import report_document
-from ffa_methods.shape_posterior import (
+from ffa_toolkit.bayesian_outputs import ProbabilityOutputs, probability_outputs, quantile_outputs
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ObservationKind, ObservationSeries
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.frequency_quantiles import BAYESIAN_SERIES, POSTERIOR_LIMIT, bayesian_quantile_rows
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls
+from ffa_toolkit.lognormal_posterior import SOURCE_CLASSIFICATION
+from ffa_toolkit.reporting import report_document
+from ffa_toolkit.shape_posterior import (
     GP_FIXED_LOCATION_LATENT,
     GP_FREE_LOCATION_LATENT,
     BoundedShapePrior,
@@ -32,7 +32,7 @@ from ffa_methods.shape_posterior import (
     ClassifiedFreeLocationGPShapePosterior,
     execute_shape_posterior,
 )
-from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
+from ffa_toolkit.wp06_report_bridge import wp06_output_analysis_result
 from tests.posterior_inputs import annual_row as _row
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
@@ -314,7 +314,7 @@ def test_gp_shape_plot_refuses_before_sampling(
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("unsupported GP plot reached posterior execution")
 
-    monkeypatch.setattr("ffa_methods.bayesian_systematic_workflow.execute_shape_posterior", unexpected)
+    monkeypatch.setattr("ffa_toolkit.bayesian_systematic_workflow.execute_shape_posterior", unexpected)
     source, config_path, target = tmp_path / "ams.csv", tmp_path / "settings.json", tmp_path / "refused"
     source.write_bytes(raw)
     config_path.write_text(json.dumps(config), encoding="utf-8")

@@ -7,9 +7,9 @@ from math import erf, exp, isclose, isfinite, log, pi, sqrt
 import pytest
 from scipy.stats import gamma, genpareto, gumbel_r, norm
 
-from ffa_methods.distributions import GeneralizedPareto, Gumbel, LogCoordinates, Lognormal, LogPearsonIII
-from ffa_methods.estimators import ordinary_lmoments
-from ffa_methods.estimators.ordinary_lmoments import (
+from ffa_toolkit.distributions import GeneralizedPareto, Gumbel, LogCoordinates, Lognormal, LogPearsonIII
+from ffa_toolkit.estimators import ordinary_lmoments
+from ffa_toolkit.estimators.ordinary_lmoments import (
     fit_gp_lmoments,
     fit_gumbel_lmoments,
     fit_lognormal_lmoments,

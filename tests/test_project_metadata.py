@@ -5,8 +5,8 @@ import tomllib
 from pathlib import Path
 from typing import cast
 
-from ffa_methods import __version__
-from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
+from ffa_toolkit import __version__
+from ffa_toolkit.compatibility import LEGACY_FLIKE_PROFILE
 
 ROOT = Path(__file__).resolve().parents[1]
 

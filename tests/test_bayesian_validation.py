@@ -8,16 +8,16 @@ from unittest.mock import patch
 
 import pytest
 
-from ffa_methods import (
+from ffa_toolkit import (
     bayesian_exposure_workflow,
     bayesian_rating_workflow,
     bayesian_systematic_workflow,
     bayesian_threshold_workflow,
     systematic_input,
 )
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes, validate_from_bytes
-from ffa_methods.report_schema import PlotEligibilityError
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes, validate_from_bytes
+from ffa_toolkit.report_schema import PlotEligibilityError
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 
@@ -211,8 +211,8 @@ def test_svg_unit_refusal_matches_fit_and_preflight(
     assert main(["validate", *args]) == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
     with (
-        patch("ffa_methods.deterministic_workflow.fit_gumbel_lmoments") as ordinary_fit,
-        patch("ffa_methods.deterministic_workflow.evaluate_candidate_h") as selected_fit,
+        patch("ffa_toolkit.deterministic_workflow.fit_gumbel_lmoments") as ordinary_fit,
+        patch("ffa_toolkit.deterministic_workflow.evaluate_candidate_h") as selected_fit,
     ):
         assert main(["validate", *args, "--frequency-report"]) == 2
         validation = json.loads(capsys.readouterr().out)

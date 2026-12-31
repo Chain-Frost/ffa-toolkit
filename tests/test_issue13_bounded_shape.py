@@ -20,11 +20,11 @@ from numpy.typing import NDArray
 from scipy.optimize import brentq
 from scipy.special import gammainc, gammaincc, gammainccinv, gammaincinv, gammaln
 
-from ffa_methods import __version__
-from ffa_methods.bayesian_outputs import probability_outputs, quantile_outputs
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.shape_posterior import ExecutedShapePosterior
+from ffa_toolkit import __version__
+from ffa_toolkit.bayesian_outputs import probability_outputs, quantile_outputs
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls
+from ffa_toolkit.shape_posterior import ExecutedShapePosterior
 from tests.test_wp06_shape_reference import sample_shape_case, shape_reference, synthetic_shape_model
 
 Array = NDArray[np.float64]

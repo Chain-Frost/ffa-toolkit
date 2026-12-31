@@ -41,7 +41,7 @@ ffa manual > method-manual.html
 ~~~
 
 Copy the source resources from an installed wheel using
-`importlib.resources.files("ffa_methods").joinpath("resources", "examples")`.
+`importlib.resources.files("ffa_toolkit").joinpath("resources", "examples")`.
 For fixed GEV, select each explicit H=0–4 in a separate settings file and output directory.
 For ordinary LN2, LP3 and GP fixed/free location, use the exact changes in
 `ffa explain l-moments --format markdown`; retain each distinct settings file and output directory.
@@ -250,7 +250,7 @@ from importlib.resources import files
 from pathlib import Path
 
 root = Path(tempfile.mkdtemp(prefix="ffa-additional-", dir=Path.cwd()))
-resources = files("ffa_methods").joinpath("resources", "examples")
+resources = files("ffa_toolkit").joinpath("resources", "examples")
 ams = root / "annual.csv"
 ams.write_bytes(b"Year,AMS\n2000,3.2\n2001,3.2\n2002,3.5\n")
 for kind in ("gumbel", "gp"):
@@ -264,7 +264,7 @@ for kind in ("gumbel", "gp"):
         [
             sys.executable,
             "-m",
-            "ffa_methods",
+            "ffa_toolkit",
             "fit",
             "--ams",
             ams.name,
@@ -374,7 +374,7 @@ from math import log
 from pathlib import Path
 
 root = Path(tempfile.mkdtemp(prefix="ffa-selected-bootstrap-", dir=Path.cwd()))
-resources = files("ffa_methods").joinpath("resources", "examples")
+resources = files("ffa_toolkit").joinpath("resources", "examples")
 ams = root / "annual.csv"
 ams.write_text(
     "Year,AMS\n" + "\n".join(f"{1950 + i},{20 - log(-log((i - 0.35) / 50.3))}" for i in range(1, 51)),
@@ -421,7 +421,7 @@ for name, config in cases.items():
         [
             sys.executable,
             "-m",
-            "ffa_methods",
+            "ffa_toolkit",
             "fit",
             "--ams",
             ams.name,

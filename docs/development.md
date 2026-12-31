@@ -2,7 +2,7 @@
 
 This repository contains the accepted independent mathematical software baseline. Assignments are
 activated individually through their owning issues; preserve existing owners and do not infer that
-an issue is active merely because it is listed. The package/import names remain `ffa-toolkit` / `ffa_methods`; the command is `ffa`.
+an issue is active merely because it is listed. The package/import names remain `ffa-toolkit` / `ffa_toolkit`; the command is `ffa`.
 
 The [supported-calculation matrix](initial-delivery-matrix.md) is the authoritative workflow and
 remaining-delivery crosswalk. [Tracker #1](https://github.com/Chain-Frost/ffa-toolkit/issues/1)
@@ -90,7 +90,7 @@ New production methods and WMAwater additions remain future scope.
 ## Changing a fit workflow
 
 Register its schema, route, estimator-to-family mapping, method ID, source type, output encoding and any
-unconditional plot refusal in `src/ffa_methods/report_schema.py`. The catalogue
+unconditional plot refusal in `src/ffa_toolkit/report_schema.py`. The catalogue
 also supplies `ffa capabilities`. Keep record-dependent checks in the workflow.
 The shared preflight must return counts before optimisation, sampling or fitting.
 Keep the original settings bytes for provenance and normalize only parsed values.
@@ -216,7 +216,7 @@ model probes and refusal checks.
 
 ### Flike file compatibility
 
-The internal [legacy package](../src/ffa_methods/legacy/__init__.py) reads Flike 3.10 projects
+The internal [legacy package](../src/ffa_toolkit/legacy/__init__.py) reads Flike 3.10 projects
 and 5.0.306.0 reports. It also contains observation types and parsers used by current CSV,
 DWER and plotting workflows. Use synthetic inputs for malformed files and provenance checks.
 The two [sanitised candidate cases](../reference/legacy-candidates/README.md) are excluded
@@ -229,11 +229,11 @@ On pushes to `main`, [Python quality](../.github/workflows/python-quality.yml) c
 within the existing Windows Python 3.11 routine pytest run. PR tests run without tracing.
 For an on-demand Linux Python 3.11 comparison, dispatch [Routine coverage](../.github/workflows/coverage.yml).
 Manual Python quality still runs full scientific qualification. Both coverage paths measure
-`src/ffa_methods` and exclude development scripts and separate clean-wheel processes. To reproduce from a development install, run
+`src/ffa_toolkit` and exclude development scripts and separate clean-wheel processes. To reproduce from a development install, run
 
 ```sh
 python -m pip install coverage==7.18.1 pytest-cov==7.1.0
-python -m pytest -n 2 --dist loadfile --max-worker-restart=0 --routine-comparators --durations=25 --cov=src/ffa_methods --cov-branch --cov-report=
+python -m pytest -n 2 --dist loadfile --max-worker-restart=0 --routine-comparators --durations=25 --cov=src/ffa_toolkit --cov-branch --cov-report=
 python -m coverage report -m
 python -m coverage html
 ```

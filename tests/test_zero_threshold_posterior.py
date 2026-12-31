@@ -8,18 +8,18 @@ from typing import Literal
 
 import pytest
 
-from ffa_methods.contracts import (
+from ffa_toolkit.contracts import (
     AnnualObservation,
     ExposureKind,
     ObservationKind,
     ObservationSeries,
     ParameterCoordinate,
 )
-from ffa_methods.distributions import LogCoordinates, Lognormal
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
-from ffa_methods.lognormal_posterior import MEAN_COORDINATE, PosteriorBindingError
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
-from ffa_methods.zero_threshold_posterior import (
+from ffa_toolkit.distributions import LogCoordinates, Lognormal
+from ffa_toolkit.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
+from ffa_toolkit.lognormal_posterior import MEAN_COORDINATE, PosteriorBindingError
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.zero_threshold_posterior import (
     LOGIT_COORDINATE,
     THRESHOLD_CLASSIFICATION,
     ClassifiedZeroThresholdPosterior,

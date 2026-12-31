@@ -174,7 +174,7 @@ shape/location conventions; [likelihood integration](wp05-integration.md) for so
 
 ## Installed settings and acceptance gaps
 
-The [fit schema declarations](../src/ffa_methods/report_schema.py) distinguish three deterministic
+The [fit schema declarations](../src/ffa_toolkit/report_schema.py) distinguish three deterministic
 and 23 Bayesian settings formats. A format can select several fits.
 The table groups formats by the source and model decisions that change admission.
 Names below omit the common `ffa-` prefix and `/1` suffix. See the workflow rows above for
@@ -234,7 +234,7 @@ This assessment closes no requirement by omission.
 
 | Requirement | Accepted foundation | Remaining requirement |
 | --- | --- | --- |
-| Python, quality and installation | Distribution `ffa-toolkit`, import `ffa_methods`, CLI `ffa`; CPython 3.11 on any supported operating system is the validation target; retain the required hosted Windows gate and historical qualification receipts | Use [current development commands](development.md); [automatic calendar publishing](publishing.md) follows protected main merges. Historical alpha releases remain available |
+| Python, quality and installation | Distribution `ffa-toolkit`, import `ffa_toolkit`, CLI `ffa`; CPython 3.11 on any supported operating system is the validation target; retain the required hosted Windows gate and historical qualification receipts | Use [current development commands](development.md); [automatic calendar publishing](publishing.md) follows protected main merges. Historical alpha releases remain available |
 | Source readers and chronology | Legacy/Year,AMS parsing, observation adapters and admitted neutral case-a/case-b fixture/manifest; synthetic custody and tamper coverage | Workflow-specific classification, unit/exposure conservation and settings validation [#9]/[#6]/[#11]; do not alter fixture identity or infer a matching run |
 | Five distribution kernels | Probability/quantile/support/log-tail and coordinate tests; [kernel documentation](distribution-kernels.md); admitted report-internal replay | Family binding [#8]; native matching separately |
 | Likelihood, prior and shared rating | Exact/left/right/interval, defined historical/counted terms, named densities/joint rating composition; explicit LN binding and executed references | Remaining family/exposure/rating posterior bindings [#8]/[#9]/[#10]; bounded regional and scale-only #90/#101 integrated in #152; further combinations [#63]; no assumed native model |

@@ -11,13 +11,13 @@ import pytest
 from scipy.special import roots_hermitenorm
 from scipy.stats import genpareto, gumbel_r
 
-from ffa_methods.bayesian_rating_workflow import (
+from ffa_toolkit.bayesian_rating_workflow import (
     _rating_model,  # pyright: ignore[reportPrivateUsage]  # exercise the actual measured-source binding
 )
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.rating_errors import JointRatingScenario
-from ffa_methods.rating_posterior import SharedRatingAdditionalPosterior
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.rating_errors import JointRatingScenario
+from ffa_toolkit.rating_posterior import SharedRatingAdditionalPosterior
 from tests.numeric_assertions import near
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"

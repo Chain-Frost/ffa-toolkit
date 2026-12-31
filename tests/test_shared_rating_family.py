@@ -12,14 +12,14 @@ import pytest
 from scipy.special import roots_hermitenorm
 from scipy.stats import genextreme, pearson3
 
-from ffa_methods.bayesian_rating_workflow import (
+from ffa_toolkit.bayesian_rating_workflow import (
     _rating_model,  # pyright: ignore[reportPrivateUsage]  # inspect exact CLI target
 )
-from ffa_methods.cli import main
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.rating_errors import JointRatingScenario
-from ffa_methods.rating_posterior import SharedRatingFamilyPosterior
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.rating_errors import JointRatingScenario
+from ffa_toolkit.rating_posterior import SharedRatingFamilyPosterior
 from tests.numeric_assertions import near
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"

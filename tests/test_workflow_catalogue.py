@@ -6,11 +6,11 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import validate_from_bytes
-from ffa_methods.discovery import DISTRIBUTIONS, example_pairs
-from ffa_methods.guidance import read_examples
-from ffa_methods.report_schema import WORKFLOWS, normalize_fit_settings, workflow_for
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import validate_from_bytes
+from ffa_toolkit.discovery import DISTRIBUTIONS, example_pairs
+from ffa_toolkit.guidance import read_examples
+from ffa_toolkit.report_schema import WORKFLOWS, normalize_fit_settings, workflow_for
 
 
 def unified(raw: bytes) -> bytes:

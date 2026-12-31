@@ -7,15 +7,15 @@ from typing import cast
 
 import pytest
 
-from ffa_methods import deterministic_workflow
-from ffa_methods.comparison import compare_reports, render_comparison
-from ffa_methods.estimators.parametric_bootstrap import (
+from ffa_toolkit import deterministic_workflow
+from ffa_toolkit.comparison import compare_reports, render_comparison
+from ffa_toolkit.estimators.parametric_bootstrap import (
     BootstrapAttempt,
     BootstrapEndpoint,
     BootstrapResult,
     BootstrapSettings,
 )
-from ffa_methods.reporting import report_document, write_report_bundle
+from ffa_toolkit.reporting import report_document, write_report_bundle
 from tests.report_fixtures import EXAMPLES, fit_report_example
 
 _Record = dict[str, object]

@@ -5,8 +5,8 @@ from sys import float_info
 
 import pytest
 
-from ffa_methods.low_flow import MgbSweepSettings, select_mgb_candidates
-from ffa_methods.mgbt_statistic import MgbStatisticConvention, calculate_mgb_rank_statistics, verify_mgb_cohort
+from ffa_toolkit.low_flow import MgbSweepSettings, select_mgb_candidates
+from ffa_toolkit.mgbt_statistic import MgbStatisticConvention, calculate_mgb_rank_statistics, verify_mgb_cohort
 from tests.test_wp07_low_flow import USGS_08066300, USGS_RANK_PVALUES
 
 # Printed omegas for station 08066300 in the MGBT 1.0.7 public reference manual.

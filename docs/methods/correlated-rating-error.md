@@ -96,7 +96,7 @@ Copy the two bundled resources and run in a new directory:
 from importlib.resources import files
 from pathlib import Path
 
-root = files("ffa_methods").joinpath("resources", "examples")
+root = files("ffa_toolkit").joinpath("resources", "examples")
 for name in ("bayesian-shared-rating-ams.csv", "bayesian-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 ```
@@ -420,7 +420,7 @@ Copy the two packaged original synthetic resources into a new working directory:
 from importlib.resources import files
 from pathlib import Path
 
-root = files("ffa_methods").joinpath("resources", "examples")
+root = files("ffa_toolkit").joinpath("resources", "examples")
 for name in ("classified-exposure-shared-rating.json", "classified-exposure-shared-rating-settings.json"):
     Path(name).write_bytes(root.joinpath(name).read_bytes())
 ```

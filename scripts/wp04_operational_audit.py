@@ -30,10 +30,10 @@ from typing import cast
 
 import numpy as np
 
-from ffa_methods.cli import main as cli_main
-from ffa_methods.deterministic_workflow import EXACT_ASSERTION
-from ffa_methods.estimators.gev_lh import fit_gev_lh
-from ffa_methods.estimators.gev_lh_calibration import calibrate_fitted_lh
+from ffa_toolkit.cli import main as cli_main
+from ffa_toolkit.deterministic_workflow import EXACT_ASSERTION
+from ffa_toolkit.estimators.gev_lh import fit_gev_lh
+from ffa_toolkit.estimators.gev_lh_calibration import calibrate_fitted_lh
 from scripts.wp04_operational_checks import (
     Score,
     candidate_errors,
@@ -145,7 +145,7 @@ def run_case(path: Path, values: tuple[float, ...], settings: Json, *, mode: str
     )
     write_json(config, settings)
     args = ["fit", "--ams", str(ams), "--settings", str(config), "--output", str(target)]
-    command = [sys.executable, "-I", "-m", "ffa_methods", *args]
+    command = [sys.executable, "-I", "-m", "ffa_toolkit", *args]
     write_json(path / "started.json", {"command": command, "mode": mode})
     profiler = cProfile.Profile() if mode == "profile" else None
     started = perf_counter()
@@ -550,7 +550,7 @@ def metadata(wheel: Path, source_sha: str, notes: Path) -> Json:
     if any(os.environ.get(name) != "1" for name in THREADS):
         msg = "set all five documented thread variables to 1 before starting Python"
         raise ValueError(msg)
-    spec = find_spec("ffa_methods")
+    spec = find_spec("ffa_toolkit")
     if spec is None or spec.origin is None or Path(spec.origin).resolve().is_relative_to(Path.cwd() / "src"):
         msg = "use a non-editable installed wheel, not the checkout source tree"
         raise ValueError(msg)

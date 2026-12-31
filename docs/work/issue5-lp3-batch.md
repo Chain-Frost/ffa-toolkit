@@ -2,7 +2,7 @@
 
 For [issue #5](https://github.com/Chain-Frost/ffa-toolkit/issues/5), a single
 3,200-draw classified exposure fit made 83,200 component probability queries.
-The [posterior outputs](../../src/ffa_methods/bayesian_outputs.py) now evaluate
+The [posterior outputs](../../src/ffa_toolkit/bayesian_outputs.py) now evaluate
 ordinary interior LP3 probabilities with one SciPy array call per trial discharge
 and requested tail. The likelihood, proposal, samples, weights, inverse solver
 and returned estimands are unchanged.

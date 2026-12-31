@@ -13,7 +13,7 @@ from typing import cast
 
 from scipy.optimize import bisect
 
-from ffa_methods.distributions import GEV
+from ffa_toolkit.distributions import GEV
 from scripts.wp04_operational_audit import Json, Run, diagnostics, fixed_settings, points, report_settings, run_case
 from scripts.wp04_operational_reference import arr_quantile, population_moments, rank_moments
 

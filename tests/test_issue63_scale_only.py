@@ -8,12 +8,12 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_systematic_workflow import fixed_shape_model
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.discharge_advisory import WARNING_PREFIX
-from ffa_methods.family_posterior import ClassifiedFixedLocationPosterior
-from ffa_methods.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit.bayesian_systematic_workflow import fixed_shape_model
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.discharge_advisory import WARNING_PREFIX
+from ffa_toolkit.family_posterior import ClassifiedFixedLocationPosterior
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 EXACT = (EXAMPLES / "bayesian-fixed-shape-ams.csv").read_bytes()

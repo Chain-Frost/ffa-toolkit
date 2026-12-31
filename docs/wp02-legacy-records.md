@@ -4,7 +4,7 @@
 
 ## Supported extraction and preserved evidence
 
-`src/ffa_methods/legacy/project.py` accepts the explicitly evidenced **file3.10 three-column project layout**: magic/version, title/subtitle, original seven primary control tokens, variable label and units, an uninterpreted pre-observation integer, observation count, and ordered discharge / numeric flag / year records. The entire trailing control/prior block remains an ordered tuple of source lines. The parser never converts an undocumented control into a fitting choice. Invalid version, column count, finite-number syntax, flow, count or duplicated year fails with an explicit `LegacyInputError`.
+`src/ffa_toolkit/legacy/project.py` accepts the explicitly evidenced **file3.10 three-column project layout**: magic/version, title/subtitle, original seven primary control tokens, variable label and units, an uninterpreted pre-observation integer, observation count, and ordered discharge / numeric flag / year records. The entire trailing control/prior block remains an ordered tuple of source lines. The parser never converts an undocumented control into a fitting choice. Invalid version, column count, finite-number syntax, flow, count or duplicated year fails with an explicit `LegacyInputError`.
 
 `parse_ams_csv` accepts strict `Year,AMS` with exact `Decimal` values. A blank AMS cell is *missing*; a written zero is `reported_zero_unverified`, **not proven physical zero**. The project source flag remains intact. Zero flags on the currently staged examples do not prove the semantics of nonzero flag codes. Nonzero flags produce `flag_unresolved` and must not be silently interpreted as exclusion, censoring or a fitting instruction.
 
@@ -20,7 +20,7 @@ Pair review compares each explicit triple's project/CSV year-flow identity, repo
 
 ## WP01 / WP03 / WP05 / WP07 integration contract
 
-- **WP01:** These modules live under `src/ffa_methods/legacy/` without adding a competing root package skeleton, CLI, pyproject, tool config, CI or publication. WP01 owns source distribution exclusion (`reference/**`), Python 3.14 environment, Ruff 0.16.6 / strict Pyright and the common public-facing domain contract. Adapt/import as appropriate when those shared interfaces are frozen.
+- **WP01:** These modules live under `src/ffa_toolkit/legacy/` without adding a competing root package skeleton, CLI, pyproject, tool config, CI or publication. WP01 owns source distribution exclusion (`reference/**`), Python 3.14 environment, Ruff 0.16.6 / strict Pyright and the common public-facing domain contract. Adapt/import as appropriate when those shared interfaces are frozen.
 - **WP03:** The observed LP3 posterior **source order** is index 1 mean of natural-log flow, 2 natural logarithm of standard deviation of natural-log flow, 3 skew of natural-log flow; index 4 when present is the separate `logit(P(flow <= zero threshold))` coordinate, evidenced by explanatory report text but subject to a corrupted summary label. This is not raw log-standard-deviation. Report `Mean(log10(q))` is a *different* output coordinate and must not be used for a parameter prior. For GEV, the audit records `u`, `ln(a)` and `k`; precise sign/scaling mapping still needs independent target evidence.
 - **WP05/WP07:** Do not treat the source `flag` numeric as an exclusion or a grouped-threshold declaration without controlled legacy evidence. Excluded rows and group-count censoring are separate evidence types. A threshold of 9.889 appears among the opaque Case B project tail controls while the paired candidate report prints zero threshold 0.000; **do not assume the last project token is the active threshold** or silently rewrite it. The effect of that field is unknown.
 - **WP06/WP08:** Preserve observed 19/21-row quantile grids, original labels and raw probability values. The return period column is consistent with `T = 1/(1-F)` for a non-exceedance F; that consistency is not proof of every plotting position or confidence-limit method. No Bayesian numerical acceptance follows from matching report extraction.
@@ -43,7 +43,7 @@ Local Windows Python 3.14.6 validation: Ruff 0.16.6 lint and format, strict Pyri
 
 ## Explicit WP01 observation mapping (review continuation)
 
-The internal adapter `src/ffa_methods/legacy/adapter.py` maps **evidence**, not
+The internal adapter `src/ffa_toolkit/legacy/adapter.py` maps **evidence**, not
 active likelihood inputs. It requires a caller-supplied source row, SHA-256
 file identifier and explicitly classified systematic or historical exposure.
 Its `MappedAnnualObservation` returns both the WP01 float

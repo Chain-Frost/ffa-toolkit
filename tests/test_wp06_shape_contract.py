@@ -10,13 +10,13 @@ from typing import cast
 import pytest
 from scipy.integrate import quad
 
-from ffa_methods.bayesian_outputs import predictive_quantile
-from ffa_methods.contracts import ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.lognormal_posterior import PosteriorBindingError
-from ffa_methods.reporting import report_document
-from ffa_methods.shape_posterior import GEV_LATENT, execute_shape_posterior
+from ffa_toolkit.bayesian_outputs import predictive_quantile
+from ffa_toolkit.contracts import ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit.reporting import report_document
+from ffa_toolkit.shape_posterior import GEV_LATENT, execute_shape_posterior
 from tests.test_wp06_shape_reference import CASES, SAMPLES, synthetic_shape_model
 
 

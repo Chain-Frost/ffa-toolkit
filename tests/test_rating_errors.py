@@ -4,9 +4,9 @@ from math import exp, fsum, log
 
 import pytest
 
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.likelihood import log_likelihood
-from ffa_methods.rating_errors import (
+from ffa_toolkit.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.likelihood import log_likelihood
+from ffa_toolkit.rating_errors import (
     JointRatingScenario,
     LogMultiplicativeKernel,
     RatingEpoch,

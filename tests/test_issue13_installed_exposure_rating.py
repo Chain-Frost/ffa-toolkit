@@ -17,8 +17,8 @@ import scipy
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from ffa_methods import __version__
-from ffa_methods.cli import main
+from ffa_toolkit import __version__
+from ffa_toolkit.cli import main
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 NORMAL = NormalDist()

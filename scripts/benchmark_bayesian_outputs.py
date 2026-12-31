@@ -23,20 +23,20 @@ from time import perf_counter, process_time
 import numpy as np
 import scipy
 
-import ffa_methods
-from ffa_methods.bayesian_outputs import (
+import ffa_toolkit
+from ffa_toolkit.bayesian_outputs import (
     ImportanceParticles,
     KernelFactory,
     predictive_quantile,
     probability_outputs,
     quantile_outputs,
 )
-from ffa_methods.contracts import DistributionKernel, EvidenceStatus, RunProvenance
-from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, Lognormal, LogPearsonIII
-from ffa_methods.estimated_scale_kernel import EstimatedScaleKernel
-from ffa_methods.gp_scale_kernel import FixedLocationGPKernel
-from ffa_methods.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
-from ffa_methods.shape_posterior import _ShapeKernel  # pyright: ignore[reportPrivateUsage]
+from ffa_toolkit.contracts import DistributionKernel, EvidenceStatus, RunProvenance
+from ffa_toolkit.distributions import GEV, GeneralizedPareto, LogCoordinates, Lognormal, LogPearsonIII
+from ffa_toolkit.estimated_scale_kernel import EstimatedScaleKernel
+from ffa_toolkit.gp_scale_kernel import FixedLocationGPKernel
+from ffa_toolkit.likelihood_integration import _as_shared_kernel  # pyright: ignore[reportPrivateUsage]
+from ffa_toolkit.shape_posterior import _ShapeKernel  # pyright: ignore[reportPrivateUsage]
 
 
 def peak_rss_bytes() -> int | None:
@@ -108,7 +108,7 @@ def workload(name: str, count: int, seed: int) -> tuple[ImportanceParticles, Ker
             compatibility_profile="synthetic-performance-only",
             method_id="output-stage-probe",
             method_version="1",
-            package_version=ffa_methods.__version__,
+            package_version=ffa_toolkit.__version__,
             evidence_status=EvidenceStatus.OBSERVED_ARTIFACT,
             input_sha256=sha256(repr(draws).encode()).hexdigest(),
         ),
@@ -142,7 +142,7 @@ def main() -> None:
     head, tree = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "HEAD^{tree}")
     if head != args.head or git(repo, "status", "--porcelain", "--untracked-files=no"):
         parser.error("unexpected HEAD or modified tracked files")
-    if not Path(ffa_methods.__file__).resolve().is_relative_to(repo / "src" / "ffa_methods"):
+    if not Path(ffa_toolkit.__file__).resolve().is_relative_to(repo / "src" / "ffa_toolkit"):
         parser.error("Toolkit import is not from the identified checkout")
     if args.draws <= 0 or args.repeats <= 0 or not 0 < args.probability < 1:
         parser.error("invalid draws, repetitions or probability")

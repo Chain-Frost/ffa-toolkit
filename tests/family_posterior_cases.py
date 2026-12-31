@@ -7,19 +7,19 @@ from hashlib import sha256
 from io import StringIO
 from math import exp
 
-from ffa_methods.contracts import ObservationKind, ObservationSeries, ResultMeaning
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.family_posterior import (
+from ffa_toolkit.contracts import ObservationKind, ObservationSeries, ResultMeaning
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.family_posterior import (
     GEV_LOCATION,
     LP3_MEAN,
     ClassifiedEstimatedScalePosterior,
     ClassifiedFixedFamilyPosterior,
     PosteriorFamily,
 )
-from ffa_methods.importance_proposal import CurvatureControls
-from ffa_methods.importance_sampling import IndependentSamplingResult
-from ffa_methods.lognormal_posterior import SOURCE_CLASSIFICATION
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.importance_proposal import CurvatureControls
+from ffa_toolkit.importance_sampling import IndependentSamplingResult
+from ffa_toolkit.lognormal_posterior import SOURCE_CLASSIFICATION
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 from tests.posterior_inputs import annual_row
 
 

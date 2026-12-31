@@ -9,9 +9,9 @@ from unittest.mock import patch
 import pytest
 from scipy.stats import genextreme
 
-from ffa_methods.cli import main
-from ffa_methods.deterministic_workflow import calculate_from_bytes
-from ffa_methods.estimators.gev_lh_calibration import (
+from ffa_toolkit.cli import main
+from ffa_toolkit.deterministic_workflow import calculate_from_bytes
+from ffa_toolkit.estimators.gev_lh_calibration import (
     LHCalibrationStreams,
     LHCandidate,
     LHCutoffError,
@@ -64,7 +64,7 @@ def test_uncertain_decision_is_distinct_from_variance_failure(
     first = outer_fit[0][0]
     values = tuple(float(row.split(",")[1]) for row in SOURCE.read_text(encoding="utf-8").splitlines()[1:])
     with (
-        patch("ffa_methods.estimators.gev_lh_calibration.calibrate_fitted_lh", return_value=first.calibration),
+        patch("ffa_toolkit.estimators.gev_lh_calibration.calibrate_fitted_lh", return_value=first.calibration),
         pytest.raises(LHCutoffError, match="straddles") as exc,
     ):
         evaluate_candidate_h(values, critical_z=abs(first.z), seed=7)
@@ -116,7 +116,7 @@ def test_category_counts_follow_ledger_with_or_without_refusal(
         ValueError("five"),
     ]
     calls = [outer_fit, *failures, *([outer_fit] * 18)]
-    with patch("ffa_methods.deterministic_workflow.evaluate_candidate_h", side_effect=calls):
+    with patch("ffa_toolkit.deterministic_workflow.evaluate_candidate_h", side_effect=calls):
         result = _cli(tmp_path, {"maximum_failure_fraction": limit}, status)
     settings = report_settings(result)
     ledger = json.loads(str(settings["bootstrap_attempts"]))
@@ -147,7 +147,7 @@ def test_sensitivity_only_compares_passing_shifts_at_rarest_requested_flow(
     settings["non_exceedance_probabilities"] = [0.9, 0.99]
     candidates = tuple(replace(c, z=0.0 if c.fit.shift in passing else 3.0) for c in outer_fit[0])
     selected = next(iter(passing), None)
-    with patch("ffa_methods.deterministic_workflow.evaluate_candidate_h", return_value=(candidates, selected)):
+    with patch("ffa_toolkit.deterministic_workflow.evaluate_candidate_h", return_value=(candidates, selected)):
         report, metadata = calculate_from_bytes(SOURCE.read_bytes(), json.dumps(settings).encode())
     assert metadata["lh_shift"] == selected
     assert len(report.values) == (2 if passing else 0)
@@ -174,7 +174,7 @@ def test_quantile_failure_after_reselection_does_not_count_as_a_success(
     overflow = replace(candidates[2], fit=replace(candidates[2].fit, scale=1.79e308))
     bad = (*candidates[:2], overflow, *candidates[3:])
     calls = [outer_fit, (candidates, 3), (bad, 2), (candidates, 4)]
-    with patch("ffa_methods.deterministic_workflow.evaluate_candidate_h", side_effect=calls):
+    with patch("ffa_toolkit.deterministic_workflow.evaluate_candidate_h", side_effect=calls):
         result = _cli(tmp_path, {"replications": 3, "maximum_failure_fraction": 0}, 2)
     ledger = json.loads(str(report_settings(result)["bootstrap_attempts"]))
     assert ledger[1]["failure_stage"] == "quantiles"
@@ -190,7 +190,7 @@ def test_nonfinite_alternative_withholds_comparison_and_keeps_original_fit(
     candidates = tuple(replace(c, z=0.0) for c in outer_fit[0])
     overflow = replace(candidates[2], fit=replace(candidates[2].fit, scale=1.79e308))
     bad = (*candidates[:2], overflow, *candidates[3:])
-    with patch("ffa_methods.deterministic_workflow.evaluate_candidate_h", return_value=(bad, 0)):
+    with patch("ffa_toolkit.deterministic_workflow.evaluate_candidate_h", return_value=(bad, 0)):
         report, metadata = calculate_from_bytes(SOURCE.read_bytes(), json.dumps(settings).encode())
     assert metadata["lh_shift"] == 0
     assert report.values[0].value == candidates[0].fit.quantile(0.9)

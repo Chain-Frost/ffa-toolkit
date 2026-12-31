@@ -5,10 +5,10 @@ from collections.abc import Callable
 
 import pytest
 
-from ffa_methods.contracts import PosteriorBindingError
-from ffa_methods.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
-from ffa_methods.estimated_scale_kernel import EstimatedShapeKernel
-from ffa_methods.gp_scale_kernel import FixedLocationGPKernel
+from ffa_toolkit.contracts import PosteriorBindingError
+from ffa_toolkit.distributions import GEV, GeneralizedPareto, LogCoordinates, LogPearsonIII
+from ffa_toolkit.estimated_scale_kernel import EstimatedShapeKernel
+from ffa_toolkit.gp_scale_kernel import FixedLocationGPKernel
 
 _RARE_TAIL = 1e-200
 

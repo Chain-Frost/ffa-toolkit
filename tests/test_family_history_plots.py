@@ -8,9 +8,9 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.bayesian_workflow import calculate_bayesian
-from ffa_methods.cli import main
-from ffa_methods.reporting import write_report_bundle
+from ffa_toolkit.bayesian_workflow import calculate_bayesian
+from ffa_toolkit.cli import main
+from ffa_toolkit.reporting import write_report_bundle
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 SOURCES = {"single": "classified-exposure.json", "multiple": "classified-multiple-thresholds.json"}

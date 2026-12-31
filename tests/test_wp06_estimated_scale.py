@@ -7,9 +7,9 @@ from math import erf, exp, expm1, fsum, inf, isclose, log, log1p, nextafter, pi,
 
 import pytest
 
-from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import AnnualObservation
-from ffa_methods.family_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs
+from ffa_toolkit.contracts import AnnualObservation
+from ffa_toolkit.family_posterior import (
     GEV_LOCATION,
     GEV_LOG_SCALE,
     LP3_LOG_SD,
@@ -19,10 +19,10 @@ from ffa_methods.family_posterior import (
     bind_exact_estimated_scale_csv,
     execute_estimated_scale_posterior,
 )
-from ffa_methods.importance_proposal import CurvatureControls
-from ffa_methods.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
-from ffa_methods.lognormal_posterior import PosteriorBindingError
-from ffa_methods.priors import LegacyPriorMode, PriorEvidenceError
+from ffa_toolkit.importance_proposal import CurvatureControls
+from ffa_toolkit.importance_sampling import ExplicitNormalProposal, ExplicitSamplingControls
+from ffa_toolkit.lognormal_posterior import PosteriorBindingError
+from ffa_toolkit.priors import LegacyPriorMode, PriorEvidenceError
 from tests.family_posterior_cases import assert_installed_reference_identity, synthetic_flow, synthetic_model
 
 CASES = [(PosteriorFamily.GEV, x) for x in (0.2, 0.0, -0.2)] + [(PosteriorFamily.LP3, x) for x in (1.0, 0.0, -1.0)]

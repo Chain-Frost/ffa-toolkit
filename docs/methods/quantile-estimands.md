@@ -98,7 +98,7 @@ ffa fit --ams docs/examples/bayesian-fixed-ams.csv --settings docs/examples/baye
 ffa fit --ams docs/examples/bayesian-censored-ams.csv --settings docs/examples/bayesian-censored-settings.json --output censored-bayes
 ```
 
-The four example files are also packaged in `ffa_methods/resources/examples/`.
+The four example files are also packaged in `ffa_toolkit/resources/examples/`.
 The full versioned settings contract, derivation and synthetic reference
 checks are in [Bayesian CLI workflow](../wp08-bayesian-cli.md).
 The fixed example audits its expected AEP only, with explicit example

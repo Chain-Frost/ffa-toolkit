@@ -62,7 +62,7 @@ def stamp(root: Path, expected_sha: str) -> str:
     next_tag = release_tag(history, expected_sha, versions, datetime.now(UTC))
     tag = existing[0] if existing else next_tag
     project = root / "pyproject.toml"
-    module = root / "src/ffa_methods/__init__.py"
+    module = root / "src/ffa_toolkit/__init__.py"
     readme = root / "README.md"
     metadata = project.read_text(encoding="utf-8")
     source = module.read_text(encoding="utf-8")

@@ -36,7 +36,7 @@ Repository = "https://github.com/Chain-Frost/ffa-toolkit"
 Issues = "https://github.com/Chain-Frost/ffa-toolkit/issues"
 
 [project.scripts]
-ffa = "ffa_methods.cli:main"
+ffa = "ffa_toolkit.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -55,11 +55,11 @@ dev = [
 path = "scripts/build_examples.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ffa_methods"]
+packages = ["src/ffa_toolkit"]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "/src/ffa_methods",
+    "/src/ffa_toolkit",
     "/scripts/build_examples.py",
     "/README.md",
     "/AGENT_USAGE.md",

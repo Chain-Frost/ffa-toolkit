@@ -7,13 +7,13 @@ from typing import TypeAlias
 
 import pytest
 
-from ffa_methods.contracts import ObservationKind as ContractObservationKind
-from ffa_methods.contracts import ParameterCoordinate
-from ffa_methods.distributions import GEV, GeneralizedPareto, Gumbel, LogCoordinates, Lognormal, LogPearsonIII
-from ffa_methods.legacy.adapter import MappedAnnualSeries, map_annual_series
-from ffa_methods.legacy.models import ExposureKind, ExposurePeriod, LegacyInputError, Observation, ObservationKind
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError
-from ffa_methods.likelihood_integration import (
+from ffa_toolkit.contracts import ObservationKind as ContractObservationKind
+from ffa_toolkit.contracts import ParameterCoordinate
+from ffa_toolkit.distributions import GEV, GeneralizedPareto, Gumbel, LogCoordinates, Lognormal, LogPearsonIII
+from ffa_toolkit.legacy.adapter import MappedAnnualSeries, map_annual_series
+from ffa_toolkit.legacy.models import ExposureKind, ExposurePeriod, LegacyInputError, Observation, ObservationKind
+from ffa_toolkit.likelihood import HistoricalPeriod, LikelihoodEvidenceError
+from ffa_toolkit.likelihood_integration import (
     SyntheticEvidenceDeclaration,
     SyntheticIntegrationError,
     SyntheticRatingEpoch,
@@ -21,15 +21,15 @@ from ffa_methods.likelihood_integration import (
     evaluate_synthetic_shared_rating,
     evaluate_synthetic_source_prior,
 )
-from ffa_methods.low_flow import MgbSweepSettings, audit_mgb_annual_candidates, select_mgb_candidates
-from ffa_methods.priors import (
+from ffa_toolkit.low_flow import MgbSweepSettings, audit_mgb_annual_candidates, select_mgb_candidates
+from ffa_toolkit.priors import (
     CoordinateTransform,
     JointGaussianPrior,
     LegacyPriorMode,
     LegacyPriorSelection,
     PriorEvidenceError,
 )
-from ffa_methods.rating_errors import JointRatingScenario, RatingEvidenceError
+from ffa_toolkit.rating_errors import JointRatingScenario, RatingEvidenceError
 from tests.numeric_assertions import near
 
 Kernel: TypeAlias = Lognormal | LogPearsonIII | Gumbel | GEV | GeneralizedPareto

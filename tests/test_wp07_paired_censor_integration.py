@@ -11,29 +11,29 @@ from math import exp, isclose, log1p
 
 import pytest
 
-from ffa_methods.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.legacy import (
+from ffa_toolkit.contracts import AnnualObservation, CensorGroup, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.legacy import (
     ExposureKind as LegacyExposureKind,
 )
-from ffa_methods.legacy import (
+from ffa_toolkit.legacy import (
     ExposurePeriod as LegacyExposurePeriod,
 )
-from ffa_methods.legacy import LegacyInputError, MappedAnnualSeries, map_annual_series, parse_fld
-from ffa_methods.legacy import (
+from ffa_toolkit.legacy import LegacyInputError, MappedAnnualSeries, map_annual_series, parse_fld
+from ffa_toolkit.legacy import (
     Observation as LegacyObservation,
 )
-from ffa_methods.legacy import (
+from ffa_toolkit.legacy import (
     ObservationKind as LegacyObservationKind,
 )
-from ffa_methods.likelihood import HistoricalPeriod, LikelihoodEvidenceError, log_likelihood
-from ffa_methods.low_flow import (
+from ffa_toolkit.likelihood import HistoricalPeriod, LikelihoodEvidenceError, log_likelihood
+from ffa_toolkit.low_flow import (
     ArrMgbCensoringProposal,
     MgbSweepSettings,
     audit_mgb_annual_candidates,
     propose_arr_mgb_censoring,
     select_mgb_candidates,
 )
-from ffa_methods.low_flow_integration import (
+from ffa_toolkit.low_flow_integration import (
     PairedCensorEvidenceError,
     PairedCensorLikelihoodView,
     PairedMappedCensorLikelihoodView,

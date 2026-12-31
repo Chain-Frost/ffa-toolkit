@@ -7,12 +7,12 @@ from statistics import NormalDist
 
 import pytest
 
-from ffa_methods.bayesian_outputs import probability_outputs
-from ffa_methods.contracts import AnnualObservation, EvidenceStatus, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.importance_proposal import CurvatureControls
-from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.likelihood import log_likelihood
-from ffa_methods.lognormal_posterior import (
+from ffa_toolkit.bayesian_outputs import probability_outputs
+from ffa_toolkit.contracts import AnnualObservation, EvidenceStatus, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.importance_proposal import CurvatureControls
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls
+from ffa_toolkit.likelihood import log_likelihood
+from ffa_toolkit.lognormal_posterior import (
     LOG_SD_COORDINATE,
     MEAN_COORDINATE,
     SOURCE_CLASSIFICATION,
@@ -21,7 +21,7 @@ from ffa_methods.lognormal_posterior import (
     bind_exact_lognormal_csv,
     execute_lognormal_posterior,
 )
-from ffa_methods.priors import JointGaussianPrior, LegacyPriorMode
+from ffa_toolkit.priors import JointGaussianPrior, LegacyPriorMode
 from tests.posterior_inputs import annual_row as _row
 
 
@@ -319,8 +319,8 @@ def test_lognormal_target_reuses_prepared_likelihood(estimate_scale: bool, monke
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("sampled likelihood must not repeat exposure validation or create ledger records")
 
-    monkeypatch.setattr("ffa_methods.likelihood.exposure_intervals", unexpected)
-    monkeypatch.setattr("ffa_methods.likelihood.LikelihoodTerm", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.exposure_intervals", unexpected)
+    monkeypatch.setattr("ffa_toolkit.likelihood.LikelihoodTerm", unexpected)
     target = model.target()
     assert target.log_likelihood(values) == expected
     assert target.log_likelihood(values) == expected

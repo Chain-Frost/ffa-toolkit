@@ -93,7 +93,7 @@ ffa references
 
 ## Internal result writer used by the installed fit command
 
-**ffa_methods.reporting** consumes an already computed, typed **AnalysisResult** from the WP01 shared contracts and explicit run settings. It does not read or reinterpret source project files, fit parameters, construct a posterior, choose a default, adopt an estimate or validate source-run correspondence. This is an internal composition boundary for the installed CLI, not a separately supported public API. Files are staged in a sibling directory and published under a **new** output directory; existing output directories are rejected.
+**ffa_toolkit.reporting** consumes an already computed, typed **AnalysisResult** from the WP01 shared contracts and explicit run settings. It does not read or reinterpret source project files, fit parameters, construct a posterior, choose a default, adopt an estimate or validate source-run correspondence. This is an internal composition boundary for the installed CLI, not a separately supported public API. Files are staged in a sibling directory and published under a **new** output directory; existing output directories are rejected.
 
 | Output file | Contents |
 | --- | --- |
@@ -133,7 +133,7 @@ Unresolved native default/control mappings, exact legacy plotting/display conven
 
 ## WP06 weighted-output bridge — bounded integration (partial)
 
-The internal `ffa_methods.wp06_report_bridge.wp06_output_analysis_result` accepts **already computed** WP06 `QuantileOutputs` and `ProbabilityOutputs`, source-coordinate `ParameterSummary` objects, actual `RunProvenance` and explicit discharge units. It **does not** read source files, choose settings, evaluate priors, sample an importance proposal, fit a distribution or enable `ffa fit`. The originating method version and evidence identity are supplied, not inferred; native Flike qualification remains `not_established_by_formatter`.
+The internal `ffa_toolkit.wp06_report_bridge.wp06_output_analysis_result` accepts **already computed** WP06 `QuantileOutputs` and `ProbabilityOutputs`, source-coordinate `ParameterSummary` objects, actual `RunProvenance` and explicit discharge units. It **does not** read source files, choose settings, evaluate priors, sample an importance proposal, fit a distribution or enable `ffa fit`. The originating method version and evidence identity are supplied, not inferred; native Flike qualification remains `not_established_by_formatter`.
 
 This bridge adds distinct typed meanings for **posterior mean and median quantiles**, the **inverse expected-CDF/predictive quantile**, direct **expected AEP** from WP06 survival probabilities, the **reciprocal of expected AEP return period**, and **pointwise limits of per-draw return periods**. It does not silently conflate these with the quantile at expected source parameters or with expected non-exceedance `F`.
 

@@ -17,10 +17,10 @@ import numpy as np
 import pytest
 import scipy
 
-from ffa_methods.cli import main
-from ffa_methods.contracts import ParameterSummary, RunDiagnostic
-from ffa_methods.deterministic_workflow import calculate_fixed_gev_from_files, load_fixed_gev_settings
-from ffa_methods.reporting import report_document
+from ffa_toolkit.cli import main
+from ffa_toolkit.contracts import ParameterSummary, RunDiagnostic
+from ffa_toolkit.deterministic_workflow import calculate_fixed_gev_from_files, load_fixed_gev_settings
+from ffa_toolkit.reporting import report_document
 
 
 def _example(name: str) -> bytes:

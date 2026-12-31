@@ -9,7 +9,7 @@ from math import isclose, log
 from pathlib import Path
 from statistics import fmean
 
-from ffa_methods.cli import main
+from ffa_toolkit.cli import main
 
 
 def test_water_year_to_review_and_engineering_quantiles(tmp_path: Path) -> None:

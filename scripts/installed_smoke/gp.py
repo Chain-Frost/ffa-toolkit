@@ -127,16 +127,16 @@ import json
 import sys
 from hashlib import sha256
 from pathlib import Path
-from ffa_methods.bayesian_outputs import ProbabilityOutputs, probability_outputs, quantile_outputs
-from ffa_methods.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
-from ffa_methods.family_posterior import PosteriorFamily
-from ffa_methods.importance_sampling import ExplicitSamplingControls
-from ffa_methods.reporting import report_document
-from ffa_methods.shape_posterior import (
+from ffa_toolkit.bayesian_outputs import ProbabilityOutputs, probability_outputs, quantile_outputs
+from ffa_toolkit.contracts import AnnualObservation, ExposureKind, ObservationKind, ObservationSeries
+from ffa_toolkit.family_posterior import PosteriorFamily
+from ffa_toolkit.importance_sampling import ExplicitSamplingControls
+from ffa_toolkit.reporting import report_document
+from ffa_toolkit.shape_posterior import (
     BoundedShapePrior, ClassifiedFixedLocationGPShapePosterior,
     ClassifiedFreeLocationGPShapePosterior, execute_shape_posterior,
 )
-from ffa_methods.wp06_report_bridge import wp06_output_analysis_result
+from ffa_toolkit.wp06_report_bridge import wp06_output_analysis_result
 
 source, settings, destination = map(Path, sys.argv[1:])
 raw = source.read_bytes()

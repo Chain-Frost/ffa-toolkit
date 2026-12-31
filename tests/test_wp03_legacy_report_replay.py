@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from ffa_methods.distributions import LogCoordinates, LogPearsonIII
+from ffa_toolkit.distributions import LogCoordinates, LogPearsonIII
 
 
 @dataclass(frozen=True, slots=True)

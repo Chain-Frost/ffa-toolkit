@@ -2,8 +2,8 @@
 
 import pytest
 
-from ffa_methods.compatibility import LEGACY_FLIKE_PROFILE
-from ffa_methods.contracts import (
+from ffa_toolkit.compatibility import LEGACY_FLIKE_PROFILE
+from ffa_toolkit.contracts import (
     AnnualObservation,
     CensorGroup,
     EvidenceStatus,

@@ -9,7 +9,7 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ffa_methods.resource_inventory import EXAMPLE_INVENTORY, RESOURCE_INVENTORY, example_entries, guidance_sources
+from ffa_toolkit.resource_inventory import EXAMPLE_INVENTORY, RESOURCE_INVENTORY, example_entries, guidance_sources
 
 
 def resource_mapping(root: Path, target: str) -> dict[str, str]:
@@ -24,7 +24,7 @@ def resource_mapping(root: Path, target: str) -> dict[str, str]:
         if not path.is_file() or path.is_symlink() or path.resolve() != root.resolve() / source:
             msg = f"approved resource is absent or not a regular source file: {source}"
             raise FileNotFoundError(msg)
-        mapping[source] = f"ffa_methods/resources/{resource}" if target == "wheel" else source
+        mapping[source] = f"ffa_toolkit/resources/{resource}" if target == "wheel" else source
     return mapping
 
 

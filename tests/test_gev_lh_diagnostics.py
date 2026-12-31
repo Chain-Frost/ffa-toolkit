@@ -5,8 +5,8 @@ from math import inf, isclose, nan, sqrt
 import numpy as np
 import pytest
 
-from ffa_methods.estimators.gev_lh_calibration import _covariance  # pyright: ignore[reportPrivateUsage]
-from ffa_methods.estimators.gev_lh_diagnostics import (
+from ffa_toolkit.estimators.gev_lh_calibration import _covariance  # pyright: ignore[reportPrivateUsage]
+from ffa_toolkit.estimators.gev_lh_diagnostics import (
     LHConditionalVariance,
     conditional_lh_variance,
     select_lowest_passing_h,

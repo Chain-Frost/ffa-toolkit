@@ -11,8 +11,8 @@ from struct import pack
 import pytest
 from scipy.stats import genextreme
 
-from ffa_methods.estimators import gev_lh as gev_lh_module
-from ffa_methods.estimators.gev_lh import (
+from ffa_toolkit.estimators import gev_lh as gev_lh_module
+from ffa_toolkit.estimators.gev_lh import (
     bootstrap_fixed_gev_lh,
     fit_gev_lh,
     sample_lh_moments,

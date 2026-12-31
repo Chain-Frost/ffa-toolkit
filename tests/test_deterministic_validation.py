@@ -6,7 +6,7 @@ from typing import Never, cast
 
 import pytest
 
-from ffa_methods import deterministic_workflow as workflow
+from ffa_toolkit import deterministic_workflow as workflow
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 

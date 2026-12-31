@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from ffa_methods.rmc_candidates import (
+from ffa_toolkit.rmc_candidates import (
     HistoricalWindow,
     PublicCandidateError,
     PublicCase,

@@ -6,15 +6,15 @@ from random import Random
 
 import pytest
 
-from ffa_methods.bayesian_outputs import weighted_quantile
-from ffa_methods.contracts import EvidenceStatus, RunProvenance
-from ffa_methods.importance_proposal import (
+from ffa_toolkit.bayesian_outputs import weighted_quantile
+from ffa_toolkit.contracts import EvidenceStatus, RunProvenance
+from ffa_toolkit.importance_proposal import (
     PROPOSAL_ALGORITHM,
     CurvatureControls,
     ProposalConstructionError,
     build_curvature_proposal,
 )
-from ffa_methods.importance_sampling import (
+from ffa_toolkit.importance_sampling import (
     ExplicitPosteriorTarget,
     ExplicitSamplingControls,
     LogDensity,

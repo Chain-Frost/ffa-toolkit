@@ -12,8 +12,8 @@ from typing import cast
 
 import pytest
 
-from ffa_methods.cli import main
-from ffa_methods.exposure_inputs import ExposureSource, parse_exposure_source
+from ffa_toolkit.cli import main
+from ffa_toolkit.exposure_inputs import ExposureSource, parse_exposure_source
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs/examples"
 

@@ -33,7 +33,7 @@ correct importance sampler is useful without misrepresenting native defaults.
 
 ## Explicit execution contract
 
-The internal `ffa_methods.importance_sampling` module requires:
+The internal `ffa_toolkit.importance_sampling` module requires:
 
 1. `ExplicitNormalProposal`: unique source-coordinate names and order,
    finite mean vector, complete **symmetric positive-definite** covariance

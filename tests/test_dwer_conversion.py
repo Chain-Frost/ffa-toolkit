@@ -10,8 +10,8 @@ from typing import cast
 import pytest
 from openpyxl import Workbook
 
-from ffa_methods.cli import main
-from ffa_methods.dwer_conversion import MANIFEST, Selection, WaterYear, convert_dwer
+from ffa_toolkit.cli import main
+from ffa_toolkit.dwer_conversion import MANIFEST, Selection, WaterYear, convert_dwer
 
 HEADER = (
     "Site Ref",
