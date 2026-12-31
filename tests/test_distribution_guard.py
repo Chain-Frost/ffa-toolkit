@@ -122,7 +122,12 @@ def _write_archives(dist: Path, wheel: Iterable[tuple[str, bytes]], sdist: Itera
 def archives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, bytes], dict[str, bytes]]:
     resources = _write_sources(tmp_path, b"approved.csv\n")
     resources["docs/examples/approved.csv"] = b"Year,AMS\n2001,42\n"
-    code = {"src/ffa_methods/py.typed": b"", "src/ffa_methods/cli.py": b"", "src/ffa_methods/contracts.py": b""}
+    code = {
+        "src/ffa_methods/py.typed": b"",
+        "src/ffa_methods/cli.py": b"",
+        "src/ffa_methods/contracts.py": b"",
+        "src/ffa_methods/capabilities.json": b"[]",
+    }
     metadata_sources = (".gitignore", "LICENSE", "README.md", "pyproject.toml", "scripts/build_examples.py")
     sdist = resources | code | dict.fromkeys(metadata_sources, b"")
     for name, payload in sdist.items():

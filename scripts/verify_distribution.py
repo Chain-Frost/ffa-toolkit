@@ -165,9 +165,9 @@ def verify_distribution(dist_dir: Path) -> tuple[Path, Path]:
     package = REPO_ROOT / "src/ffa_methods"
     code = {
         path.relative_to(REPO_ROOT / "src").as_posix(): path.relative_to(REPO_ROOT).as_posix()
-        for path in [*package.rglob("*.py"), package / "py.typed"]
+        for path in [*package.rglob("*.py"), package / "py.typed", package / "capabilities.json"]
     }
-    code_required = {"ffa_methods/cli.py", "ffa_methods/contracts.py"}
+    code_required = {"ffa_methods/cli.py", "ffa_methods/contracts.py", "ffa_methods/capabilities.json"}
     if not code_required <= code.keys():
         msg = f"missing mandatory package source: {sorted(code_required - code.keys())}"
         raise ValueError(msg)

@@ -130,6 +130,25 @@ print(distribution_version)
         )
         diagnostics, metadata = origin.stdout.strip().rsplit("\n", 1)
         print(diagnostics, flush=True)
+        recipe_probe = """
+import json
+from importlib import import_module
+from importlib.resources import files
+
+capabilities = json.loads(files("ffa_methods").joinpath("capabilities.json").read_text(encoding="utf-8"))
+assert capabilities
+for recipe in capabilities:
+    assert recipe["scope"] == "recipe"
+    assert callable(getattr(import_module(recipe["module"]), recipe["function"]))
+    exec(compile(recipe["example"], recipe["id"], "exec"), {"__name__": "__main__"})
+"""
+        invoke(
+            [str(interpreter), "-I", "-c", recipe_probe],
+            cwd=output,
+            env=env,
+            expected_code=0,
+            label="installed capability recipes",
+        )
         if not console.is_file():
             msg = f"wheel did not install the expected console entry point: {console}"
             raise RuntimeError(msg)
